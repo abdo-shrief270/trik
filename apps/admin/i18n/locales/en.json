@@ -1,0 +1,68 @@
+{
+  "ui": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "count": "Count"
+  },
+  "shell": {
+    "staff": "Staff",
+    "signOut": "Sign out"
+  },
+  "nav": {
+    "main": "Admin",
+    "overview": "Overview",
+    "audit": "Audit log",
+    "staff": "Staff"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "support": "Support",
+    "engineer": "Engineer",
+    "finance": "Finance"
+  },
+  "signIn": {
+    "title": "Trik admin",
+    "sub": "For Trik staff. Every action here is recorded.",
+    "email": "Email",
+    "password": "Password",
+    "code": "Code from your authenticator app",
+    "submit": "Sign in",
+    "fillAll": "Enter your email, password and code.",
+    "failed": "Those details aren't right.",
+    "tooMany": "Too many tries. Wait a few minutes."
+  },
+  "stepUp": {
+    "title": "Confirm it's you",
+    "body": "This action needs a fresh code from your authenticator app.",
+    "confirm": "Confirm"
+  },
+  "overview": {
+    "hello": "Hello, {name}.",
+    "sub": "The Trik admin area. Everything you open or change here is recorded in the audit log.",
+    "yourAccess": "Your access",
+    "role": "Role: {role}",
+    "soon": "Workspaces, users, diagnostics and controls arrive in the next phases (epic #414)."
+  },
+  "audit": {
+    "sub": "Every admin request and action, newest first. Nobody can edit or delete it.",
+    "action": "Action",
+    "actionHint": "e.g. session.started, request, staff.granted",
+    "filter": "Filter",
+    "when": "When",
+    "who": "Who",
+    "what": "What",
+    "where": "From",
+    "none": "Nothing yet.",
+    "more": "Load more"
+  },
+  "staff": {
+    "sub": "Who has access to this area. Granted and revoked only on the server:"
+  },
+  "errors": {
+    "generic": "That didn't work. Try again.",
+    "network": "We can't reach Trik. Check your connection."
+  }
+}

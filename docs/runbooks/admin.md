@@ -16,6 +16,10 @@ In production the admin API refuses everything until this is set up (it fails cl
    - `platform_access_aud: <AUD tag>`
 4. **Apply them.** Run Ansible, then `docker compose up -d api worker scheduler` on the server.
 
+### DNS and the admin host
+
+Create the Access application first, then the DNS record: Cloudflare → DNS → `A admin → <server IP>`, **proxied** (orange cloud). Publish a release so the edge image includes the admin app. Check `https://admin.trik.chat`: it should show **Cloudflare's** sign-in page first, then Trik's.
+
 ## 2. Granting and revoking staff
 
 Staff need a Trik account **with two-step sign-in on**: Settings → Account → Two-step sign-in. Then, on the server:

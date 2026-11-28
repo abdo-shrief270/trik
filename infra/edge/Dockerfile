@@ -34,9 +34,28 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web .
 RUN pnpm exec nuxt prepare && pnpm generate
 
+# The admin app (apps/admin, ADR 0013): static too, for staff only, behind Cloudflare Access. It extends the web app's
+# UI layer and imports its stylesheet, so those are copied as well.
+FROM node:26-alpine AS admin
+ARG API_DOMAIN=api.trik.chat
+ENV NUXT_PUBLIC_API_BASE=https://${API_DOMAIN}/v1 \
+    NUXT_TELEMETRY_DISABLED=1
+RUN npm install -g pnpm@12.23.0
+WORKDIR /repo
+COPY packages/design-tokens packages/design-tokens
+COPY packages/contracts packages/contracts
+COPY apps/web/layers/ui apps/web/layers/ui
+COPY apps/web/app/assets/css apps/web/app/assets/css
+COPY apps/admin/package.json apps/admin/pnpm-lock.yaml apps/admin/pnpm-workspace.yaml apps/admin/
+WORKDIR /repo/apps/admin
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/admin .
+RUN pnpm exec nuxt prepare && pnpm generate
+
 FROM caddy:2-alpine
 COPY infra/edge/Caddyfile /etc/caddy/Caddyfile
 COPY infra/edge/cloudflare-ips.caddy /etc/caddy/cloudflare-ips.caddy
 COPY --from=landing /repo/apps/landing/.output/public /srv/landing
 COPY --from=web /repo/apps/web/.output/public /srv/app
+COPY --from=admin /repo/apps/admin/.output/public /srv/admin
 EXPOSE 443

@@ -87,6 +87,36 @@ www.{$LANDING_DOMAIN} {
 	}
 }
 
+# ---------------------------------------------------------------- admin (apps/admin, staff only: ADR 0013)
+# Behind Cloudflare Access (an Access application on this host): only listed staff emails reach it. The API checks
+# Access's JWT on /v1/admin too, so this host being reachable is never enough.
+{$ADMIN_DOMAIN} {
+	import origin_tls
+	import security_headers
+	header {
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+		# Only the API; no WebSocket, nothing framed or loaded from elsewhere.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://{$API_DOMAIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	}
+	encode zstd gzip
+	root * /srv/admin
+
+	@assets path /_nuxt/* /_fonts/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@pages not path /_nuxt/* /_fonts/*
+	header @pages Cache-Control "no-store"
+
+	handle @assets {
+		file_server
+	}
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
+
 # ---------------------------------------------------------------- API (apps/api) and real time (Centrifugo)
 {$API_DOMAIN} {
 	import origin_tls
