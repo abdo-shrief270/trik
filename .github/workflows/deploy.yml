@@ -67,6 +67,7 @@ jobs:
           build-args: |
             WHATSAPP_NUMBER=${{ vars.WHATSAPP_NUMBER }}
             API_DOMAIN=api.trik.chat
+            ADMIN_DOMAIN=trikhq.cloud
           tags: ${{ env.REGISTRY }}/trik-edge:${{ steps.meta.outputs.tag }}
           cache-from: type=gha,scope=edge
           cache-to: type=gha,mode=max,scope=edge

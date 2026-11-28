@@ -37,8 +37,9 @@ RUN pnpm exec nuxt prepare && pnpm generate
 # The admin app (apps/admin, ADR 0013): static too, for staff only, behind Cloudflare Access. It extends the web app's
 # UI layer and imports its stylesheet, so those are copied as well.
 FROM node:26-alpine AS admin
-ARG API_DOMAIN=api.trik.chat
-ENV NUXT_PUBLIC_API_BASE=https://${API_DOMAIN}/v1 \
+ARG ADMIN_DOMAIN=trikhq.cloud
+# the admin API is on the admin domain itself (same origin, one Cloudflare Access application)
+ENV NUXT_PUBLIC_API_BASE=https://${ADMIN_DOMAIN}/v1 \
     NUXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.23.0
 WORKDIR /repo

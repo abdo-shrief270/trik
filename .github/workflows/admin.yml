@@ -29,10 +29,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 26, cache: pnpm, cache-dependency-path: "apps/admin/pnpm-lock.yaml\napps/web/pnpm-lock.yaml" }
       - run: pnpm install --frozen-lockfile
-      # The shared UI layer lives in apps/web: its files resolve vue and vue-router from apps/web/node_modules when typechecked
+      # The shared UI layer lives in apps/web: its files resolve vue from apps/web/node_modules, and their nearest
+      # tsconfig (apps/web's) points at apps/web/.nuxt, which the install's `nuxt prepare` generates
       - name: Packages of the shared UI layer
         working-directory: apps/web
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile
       - name: API types match the contract (run `pnpm api:types` after changing trik.v1.yaml)
         run: pnpm api:types && git diff --exit-code app/types/api.d.ts
       - run: pnpm lint

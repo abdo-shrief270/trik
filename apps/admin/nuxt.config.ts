@@ -1,8 +1,9 @@
 import tailwindcss from '@tailwindcss/vite'
 
-// The platform admin app (admin.trik.chat, ADR 0013): for Trik staff only, behind Cloudflare Access. A single-page
-// app on its own host, with its own short-lived bearer token (POST /v1/admin/session) kept in sessionStorage: it
-// shares no cookie or session with the seller app. The UI comes from the seller app's design system layer.
+// The platform admin app (trikhq.cloud, ADR 0013): for Trik staff only, on its own domain, entirely behind one
+// Cloudflare Access application. The admin API is served from the same origin (trikhq.cloud/v1/admin, proxied by the
+// edge), with a short-lived bearer token (POST /v1/admin/session) kept in sessionStorage: it shares no domain, cookie
+// or session with the seller app. The UI comes from the seller app's design system layer.
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   ssr: false,
@@ -42,7 +43,7 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      // NUXT_PUBLIC_API_BASE
+      // NUXT_PUBLIC_API_BASE: https://trikhq.cloud/v1 in production (same origin)
       apiBase: 'http://localhost:8080/v1',
     },
   },

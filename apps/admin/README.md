@@ -1,8 +1,9 @@
 # apps/admin
 
-The platform admin app for Trik staff, at **admin.trik.chat** (ADR 0013, epic #414). It's a static Nuxt single-page app, like `apps/web`, on its own host:
-- **behind Cloudflare Access:** only listed staff emails reach it;
-- **separate from the seller app:** no cookie or session is shared.
+The platform admin app for Trik staff, at **trikhq.cloud** (ADR 0013, epic #414). It's a static Nuxt single-page app, like `apps/web`, **on its own domain**:
+- **one Cloudflare Access application covers the whole domain**, so only listed staff emails reach it;
+- **the admin API is on the same origin:** the edge proxies `trikhq.cloud/v1/admin/*` to the API, and `api.trik.chat` refuses `/v1/admin`;
+- **separate from the seller app:** no domain, cookie or session is shared.
 
 ```bash
 pnpm install
@@ -27,4 +28,4 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
 
 ## Deploying
 
-The edge image builds it (`infra/edge/Dockerfile`, stage `admin`), and Caddy serves it at `{$ADMIN_DOMAIN}`. The CSP allows calls only to the API; there's no referrer, no indexing, and no caching of pages. First-time setup (DNS, Cloudflare Access, staff) is in `docs/runbooks/admin.md`.
+The edge image builds it (`infra/edge/Dockerfile`, stage `admin`, `ADMIN_DOMAIN=trikhq.cloud`), and Caddy serves it at `{$ADMIN_DOMAIN}` with its own Cloudflare Origin Certificate (`hq_tls`). Only `/v1/admin` and below go to the API; any other `/v1` path is 404. The CSP is same-origin only; there's no referrer, no indexing, and no caching of pages. No CORS entry is needed. First-time setup (DNS, Cloudflare Access, staff) is in `docs/runbooks/admin.md`.

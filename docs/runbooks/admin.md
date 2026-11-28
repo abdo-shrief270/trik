@@ -2,12 +2,22 @@
 
 The admin area (ADR 0013) is the one place that sees across all workspaces. Treat access to it like access to the production database.
 
-## 1. Cloudflare Access (once, before anyone uses the admin area)
+## 1. The admin domain, trikhq.cloud, and Cloudflare Access (once, before anyone uses the admin area)
 
-In production the admin API refuses everything until this is set up (it fails closed).
+The admin panel lives on its **own domain**, **trikhq.cloud**, separate from trik.chat. Its API is served from the same domain (`trikhq.cloud/v1/admin`); `api.trik.chat` refuses `/v1/admin`. In production the admin API refuses everything until all of this is set up (it fails closed).
+
+### The domain
+
+1. **Registrar:** turn on WHOIS privacy, as for trik.chat.
+2. **Add it to Cloudflare** (the same account): **Add a site → trikhq.cloud → Free**, then set the two Cloudflare nameservers at the registrar. Wait until the zone is **Active**.
+3. **SSL/TLS → Overview:** **Full (strict)**. Edge Certificates: **Always Use HTTPS** on, minimum TLS **1.2**.
+4. **SSL/TLS → Origin Server → Create Certificate:** hostnames `trikhq.cloud` and `*.trikhq.cloud`, 15 years. Put the certificate and the key in the vault as `origin_hq_cert_pem` and `origin_hq_cert_key` (`ansible-vault edit vault.yml`). Until they're there, the server uses trik.chat's certificate in its place, so trikhq.cloud fails TLS and nothing else is affected.
+5. **Leave every other default.** No email, no other records.
+
+### Cloudflare Access
 
 1. **Create the application.** Cloudflare dashboard → **Zero Trust** (free up to 50 users) → **Access → Applications → Add → Self-hosted**:
-   - application domains: `admin.trik.chat`, plus `api.trik.chat` with the path `v1/admin`;
+   - application domain: `trikhq.cloud` (the whole domain: the panel and its API);
    - **policy:** *Allow*, **Emails** = each staff member's email, one by one (not a whole domain);
    - session duration: 8 hours.
 2. **Copy two values.** From the application's **Overview**, copy the **Application Audience (AUD) tag**. From **Settings → Custom pages**, copy your team domain (`<team>.cloudflareaccess.com`).
@@ -16,9 +26,14 @@ In production the admin API refuses everything until this is set up (it fails cl
    - `platform_access_aud: <AUD tag>`
 4. **Apply them.** Run Ansible, then `docker compose up -d api worker scheduler` on the server.
 
-### DNS and the admin host
+### Going live (in this order)
 
-Create the Access application first, then the DNS record: Cloudflare → DNS → `A admin → <server IP>`, **proxied** (orange cloud). Publish a release so the edge image includes the admin app. Check `https://admin.trik.chat`: it should show **Cloudflare's** sign-in page first, then Trik's.
+1. **Run Ansible.** It writes the trikhq.cloud certificate and the Access settings; then `docker compose up -d api worker scheduler`.
+2. **Publish a release,** so the edge image includes the admin app and the trikhq.cloud site.
+3. **Add the DNS record last,** in the trikhq.cloud zone: `A @ → <server IP>`, **proxied** (orange cloud).
+4. **Check:**
+   - `https://trikhq.cloud` must show **Cloudflare's** sign-in page first, then Trik's;
+   - `https://api.trik.chat/v1/admin/me` must answer **404**.
 
 ## 2. Granting and revoking staff
 

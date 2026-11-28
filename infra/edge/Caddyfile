@@ -29,6 +29,11 @@ import /etc/caddy/cloudflare-ips.caddy
 	tls /certs/origin.pem /certs/origin.key
 }
 
+# The admin panel's own domain (trikhq.cloud) has its own Cloudflare Origin Certificate.
+(hq_tls) {
+	tls /certs/hq.pem /certs/hq.key
+}
+
 # ---------------------------------------------------------------- landing (static, apps/landing)
 www.{$LANDING_DOMAIN} {
 	import origin_tls
@@ -88,17 +93,22 @@ www.{$LANDING_DOMAIN} {
 }
 
 # ---------------------------------------------------------------- admin (apps/admin, staff only: ADR 0013)
-# Behind Cloudflare Access (an Access application on this host): only listed staff emails reach it. The API checks
-# Access's JWT on /v1/admin too, so this host being reachable is never enough.
+# On its own domain (trikhq.cloud), entirely behind one Cloudflare Access application: only listed staff emails reach
+# it. The panel and its API share this origin: /v1/admin/* goes to the API from here (with Access's JWT, which the
+# API checks), and nowhere else (the API host refuses /v1/admin).
 {$ADMIN_DOMAIN} {
-	import origin_tls
+	import hq_tls
 	import security_headers
+
+	request_body {
+		max_size 1MB
+	}
 	header {
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
 		X-Robots-Tag "noindex, nofollow"
-		# Only the API; no WebSocket, nothing framed or loaded from elsewhere.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://{$API_DOMAIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		# Same origin only: the admin API is served from this host.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	}
 	encode zstd gzip
 	root * /srv/admin
@@ -108,6 +118,18 @@ www.{$LANDING_DOMAIN} {
 	@pages not path /_nuxt/* /_fonts/*
 	header @pages Cache-Control "no-store"
 
+	# the admin API only (exactly /v1/admin and below): nothing else of the API is reachable from this host
+	@admin_api path /v1/admin /v1/admin/*
+	handle @admin_api {
+		header Cache-Control "no-store"
+		reverse_proxy api:8080 {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle /v1/* {
+		respond 404
+	}
 	handle @assets {
 		file_server
 	}
@@ -129,6 +151,12 @@ www.{$LANDING_DOMAIN} {
 
 	handle /connection/websocket* {
 		reverse_proxy centrifugo:8000
+	}
+
+	# the admin API is served only from the admin domain (behind Cloudflare Access), never from here
+	@admin_api path /v1/admin /v1/admin/*
+	handle @admin_api {
+		respond 404
 	}
 
 	handle {
