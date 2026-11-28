@@ -114,16 +114,30 @@ paths:
       security: []
       responses:
         '200':
-          description: Signed in
+          description: 'Signed in, or (with two-step sign-in on) the password is right and a code is needed: send it to `POST /auth/two-factor/challenge` with the challenge, within 5 minutes.'
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  user:
-                    $ref: '#/components/schemas/User'
-                  token:
-                    type: string
+                oneOf:
+                - type: object
+                  required:
+                  - user
+                  properties:
+                    user:
+                      $ref: '#/components/schemas/User'
+                    token:
+                      type: string
+                - type: object
+                  required:
+                  - two_factor
+                  - challenge
+                  properties:
+                    two_factor:
+                      type: boolean
+                      const: true
+                    challenge:
+                      type: string
+                      description: One use, 5 minutes, 5 tries.
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -3455,6 +3469,222 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /auth/two-factor/setup:
+    post:
+      operationId: setupTwoFactor
+      summary: Start setting up two-step sign-in
+      tags:
+      - Auth
+      description: Needs the password. Returns a new secret and its `otpauth://` link (show it as a QR code). Nothing changes for signing in until `confirm`. 409 `two-factor-enabled` when already on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              properties:
+                password:
+                  type: string
+      responses:
+        '200':
+          description: The secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - secret
+                    - otpauth_url
+                    properties:
+                      secret:
+                        type: string
+                        description: Base32, for typing into the app by hand.
+                      otpauth_url:
+                        type: string
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/two-factor/confirm:
+    post:
+      operationId: confirmTwoFactor
+      summary: Turn on two-step sign-in
+      tags:
+      - Auth
+      description: With a code from the app. Returns the recovery codes, once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+                  description: 6 digits.
+      responses:
+        '200':
+          description: 'On'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - recovery_codes
+                    properties:
+                      recovery_codes:
+                        type: array
+                        items:
+                          type: string
+                        description: 10 single-use codes for when the phone is lost. Shown only here.
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/two-factor/recovery-codes:
+    post:
+      operationId: regenerateRecoveryCodes
+      summary: New recovery codes
+      tags:
+      - Auth
+      description: Needs the password. The previous codes stop working.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              properties:
+                password:
+                  type: string
+      responses:
+        '200':
+          description: New codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - recovery_codes
+                    properties:
+                      recovery_codes:
+                        type: array
+                        items:
+                          type: string
+                        description: 10 single-use codes for when the phone is lost. Shown only here.
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/two-factor:
+    delete:
+      operationId: disableTwoFactor
+      summary: Turn off two-step sign-in
+      tags:
+      - Auth
+      description: Needs the password and a code from the app (or a recovery code).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              - code
+              properties:
+                password:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '204':
+          description: 'Off'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/two-factor/challenge:
+    post:
+      operationId: twoFactorChallenge
+      summary: Finish signing in with a code
+      tags:
+      - Auth
+      security: []
+      description: 'The second step of signing in: the challenge from `POST /auth/login` and a code from the app, or a recovery code (spent). Then like a sign-in: a session cookie for the web app, or a token with `device_name`. A code works once. 5 wrong codes end the challenge (410 `two-factor-challenge-expired`: sign in again); 10 wrong codes in 15 minutes lock the account''s codes (429 `two-factor-locked`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challenge
+              - code
+              properties:
+                challenge:
+                  type: string
+                code:
+                  type: string
+                device_name:
+                  type: string
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  token:
+                    type: string
+        '410':
+          description: 'The challenge expired or was used up (`two-factor-challenge-expired`): sign in again.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -3653,6 +3883,9 @@ components:
           type: string
         email_verified:
           type: boolean
+        two_factor:
+          type: boolean
+          description: Two-step sign-in is on (signing in needs a code from an authenticator app).
     RoleName:
       type: string
       enum:

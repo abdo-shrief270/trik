@@ -428,6 +428,42 @@ check("the invited address signs up into the workspace with the offered role onl
 r = call("POST", f"/v1/invitations/{INV_TOKEN}/accept", r.json().get("token") if r.status_code == 201 else None)
 check("an invitation link works once", r.status_code == 409, r.status_code)
 
+# ---------------- two-step sign-in (#36)
+import base64 as _b64, hashlib as _hl, hmac as _hm, struct as _st, time as _t
+
+
+def totp(secret, at=None):
+    key = _b64.b32decode(secret + "=" * (-len(secret) % 8))
+    h = _hm.new(key, _st.pack(">Q", int((at or _t.time()) // 30)), _hl.sha1).digest()
+    o = h[-1] & 15
+    return f"{(int.from_bytes(h[o:o + 4], 'big') & 0x7FFFFFFF) % 1000000:06d}"
+
+
+T = signup("twofactor")
+r = call("POST", "/v1/auth/two-factor/setup", T["token"], body={"password": "Probe-pass-123", "two_factor_confirmed_at": "2020-01-01"})
+TSECRET = r.json()["data"]["secret"] if r.status_code == 200 else ""
+r = call("POST", "/v1/auth/login", body={"email": T["email"], "password": "Probe-pass-123", "device_name": "probe"})
+check("setup alone (and a forged confirmed_at) doesn't turn two-step sign-in on", r.status_code == 200 and "token" in r.json(), r.text[:120])
+r = call("POST", "/v1/auth/two-factor/confirm", T["token"], body={"code": totp(TSECRET)})
+check("two-step sign-in turns on with a code", r.status_code == 200 and len(r.json()["data"]["recovery_codes"]) == 10, r.status_code)
+r = call("GET", "/v1/auth/me", T["token"])
+check("the 2FA secret is never returned", TSECRET not in r.text and "two_factor_secret" not in r.text, r.text[:120])
+r = call("POST", "/v1/auth/login", body={"email": T["email"], "password": "Probe-pass-123", "device_name": "probe"})
+j = r.json()
+check("with 2FA on, the password alone gives no token, only a challenge", r.status_code == 200 and j.get("two_factor") is True and "token" not in j and "user" not in j and len(j.get("challenge", "")) == 64, r.text[:120])
+CH = j.get("challenge", "")
+r = call("POST", "/v1/auth/two-factor/challenge", body={"challenge": "0" * 64, "code": totp(TSECRET), "device_name": "probe"})
+check("a made-up 2FA challenge is refused", r.status_code == 410, r.status_code)
+r = call("POST", "/v1/auth/two-factor/challenge", body={"challenge": CH, "code": "000000", "device_name": "probe"})
+check("a wrong 2FA code is refused", r.status_code == 422, r.status_code)
+_t.sleep(max(0, 30 - _t.time() % 30) + 1)  # the confirm used this step: wait for the next one
+r = call("POST", "/v1/auth/two-factor/challenge", body={"challenge": CH, "code": totp(TSECRET), "device_name": "probe"})
+check("the right code finishes signing in", r.status_code == 200 and "token" in r.json(), f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/auth/two-factor/challenge", body={"challenge": CH, "code": totp(TSECRET), "device_name": "probe"})
+check("a 2FA challenge works once", r.status_code == 410, r.status_code)
+r = call("DELETE", "/v1/auth/two-factor", T["token"], body={"password": "Probe-pass-123", "code": "000000"})
+check("turning 2FA off needs a valid code", r.status_code == 422, r.status_code)
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))
