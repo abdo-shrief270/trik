@@ -36,6 +36,8 @@
         <env name="DB_HOST" value="127.0.0.1"/>
         <env name="DB_PORT" value="5432"/>
         <env name="DB_DATABASE" value="trik_test"/>
+        <!-- tests never publish to a real Centrifugo, whatever .env says (they record HTTP calls) -->
+        <env name="CENTRIFUGO_API_URL" value="" force="true"/>
         <env name="DB_USERNAME" value="trik"/>
         <env name="DB_PASSWORD" value="trik_local_only"/>
         <env name="DB_ROLE" value="trik_app"/>
