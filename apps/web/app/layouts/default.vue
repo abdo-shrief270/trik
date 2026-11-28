@@ -17,10 +17,14 @@ function active(item: { to: string; exact?: boolean }) {
   return item.exact ? route.path === item.to : route.path.startsWith(item.to)
 }
 
-// Badges until the real-time channel is wired (badges.updated on user:{id}): refresh while the tab is open.
+// Badges arrive live (badges.updated on user:{id}); poll only while live updates aren't flowing.
+onRealtime((e) => {
+  if (e.type === 'badges.updated') session.setBadges(e.workspace_id, { unread: e.unread, assigned_to_me: e.assigned_to_me })
+  if (e.type === 'resync') session.load().catch(() => {})
+})
 let timer: ReturnType<typeof setInterval> | undefined
 function poll() {
-  if (document.visibilityState === 'visible') session.load().catch(() => {})
+  if (document.visibilityState === 'visible' && !realtimeConnected.value) session.load().catch(() => {})
 }
 onMounted(() => (timer = setInterval(poll, 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
