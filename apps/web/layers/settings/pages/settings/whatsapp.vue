@@ -183,6 +183,9 @@ async function deleteTemplate(tpl: Template) {
 const VARS_HINT = '{{1}}, {{2}}…'
 const exampleLabel = (i: number) => t('whatsapp.templates.example', { v: `{{${i}}}` })
 
+// UiSelect takes a string; templateNumber is null until a number is active
+const templateNumberValue = computed({ get: () => templateNumber.value ?? '', set: (v: string) => (templateNumber.value = v || null) })
+
 const numberOptions = computed(() => active.value.map((n) => ({ value: n.id ?? '', label: label(n) })))
 const languageOptions = computed(() => [{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }])
 const categoryOptions = computed(() => [
@@ -232,7 +235,7 @@ const categoryOptions = computed(() => [
         </div>
       </header>
       <div v-if="active.length > 1" class="max-w-xs px-6 pt-4">
-        <UiSelect v-model="templateNumber as string" :label="t('whatsapp.templates.number')" :options="numberOptions" />
+        <UiSelect v-model="templateNumberValue" :label="t('whatsapp.templates.number')" :options="numberOptions" />
       </div>
 
       <div v-if="templatesStatus === 'pending'" class="space-y-3 p-6"><UiSkeleton v-for="n in 2" :key="n" class="h-14" /></div>
