@@ -106,7 +106,9 @@ it('turns row-level security on for every table with a workspace_id column', fun
         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
         join pg_attribute a on a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped
         where c.relkind in ('r', 'p')
-          and c.relname not in ('workspaces_members')
+          -- registry tables: workspaces_members (decides access), platform_audit_events (platform staff only, ADR 0013: it
+          -- names the workspace an admin action touched; no tenant reads it, and RLS on the active workspace would hide it from staff)
+          and c.relname not in ('workspaces_members') and c.relname not like 'platform\_audit\_events%'
           and not c.relrowsecurity
         SQL);
 

@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Route;
+use Modules\Platform\Http\Controllers\AuditController;
+use Modules\Platform\Http\Controllers\SessionController;
+
+/*
+ * Platform administration (ADR 0013), under /v1/admin. No auth:sanctum here: `platform` resolves the admin token
+ * itself, so anyone who isn't staff (signed out included) gets 404. Admin tokens work nowhere else (see
+ * PlatformServiceProvider), and normal tokens don't work here.
+ */
+Route::prefix('admin')->name('platform.')->group(function (): void {
+    // sign-in: through Cloudflare Access, every failure the same 422
+    // (a named limiter: unnamed throttles share one counter per IP with every other route)
+    Route::post('session', [SessionController::class, 'store'])->middleware('throttle:platform-sign-in')->name('session.store');
+
+    // No throttle middleware here: Laravel runs throttles before `platform`, so a stranger would see 429 instead of
+    // 404. `platform` limits staff itself, after it knows who they are (wrong step-up codes: TwoFactor's own limit).
+    Route::middleware(['platform', 'platform.audit'])->group(function (): void {
+        Route::get('me', [SessionController::class, 'me'])->name('me');
+        Route::delete('session', [SessionController::class, 'destroy'])->name('session.destroy');
+        Route::post('step-up', [SessionController::class, 'stepUp'])->name('step-up');
+
+        Route::get('audit', [AuditController::class, 'index'])->middleware('can:platform.audit.view')->name('audit.index');
+        Route::get('staff', [AuditController::class, 'staff'])->middleware('can:platform.staff.view')->name('staff.index');
+    });
+});

@@ -464,6 +464,17 @@ check("a 2FA challenge works once", r.status_code == 410, r.status_code)
 r = call("DELETE", "/v1/auth/two-factor", T["token"], body={"password": "Probe-pass-123", "code": "000000"})
 check("turning 2FA off needs a valid code", r.status_code == 422, r.status_code)
 
+# ---------------- platform administration (ADR 0013)
+ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v1/admin/staff"),
+                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session")]
+for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
+    statuses = {f"{m} {path}": call(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
+    check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)
+r = call("POST", "/v1/admin/session", body={"email": A["email"], "password": "Probe-pass-123", "code": "123456"})
+check("a seller's real password at admin sign-in gets the same 422 as anything else", r.status_code == 422 and "invalid-credentials" in r.text, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/admin/session", body={"email": "nobody@probe.test", "password": "x", "code": "123456"})
+check("admin sign-in doesn't reveal whether an account exists", r.status_code == 422 and "invalid-credentials" in r.text, r.status_code)
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

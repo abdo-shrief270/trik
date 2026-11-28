@@ -28,6 +28,8 @@ tags:
   description: 'Refusal risk (#115): a score 0–100 per order from the seller''s own data only (the customer''s history with this seller and the order itself), from explainable rules whose points sum to the score. Scored on creation and edits, and when one of the customer''s orders ends. Also on `Order.risk_score`, which the board filters on (`min_risk`).'
 - name: Analytics
   description: 'Pilot results (#345): before vs after Trik per seller, from the cash-on-delivery orders'' own statuses (which follow the store). The baseline is the orders placed in the days before go-live (90 by default, what the store backfill imports); go-live is the date the seller sets, or the first WhatsApp confirmation. Days are Cairo days.'
+- name: Admin
+  description: Platform administration for Trik staff (ADR 0013). Served to admin.trik.chat behind Cloudflare Access.
 paths:
   /auth/register:
     post:
@@ -3685,6 +3687,227 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /admin/session:
+    post:
+      operationId: adminSignIn
+      summary: Admin sign-in
+      tags:
+      - Admin
+      security: []
+      description: Email, password and a code from the authenticator app (staff must have two-step sign-in on). Every failure answers the same 422 `invalid-credentials`. 5 tries per email per 15 minutes. Signing in counts as a step-up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              - code
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '201':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - token
+                    - expires_at
+                    - staff
+                    properties:
+                      token:
+                        type: string
+                      expires_at:
+                        type: string
+                        format: date-time
+                      staff:
+                        $ref: '#/components/schemas/Staff'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      operationId: adminSignOut
+      summary: Admin sign-out
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      responses:
+        '204':
+          description: Signed out
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+  /admin/me:
+    get:
+      operationId: adminMe
+      summary: The signed-in staff member
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      responses:
+        '200':
+          description: Staff
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Staff'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+  /admin/step-up:
+    post:
+      operationId: adminStepUp
+      summary: Step up with a fresh code
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      description: Sensitive admin actions answer 401 `step-up-required` unless a code from the authenticator app was given in the last 10 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+      responses:
+        '200':
+          description: Stepped up
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - valid_until
+                    properties:
+                      valid_until:
+                        type: string
+                        format: date-time
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /admin/audit:
+    get:
+      operationId: adminAudit
+      summary: The platform audit log
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.audit.view
+      description: Every admin request and action, newest first (ADR 0013 §7). Append-only. Requires `platform.audit.view`.
+      parameters:
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: staff_user_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: action
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminAuditEvent'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/staff:
+    get:
+      operationId: adminStaff
+      summary: Platform staff
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.staff.view
+      description: Active staff and their roles. Granted and revoked only with `php artisan trik:staff` on the server. Requires `platform.staff.view`.
+      responses:
+        '200':
+          description: Staff
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -3696,6 +3919,10 @@ components:
       in: cookie
       name: trik_session
       description: 'Web app: Sanctum session after GET /sanctum/csrf-cookie and /auth/login.'
+    adminBearer:
+      type: http
+      scheme: bearer
+      description: An admin session token from POST /admin/session (works only on /admin, 8 hours at most, 30 idle minutes). Every admin request also needs the Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`) in production.
   parameters:
     WorkspaceId:
       in: header
@@ -5412,3 +5639,85 @@ components:
         expires_at:
           type: string
           format: date-time
+    Staff:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - role
+      - permissions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - owner
+          - admin
+          - support
+          - engineer
+          - finance
+        permissions:
+          type: array
+          items:
+            type: string
+          description: The `platform.*` permissions of the role.
+    AdminAuditEvent:
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - action
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        staff_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        action:
+          type: string
+        target:
+          type:
+          - object
+          - 'null'
+          properties:
+            type:
+              type: string
+            id:
+              type: string
+        workspace_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        organization_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reason:
+          type:
+          - string
+          - 'null'
+        request:
+          type: object
+          additionalProperties: true
+        data:
+          type: object
+          additionalProperties: true

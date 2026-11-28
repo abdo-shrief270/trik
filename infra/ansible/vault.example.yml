@@ -52,3 +52,8 @@ origin_cert_pem: |
 origin_cert_key: |
   -----BEGIN PRIVATE KEY-----
   -----END PRIVATE KEY-----
+
+# Platform administration (ADR 0013, docs/runbooks/admin.md): the Cloudflare Access application in front of the admin
+# area. Empty = no admin access in production.
+platform_access_team_domain: ""   # <team>.cloudflareaccess.com
+platform_access_aud: ""           # the Access application's AUD tag
