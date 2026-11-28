@@ -1,6 +1,6 @@
 # ADR 0013: Platform administration (superadmin): viewing, control, support, impersonation and maintenance
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Related:** ADR 0012 (organizations), #36 (2FA), #352 (backups), #175 (privacy policy), #330 (WhatsApp onboarding), epic `epic-platform-admin`
 
