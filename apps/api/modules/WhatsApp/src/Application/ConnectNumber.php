@@ -23,14 +23,19 @@ final class ConnectNumber
     public function handle(Provider $provider, string $externalId, array $credentials, ?string $wabaId = null, ?string $displayPhoneNumber = null): WhatsAppNumber
     {
         return DB::transaction(function () use ($provider, $externalId, $credentials, $wabaId, $displayPhoneNumber): WhatsAppNumber {
-            $number = WhatsAppNumber::query()->create([
-                'provider' => $provider,
-                'external_id' => $externalId,
+            $attributes = [
                 'waba_id' => $wabaId,
                 'display_phone_number' => $displayPhoneNumber,
                 'credentials' => [...$credentials, 'webhook_secret' => Str::random(48)],
                 'status' => 'active',
-            ]);
+            ];
+            // connecting a number this workspace disconnected brings it back, with its history (DisconnectNumber)
+            $number = WhatsAppNumber::query()->where('provider', $provider)->where('external_id', $externalId)->lockForUpdate()->first();
+            if ($number !== null) {
+                $number->forceFill($attributes)->save();
+            } else {
+                $number = WhatsAppNumber::query()->create(['provider' => $provider, 'external_id' => $externalId, ...$attributes]);
+            }
 
             $adapter = $this->providers->for($number->toConnected());
 

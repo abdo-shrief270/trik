@@ -428,6 +428,14 @@ check("the invited address signs up into the workspace with the offered role onl
 r = call("POST", f"/v1/invitations/{INV_TOKEN}/accept", r.json().get("token") if r.status_code == 201 else None)
 check("an invitation link works once", r.status_code == 409, r.status_code)
 
+# ---------------- disconnecting WhatsApp numbers
+r = call("DELETE", f"/v1/whatsapp/numbers/{NA}", B["token"], B["ws"])
+check("another workspace cannot disconnect a number (IDOR)", r.status_code == 404, r.status_code)
+r = call("DELETE", f"/v1/whatsapp/numbers/{NA}", AGENT["token"], A["ws"])
+check("an agent cannot disconnect a number", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/whatsapp/numbers", B["token"], B["ws"], {"provider": "fake", "external_id": sql(f"select external_id from whatsapp_numbers where id = '{NA}'"), "credentials": {"api_key": "k"}})
+check("connecting another workspace's number is a clean conflict, not a takeover", r.status_code == 409 and "workspace" not in r.text.lower().replace("trik workspace", ""), f"{r.status_code} {r.text[:120]}")
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))
