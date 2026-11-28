@@ -51,6 +51,8 @@ const fmt = (iso: string | null | undefined) =>
       </dl>
     </section>
 
+    <TwoFactorSection />
+
     <section class="mt-6 rounded-2xl border border-line bg-white p-6" aria-labelledby="lang">
       <h2 id="lang" class="text-lg font-bold">{{ t('settings.language') }}</h2>
       <div class="mt-5 max-w-xs"><UiSelect v-model="language" :label="t('settings.languageLabel')" :options="languages" /></div>

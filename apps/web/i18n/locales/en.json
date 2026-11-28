@@ -913,5 +913,54 @@
       "invitation-not-found": "This link doesn't work. Ask for a new invitation.",
       "invitation-invalid": "This invitation isn't for this email address, or it has expired."
     }
+  },
+  "twoFactor": {
+    "title": "Two-step sign-in",
+    "on": "On",
+    "off": "Off",
+    "subOff": "After your password, Trik asks for a code from an authenticator app on your phone. Someone with your password alone can't get in.",
+    "subOn": "Signing in needs your password and a code from your authenticator app.",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "newCodes": "New recovery codes",
+    "titles": {
+      "enable": "Turn on two-step sign-in",
+      "regenerate": "New recovery codes",
+      "disable": "Turn off two-step sign-in"
+    },
+    "passwordIntro": {
+      "enable": "Confirm your password to start.",
+      "regenerate": "Confirm your password. Your old recovery codes will stop working.",
+      "disable": "Confirm your password and enter a code from your app (or a recovery code)."
+    },
+    "continue": "Continue",
+    "verify": "Verify",
+    "scan1": "Open an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…) and scan this code.",
+    "scan2": "Enter the 6-digit code the app shows.",
+    "qrLabel": "QR code to scan with your authenticator app",
+    "cantScan": "Can't scan it?",
+    "typeKey": "Add an account by hand in the app and type this key:",
+    "code": "6-digit code",
+    "codeHint": "From your authenticator app. A new one every 30 seconds.",
+    "codeOrRecovery": "Code from your app, or a recovery code",
+    "codesIntro": "Save these recovery codes somewhere safe. Each one works once, if you lose your phone. You won't see them again.",
+    "copy": "Copy",
+    "copied": "Recovery codes copied.",
+    "download": "Download",
+    "saved": "I've saved them",
+    "turnedOn": "Two-step sign-in is on.",
+    "turnedOff": "Two-step sign-in is off.",
+    "stepTitle": "Two-step sign-in",
+    "recoveryHint": "Enter one of the recovery codes you saved. Each works once.",
+    "recoveryCode": "Recovery code",
+    "useRecovery": "Use a recovery code",
+    "useApp": "Use the app instead",
+    "back": "Back",
+    "errors": {
+      "wrongCode": "That code isn't right. Try the newest code from your app.",
+      "wrongPassword": "That password isn't right.",
+      "expired": "That took too long, or too many tries. Sign in again.",
+      "locked": "Too many wrong codes. Wait 15 minutes and try again."
+    }
   }
 }

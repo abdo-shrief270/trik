@@ -39,8 +39,20 @@ export const useSessionStore = defineStore('session', {
       }
     },
 
-    async signIn(email: string, password: string): Promise<void> {
-      await call(useApi().POST('/auth/login', { body: { email, password } }), { quiet401: true })
+    /**
+     * The password step. With two-step sign-in on, nothing is signed in yet: returns the challenge to finish with a
+     * code (completeTwoFactor).
+     */
+    async signIn(email: string, password: string): Promise<{ challenge: string } | null> {
+      const res = await call(useApi().POST('/auth/login', { body: { email, password } }), { quiet401: true })
+      if ('challenge' in res && res.challenge) return { challenge: res.challenge }
+      await this.load()
+      return null
+    },
+
+    /** The code step: a code from the authenticator app, or a recovery code. */
+    async completeTwoFactor(challenge: string, code: string): Promise<void> {
+      await call(useApi().POST('/auth/two-factor/challenge', { body: { challenge, code } }), { quiet401: true })
       await this.load()
     },
 
