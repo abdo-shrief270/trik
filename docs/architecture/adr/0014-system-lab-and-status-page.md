@@ -76,10 +76,10 @@ The Lab sits next to the System health screen (ADR 0013 §8):
 
 The same component checks feed the status page.
 
-### 5. The public status page (status.trik.chat)
+### 5. The public status page (status.trikhq.cloud)
 
 **It runs outside the Trik server:**
-- a **Cloudflare Worker** on `status.trik.chat`, with its state in **Workers KV**;
+- a **Cloudflare Worker** on `status.trikhq.cloud`, with its state in **D1**;
 - if the server is down, the page still loads, and it says the server is down.
 
 **What it checks:**
@@ -110,6 +110,12 @@ The same component checks feed the status page.
 **The page:** server-rendered by the Worker (no client framework), Arabic and English, the Trik brand, cacheable for 30 seconds. It never shows internal details (no error messages or hostnames), only states and staff-written text.
 
 **Deploying:** `services/status-worker` (TypeScript, Wrangler), deployed by a GitHub Action with a Cloudflare API token scoped to Workers on the trik.chat zone. DNS `status` is a Worker route.
+
+**Amended 2026-11-29** (plan 3 in `docs/plan/hq`):
+- **Where it lives:** `status.trikhq.cloud`, the only public name on trikhq.cloud. A second Cloudflare Access application on it, with a Bypass policy, lets everyone in; `trikhq.cloud` and `*.trikhq.cloud` stay staff-only.
+- **The page:** a Vue 3 SPA served by the Worker.
+- **History:** kept in D1 instead of KV.
+- **Staff sign-in:** with passkeys or hardware keys, because the domain is now public.
 
 ## Phases
 

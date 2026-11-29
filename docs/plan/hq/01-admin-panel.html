@@ -48,7 +48,7 @@
     <div class="card"><h4>Tenancy is never weakened</h4>Cross-tenant reads go only through narrow, metadata-only database functions. Row-level security stays as it is.</div>
     <div class="card"><h4>New: a single-page app only</h4>A Vue 3 / Nuxt 4 SPA (<code>ssr: false</code>), built to static files and served by Caddy. Laravel stays API-only: no Blade, Livewire, Filament or server-rendered pages.</div>
     <div class="card"><h4>New: one shared design system</h4>The panel extends the seller app's UI layer (tokens, components, icons). Staff screens look like Trik, with a different shell so they are never mistaken for a seller's.</div>
-    <div class="card"><h4>New: nothing the owner owns is visible</h4>trikhq.cloud has WHOIS privacy, is proxied by Cloudflare and is <code>noindex</code>. Nothing on trik.chat links to it.</div>
+    <div class="card"><h4>New: one public name, the rest locked</h4>trikhq.cloud has WHOIS privacy and is proxied by Cloudflare. Its only public page is <b>status.trikhq.cloud</b> (plan 3). The apex and every other subdomain sit behind Cloudflare Access, and HQ pages are <code>noindex</code>.</div>
   </div>
 </section>
 
@@ -296,7 +296,7 @@
   <table class="doc">
     <tr><th style="width:42mm">Threat</th><th>Control</th><th style="width:38mm">Test</th></tr>
     <tr><td>Reaching the panel or API without Cloudflare</td><td>The origin firewall lets only Cloudflare's IPs reach 443. The API verifies the Access JWT (RS256, audience, issuer, and email bound to the staff member) and fails closed in production.</td><td>Pest: forged, expired and wrong-audience JWTs; probe: no JWT gives 404</td></tr>
-    <tr><td>A phished staff password</td><td>Access also asks for the staff email's one-time PIN (later: a hardware key). Then the Trik password, then an authenticator code. Failures all look the same and are rate-limited.</td><td>Pest: each factor alone is refused</td></tr>
+    <tr><td>A phished staff password (more likely now that the status page names trikhq.cloud)</td><td>Access with <b>passkeys or hardware keys</b> for staff (phishing-resistant), the email PIN only as a fallback. Then the Trik password, then an authenticator code. Failures all look the same and are rate-limited.</td><td>Pest: each factor alone is refused</td></tr>
     <tr><td>A stolen session (laptop or XSS)</td><td>A <code>sessionStorage</code> token: 30 min idle, 8 h maximum, bound to the Access email. Step-up for changes. Revoked when the staff member is revoked or loses 2FA.</td><td>Pest: idle expiry, revocation, a swapped identity</td></tr>
     <tr><td>XSS in the panel</td><td>Strict CSP (<code>default-src 'self'</code>, no inline script, <code>connect-src 'self'</code>, <code>frame-ancestors 'none'</code>). Vue escaping, and <code>v-html</code> forbidden by lint. Trusted Types where supported.</td><td>Lint rule; probe: CSP header; ZAP baseline scan</td></tr>
     <tr><td>Privilege escalation</td><td>Every route declares <code>can:platform.*</code>, and the coverage test fails without it. The grant ceiling applies. Staff are granted only by the CLI.</td><td>OpenApiCoverageTest; Pest role matrix</td></tr>

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Trik: the status page. Plan</title>
+<title>Trik: the status page (status.trikhq.cloud). Plan</title>
 <link rel="stylesheet" href="assets/plan.css">
 </head>
 <body>
 
 <div class="cover">
   <div class="brand"><i></i>Trik Status</div>
-  <div class="domain">status.trik.chat</div>
+  <div class="domain">status.trikhq.cloud</div>
   <div class="kicker">Plan · 3 of 5</div>
   <h1>The status page</h1>
   <p class="lede">An honest, always-up page that tells sellers whether Trik is working: each part of the product, 90 days of history, incidents and planned maintenance. It keeps working when Trik's server doesn't.</p>
@@ -52,7 +52,7 @@
   <h2><span class="n">2</span>How it works</h2>
   <div class="flow"><span class="d">Cron Trigger · every minute</span><em>→</em><span>Worker probes<br><span class="small">trik.chat · app · api/readyz</span></span><em>+</em><span>GET api.trik.chat/v1/status<br><span class="small">component health, incidents</span></span><em>→</em><span>D1: minute states</span></div>
   <div class="flow"><span class="d">Second vantage point</span><em>→</em><span>KVM 1 (another server) probes too<br><span class="small">signed POST, HMAC</span></span><em>→</em><span>Worker: an outage needs both to agree</span></div>
-  <div class="flow"><span class="d">Seller</span><em>→</em><span>status.trik.chat (Cloudflare cache 30 s)</span><em>→</em><span>Vue SPA</span><em>→</em><span>/api/summary.json · /api/history.json · /api/incidents/:id.json</span></div>
+  <div class="flow"><span class="d">Seller</span><em>→</em><span>status.trikhq.cloud (Cloudflare cache 30 s)</span><em>→</em><span>Vue SPA</span><em>→</em><span>/api/summary.json · /api/history.json · /api/incidents/:id.json</span></div>
   <table class="doc">
     <tr><th style="width:38mm">Piece</th><th>Decision</th></tr>
     <tr><td>Worker</td><td><code>services/status-worker</code> (TypeScript, Wrangler). One Worker serves the static SPA (Workers static assets), the JSON API and the Cron Trigger. There is no server to keep up.</td></tr>
@@ -60,7 +60,7 @@
     <tr><td><code>/v1/status</code> (API)</td><td>Public, cached 15 s, computed from health checks: webhook intake backlog, send failure rate, store sync lag, queue lag, real-time health and mail. It also carries published incidents and maintenance. Lab and HQ workspaces are excluded.</td></tr>
     <tr><td>Incidents</td><td>Written in Trik HQ (<code>platform.incidents.manage</code>), stored in the API database, served by <code>/v1/status</code>. The Worker keeps its last copy, so incidents still show when the API is down. Staff can also post an update straight to the Worker (a signed, audited request) when the API is unreachable.</td></tr>
     <tr><td>Two vantage points</td><td>Cloudflare's network, plus a probe from KVM 1 (signed with HMAC, timestamped, with replay protection). A component is shown as an outage only when both see it, or when one sees it for 3 minutes. This avoids false alarms from one bad network path.</td></tr>
-    <tr><td>Deploy</td><td>A GitHub Action with a Cloudflare API token scoped to this Worker and this D1 database only. DNS: <code>status</code> as a Worker custom domain on trik.chat.</td></tr>
+    <tr><td>Deploy</td><td>A GitHub Action with a Cloudflare API token scoped to this Worker and this D1 database only. Domain: <b>status.trikhq.cloud</b>, a Worker custom domain in the trikhq.cloud zone. It is the <b>only public name</b> on trikhq.cloud: Cloudflare Access protects <code>trikhq.cloud</code> and <code>*.trikhq.cloud</code> for staff, and a second Access application on <code>status.trikhq.cloud</code> with a <b>Bypass</b> policy lets everyone in (the most specific hostname wins).</td></tr>
   </table>
 </section>
 
@@ -100,7 +100,7 @@
   <div class="grid2">
     <figure class="sample" style="margin-top:0">
       <div class="frame status-page">
-        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> status.trik.chat</div></div>
+        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> status.trikhq.cloud</div></div>
         <div class="sp-head"><div class="logo"><i></i>Trik Status</div><span style="flex:1"></span><span class="small" style="color:var(--mist)">عربي · Subscribe</span></div>
         <div class="sp-body">
           <div class="sp-ok"><span class="dot"></span>All systems operational</div>
@@ -117,7 +117,7 @@
     </figure>
     <figure class="sample" style="margin-top:0">
       <div class="frame status-page">
-        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> status.trik.chat</div></div>
+        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> status.trikhq.cloud</div></div>
         <div class="sp-head"><div class="logo"><i></i>Trik Status</div></div>
         <div class="sp-body">
           <div class="sp-ok deg"><span class="dot warn"></span>Some systems are degraded</div>
@@ -171,7 +171,7 @@
   <div class="grid2">
     <figure class="sample">
       <div class="frame status-page rtl" style="max-width:70mm">
-        <div class="chrome" style="direction:ltr"><i></i><i></i><i></i><div class="url">status.trik.chat/ar</div></div>
+        <div class="chrome" style="direction:ltr"><i></i><i></i><i></i><div class="url">status.trikhq.cloud/ar</div></div>
         <div class="sp-head"><div class="logo" style="font-family:var(--arabic)"><i></i>حالة تريك</div></div>
         <div class="sp-body">
           <div class="sp-ok" style="font-family:var(--arabic)"><span class="dot"></span>كل الأنظمة شغالة</div>
@@ -224,6 +224,7 @@
     <tr><td>Floods</td><td>Pages and JSON are served from Cloudflare's cache (30 s, stale-while-revalidate). The origin is the Worker, never Trik's server. <code>/v1/status</code> is cached 15 s, so the API sees at most 4 requests a minute.</td><td>k6: 50k requests/min, cache hit &gt; 99%</td></tr>
     <tr><td>A spoofed second prober</td><td>HMAC-SHA256 over the body and timestamp, ±60 s window, nonce stored for 5 min. Outage only when both agree, or one for 3 min.</td><td>Worker tests: replay, skew</td></tr>
     <tr><td>Subscriber abuse</td><td>Double opt-in, rate limits per IP and per address, unsubscribe in every email, addresses kept only for this purpose and deleted on request.</td><td>Worker tests</td></tr>
+    <tr><td>Exposing the HQ domain</td><td>A public page names trikhq.cloud, so staff become phishing targets ("trikhq.cloud sign-in" look-alikes). Mitigations: staff sign in through Access with <b>passkeys or hardware keys</b> (phishing-resistant), staff are trained to sign in only through bookmarks, and the status page never links to HQ. Access stays on the apex and every other subdomain: a request for any other name is refused before it reaches the server.</td><td>Probe: <code>trikhq.cloud</code> and a random subdomain answer with Access's login, and <code>status.trikhq.cloud</code> answers 200 without it</td></tr>
     <tr><td>Domain takeover</td><td>The custom domain is bound to the Worker and DNS is in Cloudflare. No dangling CNAMEs are allowed (CI checks the DNS export).</td><td>Runbook check</td></tr>
   </table>
 
@@ -249,7 +250,7 @@
     <li>Arabic and English, RTL, keyboard and screen-reader pass. Lighthouse ≥ 95 on every category.</li>
   </ul>
   <div class="flow"><span class="d">S1 Status API + incidents</span><em>→</em><span>S2 The page</span><em>→</em><span>S3 Second vantage point</span><em>→</em><span>S4 Subscriptions</span><em>→</em><span>S5 Automation</span></div>
-  <footer class="doc-foot">Trik plan 3 of 5 · the status page · sources in <code>docs/plan/hq</code>. Amends ADR 0014 §5: the page is a Vue SPA (was: server-rendered by the Worker), and history is in D1 (was: KV).</footer>
+  <footer class="doc-foot">Trik plan 3 of 5 · the status page · sources in <code>docs/plan/hq</code>. Amends ADR 0014 §5: the page is a Vue SPA (was: server-rendered by the Worker), history is in D1 (was: KV), and it lives at status.trikhq.cloud (was: status.trik.chat).</footer>
 </section>
 
 </body>

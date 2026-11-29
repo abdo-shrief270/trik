@@ -17,9 +17,11 @@ The admin panel lives on its **own domain**, **trikhq.cloud**, separate from tri
 ### Cloudflare Access
 
 1. **Create the application.** Cloudflare dashboard → **Zero Trust** (free up to 50 users) → **Access → Applications → Add → Self-hosted**:
-   - application domain: `trikhq.cloud` (the whole domain: the panel and its API);
+   - application domains: `trikhq.cloud` **and** `*.trikhq.cloud` (the panel, its API, and any other name: all staff-only);
    - **policy:** *Allow*, **Emails** = each staff member's email, one by one (not a whole domain);
    - session duration: 8 hours.
+   - **Then a second application, for the public status page:** **Add → Self-hosted**, domain `status.trikhq.cloud`, policy action **Bypass**, include **Everyone**. Access applies the most specific hostname, so only this name is public.
+   - **Staff sign-in method:** under **Settings → Authentication**, turn on passkeys (or a hardware-key identity provider) and use them for staff. The email PIN stays as a fallback only.
 2. **Copy two values.** From the application's **Overview**, copy the **Application Audience (AUD) tag**. From **Settings → Custom pages**, copy your team domain (`<team>.cloudflareaccess.com`).
 3. **Put them in the vault:** `ansible-vault edit vault.yml`, then set:
    - `platform_access_team_domain: <team>.cloudflareaccess.com`
