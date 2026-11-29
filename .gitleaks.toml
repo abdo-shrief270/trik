@@ -1,0 +1,30 @@
+# Secret scanning (plan 5). The default rules, plus an allow-list for test fixtures, on the generic rule only: test
+# passwords and the dummy secrets CI's test steps use. Every specific detector (GitHub, Stripe, AWS, private keys…)
+# still fires everywhere, tests included. Each entry was checked to be a fixture (2026-11-29). Never allow-list a real
+# secret: it belongs in the vault, and if one is ever committed it must be rotated.
+title = "Trik gitleaks config"
+
+[extend]
+useDefault = true
+
+# Extends the default `generic-api-key` rule with allow-lists (the rule itself is unchanged).
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Test suites and the security probe script: fixture passwords"
+paths = [
+  '''^tests/''',
+  '''^apps/api/tests/''',
+  '''^apps/api/modules/[A-Za-z]+/tests/''',
+  '''^apps/(web|admin|landing)/tests/''',
+]
+
+[[rules.allowlists]]
+description = "CI test environments use clearly named dummy secrets"
+regexTarget = "match"
+regexes = [
+  '''(?i)probe-[a-z0-9-]*secret[a-z0-9-]*''',
+  '''(?i)test-[a-z0-9-]*secret[a-z0-9-]*''',
+  '''(?i)ci-[a-z0-9-]*secret[a-z0-9-]*''',
+]
