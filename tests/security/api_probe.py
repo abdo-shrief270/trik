@@ -463,6 +463,18 @@ r = call("POST", "/v1/auth/two-factor/challenge", body={"challenge": CH, "code":
 check("a 2FA challenge works once", r.status_code == 410, r.status_code)
 r = call("DELETE", "/v1/auth/two-factor", T["token"], body={"password": "Probe-pass-123", "code": "000000"})
 check("turning 2FA off needs a valid code", r.status_code == 422, r.status_code)
+# ---------------- real-time connection tokens (#98)
+r = call("POST", "/v1/realtime/token", B["token"], A["ws"])
+check("cannot get a real-time token for another workspace", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/realtime/token", B["token"], B["ws"], {"channels": [f"inbox:{A['ws']}", "inbox:*"], "sub": A["id"]})
+if r.status_code == 200:
+    j = r.json()["data"]
+    import base64 as _b64
+    claims = json.loads(_b64.urlsafe_b64decode(j["token"].split(".")[1] + "=="))
+    check("a real-time token only names your own channels (forged fields ignored)",
+          claims["sub"] == B["id"] and sorted(claims["channels"]) == sorted([f"user:{B['id']}", f"inbox:{B['ws']}"]), claims)
+else:
+    check("real-time tokens are refused cleanly when not configured", r.status_code == 503, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})

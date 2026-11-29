@@ -39,6 +39,8 @@ return [
     'centrifugo' => [
         'url' => env('CENTRIFUGO_API_URL'),
         'api_key' => env('CENTRIFUGO_API_KEY'),
+        // signs the connection tokens browsers connect with (the same secret as Centrifugo's); 32+ characters
+        'token_secret' => env('CENTRIFUGO_TOKEN_HMAC_SECRET'),
     ],
 
 ];
