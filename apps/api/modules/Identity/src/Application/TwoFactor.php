@@ -152,6 +152,28 @@ final class TwoFactor
         return $user;
     }
 
+    /** A code from the authenticator app only (no recovery codes), under the same one-use and per-account limits. */
+    public function verifyAppCode(User $user, string $code): bool
+    {
+        if (! $this->enabled($user)) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($user, $code): bool {
+            $fresh = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            return $this->limited($fresh, function () use ($fresh, $code): bool {
+                $step = Totp::verify((string) $fresh->two_factor_secret, $code, now()->getTimestamp(), $fresh->two_factor_last_step);
+                if ($step === null) {
+                    return false;
+                }
+                $fresh->forceFill(['two_factor_last_step' => $step])->save();
+
+                return true;
+            });
+        });
+    }
+
     /** A code from the app, or an unused recovery code (which is then spent). */
     private function verify(User $user, string $code): bool
     {

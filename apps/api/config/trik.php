@@ -23,6 +23,22 @@ return [
         'max_order_age_hours' => (int) env('CONFIRMATION_MAX_ORDER_AGE_HOURS', 48),
     ],
 
+    // Platform administration (ADR 0013). Cloudflare Access in front of the admin API: required in production
+    // (missing team or AUD there means no admin access at all), optional elsewhere.
+    'platform' => [
+        'access' => [
+            'required' => (bool) env('PLATFORM_ACCESS_REQUIRED', env('APP_ENV') === 'production'),
+            'team_domain' => env('PLATFORM_ACCESS_TEAM_DOMAIN'), // e.g. trik.cloudflareaccess.com
+            'aud' => env('PLATFORM_ACCESS_AUD'),                 // the Access application's AUD tag
+        ],
+        'session' => [
+            'idle_minutes' => (int) env('PLATFORM_SESSION_IDLE_MINUTES', 30),
+            'max_hours' => (int) env('PLATFORM_SESSION_MAX_HOURS', 8),
+            'step_up_minutes' => (int) env('PLATFORM_STEP_UP_MINUTES', 10),
+        ],
+        'audit_retention_months' => 24,
+    ],
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),
