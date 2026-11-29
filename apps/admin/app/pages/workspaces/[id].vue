@@ -16,6 +16,9 @@ const editing = ref<{ flag: Flag; to: boolean | null } | null>(null)
 const reason = ref('')
 const saving = ref(false)
 const notice = ref<string | null>(null)
+type Tab = 'summary' | 'timeline' | 'diagnostics'
+const tab = ref<Tab>('summary')
+const tabs = computed<Tab[]>(() => (session.can('platform.diagnostics.view') ? ['summary', 'timeline', 'diagnostics'] : ['summary', 'timeline']))
 
 async function load() {
   try {
@@ -67,6 +70,15 @@ const checklist = computed(() => (ws.value ? (['email', 'whatsapp', 'store', 'co
       </div>
       <p class="mt-1 text-sm text-muted">{{ ws.organization?.name }} · {{ t('workspace.created', { when: ago(ws.created_at) }) }}</p>
 
+      <div class="mt-6 flex gap-4 border-b border-line text-sm" role="tablist">
+        <button
+v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
+          class="-mb-px border-b-2 px-1 py-2" :class="tab === k ? 'border-indigo font-semibold' : 'border-transparent text-muted'" @click="tab = k">{{ t(`workspace.tabs.${k}`) }}</button>
+      </div>
+      <div v-if="tab === 'timeline'" class="mt-6"><WorkspaceTimeline :workspace-id="ws.id" /></div>
+      <div v-if="tab === 'diagnostics'" class="mt-6"><WorkspaceDiagnostics :workspace-id="ws.id" /></div>
+
+      <template v-if="tab === 'summary'">
       <div class="mt-6 grid gap-4 lg:grid-cols-3">
         <section class="rounded-2xl border border-line bg-white p-5">
           <h2 class="font-display text-lg font-bold">{{ t('workspace.checklist') }}</h2>
@@ -169,6 +181,7 @@ const checklist = computed(() => (ws.value ? (['email', 'whatsapp', 'store', 'co
           </ul>
         </section>
       </div>
+      </template>
     </template>
   </div>
 </template>

@@ -498,7 +498,8 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("POST", f"/v1/admin/lab/loads/{uuid.uuid4()}/stop"),
                 # viewing and flags (#419, #420, #422)
                 ("GET", "/v1/admin/overview"), ("GET", "/v1/admin/workspaces"), ("GET", f"/v1/admin/workspaces/{A['ws']}"),
-                ("PUT", f"/v1/admin/workspaces/{A['ws']}/features/commerce"), ("GET", "/v1/admin/users"), ("GET", f"/v1/admin/users/{A['id']}")]
+                ("PUT", f"/v1/admin/workspaces/{A['ws']}/features/commerce"), ("GET", "/v1/admin/users"), ("GET", f"/v1/admin/users/{A['id']}"),
+                ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics")]
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": call(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)

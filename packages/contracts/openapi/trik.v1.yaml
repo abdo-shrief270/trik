@@ -4839,6 +4839,78 @@ paths:
           description: '`admin-session-expired`, or `step-up-required` where noted.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/timeline:
+    get:
+      operationId: adminWorkspaceTimeline
+      summary: What happened in a workspace
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: 'Up to 300 events, newest first: milestones (created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation), problems per Cairo day (send failures by Meta code, failed confirmations, store webhook errors; 30 days), team events from the workspace audit log and staff actions from the platform audit log (with their reason). Actions and ids only. #421.'
+      responses:
+        '200':
+          description: The timeline
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminTimelineEvent'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown workspace.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/diagnostics:
+    get:
+      operationId: adminWorkspaceDiagnostics
+      summary: Diagnostics for a workspace
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.diagnostics.view
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: 'Per number, the last 50 sends: status, type, template name, Meta error code, attempts, recipient **masked**, never the text. Per store, the last 50 problem deliveries (errors, skips, stuck): topic, outcome, attempts, the error cut to 200 characters, never the payload. Failed and escalated confirmation runs (30 days). Number quality and template review status are not stored by Trik (the provider holds them). #421.'
+      responses:
+        '200':
+          description: Diagnostics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminDiagnostics'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown workspace.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -7945,3 +8017,187 @@ components:
       - stores_active
       - webhook_backlog
       - workspaces
+    AdminTimelineEvent:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          description: workspace.created, owner.signed_up, number.connected, number.disconnected, store.connected, store.uninstalled, store.backfill, order.first, confirmation.first, confirmation.failed, messages.failed, store.problems, team.<workspace audit action>, staff.<platform audit action>
+        detail:
+          type: object
+          additionalProperties: true
+          description: Ids, counts, codes and statuses. Never audit `data`, customer content or secrets.
+      required:
+      - at
+      - kind
+      - detail
+    AdminSend:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        status:
+          type: string
+        type:
+          type: string
+        template:
+          type:
+          - string
+          - 'null'
+        error_code:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: integer
+        recipient:
+          type: string
+          description: 'Masked: +2010•• ••• 678.'
+      required:
+      - at
+      - status
+      - type
+      - recipient
+    AdminStoreProblem:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        topic:
+          type: string
+        outcome:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: integer
+        processed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: The last error, cut to 200 characters. Never the payload.
+        stuck:
+          type: boolean
+      required:
+      - at
+      - topic
+      - attempts
+      - stuck
+    AdminConfirmationProblem:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        order_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - failed
+          - escalated
+        outcome:
+          type:
+          - string
+          - 'null'
+        messages_sent:
+          type: integer
+        reminders_sent:
+          type: integer
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - at
+      - order_id
+      - status
+      - messages_sent
+      - reminders_sent
+    AdminDiagnostics:
+      type: object
+      properties:
+        numbers:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              display_phone_number:
+                type:
+                - string
+                - 'null'
+              provider:
+                type: string
+              status:
+                type: string
+              last_webhook_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              sends:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminSend'
+            required:
+            - id
+            - provider
+            - status
+            - sends
+        stores:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              platform:
+                type: string
+              shop_domain:
+                type: string
+              status:
+                type: string
+              last_webhook_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              problems:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminStoreProblem'
+            required:
+            - id
+            - platform
+            - shop_domain
+            - status
+            - problems
+        confirmation_problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminConfirmationProblem'
+        confirmations_30d:
+          type: object
+          additionalProperties:
+            type: integer
+      required:
+      - numbers
+      - stores
+      - confirmation_problems
+      - confirmations_30d

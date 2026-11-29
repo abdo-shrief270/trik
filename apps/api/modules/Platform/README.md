@@ -58,6 +58,19 @@ It's **append-only**:
 - **What never comes back:** message bodies, customer names, phones or addresses, credentials, secrets. Tests check this against a real customer message and a real provider credential.
 - **Lab workspaces and lab numbers are left out** of every figure.
 
+**Timeline and diagnostics (#421):**
+- **`GET /admin/workspaces/{id}/timeline`** (`platform.workspaces.view`): up to 300 events, newest first.
+  - Milestones: created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation.
+  - Problems per Cairo day: send failures by Meta code, failed confirmations, store webhook errors.
+  - Team events from the workspace audit log, and staff actions from the platform audit log, with their reason.
+  - Actions and ids only, never the audit `data`.
+- **`GET /admin/workspaces/{id}/diagnostics`** (`platform.diagnostics.view`):
+  - per number, the last 50 sends: status, template, Meta code, recipient masked (`+2010•• ••• 678`), never the text;
+  - per store, the last 50 problem deliveries: topic, outcome, attempts, the error cut to 200 characters, never the payload;
+  - failed and escalated confirmations.
+- **How it reads:** from `admin_workspace_timeline`, `admin_number_sends`, `admin_store_problems` and `admin_confirmation_problems`, which check that a number or store belongs to the workspace asked about.
+- **Not stored by Trik:** number quality rating and template review status. The provider holds them.
+
 **Feature flags:**
 - **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the default) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after.
 - **How a feature is decided (`App\Support\Features\Features`):** an override in `workspace_features` wins, then System Lab workspaces get everything, then config `trik.features.*`.

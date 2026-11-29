@@ -106,6 +106,11 @@ final class WorkspaceDirectory
         ];
     }
 
+    public function exists(string $id): bool
+    {
+        return DB::table('workspaces')->where('id', $id)->exists();
+    }
+
     /** @return array<string, mixed>|null */
     public function find(string $id): ?array
     {
