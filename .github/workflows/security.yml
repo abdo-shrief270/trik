@@ -1,0 +1,77 @@
+# Security gates (plan 5): secrets, vulnerable dependencies, and a software bill of materials.
+# Runs on every pull request and on main, and weekly (new advisories appear without any change here).
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1" # Monday 06:00 Cairo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # the whole history: a secret removed later is still leaked
+      - name: Scan every commit
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 \
+            git /repo --no-banner --redact --log-opts="--all" --config /repo/.gitleaks.toml --exit-code 1
+
+  dependencies:
+    name: Vulnerable dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.5", tools: composer:v2, coverage: none }
+      - name: PHP (composer audit, from the lockfile)
+        working-directory: apps/api
+        run: composer audit --locked --abandoned=report
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: apps/web/package.json }
+      - name: JavaScript (pnpm audit, high and critical fail)
+        run: |
+          status=0
+          for app in apps/web apps/landing apps/admin; do
+            [ -f "$app/pnpm-lock.yaml" ] || continue
+            echo "::group::$app"
+            (cd "$app" && pnpm audit --audit-level=high) || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+      - uses: actions/setup-go@v7
+        with: { go-version-file: services/webhook-intake/go.mod } # the services share one Go version
+      - name: Go (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          for svc in services/*/; do
+            [ -f "$svc/go.mod" ] || continue
+            echo "::group::$svc"
+            (cd "$svc" && govulncheck ./...)
+            echo "::endgroup::"
+          done
+
+  sbom:
+    name: Software bill of materials
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate (syft, SPDX JSON)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" anchore/syft:v1.33.0 dir:/src -o spdx-json > sbom.spdx.json
+          echo "Packages: $(jq '.packages | length' sbom.spdx.json)"
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: sbom.spdx.json, retention-days: 90 }

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trik: the status page (status.trikhq.cloud). Plan</title>
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><i></i>Trik Status</div>
+  <div class="domain">status.trikhq.cloud</div>
+  <div class="kicker">Plan · 3 of 5</div>
+  <h1>The status page</h1>
+  <p class="lede">An honest, always-up page that tells sellers whether Trik is working: each part of the product, 90 days of history, incidents and planned maintenance. It keeps working when Trik's server doesn't.</p>
+  <div class="meta">
+    <div><b>Status</b>Proposed, hardened from ADR 0014 §5</div>
+    <div><b>Date</b>29 November 2026</div>
+    <div><b>Front end</b>Vue 3 SPA (Vite), static</div>
+    <div><b>Runs on</b>Cloudflare Workers + D1</div>
+    <div><b>Written in</b>Trik HQ (incidents)</div>
+    <div><b>Issues</b>#440, #441</div>
+  </div>
+</div>
+
+<section>
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li><b>1</b>Principles</li>
+    <li><b>2</b>How it works</li>
+    <li><b>3</b>Components and how their state is decided</li>
+    <li><b>4</b>Features by phase</li>
+    <li><b>5</b>UI samples</li>
+    <li><b>6</b>UX and writing rules</li>
+    <li><b>7</b>Security hardening</li>
+    <li><b>8</b>Load and performance</li>
+    <li><b>9</b>Acceptance and rollout</li>
+  </ol>
+
+  <h2 style="margin-top:8mm"><span class="n">1</span>Principles</h2>
+  <div class="grid2">
+    <div class="card"><h4>Up when we're down</h4>The page, its data and its checks run on Cloudflare, not on Trik's server. If the server is down, the page loads and says so.</div>
+    <div class="card"><h4>Measured, not claimed</h4>States come from checks every minute, from outside (Cloudflare) and from inside (the API's own health), never from someone remembering to update it.</div>
+    <div class="card"><h4>Honest, in plain words</h4>Arabic and English. Written for sellers: "Confirmation messages are delayed", never "Redis latency".</div>
+    <div class="card"><h4>Nothing internal</h4>No hostnames, error messages, IPs, versions or customer names. Only states and staff-written text.</div>
+    <div class="card"><h4>A Vue SPA, static</h4>Vue 3 + Vite + vue-router + vue-i18n, built to static files and served by the Worker. The first view is prerendered so it shows before JavaScript loads, with a no-JavaScript summary.</div>
+    <div class="card"><h4>Real numbers only</h4>Lab workspaces (and the Trik HQ workspace) are excluded from every number that feeds a state.</div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">2</span>How it works</h2>
+  <div class="flow"><span class="d">Cron Trigger · every minute</span><em>→</em><span>Worker probes<br><span class="small">trik.chat · app · api/readyz</span></span><em>+</em><span>GET api.trik.chat/v1/status<br><span class="small">component health, incidents</span></span><em>→</em><span>D1: minute states</span></div>
+  <div class="flow"><span class="d">Second vantage point</span><em>→</em><span>KVM 1 (another server) probes too<br><span class="small">signed POST, HMAC</span></span><em>→</em><span>Worker: an outage needs both to agree</span></div>
+  <div class="flow"><span class="d">Seller</span><em>→</em><span>status.trikhq.cloud (Cloudflare cache 30 s)</span><em>→</em><span>Vue SPA</span><em>→</em><span>/api/summary.json · /api/history.json · /api/incidents/:id.json</span></div>
+  <table class="doc">
+    <tr><th style="width:38mm">Piece</th><th>Decision</th></tr>
+    <tr><td>Worker</td><td><code>services/status-worker</code> (TypeScript, Wrangler). One Worker serves the static SPA (Workers static assets), the JSON API and the Cron Trigger. There is no server to keep up.</td></tr>
+    <tr><td>Storage</td><td><b>D1</b> (SQLite) instead of KV, because history needs queries and KV is eventually consistent. Tables: <code>minute_state</code> (component, minute, state), <code>daily</code> (rollups for 90-day bars), <code>incidents</code> and <code>updates</code> (copies from the API). Raw minutes are kept 7 days, daily rollups 400 days.</td></tr>
+    <tr><td><code>/v1/status</code> (API)</td><td>Public, cached 15 s, computed from health checks: webhook intake backlog, send failure rate, store sync lag, queue lag, real-time health and mail. It also carries published incidents and maintenance. Lab and HQ workspaces are excluded.</td></tr>
+    <tr><td>Incidents</td><td>Written in Trik HQ (<code>platform.incidents.manage</code>), stored in the API database, served by <code>/v1/status</code>. The Worker keeps its last copy, so incidents still show when the API is down. Staff can also post an update straight to the Worker (a signed, audited request) when the API is unreachable.</td></tr>
+    <tr><td>Two vantage points</td><td>Cloudflare's network, plus a probe from KVM 1 (signed with HMAC, timestamped, with replay protection). A component is shown as an outage only when both see it, or when one sees it for 3 minutes. This avoids false alarms from one bad network path.</td></tr>
+    <tr><td>Deploy</td><td>A GitHub Action with a Cloudflare API token scoped to this Worker and this D1 database only. Domain: <b>status.trikhq.cloud</b>, a Worker custom domain in the trikhq.cloud zone. It is the <b>only public name</b> on trikhq.cloud: Cloudflare Access protects <code>trikhq.cloud</code> and <code>*.trikhq.cloud</code> for staff, and a second Access application on <code>status.trikhq.cloud</code> with a <b>Bypass</b> policy lets everyone in (the most specific hostname wins).</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">3</span>Components and how their state is decided</h2>
+  <p class="lead">Each minute, each component is <span class="b ok">operational</span>, <span class="b warn">degraded</span> or <span class="b bad">outage</span>, or <span class="b ind">maintenance</span> during a planned window.</p>
+  <table class="doc">
+    <tr><th style="width:36mm">Component</th><th>Degraded when</th><th>Outage when</th></tr>
+    <tr><td>Website (trik.chat)</td><td>Response &gt; 3 s</td><td>Not 200 from both vantage points</td></tr>
+    <tr><td>Web app (app.trik.chat)</td><td>Response &gt; 3 s</td><td>Not 200, or the app's JavaScript fails to load</td></tr>
+    <tr><td>API</td><td>p95 &gt; 1 s or 5xx &gt; 1% (5 min)</td><td><code>/readyz</code> fails (database or Redis down) or 5xx &gt; 10%</td></tr>
+    <tr><td>WhatsApp: receiving</td><td>Intake backlog oldest &gt; 60 s</td><td>Backlog oldest &gt; 5 min, or no deliveries accepted while providers send</td></tr>
+    <tr><td>WhatsApp: sending</td><td>Send failure rate &gt; 5% for reasons on our side, or queue lag &gt; 60 s</td><td>Failure rate &gt; 25%, or the sending queue stopped</td></tr>
+    <tr><td>Order confirmations</td><td>Confirmation runs late &gt; 2 min</td><td>The tick stopped for 5 min</td></tr>
+    <tr><td>Store sync (Shopify, EasyOrders)</td><td>Store webhook backlog &gt; 2 min</td><td>&gt; 15 min, or every store failing</td></tr>
+    <tr><td>Real-time updates</td><td>Centrifugo publish errors &gt; 5%</td><td>Centrifugo unreachable (the app falls back to polling)</td></tr>
+    <tr><td>Email</td><td>Sending delayed &gt; 5 min</td><td>Resend refusing for 15 min</td></tr>
+  </table>
+  <p class="small">"Our side" means failures caused by Trik or its provider, not a customer's number being invalid (Meta 131026 and similar are excluded). Uptime is the share of minutes not in outage; degraded minutes count as up, but show as yellow in the bars.</p>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">4</span>Features by phase</h2>
+  <table class="doc">
+    <tr><th style="width:26mm">Phase</th><th>Features</th><th style="width:16mm">Priority</th></tr>
+    <tr><td>S1 · Status API</td><td><code>GET /v1/status</code> · component health from checks · incidents and maintenance in HQ (title, components, impact, timeline updates investigating → identified → monitoring → resolved, Arabic and English) · the seller app's banner from the same data</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>S2 · The page</td><td>The Worker, probes, D1 history · the Vue SPA: overall state, components with 90-day bars and uptime, active incidents, maintenance, incident pages, history by month · Arabic and English · deploy workflow</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>S3 · Second vantage point</td><td>The KVM 1 prober, the "both agree" rule, alerting staff (email now, WhatsApp to the on-call number through Trik HQ)</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>S4 · Subscriptions</td><td>Email (double opt-in, Resend), Atom/RSS feed, a JSON feed for integrators · later, WhatsApp updates for opted-in sellers, through an approved utility template</td><td><span class="pill p2">P2</span></td></tr>
+    <tr><td>S5 · Automation</td><td>When a component is in outage for 3 minutes with no incident: a draft incident in HQ and a page to on-call. A "possible problem" note appears on the page until staff take over · System Lab checks after each release as an input</td><td><span class="pill p2">P2</span></td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">5</span>UI samples</h2>
+  <p class="lead"><span class="small">All names, numbers and versions in the samples are invented.</span></p>
+  <div class="grid2">
+    <figure class="sample" style="margin-top:0">
+      <div class="frame status-page">
+        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> status.trikhq.cloud</div></div>
+        <div class="sp-head"><div class="logo"><i></i>Trik Status</div><span style="flex:1"></span><span class="small" style="color:var(--mist)">عربي · Subscribe</span></div>
+        <div class="sp-body">
+          <div class="sp-ok"><span class="dot"></span>All systems operational</div>
+          <div class="sp-comp">
+            <div><div class="h">WhatsApp: receiving <span class="b ok">Operational</span></div><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="f"><span>90 days ago</span><span>99.98% uptime</span><span>Today</span></div></div>
+            <div><div class="h">WhatsApp: sending <span class="b ok">Operational</span></div><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i class="w"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="x"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="f"><span>90 days ago</span><span>99.91% uptime</span><span>Today</span></div></div>
+            <div><div class="h">Order confirmations <span class="b ok">Operational</span></div><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="w"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="f"><span>90 days ago</span><span>99.95%</span><span>Today</span></div></div>
+            <div><div class="h">Store sync <span class="b ok">Operational</span></div><div class="bars"><i class="n"></i><i class="n"></i><i class="n"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="f"><span>No data</span><span>100%</span><span>Today</span></div></div>
+            <div><div class="h">Web app · API · Website <span class="b ok">Operational</span></div></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>All operational.</b> 90-day bars per component. Hovering a bar shows that day's minutes down and its incidents. The SPA's first view is prerendered.</figcaption>
+    </figure>
+    <figure class="sample" style="margin-top:0">
+      <div class="frame status-page">
+        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> status.trikhq.cloud</div></div>
+        <div class="sp-head"><div class="logo"><i></i>Trik Status</div></div>
+        <div class="sp-body">
+          <div class="sp-ok deg"><span class="dot warn"></span>Some systems are degraded</div>
+          <div class="panel" style="margin-top:3.5mm;border-color:#F0D9A0">
+            <div style="font:600 9pt var(--display)">Confirmation messages are delayed</div>
+            <div class="inc"><b>Identified</b> · The provider that delivers our WhatsApp messages is slow. Messages are queued, not lost, and go out as it recovers.<div class="w">14:20 Cairo · 8 min ago</div></div>
+            <div class="inc" style="border-color:var(--line)"><b>Investigating</b> · We're looking into delays in confirmation messages.<div class="w">14:05 Cairo</div></div>
+            <div class="small">Affects: WhatsApp: sending · Order confirmations</div>
+          </div>
+          <div class="sp-comp">
+            <div><div class="h">WhatsApp: sending <span class="b warn">Degraded</span></div></div>
+            <div><div class="h">Order confirmations <span class="b warn">Degraded</span></div></div>
+            <div><div class="h">WhatsApp: receiving <span class="b ok">Operational</span></div></div>
+          </div>
+          <div class="panel" style="margin-top:3mm"><div style="font-weight:600">Planned maintenance · Fri 4 Dec, 03:00–03:30 Cairo</div><div class="small">Database upgrade. Messages received during the window are kept and processed after.</div></div>
+        </div>
+      </div>
+      <figcaption><b>An active incident.</b> The newest update is first, with Cairo times. Plain words: what's affected, whether anything is lost, what to expect.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="chapter">
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/incidents/12</div></div>
+      <div class="app" style="min-height:96mm">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><a>Overview</a><div class="sec">Operate</div><a>System health</a><a class="on">Incidents</a><a>System Lab</a></div>
+        <div class="main">
+          <div class="top"><h5>Incident #12</h5><span class="b warn">Published · Identified</span><span class="sp"></span><span class="btn sec">Preview on the page</span><span class="btn">Post update</span></div>
+          <div class="row">
+            <div class="col">
+              <div class="panel"><h6>New update</h6>
+                <div class="row" style="margin-bottom:2mm"><span class="btn sec">Investigating</span><span class="btn">Identified</span><span class="btn sec">Monitoring</span><span class="btn sec">Resolved</span></div>
+                <div style="font-size:7pt;font-weight:600">English</div><div class="input focus" style="min-height:9mm">The provider that delivers our WhatsApp messages is slow. Messages are queued, not lost.</div>
+                <div style="font-size:7pt;font-weight:600;margin-top:2mm">العربي</div><div class="input rtl" style="min-height:9mm">مزود خدمة رسائل واتساب بطيء. الرسائل في الطابور ومش هتضيع.</div>
+                <div class="row" style="margin-top:2mm"><span class="b">Notify subscribers ✓</span><span class="b">Show banner in the app ✓</span></div>
+              </div>
+            </div>
+            <div style="width:62mm">
+              <div class="panel"><h6>Components</h6><table class="ui"><tr><td>WhatsApp: sending</td><td><span class="b warn">Degraded</span></td></tr><tr><td>Order confirmations</td><td><span class="b warn">Degraded</span></td></tr><tr><td>WhatsApp: receiving</td><td><span class="b ok">Operational</span></td></tr></table></div>
+              <div class="panel"><h6>Measured now</h6><ul class="steps"><li><span class="s fail">●</span>Send queue lag 94 s<span class="t">live</span></li><li><span class="s wait">●</span>Failures (our side) 3.1%<span class="t">5 min</span></li></ul><div class="small">Checks agree with what you've set.</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>The incident editor in HQ (S1).</b> Both languages are required before publishing. The measured state sits next to the one staff set, so they never contradict each other unnoticed. Every update is audited.</figcaption>
+  </figure>
+
+  <div class="grid2">
+    <figure class="sample">
+      <div class="frame status-page rtl" style="max-width:70mm">
+        <div class="chrome" style="direction:ltr"><i></i><i></i><i></i><div class="url">status.trikhq.cloud/ar</div></div>
+        <div class="sp-head"><div class="logo" style="font-family:var(--arabic)"><i></i>حالة تريك</div></div>
+        <div class="sp-body">
+          <div class="sp-ok" style="font-family:var(--arabic)"><span class="dot"></span>كل الأنظمة شغالة</div>
+          <div class="sp-comp"><div><div class="h">استقبال رسائل واتساب <span class="b ok">شغال</span></div><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div><div class="h">تأكيد الطلبات <span class="b ok">شغال</span></div></div></div>
+        </div>
+      </div>
+      <figcaption><b>Arabic on a phone.</b> RTL, bars run from right (90 days ago) to left (today).</figcaption>
+    </figure>
+    <figure class="sample">
+      <div class="frame" style="background:#fff">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">app.trik.chat/inbox</div></div>
+        <div style="padding:3mm">
+          <div class="banner"><span>⚠ Confirmation messages are delayed. They're queued and will go out. <u>Status page</u></span></div>
+          <div class="panel" style="height:34mm;background:var(--paper)"></div>
+        </div>
+      </div>
+      <figcaption><b>In the seller app.</b> The same incident, as a banner, from the same data. Sellers learn about it in Trik before they ask support.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">6</span>UX and writing rules</h2>
+  <div class="grid2">
+    <div><h4>The answer first</h4>The top line answers "is Trik working?" in one sentence. Details are below.</div>
+    <div><h4>Say what it means for a seller</h4>Are messages lost? (They never should be.) Will orders be confirmed? What should they do? Usually nothing.</div>
+    <div><h4>Update on a clock</h4>Every 30 minutes during an incident, even to say "no change". Each update says when the next one is due.</div>
+    <div><h4>Times in Cairo</h4>With the offset shown and the relative time ("8 min ago"). UTC is in the feeds.</div>
+    <div><h4>Colour plus words</h4>States are always written as well as coloured, for colour-blind readers. Contrast is AA. Lime is never used.</div>
+    <div><h4>Fast everywhere</h4>Under 60 kB of JavaScript, and it works on 3G. A no-JavaScript summary is in the HTML.</div>
+  </div>
+  <h3>Incident templates (Arabic and English)</h3>
+  <table class="doc">
+    <tr><th>Stage</th><th>Template</th></tr>
+    <tr><td>Investigating</td><td>We're looking into {problem}. {What sellers might notice}. Next update by {time}.</td></tr>
+    <tr><td>Identified</td><td>We found the cause: {plain cause}. {Is anything lost: no, it's queued}. Next update by {time}.</td></tr>
+    <tr><td>Monitoring</td><td>A fix is in place and {thing} is back to normal. We're watching it.</td></tr>
+    <tr><td>Resolved</td><td>{Thing} has worked normally since {time}. {What we'll change so it doesn't happen again}.</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">7</span>Security hardening</h2>
+  <table class="doc">
+    <tr><th style="width:40mm">Threat</th><th>Control</th><th style="width:34mm">Test</th></tr>
+    <tr><td>Defacement (false incidents)</td><td>Incidents are written only in HQ (Access, 2FA, step-up, audit) or through a signed, audited emergency endpoint. The Worker accepts updates only with a valid HMAC from the API, using a separate key.</td><td>Worker tests: a bad signature or a replayed timestamp is refused</td></tr>
+    <tr><td>A leaked Cloudflare token</td><td>The deploy token is scoped to this Worker and D1 database only, kept in GitHub environment secrets, and rotated every 90 days. No token can touch DNS or other zones.</td><td>Token scope review in the runbook</td></tr>
+    <tr><td>Revealing internals</td><td><code>/v1/status</code> returns only component keys, states and staff text. A test fails if it contains hostnames, IPs, versions, stack traces or workspace names.</td><td>Pest: a response allow-list</td></tr>
+    <tr><td>XSS through incident text</td><td>Text is plain, with a tiny markdown subset (bold, links to trik.chat only) rendered by an escaping renderer, never <code>v-html</code> on raw text. Strict CSP on the page (<code>script-src 'self'</code>).</td><td>Vitest: script payloads; CSP check</td></tr>
+    <tr><td>Floods</td><td>Pages and JSON are served from Cloudflare's cache (30 s, stale-while-revalidate). The origin is the Worker, never Trik's server. <code>/v1/status</code> is cached 15 s, so the API sees at most 4 requests a minute.</td><td>k6: 50k requests/min, cache hit &gt; 99%</td></tr>
+    <tr><td>A spoofed second prober</td><td>HMAC-SHA256 over the body and timestamp, ±60 s window, nonce stored for 5 min. Outage only when both agree, or one for 3 min.</td><td>Worker tests: replay, skew</td></tr>
+    <tr><td>Subscriber abuse</td><td>Double opt-in, rate limits per IP and per address, unsubscribe in every email, addresses kept only for this purpose and deleted on request.</td><td>Worker tests</td></tr>
+    <tr><td>Exposing the HQ domain</td><td>A public page names trikhq.cloud, so staff become phishing targets ("trikhq.cloud sign-in" look-alikes). Mitigations: staff sign in through Access with <b>passkeys or hardware keys</b> (phishing-resistant), staff are trained to sign in only through bookmarks, and the status page never links to HQ. Access stays on the apex and every other subdomain: a request for any other name is refused before it reaches the server.</td><td>Probe: <code>trikhq.cloud</code> and a random subdomain answer with Access's login, and <code>status.trikhq.cloud</code> answers 200 without it</td></tr>
+    <tr><td>Domain takeover</td><td>The custom domain is bound to the Worker and DNS is in Cloudflare. No dangling CNAMEs are allowed (CI checks the DNS export).</td><td>Runbook check</td></tr>
+  </table>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">8</span>Load and performance</h2>
+  <table class="doc">
+    <tr><th style="width:50mm">Target</th><th>Budget</th><th>Test</th></tr>
+    <tr><td>The page during an incident</td><td>50,000 requests/min with p95 &lt; 200 ms worldwide, from cache</td><td>k6 cloud or distributed runs against a preview Worker</td></tr>
+    <tr><td>Worker CPU</td><td>&lt; 10 ms per request (Free plan limit), &lt; 50 ms for the Cron run</td><td>Wrangler tail; Vitest benchmarks</td></tr>
+    <tr><td><code>/v1/status</code></td><td>p95 &lt; 50 ms (cached), computed in &lt; 200 ms</td><td>Pest benchmark; k6</td></tr>
+    <tr><td>History queries</td><td>90 days × 9 components from <code>daily</code>: &lt; 20 ms in D1</td><td>Seeded D1</td></tr>
+    <tr><td>The SPA</td><td>JS &lt; 60 kB gzipped, LCP &lt; 1 s on 4G</td><td>Lighthouse CI</td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">9</span>Acceptance and rollout</h2>
+  <ul>
+    <li>Turn the API off on staging: within 2 minutes the page shows API, web app and messaging as down, still loads, and still shows the last incidents.</li>
+    <li>Turn the KVM 1 prober off: no false outage; one vantage point is noted in HQ.</li>
+    <li>An incident written in HQ appears on the page and in the seller app's banner within 30 s, in both languages.</li>
+    <li>Arabic and English, RTL, keyboard and screen-reader pass. Lighthouse ≥ 95 on every category.</li>
+  </ul>
+  <div class="flow"><span class="d">S1 Status API + incidents</span><em>→</em><span>S2 The page</span><em>→</em><span>S3 Second vantage point</span><em>→</em><span>S4 Subscriptions</span><em>→</em><span>S5 Automation</span></div>
+  <footer class="doc-foot">Trik plan 3 of 5 · the status page · sources in <code>docs/plan/hq</code>. Amends ADR 0014 §5: the page is a Vue SPA (was: server-rendered by the Worker), history is in D1 (was: KV), and it lives at status.trikhq.cloud (was: status.trik.chat).</footer>
+</section>
+
+</body>
+</html>

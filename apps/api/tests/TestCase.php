@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Support\Realtime\NullRealtime;
+use App\Support\Realtime\Realtime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,8 @@ abstract class TestCase extends BaseTestCase
 
         // Tests never reach real providers (Meta, 360dialog, couriers…): fake every call.
         Http::preventStrayRequests();
+        // Nor Centrifugo, whatever .env says: tests that check live updates bind a recorder (RecordingRealtime).
+        $this->app->instance(Realtime::class, new NullRealtime);
     }
 
     /**

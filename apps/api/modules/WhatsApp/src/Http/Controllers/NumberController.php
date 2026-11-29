@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Http\Controllers;
 
 use App\Support\Http\Problem;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\WebhookUrls;
@@ -49,7 +51,7 @@ final class NumberController
 
         $provider = Provider::from($data['provider']);
 
-        if (WhatsAppNumber::query()->where('provider', $provider)->where('external_id', $data['external_id'])->exists()) {
+        if (WhatsAppNumber::query()->where('provider', $provider)->where('external_id', $data['external_id'])->where('status', 'active')->exists()) {
             throw Problem::conflict('number-already-connected', 'This number is already connected.');
         }
 
@@ -63,8 +65,16 @@ final class NumberController
             );
         } catch (ProviderRequestFailed $e) {
             throw Problem::unprocessable('provider-rejected', 'The provider rejected the connection: '.$e->getMessage(), ['provider_error' => $e->toArray()]);
+        } catch (UniqueConstraintViolationException) {
+            // connected in another workspace (invisible here): say so without saying where
+            throw Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.');
         }
 
         return response()->json(['data' => [...$number->toApi(), 'webhook_url' => WebhookUrls::forNumber($number->id, $provider)]], 201);
+    }
+
+    public function destroy(string $number, DisconnectNumber $disconnect): JsonResponse
+    {
+        return response()->json(['data' => $disconnect->handle($number)->toApi()]);
     }
 }
