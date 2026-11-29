@@ -36,6 +36,10 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::get('runs', [LabController::class, 'runs'])->name('runs.index');
             Route::post('runs', [LabController::class, 'run'])->name('runs.store');
             Route::get('runs/{run}', [LabController::class, 'showRun'])->whereUuid('run')->name('runs.show');
+            Route::get('journeys', [LabController::class, 'journeys'])->name('journeys');
+            Route::get('checks', [LabController::class, 'checks'])->name('checks.index');
+            Route::post('checks', [LabController::class, 'startCheck'])->name('checks.store');
+            Route::get('checks/{check}', [LabController::class, 'showCheck'])->whereUuid('check')->name('checks.show');
         });
     });
 });

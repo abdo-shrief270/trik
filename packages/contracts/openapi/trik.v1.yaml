@@ -4163,6 +4163,168 @@ paths:
           description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/lab/journeys:
+    get:
+      operationId: adminLabJourneys
+      summary: Lab journeys
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'Whole flows a check can run, each a list of steps: send a scenario, wait for its effect, or move the lab workspace''s confirmation clock forward. Requires `platform.lab.run`. System Lab, ADR 0014 (#438).'
+      responses:
+        '200':
+          description: Journeys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LabJourney'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/checks:
+    get:
+      operationId: adminLabChecks
+      summary: Lab checks
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: Checks, newest first. Requires `platform.lab.run`. System Lab, ADR 0014 (#438).
+      parameters:
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: environment_id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Checks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LabCheck'
+                  meta:
+                    type: object
+                    additionalProperties: true
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminLabCheckStart
+      summary: Check the full system
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'Runs every journey (or the ones given) in order in one lab environment, from a worker that never blocks: it advances as far as it can and comes back a second later while it waits for an effect. A step waits up to `LAB_STEP_TIMEOUT` (45 s). A failed step fails its journey, and the check goes on with the next one. Poll GET /admin/lab/checks/{check}. Audited (`lab.check.started`). Requires `platform.lab.run`. System Lab, ADR 0014 (#438).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                environment_id:
+                  type: string
+                  format: uuid
+                journeys:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - shopify_cod_confirmed
+                    - easyorders_cod_confirmed
+                    - address_change
+                    - no_answer
+                    - inbox
+                    - store_changes
+              required:
+              - environment_id
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabCheck'
+                required:
+                - data
+        '409':
+          description: '`lab-busy`: a check is already running in this environment.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/checks/{check}:
+    get:
+      operationId: adminLabCheck
+      summary: A check and its report
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: Each journey with its steps (done, waiting, failed, skipped), details and links to the traced runs. Requires `platform.lab.run`. System Lab, ADR 0014 (#438).
+      parameters:
+      - in: path
+        name: check
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The check
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabCheckDetail'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /realtime/token:
     post:
       operationId: realtimeToken
@@ -6345,3 +6507,190 @@ components:
             additionalProperties: true
         required:
         - steps
+    LabCheck:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - passed
+          - failed
+        trigger:
+          type: string
+          enum:
+          - manual
+          - release
+          - schedule
+        journey_count:
+          type: integer
+        passed:
+          type: integer
+        failed:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        duration_ms:
+          type:
+          - integer
+          - 'null'
+      required:
+      - id
+      - environment_id
+      - status
+      - trigger
+      - journey_count
+      - passed
+      - failed
+      - created_at
+    LabCheckStep:
+      type: object
+      properties:
+        label:
+          type: string
+        state:
+          type: string
+          enum:
+          - pending
+          - waiting
+          - done
+          - failed
+          - skipped
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        detail:
+          type:
+          - string
+          - 'null'
+        run_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'For a send: the traced Lab run (GET /admin/lab/runs/{run}).'
+      required:
+      - label
+      - state
+    LabJourneyResult:
+      type: object
+      properties:
+        journey:
+          type: string
+          enum:
+          - shopify_cod_confirmed
+          - easyorders_cod_confirmed
+          - address_change
+          - no_answer
+          - inbox
+          - store_changes
+        label:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - running
+          - passed
+          - failed
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              state:
+                type: string
+                enum:
+                - pending
+                - waiting
+                - done
+                - failed
+                - skipped
+              at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              detail:
+                type:
+                - string
+                - 'null'
+              run_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+                description: 'For a send: the traced Lab run (GET /admin/lab/runs/{run}).'
+            required:
+            - label
+            - state
+      required:
+      - journey
+      - label
+      - status
+      - steps
+    LabCheckDetail:
+      allOf:
+      - $ref: '#/components/schemas/LabCheck'
+      - type: object
+        properties:
+          journeys:
+            type: array
+            items:
+              $ref: '#/components/schemas/LabJourneyResult'
+        required:
+        - journeys
+    LabJourney:
+      type: object
+      properties:
+        key:
+          type: string
+          enum:
+          - shopify_cod_confirmed
+          - easyorders_cod_confirmed
+          - address_change
+          - no_answer
+          - inbox
+          - store_changes
+        label:
+          type: string
+        steps:
+          type: array
+          items:
+            type: string
+      required:
+      - key
+      - label
+      - steps

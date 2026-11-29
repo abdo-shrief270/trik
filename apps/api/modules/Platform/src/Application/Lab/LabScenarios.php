@@ -56,8 +56,8 @@ final class LabScenarios
             LabScenario::WhatsAppImage => ['contacts' => $contacts, 'messages' => [$msg('image', ['id' => 'lab-media-'.Str::lower(Str::random(12)), 'mime_type' => 'image/jpeg', 'sha256' => hash('sha256', $id), 'caption' => 'ده العنوان بالظبط'])]],
             LabScenario::WhatsAppLocation => ['contacts' => $contacts, 'messages' => [$msg('location', ['latitude' => 30.0384, 'longitude' => 31.2105, 'name' => 'الدقي', 'address' => '12 شارع التحرير، الدقي، الجيزة'])]],
             LabScenario::WhatsAppVoiceNote => ['contacts' => $contacts, 'messages' => [$msg('audio', ['id' => 'lab-media-'.Str::lower(Str::random(12)), 'mime_type' => 'audio/ogg; codecs=opus', 'voice' => true])]],
-            LabScenario::WhatsAppButtonConfirm => ['contacts' => [['profile' => ['name' => 'منى عادل'], 'wa_id' => $last['contact_phone'] ?? $customer]], 'messages' => [
-                self::confirmTap($last ?? [], $id, $ts, $customer),
+            LabScenario::WhatsAppButtonConfirm, LabScenario::WhatsAppButtonChange => ['contacts' => [['profile' => ['name' => 'منى عادل'], 'wa_id' => $last['contact_phone'] ?? $customer]], 'messages' => [
+                self::tap($last ?? [], $id, $ts, $customer, $scenario === LabScenario::WhatsAppButtonChange ? 'change' : 'confirm'),
             ]],
             LabScenario::WhatsAppReaction => ['contacts' => [['profile' => ['name' => 'منى عادل'], 'wa_id' => $last['contact_phone'] ?? $customer]], 'messages' => [[
                 'from' => $last['contact_phone'] ?? $customer, 'id' => $id, 'timestamp' => $ts, 'type' => 'reaction',
@@ -91,20 +91,21 @@ final class LabScenarios
     }
 
     /**
-     * The customer tapping "Confirm". On a template, WhatsApp sends a `button` message echoing the payload Trik set on
-     * the button (`trik:c1:confirm:<run>`); on an interactive message, a `button_reply` with the button's id.
+     * The customer tapping a button ("Confirm", "Change"). On a template, WhatsApp sends a `button` message echoing the
+     * payload Trik set on the button (`trik:c1:<action>:<run>`); on an interactive message, a `button_reply` with its id.
      *
      * @param  array{provider_message_id?: string, contact_phone?: string, payloads?: list<string>}  $last
      * @return array<string, mixed>
      */
-    private static function confirmTap(array $last, string $id, string $ts, string $customer): array
+    private static function tap(array $last, string $id, string $ts, string $customer, string $action): array
     {
-        $payload = collect($last['payloads'] ?? [])->first(fn (string $p): bool => str_contains($p, ':confirm:'));
+        $payload = collect($last['payloads'] ?? [])->first(fn (string $p): bool => str_contains($p, ":{$action}:"));
+        $title = $action === 'change' ? 'تعديل' : 'تأكيد';
         $base = ['from' => $last['contact_phone'] ?? $customer, 'id' => $id, 'timestamp' => $ts, 'context' => ['from' => '201005550000', 'id' => $last['provider_message_id'] ?? '']];
 
         return $payload !== null
-            ? [...$base, 'type' => 'button', 'button' => ['payload' => $payload, 'text' => 'تأكيد']]
-            : [...$base, 'type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'confirm', 'title' => 'تأكيد']]];
+            ? [...$base, 'type' => 'button', 'button' => ['payload' => $payload, 'text' => $title]]
+            : [...$base, 'type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => $action, 'title' => $title]]];
     }
 
     /** @return array<string, mixed> */

@@ -6,18 +6,22 @@ namespace Modules\Platform\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Modules\Platform\Application\Lab\AdvanceLabCheck;
 use Modules\Platform\Application\Lab\LabEnvironments;
 use Modules\Platform\Application\Lab\LabNotReady;
-use Modules\Platform\Application\Lab\LabScenarios;
+use Modules\Platform\Application\Lab\LabSender;
 use Modules\Platform\Application\Lab\LabTracer;
 use Modules\Platform\Application\Lab\RunLabScenario;
 use Modules\Platform\Application\PlatformAudit;
 use Modules\Platform\Application\StaffContext;
-use Modules\Platform\Domain\LabRunStatus;
+use Modules\Platform\Domain\LabJourney;
 use Modules\Platform\Domain\LabScenario;
+use Modules\Platform\Infrastructure\Models\LabCheck;
 use Modules\Platform\Infrastructure\Models\LabEnvironment;
 use Modules\Platform\Infrastructure\Models\LabRun;
 
@@ -55,7 +59,7 @@ final class LabController
         return response()->json(null, 204);
     }
 
-    public function run(Request $request, LabScenarios $scenarios): JsonResponse
+    public function run(Request $request, LabSender $sender): JsonResponse
     {
         $data = $request->validate([
             'environment_id' => ['required', 'uuid'],
@@ -65,24 +69,89 @@ final class LabController
         $scenario = LabScenario::from($data['scenario']);
 
         try {
-            $delivery = $scenarios->build($scenario, $env);
+            $run = $sender->create($env, $scenario, $this->staff->userId());
         } catch (LabNotReady $e) {
             throw Problem::make(409, 'lab-not-ready', $e->getMessage());
         }
-
-        $run = LabRun::query()->create([
-            'environment_id' => $env->id,
-            'workspace_id' => $env->workspace_id,
-            'scenario' => $scenario,
-            'status' => LabRunStatus::Queued,
-            'started_by' => $this->staff->userId(),
-            'request' => $delivery->toStored(),
-            'refs' => [...$delivery->refs, 'signing' => $delivery->signing],
-        ]);
         $this->audit->record('lab.run', (string) $this->staff->email(), ['lab_run', $run->id], $env->workspace_id, data: ['scenario' => $scenario->value]);
         RunLabScenario::dispatch($run->id);
 
         return response()->json(['data' => self::present($run->refresh())], 202);
+    }
+
+    /** The journeys a check can run (#438). */
+    public function journeys(): JsonResponse
+    {
+        return response()->json(['data' => array_map(fn (LabJourney $j): array => [
+            'key' => $j->value,
+            'label' => $j->label(),
+            'steps' => array_map(fn (array $step): string => LabJourney::describe($step), $j->steps()),
+        ], LabJourney::cases())]);
+    }
+
+    /** "Check the full system": every journey (or the ones asked for), in order, in one environment. */
+    public function startCheck(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'environment_id' => ['required', 'uuid'],
+            'journeys' => ['sometimes', 'array', 'min:1', 'max:'.count(LabJourney::cases())],
+            'journeys.*' => ['string', 'distinct', Rule::enum(LabJourney::class)],
+        ]);
+        $env = LabEnvironment::query()->where('id', $data['environment_id'])->first() ?? throw Problem::notFound('unknown-environment', 'Unknown lab environment.');
+        /** @var list<string> $journeys */
+        $journeys = array_values($data['journeys'] ?? array_map(fn (LabJourney $j): string => $j->value, LabJourney::cases()));
+
+        try {
+            // its own transaction (a savepoint inside another): the unique index refuses a second running check
+            $check = DB::transaction(fn (): LabCheck => LabCheck::query()->create([
+                'environment_id' => $env->id, 'workspace_id' => $env->workspace_id, 'status' => LabCheck::QUEUED,
+                'trigger' => 'manual', 'started_by' => $this->staff->userId(), 'journeys' => $journeys,
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            throw Problem::make(409, 'lab-busy', 'A check is already running in this environment.');
+        }
+        $this->audit->record('lab.check.started', (string) $this->staff->email(), ['lab_check', $check->id], $env->workspace_id, data: ['journeys' => $journeys]);
+        AdvanceLabCheck::dispatch($check->id);
+
+        return response()->json(['data' => self::presentCheck($check->refresh())], 202);
+    }
+
+    public function checks(Request $request): JsonResponse
+    {
+        $filters = $request->validate(['environment_id' => ['sometimes', 'uuid']]);
+        $page = LabCheck::query()
+            ->when($filters['environment_id'] ?? null, fn ($q, $v) => $q->where('environment_id', $v))
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
+
+        return CursorPage::response($page, fn (LabCheck $c): array => self::presentCheck($c));
+    }
+
+    public function showCheck(string $check): JsonResponse
+    {
+        $c = LabCheck::query()->find($check) ?? throw Problem::notFound();
+
+        return response()->json(['data' => [...self::presentCheck($c), 'journeys' => $c->results]]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function presentCheck(LabCheck $c): array
+    {
+        $results = collect($c->results);
+
+        return [
+            'id' => $c->id,
+            'environment_id' => $c->environment_id,
+            'status' => $c->status,
+            'trigger' => $c->trigger,
+            'journey_count' => count($c->journeys),
+            'passed' => $results->where('status', 'passed')->count(),
+            'failed' => $results->where('status', 'failed')->count(),
+            'created_at' => $c->created_at->toIso8601String(),
+            'started_at' => $c->started_at?->toIso8601String(),
+            'finished_at' => $c->finished_at?->toIso8601String(),
+            'duration_ms' => $c->started_at !== null && $c->finished_at !== null ? (int) $c->started_at->diffInMilliseconds($c->finished_at) : null,
+        ];
     }
 
     public function runs(Request $request): JsonResponse

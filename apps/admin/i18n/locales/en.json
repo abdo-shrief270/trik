@@ -106,6 +106,25 @@
       "done": "done",
       "waiting": "waiting",
       "failed": "failed"
+    },
+    "check": {
+      "title": "Check the full system",
+      "sub": "Every journey, end to end: store orders confirmed over WhatsApp, a change request, no answer, the inbox, store updates. Under a minute.",
+      "run": "Check the full system",
+      "status": {
+        "queued": "Queued",
+        "running": "Running",
+        "passed": "Passed",
+        "failed": "Failed",
+        "pending": "Waiting"
+      },
+      "step": {
+        "pending": "not started",
+        "waiting": "waiting",
+        "done": "done",
+        "failed": "failed",
+        "skipped": "skipped"
+      }
     }
   }
 }

@@ -69,7 +69,15 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
   like the sender would and sends it to `LAB_TARGET` (default `APP_URL`). `GET /lab/runs/{id}` traces it (`LabTracer`):
   accepted → stored → processed → message and conversation, status, or order. It passes when every step is done, and
   fails on a failed step or after 60 s.
-- **Coming:** journeys and the "check the full system" button (L2), load runs (L3), the status page (S1, S2).
+- **Checks: "Check the full system"** (`POST /lab/checks`, #438). Six journeys (`LabJourney`) run in order in one environment:
+  - a COD order confirmed, from Shopify and from EasyOrders: order → template sent → delivered → read → Confirm → confirmed → write-back recorded;
+  - the customer asks to change the order → escalated;
+  - no answer → reminders → escalated;
+  - inbox messages;
+  - store updates, cancellation and privacy.
+
+  Each step sends a scenario (a normal traced run, linked by `check_id`), waits for its effect (`LAB_STEP_TIMEOUT`, 45 s), or moves the lab workspace's confirmation clock forward (`Confirmation\LabSetup::fastForward`, sandbox only). `AdvanceLabCheck` never sleeps on a worker: it advances as far as it can, then dispatches itself again a second later. One check runs at a time per environment.
+- **Coming:** load runs (L3), fault injection (L4), a check after each release (L5), the status page (S1, S2).
 
 ## Public API (Application layer)
 

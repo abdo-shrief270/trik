@@ -44,6 +44,9 @@ return [
     'lab' => [
         'target' => env('LAB_TARGET'),
         'timeout' => (int) env('LAB_TIMEOUT', 10),
+        // checks (#438): how long a journey step may wait for its effect, and a cap on a check's ticks (about 1/s)
+        'step_timeout' => (int) env('LAB_STEP_TIMEOUT', 45),
+        'check_max_ticks' => (int) env('LAB_CHECK_MAX_TICKS', 400),
     ],
 
     'features' => [
