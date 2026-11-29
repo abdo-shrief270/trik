@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkEmail, checkName, checkNewPassword, serverFieldKey } from '../../app/utils/forms'
-import { initials, safeNext, tint } from '../../app/utils/nav'
+import { safeNext } from '../../app/utils/nav'
+import { initials, tint } from '../../layers/ui/utils/avatar'
 
 describe('safeNext (no open redirects after sign-in)', () => {
   it.each([

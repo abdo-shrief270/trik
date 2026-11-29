@@ -29,7 +29,7 @@ tags:
 - name: Analytics
   description: 'Pilot results (#345): before vs after Trik per seller, from the cash-on-delivery orders'' own statuses (which follow the store). The baseline is the orders placed in the days before go-live (90 by default, what the store backfill imports); go-live is the date the seller sets, or the first WhatsApp confirmation. Days are Cairo days.'
 - name: Admin
-  description: Platform administration for Trik staff (ADR 0013). Served to admin.trik.chat behind Cloudflare Access.
+  description: Platform administration for Trik staff (ADR 0013). Served only from the admin domain, trikhq.cloud/v1/admin, behind Cloudflare Access; api.trik.chat refuses /v1/admin.
 - name: Realtime
   description: 'Live updates over Centrifugo (#98): small hints that something changed, so clients refetch instead of polling.'
 paths:
@@ -4005,7 +4005,7 @@ components:
     adminBearer:
       type: http
       scheme: bearer
-      description: An admin session token from POST /admin/session (works only on /admin, 8 hours at most, 30 idle minutes). Every admin request also needs the Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`) in production.
+      description: An admin session token from POST /admin/session (works only on /admin, 8 hours at most, 30 idle minutes). Admin requests reach the API only through the admin domain (trikhq.cloud), which adds the Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`) the API checks in production.
   parameters:
     WorkspaceId:
       in: header

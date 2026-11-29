@@ -1,0 +1,3 @@
+/* The seller app's design system (tokens, theme, UI layer classes), plus this app's own files. */
+@import "../../../../web/app/assets/css/main.css";
+@source "../..";

@@ -1,0 +1,42 @@
+name: Admin
+
+# The platform admin app (apps/admin, ADR 0013). It extends the web app's UI layer and stylesheet, so changes there
+# run this too.
+on:
+  pull_request:
+    paths: ["apps/admin/**", "apps/web/layers/ui/**", "apps/web/app/assets/css/**", "packages/contracts/openapi/**", "packages/design-tokens/**", ".github/workflows/admin.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/admin/**", "apps/web/layers/ui/**", "apps/web/app/assets/css/**", "packages/contracts/openapi/**", "packages/design-tokens/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/admin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6   # version comes from packageManager in apps/admin/package.json
+        with: { package_json_file: apps/admin/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: pnpm, cache-dependency-path: "apps/admin/pnpm-lock.yaml\napps/web/pnpm-lock.yaml" }
+      - run: pnpm install --frozen-lockfile
+      # The shared UI layer lives in apps/web: its files resolve vue from apps/web/node_modules, and their nearest
+      # tsconfig (apps/web's) points at apps/web/.nuxt, which the install's `nuxt prepare` generates
+      - name: Packages of the shared UI layer
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+      - name: API types match the contract (run `pnpm api:types` after changing trik.v1.yaml)
+        run: pnpm api:types && git diff --exit-code app/types/api.d.ts
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

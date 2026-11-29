@@ -57,3 +57,11 @@ origin_cert_key: |
 # area. Empty = no admin access in production.
 platform_access_team_domain: ""   # <team>.cloudflareaccess.com
 platform_access_aud: ""           # the Access application's AUD tag
+
+# Cloudflare Origin Certificate for the admin domain: trikhq.cloud and *.trikhq.cloud (its own Cloudflare zone).
+origin_hq_cert_pem: |
+  -----BEGIN CERTIFICATE-----
+  -----END CERTIFICATE-----
+origin_hq_cert_key: |
+  -----BEGIN PRIVATE KEY-----
+  -----END PRIVATE KEY-----

@@ -62,6 +62,10 @@
   loop:
     - { name: origin.pem, content: "{{ origin_cert_pem }}", mode: "0644" }
     - { name: origin.key, content: "{{ origin_cert_key }}", mode: "0600" }
+    # the admin domain's (trikhq.cloud): until it's in the vault, trik.chat's stands in so the edge still starts
+    # (the admin domain then fails TLS at Cloudflare, nothing else does)
+    - { name: hq.pem, content: "{{ origin_hq_cert_pem | default(origin_cert_pem, true) }}", mode: "0644" }
+    - { name: hq.key, content: "{{ origin_hq_cert_key | default(origin_cert_key, true) }}", mode: "0600" }
   loop_control: { label: "{{ item.name }}" }
   no_log: true
 
