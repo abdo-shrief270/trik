@@ -6,6 +6,8 @@ const session = useAdminSession()
 
 const nav = computed(() => [
   { to: '/', label: t('nav.overview'), show: true },
+  { to: '/workspaces', label: t('nav.workspaces'), show: session.can('platform.workspaces.view') },
+  { to: '/users', label: t('nav.users'), show: session.can('platform.users.view') },
   { to: '/audit', label: t('nav.audit'), show: session.can('platform.audit.view') },
   { to: '/lab', label: t('nav.lab'), show: session.can('platform.lab.run') },
   { to: '/staff', label: t('nav.staff'), show: session.can('platform.staff.view') },
@@ -39,9 +41,9 @@ async function signOut() {
           v-for="item in nav"
           :key="item.to"
           :to="item.to"
-          :aria-current="route.path === item.to ? 'page' : undefined"
+          :aria-current="navActive(route.path, item.to) ? 'page' : undefined"
           class="rounded-lg px-3 py-2 text-[15px] font-semibold transition-colors"
-          :class="route.path === item.to ? 'bg-white/10 text-white' : 'text-mist hover:bg-white/5 hover:text-white'"
+          :class="navActive(route.path, item.to) ? 'bg-white/10 text-white' : 'text-mist hover:bg-white/5 hover:text-white'"
         >
           {{ item.label }}
         </NuxtLink>

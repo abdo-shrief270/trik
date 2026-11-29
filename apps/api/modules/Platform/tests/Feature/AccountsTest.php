@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Features\Features;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Modules\Platform\Domain\PlatformRole;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Tests\TestCase;
+
+require_once __DIR__.'/../PlatformHelpers.php';
+
+beforeEach(function (): void {
+    $this->staff = paUser(PlatformRole::Admin);
+    $this->admin = paSignIn($this->staff);
+    $this->seller = ownerWithWorkspace('Laila Store');
+    $this->number = app(TenantContext::class)->run($this->seller['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-L', ['api_key' => 'secret-api-key']));
+    deliver($this->number, customerWrites(text: 'عنواني ١٢ شارع التحرير'));
+});
+
+/** As the seller, in their workspace. */
+function asSeller(array $seller): TestCase
+{
+    app('auth')->forgetGuards();
+
+    return test()->flushHeaders()->withHeaders($seller['headers']);
+}
+
+describe('feature flags in the database (#422)', function (): void {
+    it('overrides the config default per workspace, on and off, and back to the default', function (): void {
+        $ws = $this->seller['workspace'];
+        config(['trik.features.commerce' => 'none', 'trik.features.inbox' => 'all']);
+        asSeller($this->seller)->getJson('/v1/commerce/stores')->assertNotFound();
+
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/commerce", ['enabled' => true, 'reason' => 'pilot week 1'])
+            ->assertOk()->assertJsonFragment(['feature' => 'commerce', 'enabled' => true, 'source' => 'override', 'default' => false]);
+        asSeller($this->seller)->getJson('/v1/commerce/stores')->assertOk(); // no waiting for a cache to expire
+
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/inbox", ['enabled' => false, 'reason' => 'abuse report #12'])->assertOk();
+        asSeller($this->seller)->getJson('/v1/inbox/conversations')->assertNotFound(); // an override beats 'all' too
+
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/commerce", ['enabled' => null, 'reason' => 'pilot over'])
+            ->assertOk()->assertJsonFragment(['feature' => 'commerce', 'enabled' => false, 'source' => 'default']);
+        asSeller($this->seller)->getJson('/v1/commerce/stores')->assertNotFound();
+
+        $audit = DB::table('platform_audit_events')->where('action', 'flags.changed')->orderBy('at')->get();
+        expect($audit)->toHaveCount(3)
+            ->and(json_decode($audit[0]->data, true))->toMatchArray(['feature' => 'commerce', 'before' => false, 'override' => true, 'after' => true])
+            ->and($audit[0]->reason)->toBe('pilot week 1')
+            ->and($audit[0]->workspace_id)->toBe($ws);
+    });
+
+    it('reads through a shared cache that every change clears', function (): void {
+        $ws = $this->seller['workspace'];
+        config(['trik.features.risk' => 'none']);
+        expect(Features::enabled('risk', $ws))->toBeFalse()
+            ->and(Cache::has("features:{$ws}"))->toBeTrue();
+
+        DB::table('workspace_features')->insert(['workspace_id' => $ws, 'feature' => 'risk', 'enabled' => true, 'reason' => 'x']);
+        expect(Features::enabled('risk', $ws))->toBeFalse(); // cached: a direct write isn't seen…
+        Features::forget($ws);
+        expect(Features::enabled('risk', $ws))->toBeTrue(); // …until the cache is cleared, which every change does
+    });
+
+    it('needs the flags permission, a reason, a known feature and a fresh code', function (): void {
+        $ws = $this->seller['workspace'];
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/commerce", ['enabled' => true])->assertUnprocessable();
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/teleport", ['enabled' => true, 'reason' => 'why not'])->assertNotFound();
+        paAs($this->admin)->putJson('/v1/admin/workspaces/'.Str::uuid().'/features/commerce', ['enabled' => true, 'reason' => 'x x x'])->assertNotFound();
+
+        $support = paSignIn(paUser(PlatformRole::Support));
+        paAs($support)->putJson("/v1/admin/workspaces/{$ws}/features/commerce", ['enabled' => true, 'reason' => 'pilot'])->assertForbidden();
+        paAs($support)->getJson("/v1/admin/workspaces/{$ws}")->assertOk(); // support may look, not change
+
+        $this->travel(11)->minutes();
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/commerce", ['enabled' => true, 'reason' => 'pilot'])
+            ->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
+    });
+});
+
+describe('viewing (#419, #420)', function (): void {
+    it('gives the overview without lab workspaces', function (): void {
+        $before = paAs($this->admin)->getJson('/v1/admin/overview')->assertOk()->json('data');
+        expect($before['numbers_active'])->toBe(1)
+            ->and($before['messages_24h']['received'])->toBe(1)
+            ->and($before['signups'])->not->toBeEmpty();
+
+        // a lab environment adds a number and messages that no figure may count
+        paAs($this->admin)->postJson('/v1/admin/lab/environments', ['name' => 'Lab'])->assertCreated();
+        Cache::forget('platform:overview:14'); // the overview is cached for 5 minutes
+        $after = paAs($this->admin)->getJson('/v1/admin/overview')->assertOk()->json('data');
+        expect($after['numbers_active'])->toBe(1)->and($after['workspaces'])->toBe($before['workspaces']);
+    });
+
+    it('finds workspaces by name, member email, number digits or id, and leaves lab ones out', function (): void {
+        $ws = $this->seller['workspace'];
+        $other = ownerWithWorkspace('Nour Fashion');
+        $find = fn (string $q): array => paAs($this->admin)->getJson('/v1/admin/workspaces?q='.urlencode($q))->assertOk()->json('data.*.id');
+
+        expect($find('laila'))->toBe([$ws])
+            ->and($find($this->seller['user']->email))->toBe([$ws])
+            ->and($find('1000000'))->toBe([$ws]) // the fake number is +20 100 000 0000
+            ->and($find($other['workspace']))->toBe([$other['workspace']])
+            ->and($find('%'))->toBe([]); // LIKE wildcards are escaped
+
+        $row = collect(paAs($this->admin)->getJson('/v1/admin/workspaces')->json('data'))->firstWhere('id', $ws);
+        expect($row)->toMatchArray(['name' => 'Laila Store', 'numbers_active' => 1, 'members' => 1, 'lab' => false])
+            ->and($row['owner_email'])->toBe($this->seller['user']->email)
+            ->and($row['last_message_at'])->not->toBeNull();
+
+        paAs($this->admin)->postJson('/v1/admin/lab/environments', ['name' => 'Lab'])->assertCreated();
+        expect(collect(paAs($this->admin)->getJson('/v1/admin/workspaces')->json('data'))->where('lab', true))->toBeEmpty()
+            ->and(collect(paAs($this->admin)->getJson('/v1/admin/workspaces?include_lab=1')->json('data'))->where('lab', true))->toHaveCount(1);
+    });
+
+    it('shows a workspace as metadata: never customer content, credentials or secrets', function (): void {
+        $ws = $this->seller['workspace'];
+        $res = paAs($this->admin)->getJson("/v1/admin/workspaces/{$ws}")->assertOk();
+        $d = $res->json('data');
+
+        expect($d['members'][0]['role'])->toBe('owner')
+            ->and($d['numbers'][0])->toMatchArray(['provider' => 'fake', 'status' => 'active', 'webhook_backlog' => 0])
+            ->and($d['numbers'][0]['last_message_at'])->not->toBeNull()
+            ->and($d['checklist'])->toMatchArray(['whatsapp' => true, 'store' => false, 'team' => false])
+            ->and($d['inbox']['open'])->toBe(1)
+            ->and(collect($d['features'])->pluck('feature')->all())->toBe(Features::known());
+
+        // what a customer wrote, the provider credential and the webhook secret never appear
+        $json = $res->getContent();
+        expect($json)->not->toContain('شارع التحرير')
+            ->and($json)->not->toContain('secret-api-key')
+            ->and($json)->not->toContain((string) $this->number->webhookSecret())
+            ->and($json)->not->toContain('201012345678'); // the customer's number
+        paAs($this->admin)->getJson('/v1/admin/workspaces/'.Str::uuid())->assertNotFound();
+        paAs($this->admin)->getJson('/v1/admin/workspaces/not-a-uuid')->assertNotFound();
+    });
+
+    it('shows users without secrets, and only to those allowed', function (): void {
+        $user = $this->seller['user'];
+        $found = paAs($this->admin)->getJson('/v1/admin/users?q='.urlencode($user->email))->assertOk()->json('data');
+        expect($found)->toHaveCount(1)->and($found[0])->toMatchArray(['id' => $user->id, 'two_factor' => false, 'workspaces' => 1]);
+
+        $res = paAs($this->admin)->getJson("/v1/admin/users/{$user->id}")->assertOk();
+        expect($res->json('data.workspaces.0.role'))->toBe('owner')
+            ->and($res->json('data.tokens.0.name'))->toBe('test')
+            ->and($res->json('data.staff_role'))->toBeNull()
+            ->and($res->json('data.sign_in.locked'))->toBeFalse();
+        $json = $res->getContent();
+        expect($json)->not->toContain((string) $user->password)
+            ->and($json)->not->toContain('"token"')
+            ->and($json)->not->toContain('two_factor_secret');
+
+        $finance = paSignIn(paUser(PlatformRole::Finance));
+        paAs($finance)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}")->assertOk(); // finance: workspaces and users view
+        paAs($finance)->getJson("/v1/admin/users/{$user->id}")->assertOk();
+    });
+});

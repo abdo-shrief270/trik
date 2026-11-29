@@ -41,6 +41,28 @@ It's **append-only**:
 - the app role may only insert and read, on the parent and on every monthly partition (`AuditLockdown`, which runs after each partition is created);
 - `platform:maintain` (daily at 02:20) creates partitions ahead and drops those older than 24 months.
 
+## Viewing and feature flags (A1: #419, #420; #422)
+
+**Screens:**
+- **`GET /admin/overview`:** sign-ups, orders and confirmations per Cairo day, active workspaces, numbers and stores, messages and failure codes (24 h), the real webhook backlog, failed jobs. Cached for 5 minutes.
+- **`GET /admin/workspaces`** (search by id, name, member email or number digits) and **`/admin/workspaces/{id}`:** members, flags, the setup checklist, numbers, stores, orders, confirmations and the inbox, as counts.
+- **`GET /admin/users`** and **`/admin/users/{id}`:**
+  - verification, two-step sign-in and staff role;
+  - workspaces and organizations;
+  - sessions (device and network a.b.\*.\* only, never the full IP);
+  - token names and when each was used (never a token itself);
+  - the sign-in lock.
+
+**How it reads:**
+- **Metadata only (ADR 0013 §4).** Registry tables (workspaces, organizations, members, users, sessions, tokens) are read directly. Anything inside a workspace comes from owner-owned `SECURITY DEFINER` functions: `admin_overview`, `admin_workspace_metrics`, `admin_workspace_detail` and `admin_workspaces_by_number`.
+- **What never comes back:** message bodies, customer names, phones or addresses, credentials, secrets. Tests check this against a real customer message and a real provider credential.
+- **Lab workspaces and lab numbers are left out** of every figure.
+
+**Feature flags:**
+- **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the default) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after.
+- **How a feature is decided (`App\Support\Features\Features`):** an override in `workspace_features` wins, then System Lab workspaces get everything, then config `trik.features.*`.
+- **Caching:** cached in Redis for 5 minutes per workspace, and cleared on every change (also after commit), so all Octane workers see it at once.
+
 ## System Lab (`/v1/admin/lab`, ADR 0014)
 
 Synthetic webhooks through the **real** public intake, followed through the pipeline. Needs `platform.lab.run`

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Platform\Http\Controllers\AccountsController;
 use Modules\Platform\Http\Controllers\AuditController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\SessionController;
@@ -23,6 +24,15 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('me', [SessionController::class, 'me'])->name('me');
         Route::delete('session', [SessionController::class, 'destroy'])->name('session.destroy');
         Route::post('step-up', [SessionController::class, 'stepUp'])->name('step-up');
+
+        // viewing (A1: #419, #420) and feature flags (#422): metadata only
+        Route::get('overview', [AccountsController::class, 'overview'])->middleware('can:platform.workspaces.view')->name('overview');
+        Route::get('workspaces', [AccountsController::class, 'workspaces'])->middleware('can:platform.workspaces.view')->name('workspaces.index');
+        Route::get('workspaces/{workspace}', [AccountsController::class, 'workspace'])->middleware('can:platform.workspaces.view')->name('workspaces.show');
+        Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
+            ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
+        Route::get('users', [AccountsController::class, 'users'])->middleware('can:platform.users.view')->name('users.index');
+        Route::get('users/{user}', [AccountsController::class, 'user'])->middleware('can:platform.users.view')->name('users.show');
 
         Route::get('audit', [AuditController::class, 'index'])->middleware('can:platform.audit.view')->name('audit.index');
         Route::get('staff', [AuditController::class, 'staff'])->middleware('can:platform.staff.view')->name('staff.index');
