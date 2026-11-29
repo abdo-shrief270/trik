@@ -493,7 +493,9 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("GET", "/v1/admin/lab/scenarios"), ("GET", "/v1/admin/lab/environments"), ("POST", "/v1/admin/lab/environments"),
                 ("DELETE", f"/v1/admin/lab/environments/{uuid.uuid4()}"), ("GET", "/v1/admin/lab/runs"), ("POST", "/v1/admin/lab/runs"),
                 ("GET", f"/v1/admin/lab/runs/{uuid.uuid4()}"), ("GET", "/v1/admin/lab/journeys"), ("GET", "/v1/admin/lab/checks"),
-                ("POST", "/v1/admin/lab/checks"), ("GET", f"/v1/admin/lab/checks/{uuid.uuid4()}")]
+                ("POST", "/v1/admin/lab/checks"), ("GET", f"/v1/admin/lab/checks/{uuid.uuid4()}"),
+                ("GET", "/v1/admin/lab/loads"), ("POST", "/v1/admin/lab/loads"), ("GET", f"/v1/admin/lab/loads/{uuid.uuid4()}"),
+                ("POST", f"/v1/admin/lab/loads/{uuid.uuid4()}/stop")]
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": call(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)

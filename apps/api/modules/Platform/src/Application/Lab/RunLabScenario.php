@@ -20,7 +20,10 @@ final class RunLabScenario implements ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(public readonly string $runId) {}
+    public function __construct(public readonly string $runId)
+    {
+        $this->onQueue((string) config('trik.lab.queue', 'default'));
+    }
 
     public function handle(LabSender $sender): void
     {

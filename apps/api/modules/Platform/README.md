@@ -77,7 +77,14 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
   - store updates, cancellation and privacy.
 
   Each step sends a scenario (a normal traced run, linked by `check_id`), waits for its effect (`LAB_STEP_TIMEOUT`, 45 s), or moves the lab workspace's confirmation clock forward (`Confirmation\LabSetup::fastForward`, sandbox only). `AdvanceLabCheck` never sleeps on a worker: it advances as far as it can, then dispatches itself again a second later. One check runs at a time per environment.
-- **Coming:** load runs (L3), fault injection (L4), a check after each release (L5), the status page (S1, S2).
+- **Load runs** (`POST /lab/loads`, #439). Synthetic deliveries at a rate (≤ 500/s) for a time (≤ 300 s), in a mix (customer messages, statuses, store orders), signed like the real senders.
+  - **Who:** it needs `platform.lab.run` and `platform.maintenance.manage`, plus step-up.
+  - **How it runs:** `DriveLabLoad` drives it in 20 s slices from the **lab queue**, sending each second's deliveries at once (`Http::pool`) to `LAB_LOAD_TARGET`.
+  - **What it measures, per second:** sent, accepted, rejected, intake p50/p95/p99, the lab backlog and the real backlog. Then it follows the backlog until it's empty, for the queue's drain speed.
+  - **Honest numbers:** the summary reports the rate **achieved**, not the one asked, and says when the driver fell behind.
+  - **When it stops by itself:** more than 1% rejected over 10 s, a real (non-lab) backlog over 500, or a manual stop. One load run runs at a time.
+- **The lab queue.** Every Lab job (single runs, checks, load runs) goes to `LAB_QUEUE`. Production sets `lab` and runs the `lab-worker` service, so the Lab never takes a worker from real sellers or skews what it measures. The default, `default`, keeps it working with a single worker.
+- **Coming:** fault injection (L4), a check after each release (L5), the status page (S1, S2).
 
 ## Public API (Application layer)
 

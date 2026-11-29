@@ -42,7 +42,10 @@ final class AdvanceLabCheck implements ShouldBeUniqueUntilProcessing, ShouldQueu
     /** How long one tick may keep going before handing over (seconds). */
     private const int TICK_SECONDS = 20;
 
-    public function __construct(public readonly string $checkId) {}
+    public function __construct(public readonly string $checkId)
+    {
+        $this->onQueue((string) config('trik.lab.queue', 'default'));
+    }
 
     public function uniqueId(): string
     {

@@ -9,9 +9,11 @@ use App\Support\Http\Problem;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Platform\Application\Lab\AdvanceLabCheck;
+use Modules\Platform\Application\Lab\DriveLabLoad;
 use Modules\Platform\Application\Lab\LabEnvironments;
 use Modules\Platform\Application\Lab\LabNotReady;
 use Modules\Platform\Application\Lab\LabSender;
@@ -23,6 +25,7 @@ use Modules\Platform\Domain\LabJourney;
 use Modules\Platform\Domain\LabScenario;
 use Modules\Platform\Infrastructure\Models\LabCheck;
 use Modules\Platform\Infrastructure\Models\LabEnvironment;
+use Modules\Platform\Infrastructure\Models\LabLoad;
 use Modules\Platform\Infrastructure\Models\LabRun;
 
 /** The System Lab (ADR 0014): lab environments, synthetic deliveries and their traces. */
@@ -132,6 +135,82 @@ final class LabController
         $c = LabCheck::query()->find($check) ?? throw Problem::notFound();
 
         return response()->json(['data' => [...self::presentCheck($c), 'journeys' => $c->results]]);
+    }
+
+    /** A load run (#439): synthetic deliveries at a set rate, measured. One at a time, platform-wide. */
+    public function startLoad(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'environment_id' => ['required', 'uuid'],
+            'rate' => ['required', 'integer', 'min:1', 'max:'.(int) config('trik.lab.load.max_rate', 500)],
+            'seconds' => ['required', 'integer', 'min:5', 'max:'.(int) config('trik.lab.load.max_seconds', 300)],
+            'mix' => ['sometimes', 'array:text,statuses,orders'],
+            'mix.text' => ['required_with:mix', 'integer', 'min:0', 'max:100'],
+            'mix.statuses' => ['required_with:mix', 'integer', 'min:0', 'max:100'],
+            'mix.orders' => ['required_with:mix', 'integer', 'min:0', 'max:100'],
+        ]);
+        $mix = isset($data['mix']) ? array_map('intval', $data['mix']) : ['text' => 25, 'statuses' => 75, 'orders' => 0];
+        if (array_sum($mix) !== 100) {
+            throw Problem::invalid(['mix' => ['The mix must add up to 100.']]);
+        }
+        $env = LabEnvironment::query()->where('id', $data['environment_id'])->first() ?? throw Problem::notFound('unknown-environment', 'Unknown lab environment.');
+
+        try {
+            $load = DB::transaction(fn (): LabLoad => LabLoad::query()->create([
+                'environment_id' => $env->id, 'workspace_id' => $env->workspace_id, 'status' => 'queued', 'started_by' => $this->staff->userId(),
+                'params' => ['rate' => (int) $data['rate'], 'seconds' => (int) $data['seconds'], 'mix' => ['text' => $mix['text'], 'statuses' => $mix['statuses'], 'orders' => $mix['orders']]],
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            throw Problem::make(409, 'lab-busy', 'A load run is already running.');
+        }
+        $this->audit->record('lab.load.started', (string) $this->staff->email(), ['lab_load', $load->id], $env->workspace_id, data: $load->params);
+        DriveLabLoad::dispatch($load->id);
+
+        return response()->json(['data' => self::presentLoad($load->refresh())], 202);
+    }
+
+    public function loads(Request $request): JsonResponse
+    {
+        $page = LabLoad::query()->orderByDesc('created_at')->orderByDesc('id')
+            ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
+
+        return CursorPage::response($page, fn (LabLoad $l): array => self::presentLoad($l));
+    }
+
+    public function showLoad(string $load): JsonResponse
+    {
+        $l = LabLoad::query()->find($load) ?? throw Problem::notFound();
+
+        return response()->json(['data' => [...self::presentLoad($l), 'series' => $l->series]]);
+    }
+
+    /** Stops sending within a second; the run then measures the drain of what was sent. */
+    public function stopLoad(string $load): JsonResponse
+    {
+        $l = LabLoad::query()->find($load) ?? throw Problem::notFound();
+        if (in_array($l->status, ['queued', 'sending'], true)) {
+            Cache::put(DriveLabLoad::stopKey($l->id), true, now()->addMinutes(30));
+            $this->audit->record('lab.load.stopped', (string) $this->staff->email(), ['lab_load', $l->id], $l->workspace_id);
+        }
+
+        return response()->json(['data' => self::presentLoad($l)], 202);
+    }
+
+    /** @return array<string, mixed> */
+    private static function presentLoad(LabLoad $l): array
+    {
+        return [
+            'id' => $l->id,
+            'environment_id' => $l->environment_id,
+            'status' => $l->status,
+            'params' => $l->params,
+            'summary' => $l->summary,
+            'stop_reason' => $l->stop_reason,
+            'seconds_sent' => (int) ($l->state['second'] ?? 0),
+            'created_at' => $l->created_at->toIso8601String(),
+            'started_at' => $l->started_at?->toIso8601String(),
+            'finished_at' => $l->finished_at?->toIso8601String(),
+        ];
     }
 
     /** @return array<string, mixed> */

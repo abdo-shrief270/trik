@@ -125,6 +125,36 @@
         "failed": "failed",
         "skipped": "skipped"
       }
+    },
+    "load": {
+      "title": "Load run",
+      "sub": "Synthetic deliveries at a set rate, measured: how fast the intake answers, and how fast the queue empties.",
+      "rate": "Per second",
+      "seconds": "Seconds",
+      "mix": "Mix",
+      "start": "Start load run",
+      "stop": "Stop now",
+      "mixes": {
+        "messages": "Messages (25% text, 75% statuses)",
+        "orders": "Store orders (100%)",
+        "mixed": "Mixed (20/60/20)"
+      },
+      "rails": "At most 500/s for 5 minutes, one at a time. It stops on its own if more than 1% are rejected or real sellers start waiting. Needs maintenance rights and a fresh code.",
+      "achieved": "Achieved rate",
+      "intake": "Intake p99",
+      "drain": "Queue drain",
+      "rejected": "Rejected",
+      "chart": "Backlog per second",
+      "chartHint": "Backlog per second: indigo while sending ({points} s), grey while the queue empties. Hover for p99.",
+      "status": {
+        "queued": "Queued",
+        "sending": "Sending",
+        "draining": "Emptying the queue",
+        "done": "Done",
+        "stopped": "Stopped",
+        "failed": "Failed"
+      },
+      "keptUp": "Kept up"
     }
   }
 }

@@ -47,6 +47,20 @@ return [
         // checks (#438): how long a journey step may wait for its effect, and a cap on a check's ticks (about 1/s)
         'step_timeout' => (int) env('LAB_STEP_TIMEOUT', 45),
         'check_max_ticks' => (int) env('LAB_CHECK_MAX_TICKS', 400),
+        // Lab jobs run on their own queue in production (a dedicated lab worker), so they never take a worker from
+        // real sellers or skew what a load run measures. "default" keeps them working where there is one worker.
+        'queue' => env('LAB_QUEUE', 'default'),
+        // load runs (#439): where they send (empty: the target above), and their guard rails
+        'load' => [
+            'target' => env('LAB_LOAD_TARGET'),
+            'max_rate' => (int) env('LAB_LOAD_MAX_RATE', 500),
+            'max_seconds' => (int) env('LAB_LOAD_MAX_SECONDS', 300),
+            'concurrency' => (int) env('LAB_LOAD_CONCURRENCY', 64),
+            'drain_seconds' => (int) env('LAB_LOAD_DRAIN_SECONDS', 300),
+            'stop_error_rate' => (float) env('LAB_LOAD_STOP_ERROR_RATE', 0.01),
+            'stop_real_backlog' => (int) env('LAB_LOAD_STOP_REAL_BACKLOG', 500),
+            'tick_seconds' => 1.0, // one point per second (tests set 0)
+        ],
     ],
 
     'features' => [
