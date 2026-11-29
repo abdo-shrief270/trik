@@ -33,5 +33,5 @@ it('creates monthly partitions ahead with row-level security, and drops old ones
 
 it('partitions the WhatsApp tables from the first migration', function (string $table): void {
     expect(MonthlyPartitions::partitions($table, 'owner'))
-        ->toContain($table.'_default', MonthlyPartitions::name($table, now()), MonthlyPartitions::name($table, now()->addMonths(3)));
+        ->toContain($table.'_default', MonthlyPartitions::name($table, now()), MonthlyPartitions::name($table, now()->addMonthsNoOverflow(3)));
 })->with(['whatsapp_webhook_events', 'whatsapp_messages', 'whatsapp_broadcast_sends']);

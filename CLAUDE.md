@@ -95,7 +95,9 @@ python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0
 ```
 
 Before every PR: Pint, PHPStan (level 8, no ignores), the full Pest suite, a valid OpenAPI file, and the probe
-script under Octane. Add probes for every new endpoint (IDOR from another workspace, permission escalation,
+script under Octane. CI also runs **Security** on every PR: gitleaks over the whole history (`.gitleaks.toml` allow-lists
+fixture passwords in tests, for the generic rule only), `composer audit`, `pnpm audit` (high and critical fail) and
+`govulncheck`. A committed secret is rotated, never allow-listed. Add probes for every new endpoint (IDOR from another workspace, permission escalation,
 forged fields). Measure hot paths when you touch them (the webhook drain was ~3,000 deliveries/s per worker).
 
 ## Git and PRs

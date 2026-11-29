@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Http\Problem;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
@@ -27,6 +28,11 @@ final class SendMessage
 
     public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null): Message
     {
+        // every sender comes through here (API, inbox, confirmations, campaigns): a disconnected number sends nothing
+        if ($number->status !== 'active') {
+            throw Problem::conflict('number-disconnected', 'This WhatsApp number is disconnected. Connect it again in Settings → WhatsApp.');
+        }
+
         return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy): Message {
             $row = Message::query()->create([
                 'number_id' => $number->id,

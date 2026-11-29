@@ -30,6 +30,8 @@ tags:
   description: 'Pilot results (#345): before vs after Trik per seller, from the cash-on-delivery orders'' own statuses (which follow the store). The baseline is the orders placed in the days before go-live (90 by default, what the store backfill imports); go-live is the date the seller sets, or the first WhatsApp confirmation. Days are Cairo days.'
 - name: Admin
   description: Platform administration for Trik staff (ADR 0013). Served only from the admin domain, trikhq.cloud/v1/admin, behind Cloudflare Access; api.trik.chat refuses /v1/admin.
+- name: Realtime
+  description: 'Live updates over Centrifugo (#98): small hints that something changed, so clients refetch instead of polling.'
 paths:
   /auth/register:
     post:
@@ -889,7 +891,7 @@ paths:
                     access_token:
                       type: string
       x-permission: whatsapp.numbers.manage
-      description: Requires the `whatsapp.numbers.manage` permission in the workspace.
+      description: 'Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Requires the `whatsapp.numbers.manage` permission in the workspace.'
       responses:
         '201':
           description: Connected
@@ -988,6 +990,8 @@ paths:
                   type: array
                   items:
                     type: object
+                    additionalProperties: true
+                    description: Meta's template components as Meta defines them (BODY, FOOTER, BUTTONS…).
       x-permission: whatsapp.templates.manage
       description: Requires the `whatsapp.templates.manage` permission in the workspace.
       responses:
@@ -3908,6 +3912,85 @@ paths:
           description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /realtime/token:
+    post:
+      operationId: realtimeToken
+      summary: Connect to real-time updates
+      tags:
+      - Realtime
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated`, `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
+      responses:
+        '200':
+          description: The token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - token
+                    - expires_at
+                    - channels
+                    properties:
+                      token:
+                        type: string
+                        description: Pass to the Centrifugo client as its connection token.
+                      expires_at:
+                        type: integer
+                        description: Unix time.
+                      channels:
+                        type: array
+                        items:
+                          type: string
+                        description: What the connection is subscribed to.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'Real time is not configured (`realtime-unavailable`): keep polling.'
+  /whatsapp/numbers/{number}:
+    delete:
+      operationId: disconnectNumber
+      summary: Disconnect a number
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.numbers.manage
+      description: 'It stops sending (409 `number-disconnected`) and receiving at once: its credentials and webhook secret are wiped and webhooks for it are no longer routed. Conversations and messages stay. Connect it again to bring it back. Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '200':
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsAppNumber'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -4246,6 +4329,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: true
     Money:
       type: object
       required:

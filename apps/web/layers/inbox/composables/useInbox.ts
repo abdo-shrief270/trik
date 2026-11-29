@@ -5,11 +5,21 @@ export type Conversation = components['schemas']['Conversation']
 export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string } }
 export type Order = components['schemas']['Order']
 
-/** Runs `fn` every `ms` while the tab is visible (until real-time delivery is wired, see README). */
-function usePoll(fn: () => unknown, ms: number) {
+/**
+ * Runs `fn` every `ms` while the tab is visible and live updates aren't flowing; with them, every `liveMs` (a slow
+ * safety net, e.g. for delivery ticks, which have no live event), or never when it's omitted.
+ */
+function usePoll(fn: () => unknown, ms: number, liveMs?: number) {
   let timer: ReturnType<typeof setInterval> | undefined
+  let last = Date.now()
   onMounted(() => {
-    timer = setInterval(() => document.visibilityState === 'visible' && fn(), ms)
+    timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const every = realtimeConnected.value ? liveMs : ms
+      if (every === undefined || Date.now() - last < every) return
+      last = Date.now()
+      fn()
+    }, 1000)
   })
   onBeforeUnmount(() => clearInterval(timer))
 }
@@ -81,6 +91,9 @@ export function useConversationList(filter: Ref<InboxFilter>, unreadOnly: Ref<bo
 
   watch([filter, unreadOnly, () => useSessionStore().workspaceId], reload, { immediate: true })
   usePoll(refresh, 15_000)
+  // a conversation changed (new message, read, assigned, closed): refetch the loaded list once the burst settles
+  const soon = settle(refresh)
+  onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'resync') && soon())
 
   return { items, hasMore: computed(() => !!next.value), loading, error, reload, loadMore, refresh, patchLocal }
 }
@@ -234,7 +247,15 @@ export function useConversation(id: Ref<string | null>) {
     older.value = null
     if (cid) void open(cid)
   }, { immediate: true })
-  usePoll(refresh, 5_000)
+  usePoll(refresh, 5_000, 30_000)
+  const soon = settle(refresh, 250)
+  const ordersSoon = settle(() => id.value && loadOrders(id.value))
+  onRealtime((e) => {
+    if (e.type === 'resync') return soon()
+    if (e.type === 'conversation.updated' && e.id === id.value) soon()
+    const contact = conversation.value?.contact?.id
+    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated') && contact && e.contact_id === contact) ordersSoon()
+  })
 
   return {
     conversation, messages, loading, loadingOlder, error, orders, ordersHidden,

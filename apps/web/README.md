@@ -48,9 +48,12 @@ flag, confirm/cancel, confirmation run and timeline) and **New order** for order
 **Settings** (`layers/settings`, with a section nav): account, **Stores** (connect Shopify or EasyOrders, the first import's
 progress, what Trik writes back, disconnect, re-import; handles the platforms' redirects back), **Refusal risk** (threshold
 and per-rule points), **Privacy requests** (store platforms' data and erasure requests, export download). Orders show their
-refusal risk and top reasons (`OrderRisk`). Sections whose feature isn't rolled out for the workspace say so. Not yet: 2FA and team invites
-(no API yet), dark mode, real-time (the inbox polls every 5–15 s, badges every minute, until the Centrifugo
-connection-token endpoint exists).
+refusal risk and top reasons (`OrderRisk`). Sections whose feature isn't rolled out for the workspace say so. **Team** (members, roles,
+invitations; `/invite/[token]` joins). **Live updates** (`useRealtime`, `plugins/realtime.client.ts`): one Centrifugo
+connection per tab for the current workspace, with a token from `POST /realtime/token`. Badges, the inbox list, the open
+chat and the board refetch on `badges.updated`, `conversation.updated`, `order.updated` and `confirmation.escalated`
+(`onRealtime`), and poll only while it is down; the open chat still checks every 30 s for delivery ticks. Not yet: 2FA,
+dark mode.
 
 ## Layout
 
