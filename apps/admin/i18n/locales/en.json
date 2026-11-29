@@ -14,7 +14,8 @@
     "main": "Admin",
     "overview": "Overview",
     "audit": "Audit log",
-    "staff": "Staff"
+    "staff": "Staff",
+    "lab": "System Lab"
   },
   "roles": {
     "owner": "Owner",
@@ -64,5 +65,47 @@
   "errors": {
     "generic": "That didn't work. Try again.",
     "network": "We can't reach Trik. Check your connection."
+  },
+  "lab": {
+    "sub": "Send realistic, correctly signed webhooks from WhatsApp, Shopify and EasyOrders through the real intake, and follow each one through the pipeline. Lab environments are sandbox workspaces: their numbers and stores never call WhatsApp, Shopify or EasyOrders, and they are left out of every metric.",
+    "environment": "Lab environment",
+    "noEnvironment": "No lab environment yet: create one to start.",
+    "newName": "New environment",
+    "newHint": "e.g. Release check",
+    "create": "Create",
+    "delete": "Delete environment",
+    "deleteConfirm": "Delete \"{name}\" and everything in its workspace?",
+    "customer": "Lab customer",
+    "workspace": "Workspace",
+    "openHint": "You own this workspace: sign in to the seller app with your account to see the inbox, the board and orders fill up.",
+    "needs": "Needs {what}",
+    "runs": "Runs",
+    "noRuns": "Nothing sent yet.",
+    "trace": "Trace",
+    "payload": "What was sent and the answer",
+    "payloadHint": "Exactly as the sender delivers it. Secrets (number secret, Shopify signature, EasyOrders token) are added only when sending, never stored.",
+    "source": {
+      "whatsapp": "WhatsApp",
+      "shopify": "Shopify",
+      "easyorders": "EasyOrders",
+      "beon": "BEON"
+    },
+    "format": {
+      "whatsapp": "Cloud API envelope: what Meta, 360dialog and most BSPs deliver.",
+      "shopify": "Order and privacy webhooks, HMAC-signed with the lab secret.",
+      "easyorders": "Order and status events; the lab store answers the order fetch.",
+      "beon": "BEON format."
+    },
+    "status": {
+      "queued": "Queued",
+      "sent": "Following",
+      "passed": "Passed",
+      "failed": "Failed"
+    },
+    "step": {
+      "done": "done",
+      "waiting": "waiting",
+      "failed": "failed"
+    }
   }
 }

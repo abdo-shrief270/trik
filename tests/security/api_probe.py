@@ -229,6 +229,9 @@ r = call("POST", f"/webhooks/whatsapp/fake/{NA}", body={"entry": []})
 check("webhook without secret rejected", r.status_code == 401, r.status_code)
 r = call("POST", f"/webhooks/whatsapp/fake/{NA}", body={}, headers={"X-Trik-Webhook-Secret": "guess"})
 check("webhook with wrong secret rejected", r.status_code == 401, r.status_code)
+# System Lab fence (ADR 0014): a real number is never reachable through the lab provider's route
+r = call("POST", f"/webhooks/whatsapp/lab/{NA}", body={"entry": []}, headers={"X-Trik-Webhook-Secret": "guess"})
+check("a real number is not reachable through the lab webhook route", r.status_code == 404, r.status_code)
 r = call("POST", "/webhooks/whatsapp/meta_cloud", body={"entry": []})
 check("Meta webhook without signature rejected", r.status_code == 401, r.status_code)
 r = call("GET", "/webhooks/whatsapp/meta_cloud?hub.mode=subscribe&hub.verify_token=&hub.challenge=1")
@@ -485,10 +488,17 @@ else:
 
 # ---------------- platform administration (ADR 0013)
 ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v1/admin/staff"),
-                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session")]
+                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session"),
+                # System Lab (ADR 0014)
+                ("GET", "/v1/admin/lab/scenarios"), ("GET", "/v1/admin/lab/environments"), ("POST", "/v1/admin/lab/environments"),
+                ("DELETE", f"/v1/admin/lab/environments/{uuid.uuid4()}"), ("GET", "/v1/admin/lab/runs"), ("POST", "/v1/admin/lab/runs"),
+                ("GET", f"/v1/admin/lab/runs/{uuid.uuid4()}")]
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": call(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)
+# System Lab fence: sellers can't pick the lab provider
+r = call("POST", "/v1/whatsapp/numbers", A["token"], A["ws"], {"provider": "lab", "external_id": f"lab-{uuid.uuid4().hex[:6]}", "credentials": {}})
+check("a seller cannot connect a number on the System Lab's provider", r.status_code == 422, f"{r.status_code} {r.text[:160]}")
 r = call("POST", "/v1/admin/session", body={"email": A["email"], "password": "Probe-pass-123", "code": "123456"})
 check("a seller's real password at admin sign-in gets the same 422 as anything else", r.status_code == 422 and "invalid-credentials" in r.text, f"{r.status_code} {r.text[:120]}")
 r = call("POST", "/v1/admin/session", body={"email": "nobody@probe.test", "password": "x", "code": "123456"})

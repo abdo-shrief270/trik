@@ -15,5 +15,6 @@
 | [0011](0011-hostinger-first-aws-later.md) | Host on Hostinger first, move to AWS when a trigger is met | Accepted |
 | [0012](0012-organizations.md) | Organizations above workspaces | Accepted |
 | [0013](0013-platform-administration.md) | Platform administration: viewing, control, support, impersonation, maintenance | Accepted |
+| [0014](0014-system-lab-and-status-page.md) | System Lab (synthetic webhooks, end-to-end checks, load) and the public status page | Accepted |
 
 New ADR: copy `template.md`, take the next number, open a pull request.

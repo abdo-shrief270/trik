@@ -24,6 +24,7 @@ use Modules\Commerce\Infrastructure\StoreRouter;
 use Modules\Compliance\Application\RecordPrivacyRequest;
 use Modules\Compliance\Domain\RequestKind;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\SandboxWorkspaces;
 
 /**
  * Everything Shopify calls (no session, no Trik auth; Shopify's HMAC is the authentication):
@@ -60,16 +61,11 @@ final class ShopifyController
         return $this->toWeb(['shopify' => 'connected', 'store' => $store->id]);
     }
 
-    public function webhook(Request $request, StoreRouter $router, TenantContext $context, AcceptStoreWebhook $accept): JsonResponse
+    public function webhook(Request $request, StoreRouter $router, TenantContext $context, AcceptStoreWebhook $accept, SandboxWorkspaces $sandbox): JsonResponse
     {
         $this->refuseIfFlooding($request);
         $body = $request->getContent();
-
-        if (! ShopifySignature::verifyWebhook($body, (string) $request->header('X-Shopify-Hmac-Sha256', ''), ShopifyInstall::secrets())) {
-            RateLimiter::hit($this->failureKey($request), 60);
-
-            throw Problem::make(401, 'invalid-signature', 'Invalid signature.');
-        }
+        $lab = $this->verify($request, $body);
 
         $topic = strtolower((string) $request->header('X-Shopify-Topic', ''));
         if (! in_array($topic, ShopifyWebhookHandler::TOPICS, true)) {
@@ -82,7 +78,14 @@ final class ShopifyController
             throw Problem::badRequest('invalid-shop', 'Missing or invalid shop domain.');
         }
 
+        if ($lab && ! $shop->isLab()) {
+            $this->refuse($request);
+        }
+
         $route = $router->byShop(Platform::Shopify, $shop->value);
+        if ($route !== null && $lab && ! $sandbox->is($route['workspace_id'])) {
+            $this->refuse($request);
+        }
         if ($route === null) {
             // not connected (any more): answer 200 so Shopify doesn't keep retrying for 48 hours
             return response()->json(['ok' => true, 'ignored' => 'not-connected']);
@@ -106,16 +109,11 @@ final class ShopifyController
      * shop/redact is skipped where the store was reinstalled meanwhile (Shopify only sends it 48 hours
      * after an uninstall, but the seller may have come back since). Always 200 once verified.
      */
-    public function compliance(Request $request, StoreRouter $router, TenantContext $context, RecordPrivacyRequest $record): JsonResponse
+    public function compliance(Request $request, StoreRouter $router, TenantContext $context, RecordPrivacyRequest $record, SandboxWorkspaces $sandbox): JsonResponse
     {
         $this->refuseIfFlooding($request);
         $body = $request->getContent();
-
-        if (! ShopifySignature::verifyWebhook($body, (string) $request->header('X-Shopify-Hmac-Sha256', ''), ShopifyInstall::secrets())) {
-            RateLimiter::hit($this->failureKey($request), 60);
-
-            throw Problem::make(401, 'invalid-signature', 'Invalid signature.');
-        }
+        $lab = $this->verify($request, $body);
 
         $kind = match (strtolower((string) $request->header('X-Shopify-Topic', ''))) {
             'customers/data_request' => RequestKind::DataRequest,
@@ -132,6 +130,9 @@ final class ShopifyController
             $shop = ShopDomain::fromShopify((string) ($request->header('X-Shopify-Shop-Domain') ?: ($payload['shop_domain'] ?? '')));
         } catch (InvalidArgumentException) {
             throw Problem::badRequest('invalid-shop', 'Missing or invalid shop domain.');
+        }
+        if ($lab && ! $shop->isLab()) {
+            $this->refuse($request);
         }
 
         $phone = data_get($payload, 'customer.phone');
@@ -151,12 +152,39 @@ final class ShopifyController
             if ($kind === RequestKind::ShopRedact && $store['status'] === StoreStatus::Active->value) {
                 continue;
             }
+            if ($lab && ! $sandbox->is($store['workspace_id'])) {
+                continue; // the lab secret never reaches a real workspace
+            }
 
             $subject = new DataSubject($phones, 'shopify', $orderIds, $store['store_id'], $kind === RequestKind::ShopRedact);
             $context->run($store['workspace_id'], fn () => $record->handle($kind, 'shopify', $shop->value, $delivery, $subject));
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Checks Shopify's signature. True when it was the System Lab's secret (ADR 0014): the caller must then also
+     * require a lab shop of a sandbox workspace, so that secret can never sign anything for a real store.
+     */
+    private function verify(Request $request, string $body): bool
+    {
+        $signature = (string) $request->header('X-Shopify-Hmac-Sha256', '');
+        if (ShopifySignature::verifyWebhook($body, $signature, ShopifyInstall::secrets())) {
+            return false;
+        }
+        if (ShopifySignature::verifyWebhook($body, $signature, [ShopifyInstall::labSecret()])) {
+            return true;
+        }
+
+        $this->refuse($request);
+    }
+
+    private function refuse(Request $request): never
+    {
+        RateLimiter::hit($this->failureKey($request), 60);
+
+        throw Problem::make(401, 'invalid-signature', 'Invalid signature.');
     }
 
     /** @param array<string, string> $query */

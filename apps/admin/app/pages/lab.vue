@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import type { components } from '~/types/api'
+
+type Environment = components['schemas']['LabEnvironment']
+type Scenario = components['schemas']['LabScenario']
+type Run = components['schemas']['LabRun']
+type RunDetail = components['schemas']['LabRunStep'][]
+
+const { t, locale } = useI18n()
+useHead({ title: () => `${t('nav.lab')} · Trik admin` })
+const api = useAdminApi()
+
+const environments = ref<Environment[]>([])
+const scenarios = ref<Scenario[]>([])
+const runs = ref<Run[]>([])
+const selected = ref<string | null>(null)
+const open = ref<string | null>(null)
+const trace = ref<{ steps: RunDetail; request: unknown; response: unknown } | null>(null)
+const name = ref('')
+const busy = ref<string | null>(null)
+const notice = ref<string | null>(null)
+const failed = ref(false)
+
+const env = computed(() => environments.value.find((e) => e.id === selected.value) ?? null)
+// the picker works on a string; null means "none" (no environment yet)
+const picked = computed({ get: () => selected.value ?? '', set: (v: string) => (selected.value = v || null) })
+const groups = computed(() => groupScenarios(scenarios.value))
+
+async function loadEnvironments() {
+  environments.value = (await adminCall(() => api.GET('/admin/lab/environments'))).data
+  if (!selected.value || !env.value) selected.value = environments.value[0]?.id ?? null
+}
+
+async function loadRuns() {
+  if (!selected.value) return (runs.value = [])
+  const res = await adminCall(() => api.GET('/admin/lab/runs', { params: { query: { environment_id: selected.value!, per_page: 30 } } }))
+  runs.value = res.data
+}
+
+async function loadTrace(id: string) {
+  const r = (await adminCall(() => api.GET('/admin/lab/runs/{run}', { params: { path: { run: id } } }))).data
+  trace.value = { steps: r.steps, request: r.request, response: r.response }
+  const i = runs.value.findIndex((x) => x.id === id)
+  if (i >= 0) runs.value[i] = { ...runs.value[i]!, status: r.status, error: r.error, http_status: r.http_status, latency_ms: r.latency_ms }
+}
+
+async function guarded(key: string, fn: () => Promise<void>) {
+  busy.value = key
+  notice.value = null
+  try {
+    await fn()
+  } catch (e) {
+    notice.value = e instanceof ApiError && e.problem.detail ? e.problem.detail : t('errors.generic')
+  } finally {
+    busy.value = null
+  }
+}
+
+const create = () => guarded('create', async () => {
+  const created = (await adminCall(() => api.POST('/admin/lab/environments', { body: { name: name.value.trim() } }))).data
+  name.value = ''
+  await loadEnvironments()
+  selected.value = created.id
+})
+
+const remove = () => guarded('delete', async () => {
+  if (!env.value || !confirm(t('lab.deleteConfirm', { name: env.value.name }))) return
+  await adminCall(() => api.DELETE('/admin/lab/environments/{environment}', { params: { path: { environment: env.value!.id } } }))
+  selected.value = null
+  await loadEnvironments()
+})
+
+const send = (scenario: string) => guarded(scenario, async () => {
+  const run = (await adminCall(() => api.POST('/admin/lab/runs', { body: { environment_id: selected.value!, scenario } }))).data
+  runs.value = [run, ...runs.value]
+  open.value = run.id
+  trace.value = null
+  await loadEnvironments() // "needs" may be met now
+})
+
+async function toggle(id: string) {
+  open.value = open.value === id ? null : id
+  trace.value = null
+  if (open.value) await guarded('trace', () => loadTrace(id))
+}
+
+// poll while something is still moving (every 1.5 s; the trace times out after 60 s)
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(async () => {
+  try {
+    scenarios.value = (await adminCall(() => api.GET('/admin/lab/scenarios'))).data
+    await loadEnvironments()
+    await loadRuns()
+  } catch {
+    failed.value = true
+  }
+  timer = setInterval(async () => {
+    if (open.value && runs.value.some((r) => r.id === open.value && labRunning(r.status))) await loadTrace(open.value).catch(() => {})
+    else if (runs.value.some((r) => labRunning(r.status))) await loadRuns().catch(() => {})
+  }, 1500)
+})
+onBeforeUnmount(() => clearInterval(timer))
+watch(selected, () => {
+  open.value = null
+  loadRuns().catch(() => (failed.value = true))
+})
+
+const blocked = (s: Scenario) =>
+  !!s.needs && !(
+    (s.source === 'shopify' && env.value?.has.shopify_order) ||
+    (s.source === 'easyorders' && env.value?.has.easyorders_order) ||
+    s.source === 'whatsapp' // "a message sent from the lab number": the API says if not yet (409)
+  )
+const fmt = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { timeStyle: 'medium' }).format(new Date(iso)) : '')
+const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'failed' ? '✕' : '…')
+</script>
+
+<template>
+  <div class="mx-auto max-w-6xl px-8 py-10">
+    <h1 class="font-display text-3xl font-bold">{{ t('nav.lab') }}</h1>
+    <p class="mt-2 max-w-3xl text-muted">{{ t('lab.sub') }}</p>
+    <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
+    <p v-if="notice" role="status" class="mt-6 rounded-xl border border-line bg-white px-4 py-3 text-sm">{{ notice }}</p>
+
+    <section class="mt-8 rounded-2xl border border-line bg-white p-6">
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="w-72">
+          <UiSelect v-if="environments.length" v-model="picked" :label="t('lab.environment')" :options="environments.map((e) => ({ value: e.id, label: e.name }))" />
+          <p v-else class="text-muted">{{ t('lab.noEnvironment') }}</p>
+        </div>
+        <form class="flex items-end gap-2" @submit.prevent="create">
+          <div class="w-56"><UiInput v-model="name" :label="t('lab.newName')" :hint="t('lab.newHint')" /></div>
+          <UiButton type="submit" variant="secondary" :loading="busy === 'create'" :disabled="name.trim().length < 2">{{ t('lab.create') }}</UiButton>
+        </form>
+        <UiButton v-if="env" variant="danger" class="ms-auto" :loading="busy === 'delete'" @click="remove">{{ t('lab.delete') }}</UiButton>
+      </div>
+      <dl v-if="env" class="mt-5 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2" dir="ltr">
+        <div><dt class="inline text-muted">{{ t('lab.customer') }}:</dt> <dd class="inline font-mono">{{ env.customer_phone }}</dd></div>
+        <div><dt class="inline text-muted">Shopify:</dt> <dd class="inline font-mono">{{ env.shopify_domain }}</dd></div>
+        <div><dt class="inline text-muted">{{ t('lab.workspace') }}:</dt> <dd class="inline font-mono">{{ env.workspace_id }}</dd></div>
+        <div><dt class="inline text-muted">EasyOrders:</dt> <dd class="inline font-mono">{{ env.easyorders_store_id }}</dd></div>
+      </dl>
+      <p v-if="env" class="mt-3 text-sm text-muted">{{ t('lab.openHint') }}</p>
+    </section>
+
+    <section v-if="env" class="mt-8 grid gap-6 lg:grid-cols-3">
+      <div v-for="g in groups" :key="g.source" class="rounded-2xl border border-line bg-white p-5">
+        <h2 class="font-display text-lg font-bold">{{ t(`lab.source.${g.source}`) }}</h2>
+        <p class="mt-1 text-xs text-muted">{{ t(`lab.format.${g.source}`) }}</p>
+        <ul class="mt-4 flex flex-col gap-2">
+          <li v-for="s in g.items" :key="s.key">
+            <button
+              type="button"
+              class="w-full rounded-xl border border-line px-3 py-2 text-start text-sm transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="busy !== null || blocked(s)"
+              :title="s.needs ? t('lab.needs', { what: s.needs }) : undefined"
+              @click="send(s.key)"
+            >
+              <span class="block font-medium" dir="ltr">{{ s.label }}</span>
+              <span v-if="s.needs" class="block text-xs text-muted" dir="ltr">{{ t('lab.needs', { what: s.needs }) }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section v-if="env" class="mt-8 rounded-2xl border border-line bg-white">
+      <h2 class="border-b border-line px-5 py-4 font-display text-lg font-bold">{{ t('lab.runs') }}</h2>
+      <p v-if="!runs.length" class="px-5 py-8 text-center text-muted">{{ t('lab.noRuns') }}</p>
+      <ul class="divide-y divide-line">
+        <li v-for="r in runs" :key="r.id">
+          <button type="button" class="flex w-full items-center gap-4 px-5 py-3 text-start text-sm hover:bg-paper" :aria-expanded="open === r.id" @click="toggle(r.id)">
+            <UiBadge :tone="labTone(r.status)">{{ t(`lab.status.${r.status}`) }}</UiBadge>
+            <span class="font-medium" dir="ltr">{{ r.scenario.label }}</span>
+            <span class="ms-auto font-mono text-xs text-muted" dir="ltr">{{ r.http_status ? `HTTP ${r.http_status} · ${r.latency_ms} ms` : '' }}</span>
+            <span class="w-20 text-end text-xs text-muted">{{ fmt(r.created_at) }}</span>
+          </button>
+          <div v-if="open === r.id" class="bg-paper px-5 py-4">
+            <p v-if="r.error" class="mb-3 text-sm text-danger" dir="ltr">{{ r.error }}</p>
+            <UiSpinner v-if="!trace" />
+            <template v-else>
+              <ol class="flex flex-col gap-2" :aria-label="t('lab.trace')">
+                <li v-for="s in trace.steps" :key="s.key" class="flex items-baseline gap-3 text-sm">
+                  <span class="w-4 font-bold" :class="s.state === 'done' ? 'text-success' : s.state === 'failed' ? 'text-danger' : 'text-muted'" aria-hidden="true">{{ stepIcon(s.state) }}</span>
+                  <span dir="ltr">{{ s.label }}</span>
+                  <span class="sr-only">{{ t(`lab.step.${s.state}`) }}</span>
+                  <span v-if="s.detail" class="font-mono text-xs text-muted" dir="ltr">{{ s.detail }}</span>
+                  <span class="ms-auto text-xs text-muted">{{ fmt(s.at) }}</span>
+                </li>
+              </ol>
+              <details class="mt-4">
+                <summary class="cursor-pointer text-sm font-medium">{{ t('lab.payload') }}</summary>
+                <p class="mt-2 text-xs text-muted">{{ t('lab.payloadHint') }}</p>
+                <pre class="mt-2 max-h-96 overflow-auto rounded-xl bg-ink-3 p-4 text-xs text-white" dir="ltr">{{ JSON.stringify({ request: trace.request, response: trace.response }, null, 2) }}</pre>
+              </details>
+            </template>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>

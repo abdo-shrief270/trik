@@ -39,6 +39,13 @@ return [
         'audit_retention_months' => 24,
     ],
 
+    // System Lab (ADR 0014): where synthetic webhooks are sent. Empty = APP_URL (through Cloudflare and the edge, like a
+    // provider); e.g. http://api:8080 to stay inside the server.
+    'lab' => [
+        'target' => env('LAB_TARGET'),
+        'timeout' => (int) env('LAB_TIMEOUT', 10),
+    ],
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),

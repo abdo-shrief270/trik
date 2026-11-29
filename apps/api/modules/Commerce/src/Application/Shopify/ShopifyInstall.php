@@ -172,6 +172,17 @@ final class ShopifyInstall
         }
     }
 
+    /**
+     * The System Lab's Shopify signing secret (ADR 0014): `SHOPIFY_LAB_SECRET`, or derived from the app key. Accepted
+     * only for lab shops (`trik-lab-*`) of sandbox workspaces, never for a real store.
+     */
+    public static function labSecret(): string
+    {
+        $configured = (string) config('commerce.shopify.lab_secret', '');
+
+        return $configured !== '' ? $configured : hash_hmac('sha256', 'trik-system-lab:shopify', (string) config('app.key'));
+    }
+
     /** @return list<string> */
     public static function secrets(): array
     {

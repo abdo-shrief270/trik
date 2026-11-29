@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 use Modules\WhatsApp\Infrastructure\Providers\Dialog360Provider;
 use Modules\WhatsApp\Infrastructure\Providers\FakeProvider;
+use Modules\WhatsApp\Infrastructure\Providers\LabProvider;
 use Modules\WhatsApp\Infrastructure\Providers\MetaCloudProvider;
 use Modules\WhatsApp\Infrastructure\Webhooks\Dialog360Webhook;
 use Modules\WhatsApp\Infrastructure\Webhooks\FakeWebhook;
+use Modules\WhatsApp\Infrastructure\Webhooks\LabWebhook;
 use Modules\WhatsApp\Infrastructure\Webhooks\MetaCloudWebhook;
 
 return [
@@ -31,6 +33,8 @@ return [
         '360dialog' => ['provider' => Dialog360Provider::class, 'webhook' => Dialog360Webhook::class],
         'meta_cloud' => ['provider' => MetaCloudProvider::class, 'webhook' => MetaCloudWebhook::class],
         'fake' => ['provider' => FakeProvider::class, 'webhook' => FakeWebhook::class],
+        // System Lab (ADR 0014): numbers of sandbox workspaces only; never offered when connecting a number
+        'lab' => ['provider' => LabProvider::class, 'webhook' => LabWebhook::class],
     ],
 
     'providers' => [

@@ -139,5 +139,10 @@ chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy
 Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback). Feature flags `commerce` and `risk`
 default to `none`: turn them on per pilot workspace.
 
+Platform administration (ADR 0013, epic #414) is in review: the admin API (#435) and the admin app on its own domain,
+trikhq.cloud, behind Cloudflare Access (#436). The System Lab (ADR 0014, #442) sends synthetic webhooks into sandbox
+workspaces (`workspaces.sandbox`): lab numbers and stores never call WhatsApp, Shopify or EasyOrders. Keep that fence
+when touching any outbound client. Then: Lab journeys (#438), load runs (#439), the status API (#440) and status.trik.chat (#441).
+
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
 real time (a Centrifugo connection-token endpoint) to replace polling; team invites; the mobile app.

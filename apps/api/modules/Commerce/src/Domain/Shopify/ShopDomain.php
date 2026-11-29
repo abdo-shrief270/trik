@@ -17,6 +17,9 @@ final readonly class ShopDomain
 {
     private const PATTERN = '/\A[a-z0-9][a-z0-9-]{0,61}\.myshopify\.com\z/';
 
+    /** System Lab shops (ADR 0014): `trik-lab-<12 hex>.myshopify.com`, never called, signed only with the lab secret. */
+    private const LAB = '/\Atrik-lab-[0-9a-f]{12}\.myshopify\.com\z/';
+
     private function __construct(public string $value) {}
 
     /** Strict: exactly what Shopify sends in `shop` (OAuth, app URL, webhook header). */
@@ -44,6 +47,17 @@ final readonly class ShopDomain
         }
 
         return self::fromShopify($s);
+    }
+
+    /** A new System Lab shop domain. */
+    public static function lab(): self
+    {
+        return new self('trik-lab-'.bin2hex(random_bytes(6)).'.myshopify.com');
+    }
+
+    public function isLab(): bool
+    {
+        return preg_match(self::LAB, $this->value) === 1;
     }
 
     /** The store's handle, e.g. "laila" for laila.myshopify.com. */

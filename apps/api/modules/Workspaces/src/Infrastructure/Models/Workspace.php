@@ -29,6 +29,12 @@ final class Workspace extends Model
 
     protected $fillable = ['name', 'slug', 'organization_id'];
 
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['sandbox' => 'boolean'];
+    }
+
     /** @return BelongsTo<Organization, $this> */
     public function organization(): BelongsTo
     {

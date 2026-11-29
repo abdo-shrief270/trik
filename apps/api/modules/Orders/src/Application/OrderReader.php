@@ -12,8 +12,17 @@ final class OrderReader
 {
     public function find(string $orderId): ?OrderSnapshot
     {
-        $o = Order::query()->find($orderId);
+        return self::snapshot(Order::query()->find($orderId));
+    }
 
+    /** An order from a store, by the store's own id (e.g. Shopify's order id). */
+    public function findByExternal(string $source, string $externalId): ?OrderSnapshot
+    {
+        return self::snapshot(Order::query()->where('source', $source)->where('external_id', $externalId)->first());
+    }
+
+    private static function snapshot(?Order $o): ?OrderSnapshot
+    {
         return $o === null ? null : new OrderSnapshot(
             $o->id, $o->contact_id, $o->number, $o->status, $o->payment_method, $o->customer_phone,
             $o->customer_name, $o->total, $o->currency, $o->address_needs_fix, $o->placed_at,

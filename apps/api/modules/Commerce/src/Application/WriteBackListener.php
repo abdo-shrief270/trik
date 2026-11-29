@@ -9,6 +9,7 @@ use Modules\Commerce\Application\Jobs\WriteBackShopifyOrder;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\Workspaces\Application\SandboxWorkspaces;
 
 /**
  * Queues a write-back when something happens to a store order *in Trik* (an agent, the confirmation
@@ -17,7 +18,11 @@ use Modules\Orders\Domain\OrderStatus;
  */
 final class WriteBackListener
 {
-    public function __construct(private readonly OrderReader $orders) {}
+    public function __construct(
+        private readonly OrderReader $orders,
+        private readonly SandboxWorkspaces $sandbox,
+        private readonly LabStores $lab,
+    ) {}
 
     public function orderChanged(OrderChanged $event): void
     {
@@ -34,7 +39,17 @@ final class WriteBackListener
             return;
         }
 
-        match ($this->orders->find($event->orderId)?->source) {
+        $source = $this->orders->find($event->orderId)?->source;
+        if ($this->sandbox->is($event->workspaceId)) {
+            // System Lab (ADR 0014): what would have been written back, kept for the trace; never sent
+            if (in_array($source, ['shopify', 'easyorders'], true)) {
+                $this->lab->recordWriteBack($event->workspaceId, $event->orderId, $source, $what, $event->to?->value);
+            }
+
+            return;
+        }
+
+        match ($source) {
             'shopify' => WriteBackShopifyOrder::dispatch($event->workspaceId, $event->orderId, $what),
             'easyorders' => WriteBackEasyOrdersOrder::dispatch($event->workspaceId, $event->orderId, $what),
             default => null,

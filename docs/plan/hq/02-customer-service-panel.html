@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trik HQ: the customer service panel. Plan</title>
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><i></i>Trik HQ</div>
+  <div class="domain">trikhq.cloud/desk</div>
+  <div class="kicker">Plan · 2 of 5</div>
+  <h1>The customer service panel</h1>
+  <p class="lede">Trik's own help desk, where support agents answer sellers, see their account's health at a glance, and fix problems quickly. Sellers' customers stay private unless the seller lets support in.</p>
+  <div class="meta">
+    <div><b>Status</b>Proposed (new; builds on ADR 0013 A3–A4)</div>
+    <div><b>Date</b>29 November 2026</div>
+    <div><b>Front end</b>Vue 3 · Nuxt 4 SPA (in apps/admin)</div>
+    <div><b>Channels</b>WhatsApp · in-app · email later</div>
+    <div><b>Users</b>Support agents, support lead</div>
+    <div><b>Goal</b>First reply &lt; 15 min in hours</div>
+  </div>
+</div>
+
+<section>
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li><b>1</b>Why a desk, and its principles</li>
+    <li><b>2</b>How requests arrive</li>
+    <li><b>3</b>Roles and permissions</li>
+    <li><b>4</b>Features by phase</li>
+    <li><b>5</b>UI samples</li>
+    <li><b>6</b>UX rules and service levels</li>
+    <li><b>7</b>Security and privacy hardening</li>
+    <li><b>8</b>Load and performance</li>
+    <li><b>9</b>Acceptance and rollout</li>
+  </ol>
+
+  <h2 style="margin-top:8mm"><span class="n">1</span>Why a desk, and its principles</h2>
+  <p class="lead">Sellers in Egypt expect help on WhatsApp, in Arabic, fast. Without a desk, that help lives in a personal phone with no history, no context and no record of who touched which account.</p>
+  <div class="grid2">
+    <div class="card"><h4>Trik supports sellers on Trik</h4>Trik's support WhatsApp number (the one the landing page opens) is connected to an internal <b>Trik HQ</b> workspace. Support runs on the product itself: when support is slow or broken, we feel it first.</div>
+    <div class="card"><h4>Every conversation knows its seller</h4>A ticket is linked to the seller's user and workspace. The agent sees plan, health, numbers, stores and recent errors next to the chat, without asking "what's your account?"</div>
+    <div class="card"><h4>The seller's customers stay private</h4>The desk shows the seller's own messages to Trik and their account's <b>metadata</b>. A seller's customers' messages, names and orders are seen only in a support session the seller granted (ADR 0013 §6).</div>
+    <div class="card"><h4>Fix it, then make it not happen again</h4>Each ticket gets a reason tag. Weekly top reasons feed the backlog, the help articles and the System Lab scenarios that reproduce bugs.</div>
+    <div class="card"><h4>Arabic first</h4>Arabic and English macros. The panel works fully in RTL, and the agent writes in the seller's language.</div>
+    <div class="card"><h4>SPA only</h4>Part of the <code>apps/admin</code> Nuxt app (route group <code>/desk</code>), with its own teal shell. One domain, one Cloudflare Access application, one sign-in.</div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">2</span>How requests arrive</h2>
+  <div class="flow"><span class="d">Seller on WhatsApp</span><em>→</em><span>Trik support number<br><span class="small">360dialog, like any seller</span></span><em>→</em><span>Trik HQ workspace inbox</span><em>→</em><span>Desk ticket<br><span class="small">matched to the seller by phone</span></span></div>
+  <div class="flow"><span class="d">Seller app: Help → Contact support</span><em>→</em><span><code>POST /v1/support/requests</code><br><span class="small">workspace, page, app version, last error id</span></span><em>→</em><span>Desk ticket<br><span class="small">already matched</span></span></div>
+  <table class="doc">
+    <tr><th style="width:38mm">Piece</th><th>Decision</th></tr>
+    <tr><td>Tickets</td><td>A new <code>Support</code> module with platform tables (staff only, like <code>platform_*</code>): <code>support_tickets</code> (subject, status, priority, reason tag, assignee, seller user and workspace, channel, SLA clocks), <code>support_ticket_events</code> (messages, notes, status changes, append-only) and <code>support_macros</code>.</td></tr>
+    <tr><td>WhatsApp channel</td><td>The Trik HQ workspace is a normal workspace with one extra rule: its <code>WhatsApp\MessagesLogged</code> events also feed the desk. Agent replies are sent from the desk through that workspace's number, with the normal 24-hour window and templates.</td></tr>
+    <tr><td>Matching a seller</td><td>The sender's phone is matched to a verified user's phone (two-step sign-in or WhatsApp verification). If there's no match, the ticket is "unverified": the agent can help in general terms only, never on an account.</td></tr>
+    <tr><td>In-app requests</td><td>Signed-in sellers get the account link for free, and the request carries diagnostic context (never customer data): route, app version, browser, the last problem <code>code</code> and request id.</td></tr>
+    <tr><td>Real time</td><td>Centrifugo <code>desk:queue</code> and <code>desk:ticket:{id}</code>: new tickets, replies, "Mona is typing", and two agents opening the same ticket.</td></tr>
+    <tr><td>Email</td><td>Later (no public address yet): Resend inbound to the same tickets.</td></tr>
+  </table>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">3</span>Roles and permissions</h2>
+  <table class="doc">
+    <tr><th>Permission</th><th>Support</th><th>Support lead</th><th>Admin</th><th>Engineer</th><th>Owner</th></tr>
+    <tr><td><code>platform.support.desk.view</code>: the queue and tickets</td><td>✓</td><td>✓</td><td>✓</td><td>read</td><td>✓</td></tr>
+    <tr><td><code>platform.support.desk.reply</code>: reply, note, tag, status</td><td>✓</td><td>✓</td><td>✓</td><td></td><td>✓</td></tr>
+    <tr><td><code>platform.support.desk.assign</code>: assign others, merge, priority</td><td></td><td>✓</td><td>✓</td><td></td><td>✓</td></tr>
+    <tr><td><code>platform.support.desk.manage</code>: macros, tags, SLAs, reports</td><td></td><td>✓</td><td></td><td></td><td>✓</td></tr>
+    <tr><td><code>platform.support.session</code>: a support session with a grant</td><td>✓</td><td>✓</td><td></td><td></td><td>✓</td></tr>
+    <tr><td>Account actions from a ticket (resend verification, 2FA reset)</td><td></td><td>✓ (checklist)</td><td>✓</td><td></td><td>✓</td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">4</span>Features by phase</h2>
+  <table class="doc">
+    <tr><th style="width:26mm">Phase</th><th>Features</th><th style="width:16mm">Priority</th></tr>
+    <tr><td>D1 · Inbox</td><td>A ticket queue (mine, unassigned, all; filters by status, priority, tag and channel) · a ticket view with the conversation and internal notes · reply on WhatsApp within the 24-hour window, or with a template outside it · assign, tag, priority, status (new → open → waiting on seller → solved → closed) · seller matching by verified phone · Trik HQ workspace setup</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>D2 · Seller 360</td><td>The side panel: user (verified, 2FA, last sign-in), workspace (plan, flags, checklist), numbers (quality, last webhook, failures by Meta code), stores (last webhook, sync errors), last 10 problems the seller hit (codes and request ids), past tickets · links into HQ diagnostics</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>D3 · Speed</td><td>Macros in Arabic and English with variables (<code>{{seller.first_name}}</code>, <code>{{workspace.name}}</code>) · keyboard shortcuts · collision detection · a draft that survives reloads · in-app "Contact support" form with context</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>D4 · Fixing</td><td>"Request access" → the seller's consent link → a support session from the ticket (ADR 0013 A3–A4) · "Reproduce in the Lab" (prefilled scenario) · "Escalate to engineering" (an internal issue with ticket, account and request ids, no customer data) · linked incidents (one click: "affected by incident #12")</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>D5 · Service levels</td><td>SLA clocks per priority (first reply, next reply, resolution), business hours (Cairo, Sat–Thu) · breach warnings · a satisfaction question after solving (1–5, on WhatsApp) · reports: volume, first reply, resolution, CSAT, top reasons, by agent</td><td><span class="pill p2">P2</span></td></tr>
+    <tr><td>D6 · Self-service</td><td>Help articles (Arabic first) shown in the seller app's help menu and suggested to agents by reason tag · later, an automated first answer from the articles, which always offers a person</td><td><span class="pill p2">P2</span></td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">5</span>UI samples</h2>
+  <p class="lead">The desk's shell is teal, so agents always know which part of HQ they're in. These are the same components as the rest of Trik. <span class="small">All names, numbers and versions in the samples are invented.</span></p>
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/desk</div></div>
+      <div class="app" style="min-height:100mm">
+        <div class="side support">
+          <div class="logo"><i></i>Trik Desk <span class="staff">STAFF</span></div>
+          <a class="on">Mine <span class="c">5</span></a><a>Unassigned <span class="c">7</span></a><a>Waiting on seller</a><a>Solved</a>
+          <div class="sec">Views</div><a>Breaching soon <span class="c">2</span></a><a>Unverified</a><a>Incident #12</a>
+          <div class="sec">Desk</div><a>Macros</a><a>Reports</a>
+          <div class="me">mona@… · support<br>● Online</div>
+        </div>
+        <div class="main">
+          <div class="top"><h5>Mine</h5><span class="b">5 open</span><span class="sp"></span><span class="input">Search tickets, sellers, numbers…</span><span class="btn sec">Filters</span></div>
+          <table class="ui">
+            <tr><th></th><th>Seller</th><th>Subject</th><th>Reason</th><th>Priority</th><th>SLA</th><th>Updated</th></tr>
+            <tr class="sel"><td><span class="dot bad"></span></td><td><b>Laila Store</b><br><span class="muted">Laila Ahmed · WhatsApp</span></td><td>الأوردرات مش بتتأكد من امبارح</td><td><span class="b">confirmation</span></td><td><span class="b bad">Urgent</span></td><td><span class="b bad">8 min left</span></td><td>2 min</td></tr>
+            <tr><td><span class="dot warn"></span></td><td><b>Nour Fashion</b><br><span class="muted">Nour Hassan · in app</span></td><td>Shopify orders stopped coming</td><td><span class="b">store sync</span></td><td><span class="b warn">High</span></td><td><span class="b warn">34 min</span></td><td>11 min</td></tr>
+            <tr><td><span class="dot"></span></td><td><b>Bab El Hara</b><br><span class="muted">Omar · WhatsApp</span></td><td>إزاي أضيف موظف تاني؟</td><td><span class="b">team</span></td><td><span class="b">Normal</span></td><td><span class="b ok">3 h</span></td><td>25 min</td></tr>
+            <tr><td><span class="dot off"></span></td><td><b>Unverified</b><br><span class="muted">+20 11•• ••• 204 · WhatsApp</span></td><td>عايز أعرف الأسعار</td><td><span class="b">sales</span></td><td><span class="b">Normal</span></td><td><span class="b ok">4 h</span></td><td>40 min</td></tr>
+            <tr><td><span class="dot"></span></td><td><b>Kemet Store</b><br><span class="muted">Sara · in app</span></td><td>Template rejected again</td><td><span class="b">templates</span></td><td><span class="b">Normal</span></td><td><span class="b">waiting</span></td><td>1 h</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>The queue (D1).</b> Sorted by SLA by default. The dot is the seller's account health (red: a number in RED quality or a failing store), so urgent problems surface before anyone opens the ticket.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/desk/tickets/2291</div></div>
+      <div class="app" style="min-height:132mm">
+        <div class="side support" style="width:30mm"><div class="logo"><i></i>Desk</div><a class="on">Mine <span class="c">5</span></a><a>Unassigned <span class="c">7</span></a><a>Waiting</a></div>
+        <div class="main" style="display:flex;gap:3mm;padding:3.5mm">
+          <div style="flex:1;display:flex;flex-direction:column">
+            <div class="top" style="margin-bottom:2mm"><h5 style="font-size:10pt">#2291 · الأوردرات مش بتتأكد</h5><span class="b bad">Urgent</span><span class="sp"></span><span class="btn sec">Assign</span><span class="btn sec">Solve ▾</span></div>
+            <div class="panel" style="flex:1;background:var(--paper);border:0;padding:2mm">
+              <div class="bubble rtl">السلام عليكم، من امبارح الأوردرات بتيجي بس رسالة التأكيد مش بتوصل للعملاء<span class="m">Laila · 10:31 · WhatsApp</span></div>
+              <div class="bubble note">Internal · Mona: Number is RED quality since yesterday 18:00. 31 sends failed with 131026. Checking the template.</div>
+              <div class="bubble out rtl">أهلاً يا ليلى 👋 شايفين المشكلة: جودة الرقم نزلت امبارح. هنراجع رسالة التأكيد معاكي دلوقتي.<span class="m">Mona · 10:36 · macro "quality drop"</span></div>
+              <div class="bubble rtl">تمام، أعمل إيه؟<span class="m">Laila · 10:37</span></div>
+            </div>
+            <div class="panel" style="margin-top:2mm">
+              <div class="tabs" style="margin-bottom:1.6mm"><span class="on">Reply (WhatsApp · window open 23 h)</span><span>Internal note</span></div>
+              <div class="input focus rtl" style="min-height:10mm">ممكن تسمحي لنا نشوف حسابك ساعة واحدة عشان نظبط الإعدادات؟</div>
+              <div class="row" style="margin-top:2mm;align-items:center"><span class="btn ghost">/ Macros</span><span class="btn ghost">Request access</span><span class="btn ghost">Reproduce in Lab</span><span class="sp" style="flex:1"></span><span class="btn">Send ⌘↵</span></div>
+            </div>
+          </div>
+          <div style="width:62mm">
+            <div class="panel"><h6>Laila Store <span class="b ok">verified</span></h6>
+              <dl class="kv"><dt>Owner</dt><dd>Laila Ahmed · 2FA on</dd><dt>Plan</dt><dd>Pilot · since 26 Nov</dd><dt>Flags</dt><dd>commerce, risk</dd><dt>Tickets</dt><dd>3 (last: 27 Nov, solved)</dd></dl>
+            </div>
+            <div class="panel"><h6>Health</h6>
+              <ul class="steps"><li><span class="s fail">●</span>Number quality RED<span class="t">18:02</span></li><li><span class="s fail">●</span>131026 × 31 (24 h)<span class="t">sends</span></li><li><span class="s done">●</span>Shopify webhooks OK<span class="t">2 min</span></li><li><span class="s done">●</span>Confirmation on<span class="t">template ✓</span></li></ul>
+            </div>
+            <div class="panel"><h6>Last problems in the app</h6>
+              <ul class="steps"><li><span class="s wait">●</span><span class="mono">send-failed</span><span class="t">10:12</span></li><li><span class="s wait">●</span><span class="mono">template-paused</span><span class="t">09:58</span></li></ul>
+              <div class="small">Request ids are copyable for engineering.</div>
+            </div>
+            <div class="panel"><h6>Support access</h6><div class="small">No grant. "Request access" sends Laila a link (1 h, view only).</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>A ticket with the seller 360 (D1, D2, D4).</b> The agent sees why confirmations fail (the number's quality and Meta error codes) without seeing a single customer message. Internal notes are yellow and never sent.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <div class="grid2">
+    <figure class="sample" style="margin-top:0">
+      <div class="frame rtl" style="background:#fff">
+        <div class="chrome" style="direction:ltr"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> app.trik.chat/settings/team</div></div>
+        <div style="padding:4mm">
+          <div style="font:700 10pt var(--arabic)">السماح لدعم تريك بالدخول</div>
+          <p class="muted" style="font-size:7.4pt;margin:1.5mm 0 3mm">فريق دعم تريك طلب يشوف مساحة العمل بتاعتك عشان يحل التذكرة #2291. هيشوف اللي إنت بتشوفه، وكل حاجة بتتسجل.</p>
+          <div style="font-size:7.2pt;font-weight:600">المدة</div>
+          <div class="row" style="margin:1.4mm 0 2.4mm"><span class="btn">ساعة</span><span class="btn sec">٢٤ ساعة</span><span class="btn sec">٧ أيام</span></div>
+          <div style="font-size:7.2pt;font-weight:600">الصلاحية</div>
+          <div class="row" style="margin:1.4mm 0 3mm"><span class="btn">مشاهدة بس</span><span class="btn sec">مشاهدة وتعديل</span></div>
+          <div class="row"><span class="btn">اسمح</span><span class="btn sec">مش دلوقتي</span></div>
+          <p class="small" style="margin-top:3mm">تقدر تلغي الإذن في أي وقت. الدعم عمره ما يقدر يغيّر الباسورد أو الإيميل أو يضيف أشخاص.</p>
+        </div>
+      </div>
+      <figcaption><b>The seller's consent (A3, in the seller app).</b> Opened from the link the agent sent. View only and one hour are the defaults.</figcaption>
+    </figure>
+    <figure class="sample" style="margin-top:0">
+      <div class="frame" style="background:#fff">
+        <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> app.trik.chat/inbox</div></div>
+        <div style="padding:3mm">
+          <div class="banner imp"><span>Trik support (Mona) is viewing as Laila · view only · 42 min left</span><span class="sp"></span><span class="btn sec" style="font-size:6.6pt">End session</span></div>
+          <div class="panel" style="height:52mm;background:var(--paper)">
+            <div class="bubble rtl" style="font-size:7pt">عايزة أأكد الأوردر<span class="m">customer · 10:02</span></div>
+            <div class="bubble out rtl" style="font-size:7pt">أهلاً! طلبك رقم #1048… تأكد؟<span class="m">template · failed 131026</span></div>
+          </div>
+          <div class="small" style="margin-top:2mm">Writes are refused in view-only mode. Every screen opened is in the seller's audit log as "Trik support (Mona)".</div>
+        </div>
+      </div>
+      <figcaption><b>A support session (A4).</b> A persistent banner and a timer. The seller is notified when it starts, and gets a summary when it ends.</figcaption>
+    </figure>
+  </div>
+
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/desk/reports</div></div>
+      <div class="app" style="min-height:76mm">
+        <div class="side support" style="width:30mm"><div class="logo"><i></i>Desk</div><a>Mine</a><div class="sec">Desk</div><a>Macros</a><a class="on">Reports</a></div>
+        <div class="main">
+          <div class="top"><h5>Last 7 days</h5><span class="sp"></span><span class="input" style="min-width:28mm">All agents</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="l">Tickets</div><div class="v">142</div><div class="d">+18%</div></div>
+            <div class="kpi"><div class="l">First reply (median)</div><div class="v">9 min</div><div class="d">target 15</div></div>
+            <div class="kpi"><div class="l">Solved within SLA</div><div class="v">94%</div><div class="d">target 90%</div></div>
+            <div class="kpi"><div class="l">Satisfaction</div><div class="v">4.6 / 5</div><div class="d">61 answers</div></div>
+          </div>
+          <div class="row">
+            <div class="panel col"><h6>Top reasons</h6><table class="ui"><tr><td>Template rejected</td><td>31</td><td class="muted">→ article + Lab check</td></tr><tr><td>Number quality</td><td>22</td><td class="muted">→ onboarding tip</td></tr><tr><td>Store sync</td><td>17</td><td class="muted">→ engineering #451</td></tr><tr><td>Team and roles</td><td>12</td><td class="muted">→ article</td></tr></table></div>
+            <div class="panel col"><h6>Tickets per day</h6><div class="chart"><i style="height:45%"></i><i style="height:60%"></i><i style="height:52%"></i><i style="height:80%"></i><i style="height:66%"></i><i style="height:40%"></i><i style="height:58%"></i></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Reports (D5).</b> Top reasons, each with what's being done about it. Satisfaction comes from one WhatsApp question after a ticket is solved.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">6</span>UX rules and service levels</h2>
+  <div class="grid2">
+    <div><h4>The keyboard is enough</h4><code>j/k</code> next and previous ticket, <code>r</code> reply, <code>n</code> note, <code>/</code> macros, <code>a</code> assign, <code>s</code> solve, <code>⌘↵</code> send.</div>
+    <div><h4>Notes never get sent by mistake</h4>Notes are yellow, in their own tab, with a different send button ("Add note"). Switching tabs keeps each draft.</div>
+    <div><h4>The 24-hour window is visible</h4>The reply box shows when the window closes. Outside it, the box switches to approved templates only.</div>
+    <div><h4>The seller's language</h4>Macros come in pairs (Arabic and English), and the desk preselects the seller's language. The editor follows the text's direction.</div>
+    <div><h4>Two agents, one ticket</h4>"Ahmed is viewing" and "Ahmed is typing" show live. Sending a reply when someone else replied in the meantime asks first.</div>
+    <div><h4>Health first</h4>The seller 360 puts red items at the top. Every item links to the HQ diagnostics page.</div>
+  </div>
+  <h3>Service levels (business hours: Cairo, Saturday to Thursday, 10:00–22:00)</h3>
+  <table class="doc">
+    <tr><th>Priority</th><th>When</th><th>First reply</th><th>Resolution</th></tr>
+    <tr><td><span class="b bad">Urgent</span></td><td>Sending or confirmations stopped, data at risk, a security concern</td><td>15 min (also out of hours, on call)</td><td>4 h</td></tr>
+    <tr><td><span class="b warn">High</span></td><td>A feature broken for this seller, store sync stopped</td><td>1 h</td><td>1 business day</td></tr>
+    <tr><td><span class="b">Normal</span></td><td>How do I…, settings, billing questions</td><td>4 h</td><td>3 business days</td></tr>
+  </table>
+  <p class="small">Priority is suggested from the seller's health (a RED number or a stopped store makes it Urgent), and agents can change it.</p>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">7</span>Security and privacy hardening</h2>
+  <table class="doc">
+    <tr><th style="width:40mm">Threat</th><th>Control</th><th style="width:36mm">Test</th></tr>
+    <tr><td>Social engineering ("I'm the owner, change the email")</td><td>Account changes are only for <b>verified</b> tickets (matched to a verified phone or a signed-in in-app request). For email changes and 2FA resets, the lead follows a checklist: a code to the account's current email, then a WhatsApp code, then a 24-hour wait with the owner notified.</td><td>Pest: unverified tickets can't trigger account actions; runbook drill</td></tr>
+    <tr><td>XSS through a seller's message</td><td>Messages are rendered as text (Vue escaping, no <code>v-html</code>). Links are shown, never auto-opened, with <code>rel="noopener noreferrer"</code>. The strict CSP of HQ applies.</td><td>Pest and probe: a script payload stays text; ZAP</td></tr>
+    <tr><td>Malicious attachments</td><td>Media is downloaded server-side, its type checked by content (not by name), scanned (ClamAV), stored privately and served through short-lived signed URLs with <code>Content-Disposition: attachment</code>, except images rendered as images.</td><td>Pest: an EICAR file is quarantined</td></tr>
+    <tr><td>Seeing customers' data without consent</td><td>The desk has no endpoint that returns a workspace's conversations, contacts or orders. That data is reached only in a support session with a grant (ADR 0013 §6), audited twice.</td><td>Architecture test; probe</td></tr>
+    <tr><td>Leaking one seller's data to another</td><td>A ticket is bound to one seller. Macros' variables resolve only from that ticket's seller. Merging tickets of different sellers is refused.</td><td>Pest: merge refused; macro variables</td></tr>
+    <tr><td>A compromised agent account</td><td>The HQ protections (Access, 2FA, step-up). Agents have no control actions. A lead approves account actions. Per-agent rate limits on replies and on opening tickets, with an alert on unusual volume.</td><td>Pest: limits; alert test</td></tr>
+    <tr><td>Spam or floods on the support number</td><td>Per-sender rate limits. Unverified senders are grouped and kept out of SLAs. Block a sender (audited).</td><td>k6: a flood of 1,000 senders</td></tr>
+    <tr><td>Keeping data too long</td><td>Tickets are kept 2 years, then the content is removed and the counts kept. Sellers' privacy requests (export, erasure) include their tickets.</td><td>Pest: retention job; export includes tickets</td></tr>
+  </table>
+  <div class="callout warn">Before the desk goes live: the privacy policy says how support conversations are handled (#175), and agents are trained on the verification checklist. Before support sessions: the external penetration test (#182).</div>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">8</span>Load and performance</h2>
+  <table class="doc">
+    <tr><th style="width:50mm">Target</th><th>Budget</th><th>Test</th></tr>
+    <tr><td>Queue list and search</td><td>p95 &lt; 300 ms at 500k tickets</td><td>Seeded tickets; k6 with 30 agents</td></tr>
+    <tr><td>Opening a ticket (with the 360)</td><td>p95 &lt; 400 ms; the 360 loads in parallel and is cached 30 s</td><td>k6; the 360 queries are <code>EXPLAIN</code>-checked</td></tr>
+    <tr><td>Inbound to the desk</td><td>A WhatsApp message shows in the queue in &lt; 2 s (p95)</td><td>System Lab: a message to the Trik HQ number, timed to the desk event</td></tr>
+    <tr><td>Real-time fan-out</td><td>50 agents on <code>desk:queue</code>; update &lt; 500 ms</td><td>Centrifugo bench</td></tr>
+    <tr><td>Floods</td><td>1,000 senders × 5 messages in a minute: no lost messages, sellers unaffected</td><td>k6 against the intake</td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">9</span>Acceptance and rollout</h2>
+  <ul>
+    <li>Contract first: <code>/v1/admin/desk/*</code> and <code>/v1/support/requests</code> in <code>trik.v1.yaml</code> with permissions, and probes for non-staff (404), agents of other teams, and forged fields (<code>assignee</code>, <code>seller_id</code>).</li>
+    <li>The Trik HQ workspace is set up by a command (<code>trik:hq-desk setup</code>), never by hand, and is excluded from metrics like lab workspaces.</li>
+    <li>A System Lab journey covers the whole desk path: a WhatsApp message to the support number → ticket → reply → delivered.</li>
+    <li>Arabic and English are complete, and a keyboard-only pass is done on the queue and ticket screens.</li>
+  </ul>
+  <div class="flow"><span class="d">D1 Inbox</span><em>→</em><span>D2 Seller 360</span><em>→</em><span>D3 Speed</span><em>→</em><span>D4 Fixing (needs A3–A4)</span><em>→</em><span>D5 SLAs</span><em>→</em><span>D6 Self-service</span></div>
+  <footer class="doc-foot">Trik HQ plan 2 of 5 · the customer service panel · sources in <code>docs/plan/hq</code>. Builds on ADR 0013 (support grants and sessions).</footer>
+</section>
+
+</body>
+</html>

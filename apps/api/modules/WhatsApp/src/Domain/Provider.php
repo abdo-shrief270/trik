@@ -15,4 +15,7 @@ enum Provider: string
 
     /** In-memory provider for local development and tests. */
     case Fake = 'fake';
+
+    /** The System Lab's provider (ADR 0014): sandbox workspaces only, never calls anyone, allowed in production. */
+    case Lab = 'lab';
 }

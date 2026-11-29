@@ -19,6 +19,8 @@ return [
         'client_secret' => env('SHOPIFY_CLIENT_SECRET', ''),
         // While rotating the secret, the old one still verifies webhooks and OAuth redirects.
         'previous_client_secret' => env('SHOPIFY_PREVIOUS_CLIENT_SECRET', ''),
+        // System Lab (ADR 0014): signs synthetic webhooks for lab shops only; derived from APP_KEY when empty.
+        'lab_secret' => env('SHOPIFY_LAB_SECRET', ''),
 
         // Least privilege for what Trik does: read orders and their fulfillments and customers;
         // write_orders is for the status / address write-back that comes next (asking for it now saves

@@ -59,3 +59,21 @@ export function auditSummary(e: { action: string; request?: Record<string, unkno
   const status = e.data?.status
   return [method && path ? `${method} ${path}` : 'request', status !== undefined ? String(status) : ''].filter(Boolean).join(' · ')
 }
+
+/** System Lab (ADR 0014): a run's status as a badge tone. Never lime: that is only for a confirmed order. */
+export function labTone(status: string): 'success' | 'danger' | 'warning' | 'neutral' {
+  return status === 'passed' ? 'success' : status === 'failed' ? 'danger' : status === 'sent' || status === 'queued' ? 'warning' : 'neutral'
+}
+
+/** A run is still moving while queued or sent: keep polling it. */
+export function labRunning(status: string): boolean {
+  return status === 'queued' || status === 'sent'
+}
+
+/** Scenarios grouped by source, in a fixed order: WhatsApp, Shopify, EasyOrders. */
+export function groupScenarios<T extends { source: string }>(scenarios: readonly T[]): { source: string; items: T[] }[] {
+  const order = ['whatsapp', 'shopify', 'easyorders']
+  const rank = (source: string) => (order.includes(source) ? order.indexOf(source) : order.length) // unknown sources last
+  const sources = [...new Set(scenarios.map((s) => s.source))].sort((a, b) => rank(a) - rank(b))
+  return sources.map((source) => ({ source, items: scenarios.filter((s) => s.source === source) }))
+}
