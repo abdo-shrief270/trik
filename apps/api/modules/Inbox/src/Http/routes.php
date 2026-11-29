@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Inbox\Http\Controllers\ConversationController;
 use Modules\Inbox\Http\Controllers\ConversationMessageController;
 use Modules\Inbox\Http\Controllers\ConversationOrderController;
+use Modules\Inbox\Http\Controllers\RealtimeTokenController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox'])->prefix('inbox')->name('inbox.')->group(function (): void {
     Route::get('conversations', [ConversationController::class, 'index'])->middleware('can:inbox.conversations.view')->name('conversations.index');
@@ -19,3 +20,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
         Route::post('messages', [ConversationMessageController::class, 'store'])->middleware(['can:inbox.conversations.reply', 'idempotency:required'])->name('messages.store');
     });
 });
+
+// Real-time connection for the current workspace (outside the inbox flag: badges arrive on the user's own channel).
+Route::post('realtime/token', RealtimeTokenController::class)
+    ->middleware(['auth:sanctum', 'verified.email', 'workspace', 'throttle:30,1'])->name('realtime.token');
