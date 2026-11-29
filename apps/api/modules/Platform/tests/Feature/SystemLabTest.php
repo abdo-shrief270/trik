@@ -17,12 +17,15 @@ use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
+use Modules\Confirmation\Application\LabSetup;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\Platform\Application\Lab\AdvanceLabCheck;
 use Modules\Platform\Application\Lab\LabTransport;
 use Modules\Platform\Application\Lab\RunLabScenario;
 use Modules\Platform\Domain\PlatformRole;
+use Modules\Platform\Infrastructure\Models\LabCheck;
 use Modules\Platform\Infrastructure\Models\LabEnvironment;
 use Modules\Platform\Infrastructure\Models\LabRun;
 use Modules\WhatsApp\Application\ConnectedNumber;
@@ -239,4 +242,77 @@ it('records every lab action in the platform audit log', function (): void {
 
     expect(DB::table('platform_audit_events')->whereIn('action', ['lab.environment.created', 'lab.run'])->pluck('action')->sort()->values()->all())
         ->toBe(['lab.environment.created', 'lab.run']);
+});
+
+/** Starts a check over the admin API and advances it like the queue would, until it finishes. */
+function labCheck(array $headers, string $env, ?array $journeys = null): array
+{
+    Queue::fake([RunLabScenario::class, AdvanceLabCheck::class]);
+    $id = paAs($headers)->postJson('/v1/admin/lab/checks', array_filter(['environment_id' => $env, 'journeys' => $journeys]))
+        ->assertStatus(202)->assertJsonPath('data.status', 'queued')->json('data.id');
+    for ($i = 0; $i < 30 && in_array(LabCheck::query()->find($id)?->status, [LabCheck::QUEUED, LabCheck::RUNNING], true); $i++) {
+        app()->call([new AdvanceLabCheck($id), 'handle']);
+    }
+
+    return paAs($headers)->getJson("/v1/admin/lab/checks/{$id}")->assertOk()->json('data');
+}
+
+describe('journeys and the full check (#438)', function (): void {
+    it('checks the full system: every journey, end to end, through the real intake', function (): void {
+        $env = labEnv($this->admin);
+        $check = labCheck($this->admin, $env['id']);
+
+        expect($check['status'])->toBe('passed')
+            ->and($check['passed'])->toBe(6)->and($check['failed'])->toBe(0)
+            ->and(collect($check['journeys'])->pluck('status', 'journey')->all())->toBe([
+                'shopify_cod_confirmed' => 'passed', 'easyorders_cod_confirmed' => 'passed', 'address_change' => 'passed',
+                'no_answer' => 'passed', 'inbox' => 'passed', 'store_changes' => 'passed',
+            ]);
+
+        // every step is done, and each send links to its traced run
+        $steps = collect($check['journeys'])->flatMap(fn (array $j) => $j['steps']);
+        expect($steps->pluck('state')->unique()->values()->all())->toBe(['done'])
+            ->and(LabRun::query()->where('check_id', $check['id'])->count())->toBe($steps->filter(fn (array $s) => str_starts_with($s['label'], 'Send'))->count());
+
+        // what the confirmation journey proved: confirmed in Trik, written back only on paper
+        $confirmed = collect($check['journeys'])->firstWhere('journey', 'shopify_cod_confirmed')['steps'];
+        expect(end($confirmed)['detail'])->toContain('confirmed (recorded, not sent)')
+            ->and(collect($check['journeys'])->firstWhere('journey', 'no_answer')['steps'][3]['detail'])->toContain('reminder(s), then escalated');
+        Http::assertNothingSent();
+    });
+
+    it('fails a journey clearly and still runs the others', function (): void {
+        $env = labEnv($this->admin);
+        config(['trik.lab.step_timeout' => 0]); // waits fail at once instead of after 45 s
+        inWs($env['workspace_id'], fn () => DB::table('confirmation_settings')->update(['enabled' => false])); // confirmation off
+
+        $check = labCheck($this->admin, $env['id'], ['shopify_cod_confirmed', 'inbox']);
+        $shopify = collect($check['journeys'])->firstWhere('journey', 'shopify_cod_confirmed');
+
+        expect($check['status'])->toBe('failed')->and($check['passed'])->toBe(1)->and($check['failed'])->toBe(1)
+            ->and($shopify['steps'][2]['state'])->toBe('failed')
+            ->and($shopify['steps'][2]['detail'])->toStartWith('Timed out')
+            ->and(collect($shopify['steps'])->slice(3)->pluck('state')->unique()->values()->all())->toBe(['skipped'])
+            ->and(collect($check['journeys'])->firstWhere('journey', 'inbox')['status'])->toBe('passed');
+    });
+
+    it('runs one check at a time per environment, for lab staff only', function (): void {
+        $env = labEnv($this->admin);
+        Queue::fake([AdvanceLabCheck::class]);
+        paAs($this->admin)->postJson('/v1/admin/lab/checks', ['environment_id' => $env['id']])->assertStatus(202);
+        paAs($this->admin)->postJson('/v1/admin/lab/checks', ['environment_id' => $env['id']])->assertStatus(409)->assertJsonPath('code', 'lab-busy');
+        paAs($this->admin)->postJson('/v1/admin/lab/checks', ['environment_id' => $env['id'], 'journeys' => ['nope']])->assertUnprocessable();
+        paAs($this->admin)->getJson('/v1/admin/lab/journeys')->assertOk()->assertJsonCount(6, 'data');
+
+        $support = paSignIn(paUser(PlatformRole::Support));
+        paAs($support)->postJson('/v1/admin/lab/checks', ['environment_id' => $env['id']])->assertForbidden();
+        paAs($support)->getJson('/v1/admin/lab/checks')->assertForbidden();
+        expect(DB::table('platform_audit_events')->where('action', 'lab.check.started')->count())->toBe(1);
+    });
+
+    it('moves the confirmation clock only in a lab workspace', function (): void {
+        $real = ownerWithWorkspace('Real seller');
+        expect(fn () => inWs($real['workspace'], fn () => app(LabSetup::class)->fastForward((string) Str::uuid())))
+            ->toThrow(InvalidArgumentException::class);
+    });
 });

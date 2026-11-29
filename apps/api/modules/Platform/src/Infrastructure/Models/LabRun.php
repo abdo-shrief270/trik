@@ -16,6 +16,7 @@ use Modules\Platform\Domain\LabScenario;
  * @property string $id
  * @property string $environment_id
  * @property string $workspace_id
+ * @property string|null $check_id the check that sent it (journeys), if any
  * @property LabScenario $scenario
  * @property LabRunStatus $status
  * @property string|null $started_by
@@ -33,7 +34,7 @@ final class LabRun extends Model
 
     protected $table = 'platform_lab_runs';
 
-    protected $fillable = ['environment_id', 'workspace_id', 'scenario', 'status', 'started_by', 'request', 'response', 'refs', 'error', 'sent_at', 'finished_at'];
+    protected $fillable = ['environment_id', 'workspace_id', 'check_id', 'scenario', 'status', 'started_by', 'request', 'response', 'refs', 'error', 'sent_at', 'finished_at'];
 
     /** @return array<string, string> */
     protected function casts(): array

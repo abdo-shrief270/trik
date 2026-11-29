@@ -5,6 +5,8 @@ type Environment = components['schemas']['LabEnvironment']
 type Scenario = components['schemas']['LabScenario']
 type Run = components['schemas']['LabRun']
 type RunDetail = components['schemas']['LabRunStep'][]
+type Check = components['schemas']['LabCheck']
+type CheckDetail = components['schemas']['LabCheckDetail']
 
 const { t, locale } = useI18n()
 useHead({ title: () => `${t('nav.lab')} · Trik admin` })
@@ -20,6 +22,8 @@ const name = ref('')
 const busy = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const failed = ref(false)
+const checks = ref<Check[]>([])
+const report = ref<CheckDetail | null>(null)
 
 const env = computed(() => environments.value.find((e) => e.id === selected.value) ?? null)
 // the picker works on a string; null means "none" (no environment yet)
@@ -36,6 +40,22 @@ async function loadRuns() {
   const res = await adminCall(() => api.GET('/admin/lab/runs', { params: { query: { environment_id: selected.value!, per_page: 30 } } }))
   runs.value = res.data
 }
+
+async function loadChecks() {
+  if (!selected.value) return (checks.value = [])
+  const res = await adminCall(() => api.GET('/admin/lab/checks', { params: { query: { environment_id: selected.value!, per_page: 10 } } }))
+  checks.value = res.data
+}
+
+async function openReport(id: string) {
+  report.value = (await adminCall(() => api.GET('/admin/lab/checks/{check}', { params: { path: { check: id } } }))).data
+}
+
+const runCheck = () => guarded('check', async () => {
+  const check = (await adminCall(() => api.POST('/admin/lab/checks', { body: { environment_id: selected.value! } }))).data
+  checks.value = [check, ...checks.value]
+  await openReport(check.id)
+})
 
 async function loadTrace(id: string) {
   const r = (await adminCall(() => api.GET('/admin/lab/runs/{run}', { params: { path: { run: id } } }))).data
@@ -91,10 +111,17 @@ onMounted(async () => {
     scenarios.value = (await adminCall(() => api.GET('/admin/lab/scenarios'))).data
     await loadEnvironments()
     await loadRuns()
+    await loadChecks()
+    if (checks.value[0]) await openReport(checks.value[0].id)
   } catch {
     failed.value = true
   }
   timer = setInterval(async () => {
+    if (report.value && labRunning(report.value.status)) {
+      await openReport(report.value.id).catch(() => {})
+      if (!labRunning(report.value.status)) await loadChecks().catch(() => {})
+      return
+    }
     if (open.value && runs.value.some((r) => r.id === open.value && labRunning(r.status))) await loadTrace(open.value).catch(() => {})
     else if (runs.value.some((r) => labRunning(r.status))) await loadRuns().catch(() => {})
   }, 1500)
@@ -102,7 +129,9 @@ onMounted(async () => {
 onBeforeUnmount(() => clearInterval(timer))
 watch(selected, () => {
   open.value = null
+  report.value = null
   loadRuns().catch(() => (failed.value = true))
+  loadChecks().catch(() => (failed.value = true))
 })
 
 const blocked = (s: Scenario) =>
@@ -112,7 +141,7 @@ const blocked = (s: Scenario) =>
     s.source === 'whatsapp' // "a message sent from the lab number": the API says if not yet (409)
   )
 const fmt = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { timeStyle: 'medium' }).format(new Date(iso)) : '')
-const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'failed' ? '✕' : '…')
+const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'failed' ? '✕' : state === 'skipped' ? '–' : '…')
 </script>
 
 <template>
@@ -141,6 +170,38 @@ const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'faile
         <div><dt class="inline text-muted">EasyOrders:</dt> <dd class="inline font-mono">{{ env.easyorders_store_id }}</dd></div>
       </dl>
       <p v-if="env" class="mt-3 text-sm text-muted">{{ t('lab.openHint') }}</p>
+    </section>
+
+    <section v-if="env" class="mt-8 rounded-2xl border border-line bg-white p-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <div>
+          <h2 class="font-display text-lg font-bold">{{ t('lab.check.title') }}</h2>
+          <p class="text-sm text-muted">{{ t('lab.check.sub') }}</p>
+        </div>
+        <UiButton class="ms-auto" :loading="busy === 'check'" :disabled="busy !== null || (report !== null && labRunning(report.status))" @click="runCheck">{{ t('lab.check.run') }}</UiButton>
+      </div>
+      <div v-if="checks.length" class="mt-4 flex flex-wrap gap-2">
+        <button v-for="c in checks" :key="c.id" type="button" class="rounded-full border px-3 py-1 text-xs" :class="report?.id === c.id ? 'border-ink' : 'border-line'" @click="openReport(c.id)">
+          <UiBadge :tone="labTone(c.status === 'running' ? 'sent' : c.status)">{{ t(`lab.check.status.${c.status}`) }}</UiBadge>
+          <span class="ms-1 text-muted">{{ fmt(c.created_at) }} · {{ c.passed }}/{{ c.journey_count }}</span>
+        </button>
+      </div>
+      <div v-if="report" class="mt-5 grid gap-4 md:grid-cols-2">
+        <div v-for="j in report.journeys" :key="j.journey" class="rounded-xl border border-line p-4">
+          <div class="flex items-center gap-2">
+            <UiBadge :tone="labTone(j.status === 'running' ? 'sent' : j.status === 'pending' ? 'queued' : j.status)">{{ t(`lab.check.status.${j.status}`) }}</UiBadge>
+            <span class="font-medium" dir="ltr">{{ j.label }}</span>
+          </div>
+          <ol class="mt-3 flex flex-col gap-1.5">
+            <li v-for="(s, i) in j.steps" :key="i" class="flex items-baseline gap-2 text-sm">
+              <span class="w-4 font-bold" :class="s.state === 'done' ? 'text-success' : s.state === 'failed' ? 'text-danger' : 'text-muted'" aria-hidden="true">{{ stepIcon(s.state) }}</span>
+              <span class="sr-only">{{ t(`lab.check.step.${s.state}`) }}</span>
+              <span :class="s.state === 'skipped' || s.state === 'pending' ? 'text-muted' : ''" dir="ltr">{{ s.label }}</span>
+              <span v-if="s.detail" class="ms-auto max-w-[45%] truncate font-mono text-xs text-muted" dir="ltr" :title="s.detail">{{ s.detail }}</span>
+            </li>
+          </ol>
+        </div>
+      </div>
     </section>
 
     <section v-if="env" class="mt-8 grid gap-6 lg:grid-cols-3">

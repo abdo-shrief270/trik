@@ -1553,6 +1553,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/lab/journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lab journeys
+         * @description Whole flows a check can run, each a list of steps: send a scenario, wait for its effect, or move the lab workspace's confirmation clock forward. Requires `platform.lab.run`. System Lab, ADR 0014 (#438).
+         */
+        get: operations["adminLabJourneys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lab checks
+         * @description Checks, newest first. Requires `platform.lab.run`. System Lab, ADR 0014 (#438).
+         */
+        get: operations["adminLabChecks"];
+        put?: never;
+        /**
+         * Check the full system
+         * @description Runs every journey (or the ones given) in order in one lab environment, from a worker that never blocks: it advances as far as it can and comes back a second later while it waits for an effect. A step waits up to `LAB_STEP_TIMEOUT` (45 s). A failed step fails its journey, and the check goes on with the next one. Poll GET /admin/lab/checks/{check}. Audited (`lab.check.started`). Requires `platform.lab.run`. System Lab, ADR 0014 (#438).
+         */
+        post: operations["adminLabCheckStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/checks/{check}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A check and its report
+         * @description Each journey with its steps (done, waiting, failed, skipped), details and links to the traced runs. Requires `platform.lab.run`. System Lab, ADR 0014 (#438).
+         */
+        get: operations["adminLabCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2422,6 +2486,72 @@ export interface components {
             response?: {
                 [key: string]: unknown;
             } | null;
+        };
+        LabCheck: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            environment_id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "passed" | "failed";
+            /** @enum {string} */
+            trigger: "manual" | "release" | "schedule";
+            journey_count: number;
+            passed: number;
+            failed: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            duration_ms?: number | null;
+        };
+        LabCheckStep: {
+            label: string;
+            /** @enum {string} */
+            state: "pending" | "waiting" | "done" | "failed" | "skipped";
+            /** Format: date-time */
+            at?: string | null;
+            detail?: string | null;
+            /**
+             * Format: uuid
+             * @description For a send: the traced Lab run (GET /admin/lab/runs/{run}).
+             */
+            run_id?: string | null;
+        };
+        LabJourneyResult: {
+            /** @enum {string} */
+            journey: "shopify_cod_confirmed" | "easyorders_cod_confirmed" | "address_change" | "no_answer" | "inbox" | "store_changes";
+            label: string;
+            /** @enum {string} */
+            status: "pending" | "running" | "passed" | "failed";
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            steps: {
+                label: string;
+                /** @enum {string} */
+                state: "pending" | "waiting" | "done" | "failed" | "skipped";
+                /** Format: date-time */
+                at?: string | null;
+                detail?: string | null;
+                /**
+                 * Format: uuid
+                 * @description For a send: the traced Lab run (GET /admin/lab/runs/{run}).
+                 */
+                run_id?: string | null;
+            }[];
+        };
+        LabCheckDetail: components["schemas"]["LabCheck"] & {
+            journeys: components["schemas"]["LabJourneyResult"][];
+        };
+        LabJourney: {
+            /** @enum {string} */
+            key: "shopify_cod_confirmed" | "easyorders_cod_confirmed" | "address_change" | "no_answer" | "inbox" | "store_changes";
+            label: string;
+            steps: string[];
         };
     };
     responses: {
@@ -6016,6 +6146,180 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["LabRunDetail"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabJourneys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Journeys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabJourney"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabChecks: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                environment_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabCheck"][];
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabCheckStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    environment_id: string;
+                    journeys?: ("shopify_cod_confirmed" | "easyorders_cod_confirmed" | "address_change" | "no_answer" | "inbox" | "store_changes")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabCheck"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lab-busy`: a check is already running in this environment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminLabCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabCheckDetail"];
                     };
                 };
             };

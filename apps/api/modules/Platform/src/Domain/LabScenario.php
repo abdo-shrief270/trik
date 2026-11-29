@@ -16,6 +16,7 @@ enum LabScenario: string
     case WhatsAppLocation = 'whatsapp.location';
     case WhatsAppVoiceNote = 'whatsapp.voice_note';
     case WhatsAppButtonConfirm = 'whatsapp.button_confirm';
+    case WhatsAppButtonChange = 'whatsapp.button_change';
     case WhatsAppReaction = 'whatsapp.reaction';
     case WhatsAppStatusDelivered = 'whatsapp.status_delivered';
     case WhatsAppStatusRead = 'whatsapp.status_read';
@@ -53,6 +54,7 @@ enum LabScenario: string
             self::WhatsAppLocation => 'Customer location pin',
             self::WhatsAppVoiceNote => 'Customer voice note',
             self::WhatsAppButtonConfirm => 'Customer taps "Confirm" on the last message',
+            self::WhatsAppButtonChange => 'Customer taps "Change" on the last message',
             self::WhatsAppReaction => 'Customer reacts to the last message',
             self::WhatsAppStatusDelivered => 'The last message was delivered',
             self::WhatsAppStatusRead => 'The last message was read',
@@ -69,6 +71,6 @@ enum LabScenario: string
     /** Scenarios about "the last message Trik sent": they need one first. */
     public function needsOutbound(): bool
     {
-        return in_array($this, [self::WhatsAppButtonConfirm, self::WhatsAppReaction, self::WhatsAppStatusDelivered, self::WhatsAppStatusRead, self::WhatsAppStatusFailed], true);
+        return in_array($this, [self::WhatsAppButtonConfirm, self::WhatsAppButtonChange, self::WhatsAppReaction, self::WhatsAppStatusDelivered, self::WhatsAppStatusRead, self::WhatsAppStatusFailed], true);
     }
 }
