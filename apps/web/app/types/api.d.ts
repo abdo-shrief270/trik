@@ -1617,6 +1617,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/lab/loads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load runs
+         * @description Load runs, newest first. Requires `platform.lab.run`. System Lab, ADR 0014 (#439).
+         */
+        get: operations["adminLabLoads"];
+        put?: never;
+        /**
+         * Start a load run
+         * @description Synthetic deliveries at `rate` per second for `seconds`, signed like the real senders, from the lab queue (never a seller's worker), to `LAB_LOAD_TARGET`. A point per second: sent, accepted, rejected, intake p50/p95/p99, the lab backlog and the real backlog. Then the backlog is followed until empty for the drain speed. Stops on its own after more than 1% rejected in 10 s or a real (non-lab) backlog over 500. Limits: 500/s, 300 s, one run at a time. Requires `platform.lab.run` **and** `platform.maintenance.manage`, and a fresh authenticator code (`step-up-required`). Audited (`lab.load.started`). System Lab, ADR 0014 (#439).
+         */
+        post: operations["adminLabLoadStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/loads/{load}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A load run and its series
+         * @description The run with one point per second. Poll it while it runs. Requires `platform.lab.run`. System Lab, ADR 0014 (#439).
+         */
+        get: operations["adminLabLoad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/loads/{load}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a load run
+         * @description Sending stops within a second; the run then measures the drain of what was sent. Requires `platform.lab.run`. Audited (`lab.load.stopped`). System Lab, ADR 0014 (#439).
+         */
+        post: operations["adminLabLoadStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2552,6 +2616,80 @@ export interface components {
             key: "shopify_cod_confirmed" | "easyorders_cod_confirmed" | "address_change" | "no_answer" | "inbox" | "store_changes";
             label: string;
             steps: string[];
+        };
+        LabLoadMix: {
+            text: number;
+            statuses: number;
+            orders: number;
+        };
+        LabLoadSummary: {
+            asked_rate?: number;
+            /** @description What was actually sent per second: never the asked rate when the driver fell behind. */
+            achieved_rate?: number;
+            seconds?: number;
+            behind_seconds?: number;
+            sent?: number;
+            accepted?: number;
+            rejected?: number;
+            intake_ms?: {
+                p50?: number | null;
+                p95?: number | null;
+                p99?: number | null;
+            };
+            stored?: number;
+            processed?: number;
+            /** @description Processed over the whole run (capped by the sending rate unless the queue fell behind). */
+            processed_per_second?: number | null;
+            /** @description The queue's own speed: the backlog left when sending ended, over the time it took to empty. Only when 50+ were left (the queue fell behind); otherwise null and queue_kept_up is true. */
+            drain_per_second?: number | null;
+            /** @description The backlog never exceeded one second of sending. */
+            queue_kept_up?: boolean;
+            backlog_at_end?: number | null;
+            seconds_to_empty?: number;
+            max_backlog?: number;
+        };
+        LabLoad: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            environment_id: string;
+            /** @enum {string} */
+            status: "queued" | "sending" | "draining" | "done" | "stopped" | "failed";
+            params: {
+                rate: number;
+                seconds: number;
+                mix: {
+                    text: number;
+                    statuses: number;
+                    orders: number;
+                };
+            };
+            summary?: components["schemas"]["LabLoadSummary"] | null;
+            stop_reason?: string | null;
+            seconds_sent?: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        LabLoadPoint: {
+            t: number;
+            /** @enum {string} */
+            phase: "send" | "drain";
+            sent?: number;
+            ok?: number;
+            rejected?: number;
+            p50?: number | null;
+            p95?: number | null;
+            p99?: number | null;
+            backlog?: number;
+            real_backlog?: number;
+            behind?: number;
+        };
+        LabLoadDetail: components["schemas"]["LabLoad"] & {
+            series: components["schemas"]["LabLoadPoint"][];
         };
     };
     responses: {
@@ -6324,6 +6462,188 @@ export interface operations {
                 };
             };
             /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabLoads: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Load runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabLoad"][];
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabLoadStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    environment_id: string;
+                    rate: number;
+                    seconds: number;
+                    /** @description Percentages adding up to 100. Default: 25 customer messages, 75 statuses, 0 store orders. */
+                    mix?: {
+                        text: number;
+                        statuses: number;
+                        orders: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabLoad"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lab-busy`: a load run is already running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminLabLoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabLoadDetail"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabLoadStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                load: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopping */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabLoad"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted. */
             401: {
                 headers: {
                     [name: string]: unknown;

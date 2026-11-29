@@ -4321,6 +4321,185 @@ paths:
           description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/lab/loads:
+    get:
+      operationId: adminLabLoads
+      summary: Load runs
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: Load runs, newest first. Requires `platform.lab.run`. System Lab, ADR 0014 (#439).
+      parameters:
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Load runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LabLoad'
+                  meta:
+                    type: object
+                    additionalProperties: true
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminLabLoadStart
+      summary: Start a load run
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      description: 'Synthetic deliveries at `rate` per second for `seconds`, signed like the real senders, from the lab queue (never a seller''s worker), to `LAB_LOAD_TARGET`. A point per second: sent, accepted, rejected, intake p50/p95/p99, the lab backlog and the real backlog. Then the backlog is followed until empty for the drain speed. Stops on its own after more than 1% rejected in 10 s or a real (non-lab) backlog over 500. Limits: 500/s, 300 s, one run at a time. Requires `platform.lab.run` **and** `platform.maintenance.manage`, and a fresh authenticator code (`step-up-required`). Audited (`lab.load.started`). System Lab, ADR 0014 (#439).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                environment_id:
+                  type: string
+                  format: uuid
+                rate:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                seconds:
+                  type: integer
+                  minimum: 5
+                  maximum: 300
+                mix:
+                  type: object
+                  properties:
+                    text:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    statuses:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    orders:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                  required:
+                  - text
+                  - statuses
+                  - orders
+                  description: 'Percentages adding up to 100. Default: 25 customer messages, 75 statuses, 0 store orders.'
+              required:
+              - environment_id
+              - rate
+              - seconds
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabLoad'
+                required:
+                - data
+        '409':
+          description: '`lab-busy`: a load run is already running.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/loads/{load}:
+    get:
+      operationId: adminLabLoad
+      summary: A load run and its series
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: The run with one point per second. Poll it while it runs. Requires `platform.lab.run`. System Lab, ADR 0014 (#439).
+      parameters:
+      - in: path
+        name: load
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabLoadDetail'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/loads/{load}/stop:
+    post:
+      operationId: adminLabLoadStop
+      summary: Stop a load run
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: Sending stops within a second; the run then measures the drain of what was sent. Requires `platform.lab.run`. Audited (`lab.load.stopped`). System Lab, ADR 0014 (#439).
+      parameters:
+      - in: path
+        name: load
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Stopping
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabLoad'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours), or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -6610,3 +6789,205 @@ components:
       - key
       - label
       - steps
+    LabLoadMix:
+      type: object
+      properties:
+        text:
+          type: integer
+          minimum: 0
+          maximum: 100
+        statuses:
+          type: integer
+          minimum: 0
+          maximum: 100
+        orders:
+          type: integer
+          minimum: 0
+          maximum: 100
+      required:
+      - text
+      - statuses
+      - orders
+    LabLoadSummary:
+      type: object
+      properties:
+        asked_rate:
+          type: integer
+        achieved_rate:
+          type: number
+          description: 'What was actually sent per second: never the asked rate when the driver fell behind.'
+        seconds:
+          type: integer
+        behind_seconds:
+          type: integer
+        sent:
+          type: integer
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        intake_ms:
+          type: object
+          properties:
+            p50:
+              type:
+              - number
+              - 'null'
+            p95:
+              type:
+              - number
+              - 'null'
+            p99:
+              type:
+              - number
+              - 'null'
+        stored:
+          type: integer
+        processed:
+          type: integer
+        processed_per_second:
+          type:
+          - number
+          - 'null'
+          description: Processed over the whole run (capped by the sending rate unless the queue fell behind).
+        drain_per_second:
+          type:
+          - number
+          - 'null'
+          description: 'The queue''s own speed: the backlog left when sending ended, over the time it took to empty. Only when 50+ were left (the queue fell behind); otherwise null and queue_kept_up is true.'
+        queue_kept_up:
+          type: boolean
+          description: The backlog never exceeded one second of sending.
+        backlog_at_end:
+          type:
+          - integer
+          - 'null'
+        seconds_to_empty:
+          type: integer
+        max_backlog:
+          type: integer
+    LabLoad:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - sending
+          - draining
+          - done
+          - stopped
+          - failed
+        params:
+          type: object
+          properties:
+            rate:
+              type: integer
+            seconds:
+              type: integer
+            mix:
+              type: object
+              properties:
+                text:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                statuses:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                orders:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+              required:
+              - text
+              - statuses
+              - orders
+          required:
+          - rate
+          - seconds
+          - mix
+        summary:
+          oneOf:
+          - $ref: '#/components/schemas/LabLoadSummary'
+          - type: 'null'
+        stop_reason:
+          type:
+          - string
+          - 'null'
+        seconds_sent:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - environment_id
+      - status
+      - params
+      - created_at
+    LabLoadPoint:
+      type: object
+      properties:
+        t:
+          type: integer
+        phase:
+          type: string
+          enum:
+          - send
+          - drain
+        sent:
+          type: integer
+        ok:
+          type: integer
+        rejected:
+          type: integer
+        p50:
+          type:
+          - number
+          - 'null'
+        p95:
+          type:
+          - number
+          - 'null'
+        p99:
+          type:
+          - number
+          - 'null'
+        backlog:
+          type: integer
+        real_backlog:
+          type: integer
+        behind:
+          type: integer
+      required:
+      - t
+      - phase
+    LabLoadDetail:
+      allOf:
+      - $ref: '#/components/schemas/LabLoad'
+      - type: object
+        properties:
+          series:
+            type: array
+            items:
+              $ref: '#/components/schemas/LabLoadPoint'
+        required:
+        - series

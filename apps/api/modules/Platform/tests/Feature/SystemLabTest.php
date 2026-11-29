@@ -22,11 +22,13 @@ use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Platform\Application\Lab\AdvanceLabCheck;
+use Modules\Platform\Application\Lab\DriveLabLoad;
 use Modules\Platform\Application\Lab\LabTransport;
 use Modules\Platform\Application\Lab\RunLabScenario;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\Models\LabCheck;
 use Modules\Platform\Infrastructure\Models\LabEnvironment;
+use Modules\Platform\Infrastructure\Models\LabLoad;
 use Modules\Platform\Infrastructure\Models\LabRun;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\ProviderRegistry;
@@ -52,6 +54,11 @@ final class KernelLabTransport implements LabTransport
         $response = test()->flushHeaders()->call($method, $path, [], [], [], $server, $body);
 
         return ['status' => $response->status(), 'body' => $response->json(), 'ms' => 1];
+    }
+
+    public function sendMany(array $requests, int $concurrency): array
+    {
+        return array_map(fn (array $r): array => ['status' => $this->send('POST', $r['path'], $r['headers'], $r['body'])['status'], 'ms' => 1.0], $requests);
     }
 }
 
@@ -220,6 +227,7 @@ it('is for staff with the lab permission only, and deleting an environment needs
     test()->flushHeaders()->withHeaders($seller['headers'])->getJson('/v1/admin/lab/scenarios')->assertNotFound();
 
     $env = labEnv($this->admin);
+    labRun($this->admin, $env['id'], 'whatsapp.text_ar'); // a conversation, so the delete cascades through the inbox
     $this->travel(11)->minutes(); // signing in counted as a step-up; it's stale now
     paAs($this->admin)->deleteJson("/v1/admin/lab/environments/{$env['id']}")->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
 
@@ -314,5 +322,91 @@ describe('journeys and the full check (#438)', function (): void {
         $real = ownerWithWorkspace('Real seller');
         expect(fn () => inWs($real['workspace'], fn () => app(LabSetup::class)->fastForward((string) Str::uuid())))
             ->toThrow(InvalidArgumentException::class);
+    });
+});
+
+/** Starts a load run over the admin API and drives it like the queue would, until it finishes. */
+function labLoad(array $headers, string $env, int $rate, int $seconds, ?array $mix = null): array
+{
+    Queue::fake([DriveLabLoad::class]);
+    $id = paAs($headers)->postJson('/v1/admin/lab/loads', array_filter(['environment_id' => $env, 'rate' => $rate, 'seconds' => $seconds, 'mix' => $mix]))
+        ->assertStatus(202)->assertJsonPath('data.status', 'queued')->json('data.id');
+    for ($i = 0; $i < 20 && in_array(LabLoad::query()->find($id)?->status, LabLoad::ACTIVE, true); $i++) {
+        app()->call([new DriveLabLoad($id), 'handle']);
+    }
+
+    return paAs($headers)->getJson("/v1/admin/lab/loads/{$id}")->assertOk()->json('data');
+}
+
+describe('load runs (#439)', function (): void {
+    beforeEach(fn () => config(['trik.lab.load.tick_seconds' => 0])); // no 1 s pacing in tests
+
+    it('sends at a rate through the real intake and measures intake, backlog and drain', function (): void {
+        $env = labEnv($this->admin);
+        $load = labLoad($this->admin, $env['id'], 20, 5);
+
+        expect($load['status'])->toBe('done')
+            ->and($load['summary']['sent'])->toBe(100)
+            ->and($load['summary']['accepted'])->toBe(100)
+            ->and($load['summary']['rejected'])->toBe(0)
+            ->and($load['summary']['stored'])->toBe(100)
+            ->and($load['summary']['processed'])->toBe(100)
+            ->and($load['summary']['intake_ms']['p99'])->not->toBeNull()
+            ->and(collect($load['series'])->where('phase', 'send')->count())->toBe(5)
+            ->and(collect($load['series'])->where('phase', 'send')->pluck('sent')->all())->toBe([20, 20, 20, 20, 20]);
+        // the mix: 25% customer messages (new conversations), 75% statuses
+        expect(inWs($env['workspace_id'], fn () => DB::table('whatsapp_messages')->where('direction', 'in')->count()))->toBe(25);
+        Http::assertNothingSent();
+    });
+
+    it('drives store orders through import and confirmation', function (): void {
+        $env = labEnv($this->admin);
+        $load = labLoad($this->admin, $env['id'], 4, 5, ['text' => 0, 'statuses' => 0, 'orders' => 100]);
+
+        expect($load['status'])->toBe('done')->and($load['summary']['accepted'])->toBe(20)
+            ->and(inWs($env['workspace_id'], fn () => DB::table('orders_orders')->where('source', 'shopify')->count()))->toBe(20);
+        Http::assertNothingSent();
+    });
+
+    it('stops on its own: staff, rejected deliveries, or real sellers backing up', function (): void {
+        $env = labEnv($this->admin);
+
+        Queue::fake([DriveLabLoad::class]);
+        $id = paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 5, 'seconds' => 60])->json('data.id');
+        paAs($this->admin)->postJson("/v1/admin/lab/loads/{$id}/stop")->assertStatus(202);
+        app()->call([new DriveLabLoad($id), 'handle']);
+        app()->call([new DriveLabLoad($id), 'handle']);
+        $stopped = LabLoad::query()->find($id);
+        expect($stopped->status)->toBe('stopped')->and($stopped->stop_reason)->toBe('Stopped by staff.')
+            ->and($stopped->state['second'])->toBe(1);
+
+        config(['trik.lab.load.stop_real_backlog' => -1]); // any real backlog at all
+        expect(labLoad($this->admin, $env['id'], 5, 60)['stop_reason'])->toStartWith("Stopped: real sellers' backlog");
+
+        config(['trik.lab.load.stop_real_backlog' => 500]);
+        $model = LabEnvironment::query()->findOrFail($env['id']);
+        $model->secrets = [...$model->secrets, 'number_secret' => 'wrong']; // every delivery now fails the signature
+        $model->save();
+        $rejected = labLoad($this->admin, $env['id'], 5, 60);
+        expect($rejected['status'])->toBe('stopped')->and($rejected['stop_reason'])->toContain('rejected')
+            ->and($rejected['summary']['rejected'])->toBe(5);
+    });
+
+    it('is guarded: limits, one at a time, maintenance rights and a fresh code', function (): void {
+        $env = labEnv($this->admin);
+        Queue::fake([DriveLabLoad::class]);
+        paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 501, 'seconds' => 10])->assertUnprocessable();
+        paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 301])->assertUnprocessable();
+        paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 10, 'mix' => ['text' => 50, 'statuses' => 40, 'orders' => 0]])->assertUnprocessable();
+        paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 10])->assertStatus(202);
+        paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 10])->assertStatus(409)->assertJsonPath('code', 'lab-busy');
+
+        $support = paSignIn(paUser(PlatformRole::Support));
+        paAs($support)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 10])->assertForbidden();
+
+        $this->travel(11)->minutes(); // the sign-in step-up is stale
+        LabLoad::query()->update(['status' => 'done']);
+        paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 10])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
+        expect(DB::table('platform_audit_events')->where('action', 'lab.load.started')->count())->toBe(1);
     });
 });

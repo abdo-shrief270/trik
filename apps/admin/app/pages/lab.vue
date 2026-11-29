@@ -7,6 +7,7 @@ type Run = components['schemas']['LabRun']
 type RunDetail = components['schemas']['LabRunStep'][]
 type Check = components['schemas']['LabCheck']
 type CheckDetail = components['schemas']['LabCheckDetail']
+type LoadDetail = components['schemas']['LabLoadDetail']
 
 const { t, locale } = useI18n()
 useHead({ title: () => `${t('nav.lab')} · Trik admin` })
@@ -24,6 +25,16 @@ const notice = ref<string | null>(null)
 const failed = ref(false)
 const checks = ref<Check[]>([])
 const report = ref<CheckDetail | null>(null)
+const load = ref<LoadDetail | null>(null)
+const loadForm = reactive({ rate: '50', seconds: '30', mix: 'messages' })
+const mixes: Record<string, { text: number; statuses: number; orders: number }> = {
+  messages: { text: 25, statuses: 75, orders: 0 },
+  orders: { text: 0, statuses: 0, orders: 100 },
+  mixed: { text: 20, statuses: 60, orders: 20 },
+}
+const loadActive = computed(() => !!load.value && ['queued', 'sending', 'draining'].includes(load.value.status))
+const sendPoints = computed(() => (load.value?.series ?? []).filter((p) => p.phase === 'send'))
+const maxBacklog = computed(() => Math.max(1, ...(load.value?.series ?? []).map((p) => p.backlog ?? 0)))
 
 const env = computed(() => environments.value.find((e) => e.id === selected.value) ?? null)
 // the picker works on a string; null means "none" (no environment yet)
@@ -55,6 +66,26 @@ const runCheck = () => guarded('check', async () => {
   const check = (await adminCall(() => api.POST('/admin/lab/checks', { body: { environment_id: selected.value! } }))).data
   checks.value = [check, ...checks.value]
   await openReport(check.id)
+})
+
+async function openLoad(id: string) {
+  load.value = (await adminCall(() => api.GET('/admin/lab/loads/{load}', { params: { path: { load: id } } }))).data
+}
+
+async function loadLatest() {
+  const res = await adminCall(() => api.GET('/admin/lab/loads', { params: { query: { per_page: 1 } } }))
+  if (res.data[0]) await openLoad(res.data[0].id)
+}
+
+const startLoad = () => guarded('load', async () => {
+  const started = (await adminCall(() => api.POST('/admin/lab/loads', { body: {
+    environment_id: selected.value!, rate: Number(loadForm.rate), seconds: Number(loadForm.seconds), mix: mixes[loadForm.mix]!,
+  } }))).data
+  await openLoad(started.id)
+})
+
+const stopLoad = () => guarded('stop', async () => {
+  await adminCall(() => api.POST('/admin/lab/loads/{load}/stop', { params: { path: { load: load.value!.id } } }))
 })
 
 async function loadTrace(id: string) {
@@ -113,10 +144,12 @@ onMounted(async () => {
     await loadRuns()
     await loadChecks()
     if (checks.value[0]) await openReport(checks.value[0].id)
+    await loadLatest().catch(() => {}) // needs platform.lab.run only; starting one needs maintenance rights too
   } catch {
     failed.value = true
   }
   timer = setInterval(async () => {
+    if (loadActive.value) await openLoad(load.value!.id).catch(() => {})
     if (report.value && labRunning(report.value.status)) {
       await openReport(report.value.id).catch(() => {})
       if (!labRunning(report.value.status)) await loadChecks().catch(() => {})
@@ -200,6 +233,39 @@ const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'faile
               <span v-if="s.detail" class="ms-auto max-w-[45%] truncate font-mono text-xs text-muted" dir="ltr" :title="s.detail">{{ s.detail }}</span>
             </li>
           </ol>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="env" class="mt-8 rounded-2xl border border-line bg-white p-6">
+      <h2 class="font-display text-lg font-bold">{{ t('lab.load.title') }}</h2>
+      <p class="text-sm text-muted">{{ t('lab.load.sub') }}</p>
+      <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="startLoad">
+        <div class="w-32"><UiInput v-model="loadForm.rate" inputmode="numeric" :label="t('lab.load.rate')" dir="ltr" /></div>
+        <div class="w-32"><UiInput v-model="loadForm.seconds" inputmode="numeric" :label="t('lab.load.seconds')" dir="ltr" /></div>
+        <div class="w-56"><UiSelect v-model="loadForm.mix" :label="t('lab.load.mix')" :options="Object.keys(mixes).map((k) => ({ value: k, label: t(`lab.load.mixes.${k}`) }))" /></div>
+        <UiButton type="submit" :loading="busy === 'load'" :disabled="busy !== null || loadActive">{{ t('lab.load.start') }}</UiButton>
+        <UiButton v-if="loadActive" variant="danger" :loading="busy === 'stop'" @click="stopLoad">{{ t('lab.load.stop') }}</UiButton>
+      </form>
+      <p class="mt-2 text-xs text-muted">{{ t('lab.load.rails') }}</p>
+
+      <div v-if="load" class="mt-5">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <UiBadge :tone="load.status === 'done' ? 'success' : load.status === 'failed' || load.status === 'stopped' ? 'danger' : 'warning'">{{ t(`lab.load.status.${load.status}`) }}</UiBadge>
+          <span class="text-muted" dir="ltr">{{ load.params.rate }}/s × {{ load.params.seconds }} s · {{ load.seconds_sent }} s sent</span>
+          <span v-if="load.stop_reason" class="text-danger">{{ load.stop_reason }}</span>
+        </div>
+        <dl v-if="load.summary" class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="rounded-xl border border-line p-3"><dt class="text-xs text-muted">{{ t('lab.load.achieved') }}</dt><dd class="font-display text-xl font-bold" dir="ltr">{{ load.summary.achieved_rate }}/s</dd></div>
+          <div class="rounded-xl border border-line p-3"><dt class="text-xs text-muted">{{ t('lab.load.intake') }}</dt><dd class="font-display text-xl font-bold" dir="ltr">{{ load.summary.intake_ms?.p99 ?? '–' }} ms</dd></div>
+          <div class="rounded-xl border border-line p-3"><dt class="text-xs text-muted">{{ t('lab.load.drain') }}</dt><dd class="font-display text-xl font-bold" dir="ltr">{{ load.summary.drain_per_second != null ? `${load.summary.drain_per_second}/s` : load.summary.queue_kept_up ? t('lab.load.keptUp') : '–' }}</dd></div>
+          <div class="rounded-xl border border-line p-3"><dt class="text-xs text-muted">{{ t('lab.load.rejected') }}</dt><dd class="font-display text-xl font-bold" dir="ltr">{{ load.summary.rejected }} / {{ load.summary.sent }}</dd></div>
+        </dl>
+        <div class="mt-4" :aria-label="t('lab.load.chart')" role="img">
+          <div class="flex h-28 items-end gap-px border-b border-line">
+            <div v-for="p in load.series" :key="`${p.phase}-${p.t}`" class="flex-1 rounded-t-sm" :class="p.phase === 'send' ? 'bg-indigo' : 'bg-mist'" :style="{ height: `${Math.max(2, ((p.backlog ?? 0) / maxBacklog) * 100)}%` }" :title="`${p.phase} ${p.t}: backlog ${p.backlog ?? 0}${p.p99 != null ? `, p99 ${p.p99} ms` : ''}`" />
+          </div>
+          <p class="mt-1 text-xs text-muted">{{ t('lab.load.chartHint', { points: sendPoints.length }) }}</p>
         </div>
       </div>
     </section>

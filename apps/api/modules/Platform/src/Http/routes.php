@@ -40,6 +40,11 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::get('checks', [LabController::class, 'checks'])->name('checks.index');
             Route::post('checks', [LabController::class, 'startCheck'])->name('checks.store');
             Route::get('checks/{check}', [LabController::class, 'showCheck'])->whereUuid('check')->name('checks.show');
+            // load runs (#439): starting one also needs maintenance rights and a fresh code; anyone in the Lab can stop one
+            Route::get('loads', [LabController::class, 'loads'])->name('loads.index');
+            Route::post('loads', [LabController::class, 'startLoad'])->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('loads.store');
+            Route::get('loads/{load}', [LabController::class, 'showLoad'])->whereUuid('load')->name('loads.show');
+            Route::post('loads/{load}/stop', [LabController::class, 'stopLoad'])->whereUuid('load')->name('loads.stop');
         });
     });
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use DateTimeInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Provider;
@@ -58,6 +59,52 @@ final class LabNumbers
                 'contact_phone' => $message->contact_phone,
             ],
         ];
+    }
+
+    /**
+     * Deliveries to a lab number since a time: how many were stored and processed, and the first stored and last
+     * processed times (for drain throughput). Uses the partial "pending" index for the pending count.
+     *
+     * @return array{stored: int, processed: int, pending: int, first_stored_at: string|null, last_processed_at: string|null}
+     */
+    public function deliveryStats(string $numberId, DateTimeInterface $since): array
+    {
+        $row = WebhookEvent::query()
+            ->where('number_id', $numberId)
+            ->where('created_at', '>=', $since)
+            ->selectRaw('count(*) as stored, count(processed_at) as processed, min(created_at) as first_stored_at, max(processed_at) as last_processed_at')
+            ->toBase()
+            ->first();
+
+        $stored = (int) ($row->stored ?? 0);
+        $processed = (int) ($row->processed ?? 0);
+
+        return [
+            'stored' => $stored,
+            'processed' => $processed,
+            'pending' => $stored - $processed,
+            'first_stored_at' => isset($row->first_stored_at) ? (string) $row->first_stored_at : null,
+            'last_processed_at' => isset($row->last_processed_at) ? (string) $row->last_processed_at : null,
+        ];
+    }
+
+    /**
+     * Deliveries waiting to be processed in every **real** (non-sandbox) workspace: the load runs' guard rail.
+     * Cross-workspace system work: the owner connection, a count only.
+     */
+    public static function realBacklog(): int
+    {
+        return (int) DB::connection('owner')->selectOne(<<<'SQL'
+            select (
+                select count(*) from whatsapp_webhook_events e
+                join workspaces w on w.id = e.workspace_id and not w.sandbox
+                where e.processed_at is null
+            ) + (
+                select count(*) from commerce_webhook_events e
+                join workspaces w on w.id = e.workspace_id and not w.sandbox
+                where e.processed_at is null
+            ) as n
+            SQL)->n;
     }
 
     /**

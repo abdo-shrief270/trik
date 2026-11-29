@@ -143,6 +143,14 @@ services:
       replicas: ${WORKER_REPLICAS:-2}
       resources: { limits: { memory: 512m } }
 
+  # System Lab jobs (ADR 0014): single runs, checks and load runs, on their own queue, so they never take a worker
+  # from real sellers or skew what a load run measures. One process; a load run's slices last about 20 s each.
+  lab-worker:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "redis", "--queue=lab", "--sleep=1", "--tries=1", "--timeout=85", "--max-time=3600", "--memory=256"]
+    healthcheck: { disable: true }
+    deploy: { resources: { limits: { memory: 384m } } }
+
   # Runs the Laravel schedule (whatsapp:maintain and whatsapp:sweep need the owner role, see docs/runbooks/database-roles.md).
   scheduler:
     <<: *app
