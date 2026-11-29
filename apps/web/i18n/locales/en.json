@@ -1067,5 +1067,9 @@
       "number-disconnected": "This number is disconnected. Connect it again first.",
       "field": "This doesn't look right."
     }
+  },
+  "suspended": {
+    "banner": "This workspace is suspended by Trik. Nothing can be sent from it for now; incoming messages are still kept. Contact Trik support to sort it out.",
+    "contact": "Contact support"
   }
 }

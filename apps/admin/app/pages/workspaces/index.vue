@@ -62,6 +62,7 @@ const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '�
             <td class="px-4 py-3">
               <NuxtLink :to="`/workspaces/${w.id}`" class="font-medium text-indigo-strong hover:underline">{{ w.name }}</NuxtLink>
               <UiBadge v-if="w.lab" class="ms-2" tone="warning">LAB</UiBadge>
+              <UiBadge v-if="w.suspended" class="ms-2" tone="danger">{{ t('actions.suspended') }}</UiBadge>
               <div class="text-xs text-muted">{{ w.organization?.name }} · {{ t('workspaces.members', { n: w.members }) }}</div>
             </td>
             <td class="px-4 py-3" dir="ltr">{{ w.owner_email ?? '–' }}</td>

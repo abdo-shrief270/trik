@@ -48,6 +48,8 @@ export default defineNuxtConfig({
       centrifugoUrl: 'ws://localhost:8000/connection/websocket',
       // NUXT_PUBLIC_SITE_URL: the marketing site (terms and privacy policy live there).
       siteUrl: 'https://trik.chat',
+      // NUXT_PUBLIC_SUPPORT_WHATSAPP: Trik support's WhatsApp number (digits), for the suspension banner's button.
+      supportWhatsapp: '',
     },
   },
   typescript: { strict: true },

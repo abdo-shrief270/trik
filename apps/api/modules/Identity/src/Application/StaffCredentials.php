@@ -21,7 +21,8 @@ final class StaffCredentials
         $user = User::query()->where('email', mb_strtolower(trim($email)))->first();
         $valid = Hash::check($password, $user->password ?? Hash::make('timing-equaliser'));
 
-        return $user !== null && $valid ? $user->id : null;
+        // a suspended account (#423) fails like a wrong password: admin sign-in reveals nothing
+        return $user !== null && $valid && $user->suspended_at === null ? $user->id : null;
     }
 
     public function twoFactorEnabled(string $userId): bool

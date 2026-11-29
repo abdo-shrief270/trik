@@ -18,6 +18,35 @@ const saving = ref(false)
 const notice = ref<string | null>(null)
 type Tab = 'summary' | 'timeline' | 'diagnostics'
 const tab = ref<Tab>('summary')
+type Dialog = { title: string; description: string; danger?: boolean; fields?: { confirmText?: string; email?: boolean; identityChecks?: boolean }; run: (input: { reason: string; email?: string; identity_checks?: { email_code: boolean; whatsapp_code: boolean } }) => Promise<void> }
+const dialog = ref<Dialog | null>(null)
+
+const api = useAdminApi()
+function workspaceAction(action: 'suspend' | 'reactivate') {
+  dialog.value = {
+    title: t(`actions.workspace.${action}`),
+    description: t(`actions.workspace.${action}Hint`),
+    danger: action === 'suspend',
+    fields: action === 'suspend' ? { confirmText: ws.value!.name } : undefined,
+    run: async ({ reason }) => {
+      const path = { params: { path: { workspace: id.value } }, body: { reason } }
+      ws.value = (await adminCall(() => (action === 'suspend' ? api.POST('/admin/workspaces/{workspace}/suspend', path) : api.POST('/admin/workspaces/{workspace}/reactivate', path)))).data
+    },
+  }
+}
+function disconnect(kind: 'numbers' | 'stores', target: string, label: string) {
+  dialog.value = {
+    title: t(`actions.disconnect.${kind}`),
+    description: t(`actions.disconnect.${kind}Hint`, { name: label }),
+    danger: true,
+    run: async ({ reason }) => {
+      const args = { params: { path: { workspace: id.value, id: target } }, body: { reason } }
+      ws.value = (await adminCall(() => (kind === 'numbers'
+        ? api.POST('/admin/workspaces/{workspace}/numbers/{id}/disconnect', args)
+        : api.POST('/admin/workspaces/{workspace}/stores/{id}/disconnect', args)))).data
+    },
+  }
+}
 const tabs = computed<Tab[]>(() => (session.can('platform.diagnostics.view') ? ['summary', 'timeline', 'diagnostics'] : ['summary', 'timeline']))
 
 async function load() {
@@ -66,8 +95,14 @@ const checklist = computed(() => (ws.value ? (['email', 'whatsapp', 'store', 'co
       <div class="mt-3 flex flex-wrap items-center gap-3">
         <h1 class="font-display text-3xl font-bold">{{ ws.name }}</h1>
         <UiBadge v-if="ws.lab" tone="warning">LAB</UiBadge>
+        <UiBadge v-if="ws.suspended_at" tone="danger">{{ t('actions.suspended') }}</UiBadge>
         <span class="text-sm text-muted" dir="ltr">{{ ws.slug }} · {{ ws.id }}</span>
+        <span v-if="session.can('platform.accounts.suspend')" class="ms-auto">
+          <UiButton v-if="!ws.suspended_at" variant="danger" size="sm" @click="workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiButton>
+          <UiButton v-else variant="secondary" size="sm" @click="workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiButton>
+        </span>
       </div>
+      <p v-if="ws.suspended_at" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm text-danger">{{ t('actions.suspendedSince', { when: ago(ws.suspended_at), reason: ws.suspended_reason ?? '' }) }}</p>
       <p class="mt-1 text-sm text-muted">{{ ws.organization?.name }} · {{ t('workspace.created', { when: ago(ws.created_at) }) }}</p>
 
       <div class="mt-6 flex gap-4 border-b border-line text-sm" role="tablist">
@@ -123,6 +158,7 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
                 <span v-for="(c, code) in n.failure_codes_24h" :key="code" class="ms-1 font-mono text-xs text-muted" dir="ltr">{{ code }}×{{ c }}</span>
               </td>
               <td><UiBadge :tone="n.webhook_backlog > 50 ? 'warning' : 'neutral'">{{ n.webhook_backlog }}</UiBadge></td>
+              <td class="text-end"><UiButton v-if="n.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('numbers', n.id, n.display_phone_number ?? n.id)">{{ t('actions.disconnect.short') }}</UiButton></td>
             </tr>
           </tbody>
         </table>
@@ -140,6 +176,7 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
               <td class="text-muted">{{ ago(s.last_webhook_at) }}</td>
               <td>{{ s.backfill_status ?? '–' }}</td>
               <td :class="s.errors_7d || s.skipped_7d ? 'text-danger' : 'text-muted'">{{ t('workspace.problems', { e: s.errors_7d, s: s.skipped_7d, b: s.webhook_backlog }) }}</td>
+              <td class="text-end"><UiButton v-if="s.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('stores', s.id, s.shop_domain)">{{ t('actions.disconnect.short') }}</UiButton></td>
             </tr>
           </tbody>
         </table>
@@ -183,5 +220,6 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
       </div>
       </template>
     </template>
+    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
   </div>
 </template>

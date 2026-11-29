@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Http\Requests;
 
+use App\Support\Http\Problem;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
@@ -62,6 +63,11 @@ final class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($key);
+
+        // suspended by Trik staff (#423): only once the password is right, so it never reveals anything to a guesser
+        if ($user->suspended_at !== null) {
+            throw Problem::make(403, 'account-suspended', 'This account is suspended. Contact Trik support on WhatsApp.');
+        }
 
         return $user;
     }

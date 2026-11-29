@@ -76,6 +76,27 @@ It's **append-only**:
 - **How a feature is decided (`App\Support\Features\Features`):** an override in `workspace_features` wins, then System Lab workspaces get everything, then config `trik.features.*`.
 - **Caching:** cached in Redis for 5 minutes per workspace, and cleared on every change (also after commit), so all Octane workers see it at once.
 
+## Control (A2: #423, #424)
+
+Every action is a `POST` that needs a `reason` (3–500 characters) and a fresh authenticator code (`platform.step-up`).
+Each one is written to the platform audit log with what changed. `AccountActions` does the orchestration; the change
+itself is made by the owning module's Application class (`WorkspaceSuspensions`, `AccountAdministration`,
+`DisconnectNumber`, `DisconnectStore`). These are the same code paths the seller's own buttons use.
+
+| Route | Permission | Effect |
+|---|---|---|
+| `workspaces/{ws}/suspend`, `/reactivate` | `platform.accounts.suspend` | `workspaces.suspended_at`: workspace routes answer 423 `workspace-suspended` (the web app shows a banner), the provider fence refuses sends (non-retryable `workspace-suspended`), the confirmation tick skips it; inbound is still stored |
+| `users/{u}/suspend`, `/reactivate` | `platform.accounts.suspend` | `users.suspended_at`, all tokens and sessions revoked; sign-in answers 403 `account-suspended` after a correct password only; staff sign-in refused too |
+| `users/{u}/revoke-sessions` | `platform.accounts.manage` | deletes every Sanctum token and web session |
+| `users/{u}/resend-verification` | `platform.accounts.manage` | queued; `sent: false` when already verified |
+| `users/{u}/reset-two-factor` | `platform.accounts.manage` | only with `identity_checks.email_code` and `.whatsapp_code` both true (runbook); clears 2FA, signs out, emails a notice |
+| `users/{u}/change-email` | `platform.accounts.manage` | new address unverified + verification link; the old address gets a notice; 422 if taken |
+| `workspaces/{ws}/numbers/{id}/disconnect`, `/stores/{id}/disconnect` | `platform.accounts.manage` | the seller's disconnect, run inside the workspace (so another workspace's id is a 404) |
+
+Guard rails: staff never act on their own account (409 `own-account`). Only the owner acts on another staff member's
+account (403 `staff-account`). Suspension state is cached for 60 s in `App\Support\Workspaces\WorkspaceStatus`
+and forgotten on change, and again after commit.
+
 ## System Lab (`/v1/admin/lab`, ADR 0014)
 
 Synthetic webhooks through the **real** public intake, followed through the pipeline. Needs `platform.lab.run`

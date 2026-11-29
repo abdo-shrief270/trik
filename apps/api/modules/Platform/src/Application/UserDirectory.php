@@ -29,7 +29,7 @@ final class UserDirectory
 
         /** @var CursorPaginator<int, stdClass> */
         return DB::table('users as u')
-            ->select('u.id', 'u.name', 'u.email', 'u.email_verified_at', 'u.two_factor_confirmed_at', 'u.created_at')
+            ->select('u.id', 'u.name', 'u.email', 'u.email_verified_at', 'u.two_factor_confirmed_at', 'u.suspended_at', 'u.created_at')
             ->selectSub(DB::table('workspaces_members as m')->whereColumn('m.user_id', 'u.id')->selectRaw('count(*)'), 'workspaces')
             ->when($q !== '', fn (Builder $b) => Str::isUuid($q)
                 ? $b->where('u.id', $q)
@@ -47,6 +47,7 @@ final class UserDirectory
             'email' => (string) $u->email,
             'email_verified' => $u->email_verified_at !== null,
             'two_factor' => $u->two_factor_confirmed_at !== null,
+            'suspended' => $u->suspended_at !== null,
             'workspaces' => (int) $u->workspaces,
             'created_at' => Carbon::parse((string) $u->created_at, 'UTC')->toIso8601String(),
         ];
@@ -55,7 +56,7 @@ final class UserDirectory
     /** @return array<string, mixed>|null */
     public function find(string $id): ?array
     {
-        $u = DB::table('users')->where('id', $id)->first(['id', 'name', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'created_at']);
+        $u = DB::table('users')->where('id', $id)->first(['id', 'name', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'suspended_at', 'suspended_reason', 'created_at']);
         if ($u === null) {
             return null;
         }
@@ -99,6 +100,8 @@ final class UserDirectory
             'two_factor' => $u->two_factor_confirmed_at !== null,
             'created_at' => $utc($u->created_at),
             'staff_role' => $staff !== null ? (string) $staff : null,
+            'suspended_at' => $u->suspended_at !== null ? Carbon::parse((string) $u->suspended_at)->toIso8601String() : null,
+            'suspended_reason' => $u->suspended_reason !== null ? (string) $u->suspended_reason : null,
             'workspaces' => $workspaces,
             'organizations' => $organizations,
             'sessions' => $sessions,

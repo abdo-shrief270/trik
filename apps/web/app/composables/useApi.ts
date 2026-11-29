@@ -42,8 +42,20 @@ export function useApi(): Client {
     },
   }
 
+  // a workspace suspended by Trik (#423) answers 423 on every workspace route: show the banner instead of errors
+  const suspension: Middleware = {
+    async onResponse({ response }) {
+      if (response.status === 423) {
+        const body = await response.clone().json().catch(() => null)
+        if (isSuspension(response.status, body)) useSessionStore().suspended = true
+      }
+      return response
+    },
+  }
+
   client = createClient<paths>({ baseUrl: base, credentials: 'include', headers: { Accept: 'application/json' } })
   client.use(auth)
+  client.use(suspension)
   return client
 }
 

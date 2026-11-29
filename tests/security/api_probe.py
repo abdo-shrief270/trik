@@ -499,7 +499,13 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 # viewing and flags (#419, #420, #422)
                 ("GET", "/v1/admin/overview"), ("GET", "/v1/admin/workspaces"), ("GET", f"/v1/admin/workspaces/{A['ws']}"),
                 ("PUT", f"/v1/admin/workspaces/{A['ws']}/features/commerce"), ("GET", "/v1/admin/users"), ("GET", f"/v1/admin/users/{A['id']}"),
-                ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics")]
+                ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics"),
+                # control (#423, #424)
+                ("POST", f"/v1/admin/workspaces/{A['ws']}/suspend"), ("POST", f"/v1/admin/workspaces/{A['ws']}/reactivate"),
+                ("POST", f"/v1/admin/workspaces/{A['ws']}/numbers/{uuid.uuid4()}/disconnect"), ("POST", f"/v1/admin/workspaces/{A['ws']}/stores/{uuid.uuid4()}/disconnect"),
+                ("POST", f"/v1/admin/users/{A['id']}/suspend"), ("POST", f"/v1/admin/users/{A['id']}/reactivate"),
+                ("POST", f"/v1/admin/users/{A['id']}/revoke-sessions"), ("POST", f"/v1/admin/users/{A['id']}/resend-verification"),
+                ("POST", f"/v1/admin/users/{A['id']}/reset-two-factor"), ("POST", f"/v1/admin/users/{A['id']}/change-email")]
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": call(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)

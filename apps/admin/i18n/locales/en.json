@@ -329,5 +329,49 @@
     "noConfirmationProblems": "No failed or escalated confirmations.",
     "runCounts": "{m} message(s), {r} reminder(s)",
     "privacy": "Recipients are masked and message text is never shown. Number quality and template review status live at the provider."
+  },
+  "actions": {
+    "reason": "Reason",
+    "reasonHint": "Kept in the audit log: the ticket or what happened",
+    "typeName": "Type {name} to confirm",
+    "newEmail": "New email",
+    "identity": "Identity checks (runbook)",
+    "emailCode": "A code sent to the account’s email was read back to me",
+    "whatsappCode": "A code sent to their WhatsApp number was read back to me",
+    "suspended": "Suspended",
+    "suspendedSince": "Suspended {when}: “{reason}”",
+    "workspace": {
+      "suspend": "Suspend workspace",
+      "suspendHint": "Its pages answer “suspended”, nothing is sent from it, and its confirmations wait. Incoming messages are still kept. You can undo this.",
+      "reactivate": "Reactivate workspace",
+      "reactivateHint": "Everything works again; waiting confirmations continue."
+    },
+    "disconnect": {
+      "short": "Disconnect",
+      "numbers": "Disconnect number",
+      "numbersHint": "Sending and receiving on {name} stop at once and its credentials are wiped. Conversations stay. The seller can connect it again.",
+      "stores": "Disconnect store",
+      "storesHint": "The token for {name} is dropped and its webhooks stop. The seller can connect it again."
+    },
+    "user": {
+      "suspend": "Suspend user",
+      "suspendHint": "{email} is signed out everywhere and can’t sign in until reactivated.",
+      "suspendDone": "Suspended.",
+      "reactivate": "Reactivate user",
+      "reactivateHint": "{email} can sign in again.",
+      "reactivateDone": "Reactivated.",
+      "revoke-sessions": "Sign out everywhere",
+      "revoke-sessionsHint": "Every session and token of {email} ends now.",
+      "revoke-sessionsDone": "Signed out everywhere.",
+      "resend-verification": "Resend verification",
+      "resend-verificationHint": "A new verification link goes to {email}.",
+      "resend-verificationDone": "Sent.",
+      "reset-two-factor": "Reset two-step sign-in",
+      "reset-two-factorHint": "Only after both identity checks. Two-step sign-in is turned off, {email} is signed out everywhere and gets an email.",
+      "reset-two-factorDone": "Two-step sign-in reset; they were emailed.",
+      "change-email": "Change email",
+      "change-emailHint": "The new address must be verified; {email} is told about the change.",
+      "change-emailDone": "Email changed; a verification link was sent."
+    }
   }
 }

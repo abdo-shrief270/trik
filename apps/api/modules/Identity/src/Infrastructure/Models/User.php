@@ -25,6 +25,8 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  * @property list<string>|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property int|null $two_factor_last_step
+ * @property Carbon|null $suspended_at set by Trik staff (#423): sign-in refused
+ * @property string|null $suspended_reason
  */
 final class User extends Authenticatable implements MustVerifyEmail
 {
@@ -51,6 +53,7 @@ final class User extends Authenticatable implements MustVerifyEmail
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_last_step' => 'integer',
+            'suspended_at' => 'datetime',
         ];
     }
 

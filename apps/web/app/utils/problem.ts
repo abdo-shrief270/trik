@@ -85,3 +85,8 @@ export function signInFailureKey(p: ApiProblem): string {
   if (p.code === 'validation-failed' && p.errors?.email) return 'auth.errors.failed'
   return problemMessageKey(p)
 }
+
+/** Is this response Trik's suspension of the workspace (#423)? */
+export function isSuspension(status: number, body: unknown): boolean {
+  return status === 423 && !!body && typeof body === 'object' && (body as { code?: unknown }).code === 'workspace-suspended'
+}

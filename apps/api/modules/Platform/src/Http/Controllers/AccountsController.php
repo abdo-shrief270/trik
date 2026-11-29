@@ -10,6 +10,7 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Modules\Platform\Application\AccountActions;
 use Modules\Platform\Application\Diagnostics;
 use Modules\Platform\Application\Overview;
 use Modules\Platform\Application\UserDirectory;
@@ -74,6 +75,64 @@ final class AccountsController
         $this->requireWorkspace($workspace, $directory);
 
         return response()->json(['data' => $diagnostics->diagnostics($workspace)]);
+    }
+
+    /** Control actions (#423, #424): each needs a reason; the route needs the permission and a fresh code. */
+    public function workspaceAction(Request $request, string $workspace, WorkspaceDirectory $directory, AccountActions $actions): JsonResponse
+    {
+        $action = (string) $request->route('action');
+        $this->requireWorkspace($workspace, $directory);
+        $reason = $this->reason($request);
+        match ($action) {
+            'suspend' => $actions->suspendWorkspace($workspace, $reason),
+            'reactivate' => $actions->reactivateWorkspace($workspace, $reason),
+            default => throw Problem::notFound(),
+        };
+
+        return response()->json(['data' => $directory->find($workspace)]);
+    }
+
+    public function disconnect(Request $request, string $workspace, string $id, WorkspaceDirectory $directory, AccountActions $actions): JsonResponse
+    {
+        // by name: Laravel passes scalar route parameters by position, with route defaults after the URL's own
+        $kind = (string) $request->route('kind');
+        $this->requireWorkspace($workspace, $directory);
+        if (! Str::isUuid($id)) {
+            throw Problem::notFound();
+        }
+        $reason = $this->reason($request);
+        $kind === 'numbers' ? $actions->disconnectNumber($workspace, $id, $reason) : $actions->disconnectStore($workspace, $id, $reason);
+
+        return response()->json(['data' => $directory->find($workspace)]);
+    }
+
+    public function userAction(Request $request, string $user, UserDirectory $directory, AccountActions $actions): JsonResponse
+    {
+        $action = (string) $request->route('action');
+        if (! Str::isUuid($user) || $directory->find($user) === null) {
+            throw Problem::notFound();
+        }
+        $reason = $this->reason($request);
+        $result = match ($action) {
+            'suspend' => $actions->suspendUser($user, $reason),
+            'reactivate' => $actions->reactivateUser($user, $reason),
+            'revoke-sessions' => ['revoked' => $actions->revokeSessions($user, $reason)],
+            'resend-verification' => ['sent' => $actions->resendVerification($user, $reason)],
+            'reset-two-factor' => $actions->resetTwoFactor($user, $reason, $request->validate([
+                'identity_checks' => ['required', 'array:email_code,whatsapp_code'],
+                'identity_checks.email_code' => ['required', 'boolean'],
+                'identity_checks.whatsapp_code' => ['required', 'boolean'],
+            ])['identity_checks']),
+            'change-email' => $actions->changeEmail($user, (string) $request->validate(['email' => ['required', 'email:rfc', 'max:255']])['email'], $reason),
+            default => throw Problem::notFound(),
+        };
+
+        return response()->json(['data' => $directory->find($user), 'result' => is_array($result) ? $result : null]);
+    }
+
+    private function reason(Request $request): string
+    {
+        return (string) $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']])['reason'];
     }
 
     private function requireWorkspace(string $workspace, WorkspaceDirectory $directory): void
