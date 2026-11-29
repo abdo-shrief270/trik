@@ -250,6 +250,11 @@
    "name": "module:arabic",
    "color": "EFEDFE",
    "description": "Arabic-first experience"
+  },
+  {
+   "color": "EFEDFE",
+   "name": "module:admin",
+   "description": "Platform administration (superadmin), ADR 0013"
   }
  ],
  "epics": [
@@ -524,6 +529,19 @@
     "phase:launch"
    ],
    "milestone": null
+  },
+  {
+   "key": "epic-platform-admin",
+   "title": "[Epic] Platform administration (superadmin)",
+   "labels": [
+    "type:epic",
+    "module:admin",
+    "module:security",
+    "phase:launch",
+    "phase:growth"
+   ],
+   "milestone": null,
+   "body": "## Goal\n\nRun Trik without a server shell. Turn features on for pilots, see where a seller is stuck, help them safely, stop abuse in seconds, and keep the system healthy. And never give staff silent access to customer data.\n\n## Design\n\n`docs/architecture/adr/0013-platform-administration.md`:\n- **Roles:** platform roles and `platform.*` permissions; staff are granted only by a server command.\n- **Access:** an admin host behind Cloudflare Access, mandatory 2FA, and step-up for sensitive actions.\n- **Data:** metadata-only cross-tenant views; customer content only inside a consented, time-limited support session.\n- **Audit:** an append-only platform audit log.\n\n## Phases\n\nA0 foundations · A1 viewing · A2 control · A3 support · A4 impersonation · A5 maintenance. A0–A2 and A5 are for the public launch; A3–A4 follow.\n"
   }
  ],
  "issues": [
@@ -5188,6 +5206,307 @@
    ],
    "milestone": "M4",
    "parent": "epic-integrations"
+  },
+  {
+   "key": "admin-a0-staff",
+   "title": "Admin A0: staff registry, platform roles and the staff CLI",
+   "body": "## What\n\nWho is staff, with which role, granted only from the server (ADR 0013 §2).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] `platform_admins` (user, role, granted_by, granted_at, revoked_at, note) and the `Platform` module\n- [ ] Roles owner, admin, support, engineer, finance, mapped to the `platform.*` permission catalogue\n- [ ] `php artisan trik:staff grant|revoke|list`: refuses users without 2FA; audited; emails the owner\n- [ ] No HTTP route can grant or change staff\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): migration, PlatformRole, permission catalogue, StaffDirectory, console command, Pest tests\n- [ ] **Runbook** (`docs/runbooks/admin.md`): granting, revoking, quarterly access review\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:infra"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a0-guard",
+   "title": "Admin A0: admin API guard: staff + 2FA + Cloudflare Access + admin session + step-up",
+   "body": "## What\n\nThe gate in front of `/v1/admin/*` (ADR 0013 §3).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] `platform` middleware: staff (not revoked), 2FA on, a valid Cloudflare Access JWT, a separate admin session cookie (30 min idle, 8 h max)\n- [ ] Non-staff get **404** on every admin route\n- [ ] `step-up` middleware: sensitive routes need an authenticator code from the last 10 minutes (401 `step-up-required`)\n- [ ] Per-staff rate limits\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): middleware, session config, step-up endpoint, Pest tests per refusal\n- [ ] **Infra**: `admin.trik.chat` edge site, Cloudflare Access application and policy (staff emails), AUD tag in the vault\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:infra"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a0-audit",
+   "title": "Admin A0: platform audit log (append-only)",
+   "body": "## What\n\nEvery admin request recorded, reads included (ADR 0013 §7).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] `platform_audit_events` partitioned monthly; `trik_app` may only insert (no update or delete)\n- [ ] Written in the same transaction as the action; one row per screen view\n- [ ] Before/after data for changes, never secrets or customer content\n- [ ] Owner alerted on support sessions, break-glass, staff changes, 2FA resets and workspace deletion\n- [ ] Viewer with filters (staff, tenant, action) behind `platform.audit.view`\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): migration with grants, PlatformAudit, alert notifications, Pest tests (one row per action, no update possible)\n- [ ] **Admin web** (`apps/admin`): audit log screen\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a0-shell",
+   "title": "Admin A0: admin web app at admin.trik.chat",
+   "body": "## What\n\nA separate Nuxt app for staff, built from the shared UI layer (ADR 0013 §9).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] `apps/admin` with sign-in (2FA), a step-up dialog, navigation per role, a distinct shell colour\n- [ ] Built and deployed like the web app (edge site `admin.trik.chat`, CSP connect-src the API only)\n- [ ] Arabic and English\n\n## Tasks\n\n- [ ] **Admin web** (`apps/admin`): app, layers reuse, permission-aware nav, unit tests\n- [ ] **Infra**: Dockerfile stage, Caddy site, deploy workflow\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:web",
+    "platform:infra"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a1-overview",
+   "title": "Admin A1: overview dashboard",
+   "body": "## What\n\nThe state of Trik at a glance (ADR 0013 §5).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] Sign-ups per day; active workspaces (7/30 days); numbers and stores connected\n- [ ] Orders and confirmations per day; messages sent and failed\n- [ ] Queue depth, failed jobs, backup age, live release\n- [ ] From metadata-only definer functions (§4), cached 5 minutes\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): definer functions on the owner role, OverviewReader, Pest tests (no content columns)\n- [ ] **Admin web** (`apps/admin`): dashboard with charts\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a1-accounts",
+   "title": "Admin A1: workspaces, organizations and users: search and detail",
+   "body": "## What\n\nFind any account and see its metadata (ADR 0013 §5, viewing).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] Search workspaces by name, id, owner email or number; organizations; users by email or id\n- [ ] Workspace detail: plan, feature flags, members and roles, numbers (status, quality, template statuses), stores (status, last webhook, backfill), setup checklist, last activity, suspension\n- [ ] User detail: verified, 2FA, workspaces and roles, last sign-in, sessions (device, IP country), lockouts\n- [ ] No customer content; phone numbers masked\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): readers via definer functions and other modules' Application readers, cursor pagination, Pest tests\n- [ ] **Admin web** (`apps/admin`): lists and detail pages\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a1-diagnostics",
+   "title": "Admin A1: account timeline and diagnostics",
+   "body": "## What\n\nAnswer \"what happened?\" without customer data (ADR 0013 §5).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P1\n\n## Acceptance criteria\n\n- [ ] Timeline: signed up, number connected, template approved/rejected, store connected, first order, first confirmation, errors\n- [ ] Per number: recent sends with status and Meta error code (no text, masked recipient), last webhook, quality rating\n- [ ] Per store: last webhook, sync and write-back errors. Per workspace: confirmation runs by outcome\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): diagnostics readers exposed by WhatsApp, Commerce and Confirmation (Application layer), Pest tests\n- [ ] **Admin web** (`apps/admin`): timeline and diagnostics tabs\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P1",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a2-flags",
+   "title": "Admin A2: feature flags per workspace in the database",
+   "body": "## What\n\nTurn features on for a pilot from a screen, not Ansible (ADR 0013 §5).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] `workspace_features` overrides `trik.features.*` (config stays the default and the fallback)\n- [ ] `feature:` middleware reads both, cached and invalidated on change\n- [ ] Toggle per workspace from the admin UI with a reason; audited\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): table, WorkspaceFeatures, middleware change, Pest tests (override on/off, cache invalidation, config fallback)\n- [ ] **Admin web** (`apps/admin`): flags panel on the workspace page\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a2-suspend",
+   "title": "Admin A2: suspend and reactivate workspaces and users",
+   "body": "## What\n\nStop abuse in seconds without losing data (ADR 0013 §5).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] Suspended workspace: workspace routes answer 423 `workspace-suspended`; sending, confirmations and campaigns stop; inbound still stored; members see a banner\n- [ ] Suspended user: sessions and tokens revoked, sign-in refused (`account-suspended`)\n- [ ] Reason required, step-up, audited, reversible\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): suspension state, middleware, send-path checks, Pest tests per path\n- [ ] **Admin web** (`apps/admin`): actions on workspace and user pages\n- [ ] **Web app**: suspension banner\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a2-account-actions",
+   "title": "Admin A2: account actions: sessions, verification, 2FA reset, email change, force-disconnect, limits",
+   "body": "## What\n\nEveryday support fixes that need a shell today (ADR 0013 §5).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P1\n\n## Acceptance criteria\n\n- [ ] Revoke all sessions and tokens of a user; resend verification\n- [ ] Reset 2FA only after the runbook's identity checks; the user is emailed\n- [ ] Change an account email: verification to the new address, notice to the old\n- [ ] Force-disconnect a WhatsApp number or a store (the seller's own code paths)\n- [ ] Per-account limit overrides (workspaces per organization, invitations, broadcast caps)\n- [ ] Every action: reason, step-up, audit\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): endpoints reusing Identity, WhatsApp and Commerce Application services, Pest tests\n- [ ] **Admin web** (`apps/admin`): actions with confirmations\n- [ ] **Runbook**: identity checks before a 2FA reset\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P1",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a2-deletion",
+   "title": "Admin A2: deleting a workspace (two staff, 24 h delay)",
+   "body": "## What\n\nThe one irreversible action, behind four eyes (ADR 0013 §5).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P1\n\n## Acceptance criteria\n\n- [ ] One staff member requests with a reason; an owner approves; it runs after 24 hours unless cancelled\n- [ ] The seller is told; the data is removed from live systems and ages out of backups (privacy policy)\n- [ ] Audited at every step\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): deletion requests, scheduled job, Pest tests\n- [ ] **Admin web** (`apps/admin`): request and approval screens\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P1",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a3-grants",
+   "title": "Admin A3: support access grants (seller consent)",
+   "body": "## What\n\nThe seller decides if and how long Trik support may see their workspace (ADR 0013 §6.1).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] Settings → Team: \"Let Trik support see this workspace\" with a duration (1 h, 24 h, 7 d) and mode (view only / view and act)\n- [ ] Shown in the workspace with Revoke; in the workspace audit log\n- [ ] Support can send a request link (WhatsApp or email) that opens the grant screen\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): `support_access_grants`, endpoints with `workspace.members.manage`, Pest tests (expiry, revoke, other workspace)\n- [ ] **Web app**: grant screen\n- [ ] **Admin web** (`apps/admin`): request a grant\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a3-notes",
+   "title": "Admin A3: internal notes on accounts",
+   "body": "## What\n\nStaff-only notes on a workspace, organization or user (who called, what was promised).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P2\n\n## Acceptance criteria\n\n- [ ] Notes with author and time; staff-only; never shown to sellers; audited\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): notes table and endpoints, Pest tests\n- [ ] **Admin web** (`apps/admin`): notes panel\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P2",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a3-privacy",
+   "title": "Admin A3: privacy policy and terms: support access",
+   "body": "## What\n\nThe privacy policy must describe support access before any content is shown to staff (ADR 0013 §1).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] Privacy policy: support sees metadata to help; content only in a session the seller grants (or break-glass for legal and security emergencies, with notice)\n- [ ] Terms: the seller grants support access; sessions are logged and visible to them\n- [ ] Version and date bumped; Arabic and English in step\n\n## Tasks\n\n- [ ] **Landing** (`apps/landing/i18n/locales`): copy\n- [ ] **Legal review**\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P0",
+    "platform:landing",
+    "area:legal"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a4-session-view",
+   "title": "Admin A4: support sessions, view only",
+   "body": "## What\n\nSee exactly what the seller sees, with their consent and for a limited time (ADR 0013 §6.2–6.3).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P0\n\n## Acceptance criteria\n\n- [ ] Start needs `platform.support.session`, an active grant, a reason and step-up; at most 60 min, never past the grant\n- [ ] A separate short-lived credential carries the impersonation id on every request; RLS applies as for the user\n- [ ] View only: every write refused (403 `support-session-read-only`), including marking conversations read\n- [ ] Seller app shows a persistent banner (who, mode, time left, End) and a different shell colour\n- [ ] Ends on expiry, End, grant revoke or the admin session ending\n- [ ] Dual audit (platform and workspace log, \"Trik support on behalf of …\"); the seller is told at start and gets a summary at the end\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): `impersonation_sessions`, credential issuing, `support-session` middleware on every app route, Pest tests\n- [ ] **Web app**: banner, colour, timer, End\n- [ ] **Admin web** (`apps/admin`): start and end a session\n- [ ] **Probes**: no grant, expired grant, writes refused, second workspace unreachable\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P0",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a4-session-act",
+   "title": "Admin A4: support sessions, view and act (deny-list)",
+   "body": "## What\n\nFix things for the seller when they ask, never the dangerous things (ADR 0013 §6.3).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P1\n\n## Acceptance criteria\n\n- [ ] Allowed only with a \"view and act\" grant\n- [ ] Deny-list in every mode: password, email, 2FA, tokens and sessions, invites, roles, billing, deleting, numbers and stores, privacy exports, support grants\n- [ ] Messages sent in a session labelled \"Trik support (Name)\" in the inbox\n- [ ] Penetration test of the admin area passed first (#182)\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): deny-list enforcement with a test per denied action\n- [ ] **Probes**: every denied action\n- [ ] **Web app**: labels on messages\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P1",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a4-break-glass",
+   "title": "Admin A4: break-glass access (no grant)",
+   "body": "## What\n\nFor abuse, legal or security emergencies only (ADR 0013 §6.4).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P2\n\n## Acceptance criteria\n\n- [ ] Owner only; mandatory reason; view-only; 30 minutes\n- [ ] Another owner alerted at once; the customer notified unless the law forbids it\n- [ ] Listed in the access review\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): break-glass session type, alerts, Pest tests\n- [ ] **Admin web** (`apps/admin`): break-glass flow with warnings\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P2",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a5-health",
+   "title": "Admin A5: system health, failed jobs and webhook replay",
+   "body": "## What\n\nReplace most `ssh` sessions (ADR 0013 §8).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P1\n\n## Acceptance criteria\n\n- [ ] Queue depth and oldest job per queue; scheduler last run per task; webhook backlog per provider and workspace\n- [ ] Failed jobs: list (payload without secrets), retry, forget, single or bulk, with a reason\n- [ ] Replay webhook deliveries for a workspace with a reason\n- [ ] Postgres connections and size, slow-query summary, Redis memory, disk, Centrifugo clients\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): health readers (owner connection, ids only), job actions, Pest tests\n- [ ] **Admin web** (`apps/admin`): health screens\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P1",
+    "platform:api",
+    "platform:web",
+    "platform:infra"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a5-backups-release",
+   "title": "Admin A5: backups and release status",
+   "body": "## What\n\nSee that backups and deploys are healthy without a shell (ADR 0013 §8, #352).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P1\n\n## Acceptance criteria\n\n- [ ] Backups: last full and differential per repository, WAL lag, last restore drill and its time (from `backup.sh`)\n- [ ] Release: live and previous tag, deploy history, migrations run\n\n## Tasks\n\n- [ ] **Infra**: `backup.sh check` and `deploy.sh` write a small status file the API reads\n- [ ] **API** (`apps/api/modules/Platform`): status reader\n- [ ] **Admin web** (`apps/admin`): backups and release screens\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:launch",
+    "module:admin",
+    "P1",
+    "platform:api",
+    "platform:web",
+    "platform:infra"
+   ],
+   "milestone": "M4",
+   "parent": "epic-platform-admin"
+  },
+  {
+   "key": "admin-a5-announcements",
+   "title": "Admin A5: announcements and maintenance mode",
+   "body": "## What\n\nTell sellers about maintenance and incidents; protect data during risky operations (ADR 0013 §8).\n\n**Module:** Platform administration · **Design:** ADR 0013 · **Priority:** P2\n\n## Acceptance criteria\n\n- [ ] Announcement banner for all or some workspaces, Arabic and English, start and end\n- [ ] Read-only maintenance mode: writes answer 503 with a message; admin routes keep working\n\n## Tasks\n\n- [ ] **API** (`apps/api/modules/Platform`): announcements, maintenance middleware, Pest tests\n- [ ] **Web app**: banner\n- [ ] **Admin web** (`apps/admin`): editors\n\n## Definition of done\n\n- [ ] Every new `/v1/admin/*` route: in `trik.v1.yaml` with its `can:platform.*`, 404 for non-staff, audited\n- [ ] Probes added to `tests/security/api_probe.py` (non-staff, no 2FA, no step-up, wrong tenant)\n- [ ] Works in Arabic (RTL) and English\n- [ ] No secret, credential or customer content in any admin response unless the ADR allows it\n- [ ] Module README updated\n",
+   "labels": [
+    "type:feature",
+    "phase:growth",
+    "module:admin",
+    "P2",
+    "platform:api",
+    "platform:web"
+   ],
+   "milestone": "M5",
+   "parent": "epic-platform-admin"
   }
  ]
 }

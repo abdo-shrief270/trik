@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trik HQ: the System Lab. Plan</title>
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><i></i>Trik HQ · Lab</div>
+  <div class="domain">trikhq.cloud/lab</div>
+  <div class="kicker">Plan · 4 of 5</div>
+  <h1>The System Lab</h1>
+  <p class="lede">Prove the whole product works, end to end, without a single real integration. Realistic webhooks from WhatsApp, Shopify and EasyOrders through the real intake, traced step by step, then whole journeys, faults and load.</p>
+  <div class="meta">
+    <div><b>Status</b>L1 built (PR #442); L2–L6 planned</div>
+    <div><b>Date</b>29 November 2026</div>
+    <div><b>Front end</b>Vue 3 · Nuxt 4 SPA (apps/admin)</div>
+    <div><b>Decision</b>ADR 0014</div>
+    <div><b>Providers</b>Cloud API envelope (Meta, 360dialog, BSPs)</div>
+    <div><b>Issues</b>#437–#439</div>
+  </div>
+</div>
+
+<section>
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li><b>1</b>Principles</li>
+    <li><b>2</b>The fence: nothing leaves</li>
+    <li><b>3</b>Features by phase</li>
+    <li><b>4</b>UI samples</li>
+    <li><b>5</b>The load test program</li>
+    <li><b>6</b>Fault injection</li>
+    <li><b>7</b>Security hardening</li>
+    <li><b>8</b>UX rules</li>
+    <li><b>9</b>Acceptance and rollout</li>
+  </ol>
+
+  <h2 style="margin-top:8mm"><span class="n">1</span>Principles</h2>
+  <div class="grid2">
+    <div class="card"><h4>The real path, never a shortcut</h4>Deliveries go over HTTP to the public intake (through Cloudflare and the edge by default), with the sender's real signature. They are never handed to a handler directly: the parts most likely to break are signatures, routing, the edge and the queue.</div>
+    <div class="card"><h4>Real code, fenced data</h4>A lab environment is a real workspace, flagged <code>sandbox</code>. The product treats it like any seller's, except that nothing it does can reach the outside world.</div>
+    <div class="card"><h4>Traced, not assumed</h4>Each run is followed step by step (accepted → stored → processed → message, status or order → inbox) with timings. It passes only when every step is seen.</div>
+    <div class="card"><h4>Real sellers first</h4>Load runs stop automatically if the real backlog or error rate rises. Lab numbers are kept out of every metric and the status page.</div>
+    <div class="card"><h4>Formats from documents</h4>WhatsApp uses the Cloud API envelope that Meta and 360dialog deliver. A provider-specific format (BEON, for one) is added only from that provider's documentation, never invented.</div>
+    <div class="card"><h4>Every bug becomes a scenario</h4>When support or a test finds a bug in the pipeline, it gets a Lab scenario that reproduces it, so it can't quietly come back.</div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">2</span>The fence: nothing leaves</h2>
+  <p class="lead">Enforced where the call would be made, with a test for each line. Built in L1.</p>
+  <table class="doc">
+    <tr><th style="width:44mm">Outbound path</th><th>In a lab (sandbox) workspace</th><th style="width:34mm">Test</th></tr>
+    <tr><td>WhatsApp sends</td><td>The <code>lab</code> provider: nothing is sent; ids are <code>wamid.lab.*</code>. It is allowed only in sandbox workspaces, and sandbox workspaces can't use a real provider. Checked on every send against the active workspace.</td><td>SystemLabTest: fence</td></tr>
+    <tr><td>Write-back to Shopify or EasyOrders</td><td>Recorded for the trace, never queued.</td><td>SystemLabTest: fence</td></tr>
+    <tr><td>Shopify Admin API</td><td>The client refuses <code>trik-lab-*</code> shops before any request.</td><td>SystemLabTest: fence</td></tr>
+    <tr><td>EasyOrders API</td><td>The order fetch is answered from what the Lab sent. Any other call is refused.</td><td>SystemLabTest: EasyOrders</td></tr>
+    <tr><td>Signatures</td><td>The Shopify lab secret is accepted only for lab shops of sandbox workspaces, so it can never sign for a real store.</td><td>SystemLabTest: real stores</td></tr>
+    <tr><td>Mail and notifications (new)</td><td>Mail to lab users goes to the log; push and SMS are no-ops.</td><td>Planned: L2</td></tr>
+    <tr><td>Any other HTTP client (new)</td><td>A test that lists every outbound client in the code and requires each to have a sandbox rule. A new client fails CI until it has one.</td><td>Planned: L2 (architecture test)</td></tr>
+  </table>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">3</span>Features by phase</h2>
+  <table class="doc">
+    <tr><th style="width:28mm">Phase</th><th>Features</th><th style="width:16mm">Status</th></tr>
+    <tr><td>L1 · Foundations</td><td>Lab environments (sandbox workspace, lab number, lab Shopify and EasyOrders stores, confirmation on) · the fence · 16 scenarios · runs stored without secrets, signed at send time, traced · the Lab screen · probes</td><td><span class="pill">Built #442</span></td></tr>
+    <tr><td>L2 · Journeys and the full check</td><td>Journeys that wait for each effect: <b>COD order confirmed</b>, <b>customer changes the address</b> (→ escalated), <b>no answer</b> (reminders → escalation, with the lab workspace's clock moved forward) · one <b>"Check the full system"</b> button: every journey across WhatsApp, Shopify and EasyOrders, a green or red report · history</td><td><span class="pill p0">P0 · #438</span></td></tr>
+    <tr><td>L3 · Load</td><td>Load runs from queue workers: rate, duration, mix · intake latency p50/p95/p99, backlog over time, <b>drain throughput</b>, a live chart · guard rails and automatic stop (section 5)</td><td><span class="pill p0">P0 · #439</span></td></tr>
+    <tr><td>L4 · Faults</td><td>Duplicate deliveries, out-of-order statuses, late webhooks, provider 5xx and timeouts on lab sends, malformed payloads, oversized bodies (section 6)</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>L5 · After every release</td><td>The full check runs automatically after each deploy and every hour. If it's red, on-call is alerted. Results show in HQ (never on the public page). Lab environments older than 14 days are deleted automatically.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>L6 · Provider formats</td><td>Format presets per provider (BEON and others) from their documentation · replay of a real delivery's <b>shape</b>, with every value replaced by synthetic data, to reproduce a provider bug</td><td><span class="pill p2">P2</span></td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">4</span>UI samples</h2>
+  <p class="lead"><span class="small">All names, numbers and versions in the samples are invented.</span></p>
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/lab</div></div>
+      <div class="app" style="min-height:104mm">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><a>Overview</a><div class="sec">Operate</div><a>System health</a><a>Incidents</a><a class="on">System Lab</a><a>Audit log</a></div>
+        <div class="main">
+          <div class="top"><h5>System Lab</h5><span class="sp"></span><span class="input" style="min-width:34mm">Environment: Release check ▾</span><span class="btn">▶ Check the full system</span></div>
+          <div class="panel" style="margin-bottom:3mm"><dl class="kv" style="grid-template-columns:22mm 1fr 22mm 1fr"><dt>Lab customer</dt><dd class="mono">+201000012345</dd><dt>Shopify</dt><dd class="mono">trik-lab-3fa9…myshopify.com</dd><dt>Workspace</dt><dd class="mono">01a2…7e3 (yours)</dd><dt>EasyOrders</dt><dd class="mono">7c1e…</dd></dl></div>
+          <div class="grid3" style="gap:2.6mm">
+            <div class="panel"><h6>WhatsApp</h6><div class="small" style="margin:-1mm 0 1.6mm">Cloud API envelope</div>
+              <div class="input" style="margin-bottom:1.2mm">Customer message (Arabic)</div><div class="input" style="margin-bottom:1.2mm">Customer photo with a caption</div><div class="input" style="margin-bottom:1.2mm">Customer taps "Confirm"</div><div class="input">The last message was read</div></div>
+            <div class="panel"><h6>Shopify</h6><div class="small" style="margin:-1mm 0 1.6mm">HMAC with the lab secret</div>
+              <div class="input" style="margin-bottom:1.2mm">New COD order</div><div class="input" style="margin-bottom:1.2mm">The last order changed</div><div class="input" style="margin-bottom:1.2mm">The last order was cancelled</div><div class="input">Customer data request</div></div>
+            <div class="panel"><h6>EasyOrders</h6><div class="small" style="margin:-1mm 0 1.6mm">The lab store answers the fetch</div>
+              <div class="input" style="margin-bottom:1.2mm">New COD order</div><div class="input">The last order changed status</div></div>
+          </div>
+          <div class="panel" style="margin-top:3mm"><h6>Runs</h6>
+            <table class="ui"><tr><td><span class="b ok">Passed</span></td><td>Shopify: new COD order</td><td class="mono muted">HTTP 200 · 262 ms</td><td class="muted">14:02:11</td></tr><tr class="sel"><td><span class="b warn">Following</span></td><td>Customer taps "Confirm"</td><td class="mono muted">HTTP 200 · 179 ms</td><td class="muted">14:02:40</td></tr><tr><td><span class="b bad">Failed</span></td><td>The last order changed</td><td class="mono muted">processed: stale</td><td class="muted">13:58:02</td></tr></table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>The Lab (L1, built; the full-check button is L2).</b> Scenarios by source. Scenarios that need something first say so. Each run opens into its trace.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <div class="grid2">
+    <figure class="sample" style="margin-top:0">
+      <div class="frame" style="background:#fff">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">trikhq.cloud/lab/runs/01a2…</div></div>
+        <div style="padding:3.4mm">
+          <div class="row" style="align-items:center;margin-bottom:2mm"><span class="b ok">Passed</span><b style="font-size:8pt">Customer taps "Confirm"</b><span class="sp" style="flex:1"></span><span class="mono muted" style="font-size:6.6pt">HTTP 200 · 179 ms</span></div>
+          <ul class="steps">
+            <li><span class="s done">✓</span>The intake accepted the delivery<span class="t">14:02:40.18</span></li>
+            <li><span class="s done">✓</span>Stored in the webhook log<span class="t">+4 ms</span></li>
+            <li><span class="s done">✓</span>Processed by the queue<span class="t">+310 ms</span></li>
+            <li><span class="s done">✓</span>Recorded as a message · type button<span class="t"></span></li>
+            <li><span class="s done">✓</span>In the inbox · open, 0 unread<span class="t">+322 ms</span></li>
+          </ul>
+          <div class="small" style="margin:2mm 0 1mm">What was sent (secrets are added at send time, never stored)</div>
+          <div class="code"><span class="c">POST /webhooks/whatsapp/lab/{number}</span>
+{ <span class="k">"object"</span>: <span class="s">"whatsapp_business_account"</span>,
+  <span class="k">"entry"</span>: [{ <span class="k">"changes"</span>: [{ <span class="k">"value"</span>: {
+    <span class="k">"messages"</span>: [{ <span class="k">"type"</span>: <span class="s">"button"</span>,
+      <span class="k">"button"</span>: { <span class="k">"payload"</span>: <span class="s">"trik:c1:confirm:01a2…"</span> },
+      <span class="k">"context"</span>: { <span class="k">"id"</span>: <span class="s">"wamid.lab.k3x…"</span> } }] } }] }] }</div>
+        </div>
+      </div>
+      <figcaption><b>A trace (L1).</b> Each step with its time. The exact payload and answer are one click away.</figcaption>
+    </figure>
+    <figure class="sample" style="margin-top:0">
+      <div class="frame" style="background:#fff">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">trikhq.cloud/lab/checks/37</div></div>
+        <div style="padding:3.4mm">
+          <div class="sp-ok" style="font-size:8.6pt;padding:2.4mm 3mm"><span class="dot"></span>Full system check passed · 11 of 11 · 48 s</div>
+          <ul class="steps" style="margin-top:2.4mm">
+            <li><span class="s done">✓</span><b>COD order confirmed</b> · Shopify<span class="t">9.2 s</span></li>
+            <li style="padding-inline-start:5mm"><span class="s done">✓</span>order → template sent → delivered → read → Confirm → <span class="b lime">confirmed</span> → write-back recorded<span class="t"></span></li>
+            <li><span class="s done">✓</span><b>COD order confirmed</b> · EasyOrders<span class="t">8.7 s</span></li>
+            <li><span class="s done">✓</span><b>Customer changes the address</b> → escalated<span class="t">6.1 s</span></li>
+            <li><span class="s done">✓</span><b>No answer</b> → 2 reminders → escalated (clock +3 h)<span class="t">7.9 s</span></li>
+            <li><span class="s done">✓</span>Inbox: text, photo, voice, location<span class="t">4.0 s</span></li>
+            <li><span class="s done">✓</span>Statuses: sent → delivered → read; failed 131026<span class="t">3.3 s</span></li>
+            <li><span class="s done">✓</span>Shopify: update, cancel, privacy request<span class="t">5.2 s</span></li>
+            <li><span class="s done">✓</span>Support desk: message to the Trik HQ number → ticket<span class="t">2.1 s</span></li>
+          </ul>
+          <div class="small" style="margin-top:2mm">Ran automatically after v1.3.0 was deployed · 14:00 Cairo</div>
+        </div>
+      </div>
+      <figcaption><b>The full check (L2, L5).</b> Whole journeys across every integration, in under a minute. Red alerts on-call. "Confirmed" is the only place lime appears, on dark.</figcaption>
+    </figure>
+  </div>
+
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/lab/load/9</div></div>
+      <div class="app" style="min-height:80mm">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><div class="sec">Operate</div><a class="on">System Lab</a></div>
+        <div class="main">
+          <div class="top"><h5>Load run #9</h5><span class="b warn">Running · 2:14 of 5:00</span><span class="sp"></span><span class="btn danger">Stop now</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="l">Sent rate</div><div class="v">500/s</div><div class="d">25% text · 75% statuses</div></div>
+            <div class="kpi"><div class="l">Intake p99</div><div class="v">31 ms</div><div class="d">budget 50 ms</div></div>
+            <div class="kpi"><div class="l">Drain</div><div class="v">2,940/s</div><div class="d">1 worker</div></div>
+            <div class="kpi"><div class="l">Real backlog</div><div class="v">2</div><div class="d">stop at 500</div></div>
+          </div>
+          <div class="panel"><h6>Backlog and latency over time</h6>
+            <div class="chart" style="height:22mm"><i style="height:20%"></i><i style="height:24%"></i><i style="height:22%"></i><i style="height:30%"></i><i style="height:26%"></i><i style="height:28%"></i><i style="height:25%"></i><i style="height:27%"></i><i style="height:24%"></i><i style="height:26%"></i><i style="height:29%"></i><i style="height:23%"></i><i class="b2" style="height:4%"></i><i class="b2" style="height:4%"></i><i class="b2" style="height:4%"></i><i class="b2" style="height:4%"></i></div>
+            <div class="small">Guard rails: 500/s maximum · 5 min · one run at a time · stops if the API 5xx &gt; 1% or the real backlog &gt; 500</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>A load run (L3).</b> It runs from queue workers, against the internal target by default. Live numbers update every second, and the automatic-stop rules are always visible.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">5</span>The load test program</h2>
+  <p class="lead">Two tools for two jobs: the Lab for repeatable checks on the real server (small, guarded), and k6 for capacity tests on staging (large).</p>
+  <table class="doc">
+    <tr><th style="width:44mm">Scenario</th><th>Target on one KVM 4 (4 vCPU, 16 GB)</th><th style="width:30mm">Tool</th></tr>
+    <tr><td>Webhook intake (ack)</td><td>2,000 deliveries/s · p99 &lt; 50 ms · 0 lost</td><td>k6 (staging), Lab ≤ 500/s</td></tr>
+    <tr><td>Webhook drain</td><td>≥ 3,000 deliveries/s per worker (batch), measured, never assumed</td><td>Lab L3</td></tr>
+    <tr><td>Inbound to inbox</td><td>p95 &lt; 2 s at 200 messages/s</td><td>Lab L3 traced sample</td></tr>
+    <tr><td>Status updates storm</td><td>10× statuses per send (sent, delivered, read) at 1,000/s, without reordering a message's status backwards</td><td>Lab L3 + L4</td></tr>
+    <tr><td>Store flash sale</td><td>1,000 orders in 1 minute from one store: all imported in &lt; 3 min, confirmation templates paced at the number's limit (80/s)</td><td>Lab L3</td></tr>
+    <tr><td>Seller API</td><td>500 active agents: inbox list p95 &lt; 300 ms, send p95 &lt; 500 ms</td><td>k6</td></tr>
+    <tr><td>Real time</td><td>5,000 connections, 1,000 publishes/s, delivery p95 &lt; 500 ms</td><td>k6 + Centrifugo bench</td></tr>
+    <tr><td>Soak</td><td>8 hours at 30% of the targets: no memory growth in Octane workers, stable latency</td><td>k6 (staging)</td></tr>
+  </table>
+  <h3>Rules for every load test</h3>
+  <ul>
+    <li><b>Staging for capacity</b> (KVM 1, a copy of production's setup with synthetic data), never a production run above the Lab's guard rails.</li>
+    <li><b>The same release as production</b>, Octane with the same worker counts, and Postgres and Redis with production settings.</li>
+    <li><b>Results are kept</b> (<code>docs/perf/YYYY-MM-DD-*.md</code>) with the commit, settings and numbers. A drop of more than 15% fails the weekly run.</li>
+    <li><b>Find the knee, not just pass/fail:</b> step the rate up until p99 doubles. That's the capacity number for ADR 0010's scale path.</li>
+  </ul>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">6</span>Fault injection (L4)</h2>
+  <table class="doc">
+    <tr><th style="width:44mm">Fault</th><th>What must happen</th></tr>
+    <tr><td>The same delivery twice (and 10×)</td><td>Stored once. Processed once. No duplicate message or order.</td></tr>
+    <tr><td>Statuses out of order (read before delivered)</td><td>The status never moves backwards. The final state is "read".</td></tr>
+    <tr><td>A webhook 2 days late</td><td>Applied if newer, dropped as stale if not, and visible in the trace either way.</td></tr>
+    <tr><td>Lab provider: 5xx and timeouts on sends</td><td>Retried with backoff, then marked failed with the reason. The confirmation run records <code>send_failed</code>. Nothing is stuck.</td></tr>
+    <tr><td>Lab provider: 131026 and 131047</td><td>Marked failed, not retried. The seller sees why.</td></tr>
+    <tr><td>Malformed or partial payloads</td><td>Accepted (200, so the provider doesn't retry forever) and skipped, with a parse note. Nothing crashes the batch.</td></tr>
+    <tr><td>Oversized bodies (&gt; 1 MB)</td><td>413 at the edge. The API never reads them.</td></tr>
+    <tr><td>Redis unavailable for 30 s</td><td>The intake still stores deliveries (Postgres). The sweep processes them after. No loss.</td></tr>
+    <tr><td>A worker killed mid-batch</td><td>The batch is retried, and idempotency keeps it exactly-once in effect.</td></tr>
+  </table>
+
+</section>
+
+<section class="chapter">
+  <h2><span class="n">7</span>Security hardening</h2>
+  <table class="doc">
+    <tr><th style="width:40mm">Threat</th><th>Control</th></tr>
+    <tr><td>The Lab reaching a real seller</td><td>The fence (section 2), checked at the point of every outbound call. Lab numbers and stores exist only in sandbox workspaces, and the sandbox flag can't be set or cleared over HTTP.</td></tr>
+    <tr><td>The Lab used to overload Trik</td><td><code>platform.lab.run</code> only (admin, engineer, owner). Load runs also need <code>platform.maintenance.manage</code> and step-up. Caps (500/s, 5 min, one at a time) and the automatic stop.</td></tr>
+    <tr><td>Lab secrets leaking</td><td>Number secrets and hook tokens are encrypted, never returned by an endpoint, never stored with runs, and added only by the worker at send time. The Shopify lab secret is derived per server.</td></tr>
+    <tr><td>Real data in the Lab</td><td>Synthetic data only. L6's shape replays replace every value. A lab environment is deleted after 14 days with everything in it.</td></tr>
+    <tr><td>Lab data in real numbers</td><td>Sandbox workspaces are excluded from every metric, report, billing and the status page, with a test per metric.</td></tr>
+    <tr><td>Abuse by staff</td><td>Every environment, run and load test is in the platform audit log.</td></tr>
+  </table>
+
+  <h2 class="cont" style="margin-top:7mm"><span class="n">8</span>UX rules</h2>
+  <div class="grid2">
+    <div><h4>One button for the question that matters</h4>"Is everything working?" is one click, with a green or red answer in under a minute.</div>
+    <div><h4>Red explains itself</h4>A failed step says what it waited for, what it saw instead, and links to the payload, the answer and the HQ diagnostics.</div>
+    <div><h4>Never confusing lab with real</h4>Lab workspaces show a "LAB" ribbon in the seller app and are named "Lab: …". Their numbers and stores carry the word "lab".</div>
+    <div><h4>Safe by default</h4>Load runs start at a low rate. The stop button is always visible, and leaving the page doesn't stop a run (it runs on workers).</div>
+  </div>
+
+  <h2 class="cont" style="margin-top:7mm"><span class="n">9</span>Acceptance and rollout</h2>
+  <ul>
+    <li><b>L1 (built):</b> 9 new tests, 8 scenarios passed live over real HTTP, 140 security probes pass, and CI is green on PR #442.</li>
+    <li><b>L2:</b> the full check passes on staging and production, and an intentionally broken build (the confirmation tick off) makes it red within 2 minutes.</li>
+    <li><b>L3:</b> the drain number is measured and written down. The automatic stop triggers in a test that raises the real backlog.</li>
+    <li><b>L4:</b> each fault in section 6 has a scenario and a passing assertion.</li>
+  </ul>
+  <div class="flow"><span class="d">L1 ✓</span><em>→</em><span>L2 Journeys + full check</span><em>→</em><span>L3 Load</span><em>→</em><span>L4 Faults</span><em>→</em><span>L5 After each release</span><em>→</em><span>L6 Provider formats</span></div>
+  <footer class="doc-foot">Trik HQ plan 4 of 5 · the System Lab · sources in <code>docs/plan/hq</code>. Decision: ADR 0014.</footer>
+</section>
+
+</body>
+</html>

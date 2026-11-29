@@ -11,6 +11,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('what
     Route::get('numbers', [NumberController::class, 'index'])->middleware('can:whatsapp.numbers.view')->name('numbers.index');
     Route::post('numbers', [NumberController::class, 'store'])->middleware('can:whatsapp.numbers.manage')->name('numbers.store');
 
+    Route::delete('numbers/{number}', [NumberController::class, 'destroy'])->whereUuid('number')->middleware('can:whatsapp.numbers.manage')->name('numbers.destroy');
     Route::prefix('numbers/{number}')->whereUuid('number')->group(function (): void {
         Route::get('templates', [TemplateController::class, 'index'])->middleware('can:whatsapp.templates.view')->name('templates.index');
         Route::post('templates', [TemplateController::class, 'store'])->middleware('can:whatsapp.templates.manage')->name('templates.store');

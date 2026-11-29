@@ -76,6 +76,12 @@ export const useSessionStore = defineStore('session', {
       await call(useApi().POST('/auth/email/verification-notification'))
     },
 
+    /** A live `badges.updated` (useRealtime): the counters for one workspace, without reloading /auth/me. */
+    setBadges(workspaceId: string, badges: { unread: number; assigned_to_me: number }): void {
+      const w = this.workspaces.find((x) => x.id === workspaceId)
+      if (w) w.badges = { ...w.badges, ...badges }
+    },
+
     selectWorkspace(id: string): void {
       this.workspaceId = id
       localStorage.setItem(WORKSPACE_KEY, id)

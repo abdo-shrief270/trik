@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trik HQ: the admin panel. Plan</title>
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><i></i>Trik HQ</div>
+  <div class="domain">trikhq.cloud</div>
+  <div class="kicker">Plan · 1 of 5</div>
+  <h1>The admin panel</h1>
+  <p class="lede">How Trik's staff see the platform, control accounts and keep it running, without ever having silent access to a seller's customers. Features by phase, UI samples, UX rules, security hardening and load tests.</p>
+  <div class="meta">
+    <div><b>Status</b>Proposed, hardened from ADR 0013</div>
+    <div><b>Date</b>29 November 2026</div>
+    <div><b>Front end</b>Vue 3 · Nuxt 4 SPA</div>
+    <div><b>Domain</b>trikhq.cloud (Cloudflare Access)</div>
+    <div><b>API</b>/v1/admin on the same origin</div>
+    <div><b>Issues</b>#414 epic · #415–#436</div>
+  </div>
+</div>
+
+<section>
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li><b>1</b>Principles and stack</li>
+    <li><b>2</b>How it fits together</li>
+    <li><b>3</b>Who is staff: roles and permissions</li>
+    <li><b>4</b>Features by phase</li>
+    <li><b>5</b>UI samples</li>
+    <li><b>6</b>UX rules</li>
+    <li><b>7</b>Security hardening</li>
+    <li><b>8</b>Load and performance</li>
+    <li><b>9</b>Acceptance and rollout</li>
+  </ol>
+
+  <h2 style="margin-top:8mm"><span class="n">1</span>Principles and stack</h2>
+  <p class="lead">Six rules from ADR 0013, kept as they are, plus three this plan adds.</p>
+  <div class="grid2">
+    <div class="card"><h4>Least data by default</h4>Staff see metadata (counts, statuses, error codes, masked numbers). A seller's customers' content is seen only inside a consented, time-limited support session.</div>
+    <div class="card"><h4>One power per permission</h4>Each power is a <code>platform.*</code> permission given by a role. Only the owner has everything.</div>
+    <div class="card"><h4>Everything is audited</h4>Every request, reads included, goes into an append-only log the app role cannot change.</div>
+    <div class="card"><h4>Defence in depth</h4>Cloudflare Access, then a Trik password and an authenticator code, then step-up for changes. Sessions are short.</div>
+    <div class="card"><h4>No web path creates staff</h4>Staff are granted only by <code>php artisan trik:staff</code> on the server.</div>
+    <div class="card"><h4>Tenancy is never weakened</h4>Cross-tenant reads go only through narrow, metadata-only database functions. Row-level security stays as it is.</div>
+    <div class="card"><h4>New: a single-page app only</h4>A Vue 3 / Nuxt 4 SPA (<code>ssr: false</code>), built to static files and served by Caddy. Laravel stays API-only: no Blade, Livewire, Filament or server-rendered pages.</div>
+    <div class="card"><h4>New: one shared design system</h4>The panel extends the seller app's UI layer (tokens, components, icons). Staff screens look like Trik, with a different shell so they are never mistaken for a seller's.</div>
+    <div class="card"><h4>New: one public name, the rest locked</h4>trikhq.cloud has WHOIS privacy and is proxied by Cloudflare. Its only public page is <b>status.trikhq.cloud</b> (plan 3). The apex and every other subdomain sit behind Cloudflare Access, and HQ pages are <code>noindex</code>.</div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">2</span>How it fits together</h2>
+  <p class="lead">One domain, one Cloudflare Access application, one origin. The panel and its API share trikhq.cloud, so every call carries Cloudflare's proof of identity.</p>
+  <div class="flow"><span class="d">Staff browser</span><em>→</em><span>Cloudflare Access<br><span class="small">staff emails only</span></span><em>→</em><span>Caddy edge · trikhq.cloud<br><span class="small">origin certificate, CSP</span></span><em>→</em><span>Static SPA files</span></div>
+  <div class="flow"><span class="d">/v1/admin/*</span><em>→</em><span>API (Laravel 13, Octane)</span><em>→</em><span><code>platform</code> middleware<br><span class="small">Access JWT · staff · 2FA · admin token</span></span><em>→</em><span>Platform module</span><em>→</em><span>Readers and definer functions</span></div>
+  <table class="doc">
+    <tr><th style="width:34mm">Layer</th><th>Decision</th></tr>
+    <tr><td>Front end</td><td><code>apps/admin</code>: Nuxt 4, Vue 3, TypeScript strict, Tailwind with Trik tokens, the shared <code>apps/web/layers/ui</code> layer. The API client is typed from the OpenAPI file (<code>openapi-fetch</code>), and a CI check keeps the types fresh.</td></tr>
+    <tr><td>Session</td><td>A bearer token with one ability, <code>platform</code>, kept in <code>sessionStorage</code> (gone when the tab closes). No cookies, so no CSRF. The token is bound to the Cloudflare Access email that signed in.</td></tr>
+    <tr><td>Routing at the edge</td><td>On trikhq.cloud only <code>/v1/admin</code> and below reach the API, and any other <code>/v1</code> path is 404. <code>api.trik.chat</code> refuses <code>/v1/admin</code>. The origin firewall lets only Cloudflare reach port 443.</td></tr>
+    <tr><td>API</td><td>The <code>Platform</code> module: roles, staff directory, audit, gate, step-up, lab, and the readers other modules expose. The architecture tests forbid it from touching other modules' models.</td></tr>
+    <tr><td>Data</td><td>Platform tables have no RLS and are staff-only: <code>platform_admins</code>, <code>platform_audit_events</code> (monthly partitions, insert and read only), <code>platform_lab_*</code>. Tenant data is reached only through <code>SECURITY DEFINER</code> functions that return metadata.</td></tr>
+    <tr><td>Real time</td><td>A Centrifugo channel <code>hq:{staff}</code> for live counters and queue updates. It is best effort: screens also poll every 30 s.</td></tr>
+  </table>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:8mm"><span class="n">3</span>Who is staff: roles and permissions</h2>
+  <table class="doc">
+    <tr><th>Permission</th><th>Owner</th><th>Admin</th><th>Support lead</th><th>Support</th><th>Engineer</th><th>Finance</th></tr>
+    <tr><td>workspaces, users, diagnostics: view</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>ws, users</td></tr>
+    <tr><td>flags, limits</td><td>✓</td><td>✓</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>suspend, account actions</td><td>✓</td><td>✓</td><td>account only</td><td></td><td></td><td></td></tr>
+    <tr><td>support desk (tickets, macros)</td><td>✓</td><td>✓</td><td>✓ + manage</td><td>✓</td><td>read</td><td></td></tr>
+    <tr><td>support session (with a grant)</td><td>✓</td><td></td><td>✓</td><td>✓</td><td></td><td></td></tr>
+    <tr><td>break-glass</td><td>✓</td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>maintenance, lab</td><td>✓</td><td>✓</td><td></td><td></td><td>✓</td><td></td></tr>
+    <tr><td>incidents (status page)</td><td>✓</td><td>✓</td><td>✓</td><td></td><td>✓</td><td></td></tr>
+    <tr><td>staff: view / manage</td><td>✓ / CLI</td><td>view</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>audit log</td><td>✓</td><td>✓</td><td>own team</td><td></td><td></td><td></td></tr>
+    <tr><td>billing</td><td>✓</td><td></td><td></td><td></td><td></td><td>✓</td></tr>
+  </table>
+  <p class="small">New in this plan: <b>support lead</b> (runs the customer service desk) and the permissions <code>platform.support.desk.*</code> and <code>platform.incidents.manage</code>. Staff are still granted only on the server, and the command refuses anyone without two-step sign-in.</p>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">4</span>Features by phase</h2>
+  <p class="lead">A0 is built (#435, #436). A0–A2 are what pilots need: turn features on, see who is stuck, and stop abuse without a shell.</p>
+  <table class="doc">
+    <tr><th style="width:24mm">Phase</th><th>Features</th><th style="width:20mm">Priority</th></tr>
+    <tr><td>A0 · Foundations</td><td>Staff registry and CLI · sign-in through Cloudflare Access with password and code · admin token · step-up (10 min) · 30 min idle / 8 h maximum · the append-only audit log · the panel's shell, overview of the staff member, audit log, staff list · trikhq.cloud</td><td><span class="pill">Built</span></td></tr>
+    <tr><td>A1 · Viewing</td><td><b>Overview</b> (sign-ups, active workspaces, numbers and stores, orders and confirmations per day, sends and failures, queue depth, backup age, release) · <b>workspaces and organizations</b> (search, plan, flags, members, numbers, stores, checklist, notes) · <b>users</b> (verified, 2FA, sessions, lockouts) · <b>account timeline</b> · <b>diagnostics</b> (per number, store and workspace; masked)</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>A2 · Control</td><td>Feature flags in the database (no more Ansible for pilots) · per-account limits · suspend and reactivate workspaces and users · revoke sessions · resend verification · 2FA reset (identity checklist) · force-disconnect a number or store · email change · every action with a reason, step-up and audit</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>A3 · Support</td><td>Internal notes · support access grants (the seller's consent screen and request link) · privacy requests handled from HQ · the privacy policy update. The <b>customer service desk</b> builds on this phase (plan 2 of 5).</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>A4 · Impersonation</td><td>View-only support sessions (banner, timer, notices, dual audit) · then "view and act" with the deny-list · break-glass (owner only, alerted)</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>A5 · Maintenance</td><td>System health · failed jobs and webhook replay · backup status · release info · announcements · maintenance mode</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>A6 · Quality (new)</td><td>A command palette (⌘K: workspace, user, number, order id) · saved filters · CSV export with caps and a watermark · keyboard shortcuts · dark shell</td><td><span class="pill p2">P2</span></td></tr>
+  </table>
+  <div class="callout">Every control action follows one pattern: <b>choose the action → write the reason → confirm (type the name for destructive ones) → step-up if needed → audited</b>, with a toast that links to the audit entry. Irreversible actions (deleting a workspace) need two staff and wait 24 hours.</div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">5</span>UI samples</h2>
+  <p class="lead">Built from Trik's tokens and the shared UI layer. The staff shell is deliberately darker, with a red <b>STAFF</b> badge. <span class="small">All names, numbers and versions in the samples are invented.</span></p>
+
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/</div></div>
+      <div class="app">
+        <div class="side">
+          <div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div>
+          <a class="on">Overview</a><a>Workspaces</a><a>Users</a><a>Diagnostics</a>
+          <div class="sec">Support</div><a>Desk <span class="c">12</span></a><a>Sessions</a>
+          <div class="sec">Operate</div><a>System health</a><a>Incidents</a><a>System Lab</a><a>Audit log</a>
+          <div class="me">abdo@… · owner<br>Session 7h 41m left</div>
+        </div>
+        <div class="main">
+          <div class="top"><h5>Overview</h5><span class="b ind">v1.2.0 live</span><span class="sp"></span><span class="input">⌘K  Search workspaces, users, numbers…</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="l">Sign-ups today</div><div class="v">14</div><div class="d">+5 vs 7-day avg</div></div>
+            <div class="kpi"><div class="l">Active workspaces (7 d)</div><div class="v">86</div><div class="d">+9</div></div>
+            <div class="kpi"><div class="l">Confirmations today</div><div class="v">1,284</div><div class="d">71% confirmed</div></div>
+            <div class="kpi"><div class="l">Send failures (24 h)</div><div class="v">0.6%</div><div class="d bad">131026 × 42</div></div>
+          </div>
+          <div class="row">
+            <div class="panel col"><h6>Orders and confirmations, 14 days</h6>
+              <div class="chart"><i style="height:40%"></i><i class="b2" style="height:30%"></i><i style="height:52%"></i><i class="b2" style="height:38%"></i><i style="height:48%"></i><i class="b2" style="height:35%"></i><i style="height:61%"></i><i class="b2" style="height:44%"></i><i style="height:66%"></i><i class="b2" style="height:50%"></i><i style="height:72%"></i><i class="b2" style="height:55%"></i><i style="height:80%"></i><i class="b2" style="height:62%"></i><i style="height:76%"></i><i class="b2" style="height:58%"></i><i style="height:88%"></i><i class="b2" style="height:69%"></i></div>
+            </div>
+            <div class="panel" style="width:62mm"><h6>Needs attention</h6>
+              <ul class="steps">
+                <li><span class="s fail">●</span>Number quality RED · Laila Store</li>
+                <li><span class="s fail">●</span>Shopify webhooks silent 6 h · Nour</li>
+                <li><span class="s wait">●</span>Template rejected · 3 workspaces</li>
+                <li><span class="s wait">●</span>Failed jobs: 4 (default)</li>
+                <li><span class="s done">●</span>Backup 02:00 OK · 41 min WAL lag</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Overview (A1).</b> Numbers that matter for pilots, and a "needs attention" list that links straight to diagnostics. Lab workspaces are excluded from every number.</figcaption>
+  </figure>
+
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/workspaces/01a2…7e3</div></div>
+      <div class="app">
+        <div class="side">
+          <div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div>
+          <a>Overview</a><a class="on">Workspaces</a><a>Users</a><a>Diagnostics</a>
+          <div class="sec">Support</div><a>Desk <span class="c">12</span></a><a>Sessions</a>
+          <div class="me">support@… · support</div>
+        </div>
+        <div class="main">
+          <div class="top"><h5>Laila Store</h5><span class="b ok">Active</span><span class="b">Pilot</span><span class="sp"></span><span class="btn sec">Request support access</span><span class="btn sec">Add note</span><span class="btn danger">Suspend…</span></div>
+          <div class="tabs"><span class="on">Summary</span><span>Members (3)</span><span>Numbers (1)</span><span>Stores (1)</span><span>Flags</span><span>Timeline</span><span>Notes (2)</span></div>
+          <div class="row">
+            <div class="col">
+              <div class="panel"><h6>Setup checklist</h6>
+                <ul class="steps"><li><span class="s done">✓</span>Number connected<span class="t">26 Nov</span></li><li><span class="s done">✓</span>Template approved<span class="t">26 Nov</span></li><li><span class="s done">✓</span>Shopify connected<span class="t">27 Nov</span></li><li><span class="s wait">…</span>First confirmed order</li></ul>
+              </div>
+              <div class="panel"><h6>WhatsApp number <span class="b bad">Quality RED</span></h6>
+                <dl class="kv"><dt>Number</dt><dd class="mono">+20 10•• ••• 678</dd><dt>Provider</dt><dd>360dialog · tier 1K</dd><dt>Last webhook</dt><dd>2 min ago</dd><dt>Failures 24 h</dt><dd>38 of 412 · 131026 (31), 131047 (7)</dd></dl>
+              </div>
+            </div>
+            <div class="col">
+              <div class="panel"><h6>Feature flags</h6>
+                <table class="ui"><tr><th>Feature</th><th>State</th><th>Source</th></tr>
+                  <tr><td>commerce</td><td><span class="b ok">On</span></td><td class="muted">this workspace</td></tr>
+                  <tr><td>risk</td><td><span class="b ok">On</span></td><td class="muted">this workspace</td></tr>
+                  <tr><td>campaigns</td><td><span class="b">Off</span></td><td class="muted">default</td></tr></table>
+              </div>
+              <div class="panel"><h6>Owner</h6><dl class="kv"><dt>Email</dt><dd>l•••@gmail.com · verified</dd><dt>2FA</dt><dd>On</dd><dt>Last sign-in</dt><dd>Today 10:42, Egypt</dd></dl></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Workspace (A1, A2).</b> Metadata only: the number and email are masked, and there are no customer names or messages. "Request support access" sends the owner a consent link (A3).</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <figure class="sample">
+    <div class="frame modal-wrap">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/workspaces/01a2…7e3</div></div>
+      <div class="app" style="min-height:84mm">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><a>Overview</a><a class="on">Workspaces</a></div>
+        <div class="main"><div class="top"><h5>Laila Store</h5></div><div class="panel" style="height:50mm"></div></div>
+      </div>
+      <div class="scrim" style="top:7mm">
+        <div class="modal">
+          <h6>Suspend Laila Store?</h6>
+          <p class="muted" style="font-size:7.4pt;margin:0 0 2mm">Sending, confirmations and campaigns stop. Incoming messages are still stored. Members see a banner with how to reach support.</p>
+          <div style="font-size:7pt;font-weight:600;margin-bottom:1mm">Reason (required, kept in the audit log)</div>
+          <div class="input focus" style="min-height:11mm">Spam complaints from Meta, ticket #2291</div>
+          <div style="font-size:7pt;font-weight:600;margin:2.4mm 0 1mm">Type the workspace name to confirm</div>
+          <div class="input">Laila Store</div>
+          <div style="font-size:7pt;font-weight:600;margin-top:2.6mm">Authenticator code (your last one was 14 min ago)</div>
+          <div class="codebox"><span>4</span><span>8</span><span>1</span><span></span><span></span><span></span></div>
+          <div class="row" style="justify-content:flex-end"><span class="btn sec">Cancel</span><span class="btn danger">Suspend workspace</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>A control action (A2).</b> The reason, a typed confirmation and step-up are in one dialog. The result toast links to the audit entry.</figcaption>
+  </figure>
+
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/system</div></div>
+      <div class="app">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><a>Overview</a><div class="sec">Operate</div><a class="on">System health</a><a>Incidents</a><a>System Lab</a></div>
+        <div class="main">
+          <div class="top"><h5>System health</h5><span class="b ok">All systems normal</span><span class="sp"></span><span class="btn sec">Maintenance mode…</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="l">Webhook backlog</div><div class="v">3</div><div class="d">oldest 0.4 s</div></div>
+            <div class="kpi"><div class="l">Queue: default</div><div class="v">12</div><div class="d">oldest 1.1 s</div></div>
+            <div class="kpi"><div class="l">Failed jobs</div><div class="v">4</div><div class="d bad">since 09:12</div></div>
+            <div class="kpi"><div class="l">Postgres connections</div><div class="v">41 / 300</div><div class="d">p95 query 3 ms</div></div>
+          </div>
+          <div class="panel"><h6>Failed jobs <span class="sp"></span></h6>
+            <table class="ui"><tr><th>Job</th><th>Workspace</th><th>Error</th><th>Attempts</th><th>When</th><th></th></tr>
+              <tr><td class="mono">RefreshShopifyOrder</td><td>Nour</td><td>Shopify 502 (Bad Gateway)</td><td>3</td><td>09:12</td><td><span class="btn ghost">Retry</span> <span class="btn ghost">Forget</span></td></tr>
+              <tr><td class="mono">SendConfirmation</td><td>Laila Store</td><td>131026 undeliverable</td><td>1</td><td>09:40</td><td><span class="btn ghost">Retry</span> <span class="btn ghost">Forget</span></td></tr>
+            </table>
+          </div>
+          <div class="row" style="margin-top:3mm">
+            <div class="panel col"><h6>Scheduler</h6><ul class="steps"><li><span class="s done">✓</span>confirmation:tick<span class="t">12 s ago</span></li><li><span class="s done">✓</span>whatsapp:sweep<span class="t">41 s ago</span></li><li><span class="s done">✓</span>platform:maintain<span class="t">02:20</span></li></ul></div>
+            <div class="panel col"><h6>Backups</h6><ul class="steps"><li><span class="s done">✓</span>Full · repo 1 (local)<span class="t">Sun 02:00</span></li><li><span class="s done">✓</span>Diff · repo 2 (off-site)<span class="t">02:00</span></li><li><span class="s done">✓</span>Restore drill: 4 min 12 s<span class="t">27 Nov</span></li></ul></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>System health (A5).</b> Retrying or forgetting a job needs a reason and is audited. Job payloads are shown without secrets.</figcaption>
+  </figure>
+</section>
+
+<section class="chapter">
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/audit</div></div>
+      <div class="app" style="min-height:70mm">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><div class="sec">Operate</div><a class="on">Audit log</a></div>
+        <div class="main">
+          <div class="top"><h5>Audit log</h5><span class="sp"></span><span class="input">Action: support.session.*</span><span class="input" style="min-width:26mm">Staff: anyone</span><span class="btn sec">Export (max 10k)</span></div>
+          <table class="ui"><tr><th>When</th><th>Who</th><th>What</th><th>Tenant</th><th>Reason</th></tr>
+            <tr><td>10:58:12</td><td>mona@…</td><td class="mono">support.session.started · view only · 60 min</td><td>Laila Store</td><td>#2291 order not confirming</td></tr>
+            <tr><td>10:57:40</td><td>mona@…</td><td class="mono">GET /v1/admin/workspaces/01a2… · 200</td><td>Laila Store</td><td class="muted">read</td></tr>
+            <tr><td>10:41:03</td><td>abdo@…</td><td class="mono">flags.changed · risk: off → on</td><td>Nour</td><td>pilot week 2</td></tr>
+            <tr><td>09:12:55</td><td>console</td><td class="mono">staff.granted · support</td><td class="muted">n/a</td><td>new hire</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Audit log (A0, built).</b> Filter by staff, tenant and action. Exports are capped, watermarked with the staff member's email, and audited themselves.</figcaption>
+  </figure>
+
+  <figure class="sample">
+    <div class="frame rtl">
+      <div class="chrome"><i></i><i></i><i></i><div class="url" style="direction:ltr"><span class="lock">●</span> trikhq.cloud/?lang=ar</div></div>
+      <div class="app" style="min-height:52mm">
+        <div class="side"><div class="logo"><i></i>تريك HQ <span class="staff">موظف</span></div><a class="on">نظرة عامة</a><a>مساحات العمل</a><a>المستخدمين</a><a>التشخيص</a></div>
+        <div class="main">
+          <div class="top"><h5>نظرة عامة</h5><span class="sp"></span><span class="input">ابحث عن مساحة عمل أو رقم…</span></div>
+          <div class="kpis"><div class="kpi"><div class="l">تسجيلات النهارده</div><div class="v">١٤</div></div><div class="kpi"><div class="l">مساحات نشطة (٧ أيام)</div><div class="v">٨٦</div></div><div class="kpi"><div class="l">تأكيدات النهارده</div><div class="v">١٬٢٨٤</div></div><div class="kpi"><div class="l">فشل الإرسال</div><div class="v">٠٫٦٪</div></div></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Arabic, right to left.</b> Every screen works in both languages. Numbers, ids and code stay left to right inside RTL layouts.</figcaption>
+  </figure>
+
+</section>
+
+<section class="chapter">
+  <h2><span class="n">6</span>UX rules</h2>
+  <div class="grid2">
+    <div><h4>Never mistaken for the seller app</h4>A darker shell, the red STAFF badge, a "Trik HQ" title, and a different favicon and tab title.</div>
+    <div><h4>Find anything in two keystrokes</h4>⌘K searches workspaces, users, numbers (by their last digits), order ids and audit entries. Results respect permissions.</div>
+    <div><h4>Masked until consented</h4>Phones show as <code>+20 10•• ••• 678</code> and emails as <code>l•••@gmail.com</code>. They are unmasked only inside a support session.</div>
+    <div><h4>Every change explains itself</h4>A reason is required, the screen says what will happen and to whom, destructive actions need a typed confirmation, and the toast links to the audit entry.</div>
+    <div><h4>States, not spinners</h4>Skeletons while loading, empty states that say what to do, and error states with a retry and the problem code (copyable for engineers).</div>
+    <div><h4>Time</h4>Shown in Cairo time with a relative hint ("12 min ago"), and the exact UTC time on hover. Stored in UTC.</div>
+    <div><h4>Accessible</h4>WCAG 2.2 AA: keyboard reachable, a visible focus ring (indigo, lime on dark), 4.5:1 contrast, and labels on every input. Lime is never used on a light background.</div>
+    <div><h4>Calm by default</h4>Red is only for what needs action now. Live counters update quietly, without toasts for routine changes.</div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">7</span>Security hardening</h2>
+  <p class="lead">Threat → control → how it's tested. Every row has a Pest test, a probe in <code>tests/security/api_probe.py</code>, or a runbook check.</p>
+  <table class="doc">
+    <tr><th style="width:42mm">Threat</th><th>Control</th><th style="width:38mm">Test</th></tr>
+    <tr><td>Reaching the panel or API without Cloudflare</td><td>The origin firewall lets only Cloudflare's IPs reach 443. The API verifies the Access JWT (RS256, audience, issuer, and email bound to the staff member) and fails closed in production.</td><td>Pest: forged, expired and wrong-audience JWTs; probe: no JWT gives 404</td></tr>
+    <tr><td>A phished staff password (more likely now that the status page names trikhq.cloud)</td><td>Access with <b>passkeys or hardware keys</b> for staff (phishing-resistant), the email PIN only as a fallback. Then the Trik password, then an authenticator code. Failures all look the same and are rate-limited.</td><td>Pest: each factor alone is refused</td></tr>
+    <tr><td>A stolen session (laptop or XSS)</td><td>A <code>sessionStorage</code> token: 30 min idle, 8 h maximum, bound to the Access email. Step-up for changes. Revoked when the staff member is revoked or loses 2FA.</td><td>Pest: idle expiry, revocation, a swapped identity</td></tr>
+    <tr><td>XSS in the panel</td><td>Strict CSP (<code>default-src 'self'</code>, no inline script, <code>connect-src 'self'</code>, <code>frame-ancestors 'none'</code>). Vue escaping, and <code>v-html</code> forbidden by lint. Trusted Types where supported.</td><td>Lint rule; probe: CSP header; ZAP baseline scan</td></tr>
+    <tr><td>Privilege escalation</td><td>Every route declares <code>can:platform.*</code>, and the coverage test fails without it. The grant ceiling applies. Staff are granted only by the CLI.</td><td>OpenApiCoverageTest; Pest role matrix</td></tr>
+    <tr><td>Revealing the admin API exists</td><td>404 to everyone who isn't a signed-in staff member, before any throttle. Named limiters.</td><td>Probe: signed out, a seller, another workspace</td></tr>
+    <tr><td>Cross-tenant data leaks</td><td>Only metadata functions (definer, narrow). Content only inside a consented session, through normal RLS. Encrypted columns are never returned.</td><td>Architecture test; Pest per function</td></tr>
+    <tr><td>Insider abuse</td><td>Everything is audited, reads included. Alerts on sessions, break-glass, staff changes and 2FA resets. Two-person rule for irreversible actions. Quarterly access review.</td><td>Pest: one audit row per action; runbook</td></tr>
+    <tr><td>Tampering with the audit log</td><td>Insert and read only for the app role (every partition). A daily signed copy goes off-site with the backups (pgBackRest repo 2). Its row count is checked against the prior day's.</td><td>Pest: update and delete refused; backup check</td></tr>
+    <tr><td>Bulk exfiltration</td><td>Exports capped at 10k rows, watermarked and audited. Per-staff rate limits. A list endpoint never returns content.</td><td>Pest: caps; probe: rate limit</td></tr>
+    <tr><td>Supply chain</td><td>A frozen pnpm lockfile, install scripts allow-listed, Dependabot, <code>composer audit</code> and <code>pnpm audit</code> in CI. The SPA is self-hosted with no third-party scripts.</td><td>CI jobs</td></tr>
+    <tr><td>Clickjacking and referrer leaks</td><td><code>frame-ancestors 'none'</code>, <code>Referrer-Policy: no-referrer</code>, <code>noindex</code>, <code>Cache-Control: no-store</code> on pages and API.</td><td>Probe: headers</td></tr>
+  </table>
+  <div class="callout warn"><b>Before A4 (impersonation) and break-glass go on:</b> an external penetration test of trikhq.cloud and the support-session paths (#182), the privacy policy update (#175), and a tabletop drill of a staff account compromise.</div>
+
+  <h2 class="cont" style="margin-top:7mm"><span class="n">8</span>Load and performance</h2>
+  <table class="doc">
+    <tr><th style="width:52mm">Target</th><th>Budget</th><th>How it's tested</th></tr>
+    <tr><td>List and search endpoints</td><td>p95 &lt; 300 ms at 10k workspaces, 100k users, 5M orders</td><td><code>trik:seed-scale</code> data set and a k6 browse script (20 staff)</td></tr>
+    <tr><td>Overview</td><td>p95 &lt; 800 ms; served from a 60 s cache</td><td>k6 plus <code>EXPLAIN</code> checks in CI on the definer functions</td></tr>
+    <tr><td>Audit log write</td><td>&lt; 2 ms added to a request</td><td>Benchmark test (10k requests)</td></tr>
+    <tr><td>Audit search</td><td>p95 &lt; 500 ms over 20M rows (2 years)</td><td>Seeded partitions; indexes on (at, id), (staff, at), (workspace, at)</td></tr>
+    <tr><td>SPA</td><td>Initial JS &lt; 250 kB gzipped; LCP &lt; 1.5 s on 4G; route chunks lazy</td><td>Lighthouse CI on the built app</td></tr>
+    <tr><td>Isolation</td><td>Admin traffic can never slow sellers: its own rate limits, read replicas when they exist (ADR 0010), and heavy reports queued</td><td>k6: seller load and admin load together; seller p95 unchanged</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">9</span>Acceptance and rollout</h2>
+  <h3>Done means</h3>
+  <ul>
+    <li>Every endpoint is in <code>trik.v1.yaml</code> with its permission, and has probes for 404 to non-staff, role escalation and forged fields.</li>
+    <li>Pint, PHPStan level 8, the full Pest suite, admin lint, typecheck, unit tests and build all pass, and the probes pass under Octane.</li>
+    <li>Arabic and English strings are complete (CI compares the keys). Keyboard and screen-reader pass on each new screen.</li>
+    <li>The audit entry for each new action is checked in a test.</li>
+  </ul>
+  <h3>Order</h3>
+  <div class="flow"><span class="d">A0 ✓</span><em>→</em><span>A1 Viewing</span><em>→</em><span>A2 Control</span><em>→</em><span>A3 Support + desk</span><em>→</em><span>pen test</span><em>→</em><span>A4 Sessions</span></div>
+  <div class="flow"><span>A5 Maintenance</span><em>runs alongside A1–A4, since it is independent</em></div>
+  <h3>Going live on trikhq.cloud</h3>
+  <ol>
+    <li>Registrar privacy · Cloudflare zone · Full (strict) · origin certificate in the vault.</li>
+    <li>Cloudflare Access application on the whole domain (staff emails, 8 h), with the AUD and team domain in the vault.</li>
+    <li>Ansible, then the release, then the proxied DNS record. Check that <code>api.trik.chat/v1/admin/me</code> answers 404.</li>
+  </ol>
+  <footer class="doc-foot">Trik HQ plan 1 of 5 · the admin panel · sources in <code>docs/plan/hq</code>, decisions in ADR 0013 and ADR 0014.</footer>
+</section>
+
+</body>
+</html>
