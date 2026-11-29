@@ -28,6 +28,8 @@ tags:
   description: 'Refusal risk (#115): a score 0–100 per order from the seller''s own data only (the customer''s history with this seller and the order itself), from explainable rules whose points sum to the score. Scored on creation and edits, and when one of the customer''s orders ends. Also on `Order.risk_score`, which the board filters on (`min_risk`).'
 - name: Analytics
   description: 'Pilot results (#345): before vs after Trik per seller, from the cash-on-delivery orders'' own statuses (which follow the store). The baseline is the orders placed in the days before go-live (90 by default, what the store backfill imports); go-live is the date the seller sets, or the first WhatsApp confirmation. Days are Cairo days.'
+- name: Realtime
+  description: 'Live updates over Centrifugo (#98): small hints that something changed, so clients refetch instead of polling.'
 paths:
   /auth/register:
     post:
@@ -3491,6 +3493,51 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /realtime/token:
+    post:
+      operationId: realtimeToken
+      summary: Connect to real-time updates
+      tags:
+      - Realtime
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated`, `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
+      responses:
+        '200':
+          description: The token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - token
+                    - expires_at
+                    - channels
+                    properties:
+                      token:
+                        type: string
+                        description: Pass to the Centrifugo client as its connection token.
+                      expires_at:
+                        type: integer
+                        description: Unix time.
+                      channels:
+                        type: array
+                        items:
+                          type: string
+                        description: What the connection is subscribed to.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'Real time is not configured (`realtime-unavailable`): keep polling.'
 components:
   securitySchemes:
     bearerAuth:

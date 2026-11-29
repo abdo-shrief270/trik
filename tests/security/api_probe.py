@@ -435,6 +435,18 @@ r = call("DELETE", f"/v1/whatsapp/numbers/{NA}", AGENT["token"], A["ws"])
 check("an agent cannot disconnect a number", r.status_code == 403, r.status_code)
 r = call("POST", "/v1/whatsapp/numbers", B["token"], B["ws"], {"provider": "fake", "external_id": sql(f"select external_id from whatsapp_numbers where id = '{NA}'"), "credentials": {"api_key": "k"}})
 check("connecting another workspace's number is a clean conflict, not a takeover", r.status_code == 409 and "workspace" not in r.text.lower().replace("trik workspace", ""), f"{r.status_code} {r.text[:120]}")
+# ---------------- real-time connection tokens (#98)
+r = call("POST", "/v1/realtime/token", B["token"], A["ws"])
+check("cannot get a real-time token for another workspace", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/realtime/token", B["token"], B["ws"], {"channels": [f"inbox:{A['ws']}", "inbox:*"], "sub": A["id"]})
+if r.status_code == 200:
+    j = r.json()["data"]
+    import base64 as _b64
+    claims = json.loads(_b64.urlsafe_b64decode(j["token"].split(".")[1] + "=="))
+    check("a real-time token only names your own channels (forged fields ignored)",
+          claims["sub"] == B["id"] and sorted(claims["channels"]) == sorted([f"user:{B['id']}", f"inbox:{B['ws']}"]), claims)
+else:
+    check("real-time tokens are refused cleanly when not configured", r.status_code == 503, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})

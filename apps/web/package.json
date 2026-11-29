@@ -19,6 +19,7 @@
     "@nuxt/fonts": "^1.2.1",
     "@nuxtjs/i18n": "^10.7.0",
     "@pinia/nuxt": "^1.0.3",
+    "centrifuge": "^5.8.0",
     "nuxt": "^4.7.0",
     "openapi-fetch": "^0.17.0",
     "pinia": "^4.1.0",
