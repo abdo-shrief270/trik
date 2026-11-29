@@ -1,0 +1,51 @@
+/**
+ * The home page's setup checklist (what a new workspace needs before confirming orders), kept out of the page so it
+ * can be tested. Each step's state comes from an API read; the page links each step to where it's done.
+ */
+export type StepState = 'done' | 'todo' | 'pending' | 'noAccess' | 'needsEmail' | 'unknown' | 'soon'
+
+export type StepId = 'email' | 'whatsapp' | 'template' | 'store' | 'confirmation' | 'team'
+
+export interface SetupStep {
+  id: StepId
+  icon: 'mail' | 'phone' | 'inbox' | 'store' | 'rules' | 'user'
+  state: StepState
+  to: string
+  /** Optional steps don't hold the workspace back from confirming orders. */
+  optional?: boolean
+}
+
+/** In the order a new seller does them: each needs the one before (the template needs a number…). */
+export const STEP_ORDER: Omit<SetupStep, 'state'>[] = [
+  { id: 'email', icon: 'mail', to: '/settings' },
+  { id: 'whatsapp', icon: 'phone', to: '/settings/whatsapp' },
+  { id: 'template', icon: 'inbox', to: '/settings/whatsapp' },
+  { id: 'store', icon: 'store', to: '/settings/stores' },
+  { id: 'confirmation', icon: 'rules', to: '/confirmations/settings' },
+  { id: 'team', icon: 'user', to: '/settings/team', optional: true },
+]
+
+export function setupSteps(states: Partial<Record<StepId, StepState>>): SetupStep[] {
+  return STEP_ORDER.map((s) => ({ ...s, state: states[s.id] ?? 'unknown' }))
+}
+
+/** The first step someone can act on now ('todo'); waiting for Meta or for an admin isn't actionable. */
+export function nextStep(steps: SetupStep[]): SetupStep | null {
+  return steps.find((s) => s.state === 'todo' && !s.optional) ?? steps.find((s) => s.state === 'todo') ?? null
+}
+
+/** Everything that matters is done (optional steps may still be open). */
+export function setupComplete(steps: SetupStep[]): boolean {
+  return steps.filter((s) => !s.optional).every((s) => s.state === 'done')
+}
+
+/**
+ * The template step from the templates of the connected numbers: done when one is approved, pending while Meta
+ * reviews, todo when there's none (or only rejected ones).
+ */
+export function templateState(statuses: string[]): StepState {
+  const s = statuses.map((x) => x.toLowerCase())
+  if (s.includes('approved')) return 'done'
+  if (s.some((x) => x === 'pending' || x === 'in_appeal' || x === 'submitted')) return 'pending'
+  return 'todo'
+}

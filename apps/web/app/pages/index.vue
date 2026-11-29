@@ -4,7 +4,7 @@ const { t } = useI18n()
 const session = useSessionStore()
 useHead({ title: () => `${t('nav.home')} · ${t('brand.name')}` })
 
-type Step = 'done' | 'todo' | 'noAccess' | 'needsEmail' | 'unknown' | 'soon'
+type Step = StepState
 
 /**
  * One step's state from an API read: done/todo from the data. A 403 is either an unverified email (these
@@ -24,23 +24,41 @@ const { data: setup, status } = useAsyncData(
   () => `setup:${session.workspaceId}`,
   async () => {
     const api = useApi()
-    const [whatsapp, confirmation, store] = await Promise.all([
-      probe(async () => ((await call(api.GET('/whatsapp/numbers', { params: inWorkspace() }))).data?.length ?? 0) > 0),
+    const numbers = await call(api.GET('/whatsapp/numbers', { params: inWorkspace() }))
+      .then((r) => (r.data ?? []).filter((n) => n.status === 'active'))
+      .catch((e: unknown) => e)
+    const whatsapp = await probe(async () => {
+      if (numbers instanceof Error || !Array.isArray(numbers)) throw numbers
+      return numbers.length > 0
+    })
+    const [template, confirmation, store, team] = await Promise.all([
+      // the step after a number: an approved template on one of them (Meta reviews it first)
+      whatsapp !== 'done'
+        ? Promise.resolve<Step>(whatsapp === 'todo' ? 'todo' : whatsapp)
+        : (async (): Promise<Step> => {
+            try {
+              const lists = await Promise.all((numbers as { id?: string }[]).map((n) =>
+                call(api.GET('/whatsapp/numbers/{number}/templates', { params: { ...inWorkspace(), path: { number: n.id ?? '' } } })).then((r) => r.data ?? []),
+              ))
+              return templateState(lists.flat().map((tpl) => tpl.status ?? ''))
+            } catch (e) {
+              return probe(() => Promise.reject(e))
+            }
+          })(),
       probe(async () => !!(await call(api.GET('/confirmation/settings', { params: inWorkspace() }))).data?.enabled),
       probe(async () => ((await call(api.GET('/commerce/stores', { params: inWorkspace() }))).data ?? []).some((s) => s.status === 'active')),
+      probe(async () => ((await call(api.GET('/workspace/members', { params: { ...inWorkspace(), query: { per_page: 2 } } }))).data?.length ?? 0) > 1),
     ])
-    return { whatsapp, confirmation, store }
+    return { whatsapp, template, confirmation, store, team }
   },
   { watch: [() => session.workspaceId, () => session.user?.email_verified] },
 )
 
-const steps = computed(() => [
-  { id: 'email', icon: 'mail' as const, state: (session.user?.email_verified ? 'done' : 'todo') as Step },
-  { id: 'whatsapp', icon: 'phone' as const, state: setup.value?.whatsapp ?? ('unknown' as Step) },
-  { id: 'confirmation', icon: 'rules' as const, state: setup.value?.confirmation ?? ('unknown' as Step) },
-  { id: 'store', icon: 'store' as const, state: setup.value?.store ?? ('unknown' as Step) },
-])
+const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', ...setup.value }))
 const doneCount = computed(() => steps.value.filter((s) => s.state === 'done').length)
+const next = computed(() => nextStep(steps.value))
+const complete = computed(() => setupComplete(steps.value))
+const showAll = ref(false)
 
 const firstName = computed(() => session.user?.name?.split(/\s+/)[0] ?? '')
 </script>
@@ -87,23 +105,28 @@ const firstName = computed(() => session.user?.name?.split(/\s+/)[0] ?? '')
         <div class="flex items-center gap-3" :aria-label="t('home.progress', { done: doneCount, total: steps.length })">
           <span class="text-sm font-semibold tabular-nums">{{ doneCount }}/{{ steps.length }}</span>
           <span class="h-2 w-32 overflow-hidden rounded-full bg-line"><span class="block h-full rounded-full bg-indigo transition-[width] duration-500" :style="{ width: `${(doneCount / steps.length) * 100}%` }" /></span>
+          <UiButton v-if="complete" variant="ghost" size="sm" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? t('home.hideSteps') : t('home.showSteps') }}</UiButton>
         </div>
       </header>
-      <ol class="divide-y divide-line">
-        <li v-for="s in steps" :key="s.id" class="flex items-center gap-4 px-6 py-4">
+      <ol v-if="!complete || showAll" class="divide-y divide-line">
+        <li v-for="s in steps" :key="s.id" class="flex flex-wrap items-center gap-4 px-6 py-4">
           <span class="grid size-10 shrink-0 place-items-center rounded-xl" :class="s.state === 'done' ? 'bg-success-bg text-success' : 'bg-paper text-muted'">
             <UiIcon :name="s.state === 'done' ? 'check' : s.icon" :size="20" />
           </span>
           <div class="min-w-0 flex-1">
-            <p class="font-semibold">{{ t(`home.steps.${s.id}.title`) }}</p>
+            <NuxtLink :to="s.to" class="font-semibold hover:text-indigo">
+              {{ t(`home.steps.${s.id}.title`) }}<span v-if="s.optional" class="ms-1 text-sm font-normal text-muted">({{ t('home.optional') }})</span>
+            </NuxtLink>
             <p class="text-sm text-muted">{{ t(`home.steps.${s.id}.body`) }}</p>
           </div>
+          <UiButton v-if="next?.id === s.id" :to="s.to" size="sm">{{ t(`home.steps.${s.id}.action`) }}</UiButton>
           <UiSkeleton v-if="status === 'pending' && s.state === 'unknown'" class="h-6 w-20" />
           <UiBadge v-else-if="s.state === 'done'" tone="success">{{ t('home.state.done') }}</UiBadge>
           <UiBadge v-else-if="s.state === 'noAccess'">{{ t('home.state.noAccess') }}</UiBadge>
           <UiBadge v-else-if="s.state === 'needsEmail'" tone="warning">{{ t('home.state.needsEmail') }}</UiBadge>
           <UiBadge v-else-if="s.state === 'soon'">{{ t('home.state.soon') }}</UiBadge>
-          <UiBadge v-else-if="s.state === 'todo'" tone="warning">{{ t('home.state.todo') }}</UiBadge>
+          <UiBadge v-else-if="s.state === 'pending'" tone="indigo">{{ t('home.state.pending') }}</UiBadge>
+          <UiBadge v-else-if="s.state === 'todo' && next?.id !== s.id" tone="warning">{{ t('home.state.todo') }}</UiBadge>
         </li>
       </ol>
     </section>
