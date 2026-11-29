@@ -7,6 +7,7 @@ use Modules\Identity\Http\Controllers\AuthController;
 use Modules\Identity\Http\Controllers\EmailVerificationController;
 use Modules\Identity\Http\Controllers\PasswordResetController;
 use Modules\Identity\Http\Controllers\SessionController;
+use Modules\Identity\Http\Controllers\TwoFactorController;
 
 Route::prefix('auth')->name('identity.')->group(function (): void {
     Route::middleware('throttle:auth')->group(function (): void {
@@ -14,6 +15,8 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         Route::post('login', [AuthController::class, 'login'])->name('login');
         Route::post('forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
         Route::post('reset-password', [PasswordResetController::class, 'reset'])->name('password.reset');
+        // the second step of signing in (two-step sign-in): no session yet, so here with the other sign-in routes
+        Route::post('two-factor/challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
     });
 
     Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
@@ -26,6 +29,12 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])
             ->middleware('throttle:6,1')
             ->name('verification.send');
+        Route::prefix('two-factor')->name('two-factor.')->middleware('throttle:10,1')->group(function (): void {
+            Route::post('setup', [TwoFactorController::class, 'setup'])->name('setup');
+            Route::post('confirm', [TwoFactorController::class, 'confirm'])->name('confirm');
+            Route::post('recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('recovery-codes');
+            Route::delete('/', [TwoFactorController::class, 'disable'])->name('disable');
+        });
         Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
         Route::delete('sessions/{type}/{id}', [SessionController::class, 'destroy'])
             ->whereIn('type', ['token', 'browser'])

@@ -1247,7 +1247,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/whatsapp/numbers/{number}": {
+    "/auth/two-factor/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start setting up two-step sign-in
+         * @description Needs the password. Returns a new secret and its `otpauth://` link (show it as a QR code). Nothing changes for signing in until `confirm`. 409 `two-factor-enabled` when already on.
+         */
+        post: operations["setupTwoFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/two-factor/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn on two-step sign-in
+         * @description With a code from the app. Returns the recovery codes, once.
+         */
+        post: operations["confirmTwoFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/two-factor/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New recovery codes
+         * @description Needs the password. The previous codes stop working.
+         */
+        post: operations["regenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/two-factor": {
         parameters: {
             query?: never;
             header?: never;
@@ -1258,10 +1318,30 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Disconnect a number
-         * @description It stops sending (409 `number-disconnected`) and receiving at once: its credentials and webhook secret are wiped and webhooks for it are no longer routed. Conversations and messages stay. Connect it again to bring it back. Requires the `whatsapp.numbers.manage` permission in the workspace.
+         * Turn off two-step sign-in
+         * @description Needs the password and a code from the app (or a recovery code).
          */
-        delete: operations["disconnectNumber"];
+        delete: operations["disableTwoFactor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/two-factor/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish signing in with a code
+         * @description The second step of signing in: the challenge from `POST /auth/login` and a code from the app, or a recovery code (spent). Then like a sign-in: a session cookie for the web app, or a token with `device_name`. A code works once. 5 wrong codes end the challenge (410 `two-factor-challenge-expired`: sign in again); 10 wrong codes in 15 minutes lock the account's codes (429 `two-factor-locked`).
+         */
+        post: operations["twoFactorChallenge"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1282,6 +1362,26 @@ export interface paths {
          */
         post: operations["realtimeToken"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/numbers/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a number
+         * @description It stops sending (409 `number-disconnected`) and receiving at once: its credentials and webhook secret are wiped and webhooks for it are no longer routed. Conversations and messages stay. Connect it again to bring it back. Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        delete: operations["disconnectNumber"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1321,6 +1421,8 @@ export interface components {
             name?: string;
             email?: string;
             email_verified?: boolean;
+            /** @description Two-step sign-in is on (signing in needs a code from an authenticator app). */
+            two_factor?: boolean;
         };
         /** @enum {string} */
         RoleName: "owner" | "admin" | "agent" | "custom";
@@ -2200,15 +2302,20 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in */
+            /** @description Signed in, or (with two-step sign-in on) the password is right and a code is needed: send it to `POST /auth/two-factor/challenge` with the challenge, within 5 minutes. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        user?: components["schemas"]["User"];
+                        user: components["schemas"]["User"];
                         token?: string;
+                    } | {
+                        /** @constant */
+                        two_factor: true;
+                        /** @description One use, 5 minutes, 5 tries. */
+                        challenge: string;
                     };
                 };
             };
@@ -4905,34 +5012,180 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
-    disconnectNumber: {
+    setupTwoFactor: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The workspace to act in. The caller must be a member. */
-                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-            };
-            path: {
-                number: string;
-            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
         responses: {
-            /** @description Disconnected */
+            /** @description The secret */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["WhatsAppNumber"];
+                        data: {
+                            /** @description Base32, for typing into the app by hand. */
+                            secret: string;
+                            otpauth_url: string;
+                        };
                     };
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    confirmTwoFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 6 digits. */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description On */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description 10 single-use codes for when the phone is lost. Shown only here. */
+                            recovery_codes: string[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    regenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description 10 single-use codes for when the phone is lost. Shown only here. */
+                            recovery_codes: string[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    disableTwoFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    twoFactorChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge: string;
+                    code: string;
+                    device_name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["User"];
+                        token?: string;
+                    };
+                };
+            };
+            /** @description The challenge expired or was used up (`two-factor-challenge-expired`): sign in again. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     realtimeToken: {
@@ -4975,6 +5228,36 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    disconnectNumber: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumber"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

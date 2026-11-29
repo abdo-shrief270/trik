@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\PersonalAccessToken;
 use Modules\Identity\Application\RegisterUser;
+use Modules\Identity\Application\TwoFactor;
 use Modules\Identity\Http\Controllers\Concerns\StartsSessions;
 use Modules\Identity\Http\Requests\LoginRequest;
 use Modules\Identity\Http\Requests\RegisterRequest;
@@ -36,9 +37,14 @@ final class AuthController
         ], 201);
     }
 
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request, TwoFactor $twoFactor): JsonResponse
     {
         $user = $request->authenticate();
+
+        // With two-step sign-in, the password only earns a challenge: no session or token until a code (#36).
+        if ($twoFactor->enabled($user)) {
+            return response()->json(['two_factor' => true, 'challenge' => $twoFactor->challenge($user)])->header('Cache-Control', 'no-store');
+        }
 
         return response()->json(['user' => $this->userPayload($user), ...$this->startSession($request, $user)]);
     }
@@ -82,11 +88,18 @@ final class AuthController
     /** @return array{id: string, name: string, email: string, email_verified: bool} */
     private function userPayload(User $user): array
     {
+        return self::payload($user, $user->two_factor_confirmed_at !== null);
+    }
+
+    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool} */
+    public static function payload(User $user, bool $twoFactor): array
+    {
         return [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
             'email_verified' => $user->hasVerifiedEmail(),
+            'two_factor' => $twoFactor,
         ];
     }
 
