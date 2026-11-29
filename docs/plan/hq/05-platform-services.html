@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trik: platform services. Hardening plan</title>
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><i></i>Trik Platform</div>
+  <div class="domain">api.trik.chat · app.trik.chat</div>
+  <div class="kicker">Plan · 5 of 5</div>
+  <h1>Platform services: hardening</h1>
+  <p class="lead" style="color:var(--mist);font-size:12.5pt;max-width:140mm">The services under everything (the edge, API, webhook intake, queue, database, real time, mail and backups): service levels, a threat model, a security program, load and capacity, reliability, and the rules every front end follows.</p>
+  <div class="meta">
+    <div><b>Status</b>Proposed</div>
+    <div><b>Date</b>29 November 2026</div>
+    <div><b>Front ends</b>Vue 3 SPAs only (Nuxt 4, Vite)</div>
+    <div><b>Hosting</b>Hostinger KVM 4 + KVM 1, Cloudflare</div>
+    <div><b>Related</b>ADR 0010, 0011, security review</div>
+    <div><b>Live since</b>28 November 2026 (v1.0.1)</div>
+  </div>
+</div>
+
+<section>
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li><b>1</b>Service map</li>
+    <li><b>2</b>Service levels (SLOs)</li>
+    <li><b>3</b>Threat model</li>
+    <li><b>4</b>The security program</li>
+    <li><b>5</b>Load and capacity</li>
+    <li><b>6</b>Reliability</li>
+    <li><b>7</b>Front-end rules: SPAs only</li>
+    <li><b>8</b>UI samples</li>
+    <li><b>9</b>Roadmap and acceptance</li>
+  </ol>
+
+  <h2 style="margin-top:8mm"><span class="n">1</span>Service map</h2>
+  <div class="flow"><span class="d">Sellers · providers · staff</span><em>→</em><span>Cloudflare<br><span class="small">DNS, WAF, Access, cache</span></span><em>→</em><span>Caddy edge (KVM 4)<br><span class="small">origin certs, CSP, SPA files</span></span><em>→</em><span>API · Octane<br><span class="small">FrankenPHP</span></span><em>→</em><span>Postgres 19 · Redis 8</span></div>
+  <div class="flow"><span class="d">Queue workers</span><em>·</em><span>Scheduler</span><em>·</em><span>Centrifugo</span><em>·</em><span>Resend (mail)</span><em>·</em><span>pgBackRest → off-site</span><em>·</em><span>KVM 1: staging, probes, ops</span></div>
+  <table class="doc">
+    <tr><th style="width:36mm">Service</th><th>Role</th><th style="width:44mm">Owner of failure</th></tr>
+    <tr><td>Edge (Cloudflare + Caddy)</td><td>TLS, routing per host, security headers, SPA files, size limits</td><td>Everything is unreachable</td></tr>
+    <tr><td>API (Laravel 13, Octane)</td><td>Seller API, admin API, webhooks, auth. Modular monolith with RLS</td><td>The app and intake are down</td></tr>
+    <tr><td>Webhook intake</td><td>Accepts WhatsApp and store deliveries fast, stores them first</td><td>Providers retry. Must never lose a delivery</td></tr>
+    <tr><td>Queue workers</td><td>Drain deliveries, sends, confirmations, store sync, mail</td><td>Delays, never loss</td></tr>
+    <tr><td>Postgres 19</td><td>All data. RLS per workspace. Partitioned logs</td><td>Everything. Backups and restore are critical</td></tr>
+    <tr><td>Redis 8</td><td>Cache, queues, rate limits, locks</td><td>Queues pause. Intake keeps storing (Postgres)</td></tr>
+    <tr><td>Centrifugo</td><td>Real-time push to the apps</td><td>Apps fall back to polling</td></tr>
+    <tr><td>Mail (Resend)</td><td>Sign-up, verification, notices</td><td>Queued and retried</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">2</span>Service levels (SLOs)</h2>
+  <p class="lead">What we promise ourselves, measured every minute, shown in HQ's System health and (as states) on the status page. An error budget is the 30-day allowance of misses.</p>
+  <table class="doc">
+    <tr><th style="width:44mm">Objective</th><th>Target (30 days)</th><th>Measured by</th></tr>
+    <tr><td>API availability</td><td>99.9% of minutes (43 min budget)</td><td>Status probes, both vantage points</td></tr>
+    <tr><td>Webhook acceptance</td><td>99.99% of deliveries accepted; p99 ack &lt; 50 ms</td><td>Intake metrics</td></tr>
+    <tr><td>Inbound to inbox</td><td>p95 &lt; 2 s; p99 &lt; 10 s</td><td>Webhook stored → message created</td></tr>
+    <tr><td>Confirmation sent</td><td>95% of COD orders have the template sent &lt; 60 s after import</td><td>Confirmation runs</td></tr>
+    <tr><td>Seller API latency</td><td>p95 &lt; 300 ms on reads, &lt; 500 ms on writes</td><td>Request metrics per route</td></tr>
+    <tr><td>Data durability</td><td>Point-in-time recovery to any minute of the last 14 days; RPO &lt; 1 min, RTO &lt; 1 h</td><td>pgBackRest checks, monthly restore drill</td></tr>
+  </table>
+  <div class="callout">When an error budget is half used, new features wait and the next work is reliability. Burn-rate alerts (fast: 2% in 1 h; slow: 5% in 6 h) page on-call.</div>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">3</span>Threat model</h2>
+  <table class="doc">
+    <tr><th style="width:34mm">Area</th><th>Main threats</th><th>Controls in place · to add</th></tr>
+    <tr><td>Edge</td><td>Origin exposure, DDoS, oversized bodies, host header abuse</td><td>Origin only reachable from Cloudflare · Full (strict) TLS · per-host routing · 1 MB body limit · <i>to add:</i> WAF managed rules, rate rules on auth and webhooks, Bot Fight on the landing only</td></tr>
+    <tr><td>Auth</td><td>Credential stuffing, account takeover, session theft</td><td>Lockouts per account and IP (F-09) · 2FA for staff (and optional for sellers) · <i>to add:</i> breached-password check, new-device emails, passkeys</td></tr>
+    <tr><td>Tenancy</td><td>IDOR, cross-workspace reads or writes</td><td>RLS on every tenant table (tested) · restricted <code>trik_app</code> role · narrow definer functions · probes for every endpoint</td></tr>
+    <tr><td>Webhooks</td><td>Forgery, replay, floods</td><td>Per-number secrets and HMACs (constant-time compare) · idempotency keys · rate limits per number and IP · stored before processing</td></tr>
+    <tr><td>Outbound</td><td>SSRF, leaking tokens to the wrong host</td><td>Fixed provider hosts · shop domain validated strictly · <i>to add:</i> an egress allow-list on the server (only the provider, Shopify, EasyOrders, Resend and Cloudflare hosts)</td></tr>
+    <tr><td>Data</td><td>Theft of a backup or database dump</td><td>Encrypted columns for credentials · encrypted off-site backups · <i>to add:</i> yearly key rotation drill, PII inventory</td></tr>
+    <tr><td>Supply chain</td><td>A malicious package or CI action</td><td>Lockfiles · install scripts allow-listed · pinned action SHAs · <i>to add:</i> Dependabot, <code>composer audit</code> and <code>pnpm audit</code> gates, SBOM per release</td></tr>
+    <tr><td>Operations</td><td>A leaked SSH key, a misused deploy token</td><td>Root SSH off · deploy user · Ansible vault · repository push protection · <i>to add:</i> SSH certificates or keys on hardware, 90-day token rotation</td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">4</span>The security program</h2>
+  <table class="doc">
+    <tr><th style="width:40mm">Practice</th><th>What</th><th style="width:26mm">When</th></tr>
+    <tr><td>Static analysis</td><td>PHPStan level 8 (no ignores) · Larastan · ESLint with the security plugin (no <code>v-html</code>, no <code>eval</code>) · Semgrep rules for Laravel (raw SQL with input, mass assignment, missing <code>can:</code>)</td><td>Every PR</td></tr>
+    <tr><td>Probes</td><td><code>tests/security/api_probe.py</code> under Octane: IDOR from another workspace, escalation, forged fields, headers, 404s for admin. A new endpoint needs a probe.</td><td>Every PR</td></tr>
+    <tr><td>Dynamic scan</td><td>OWASP ZAP baseline against staging (app, admin, API)</td><td>Weekly</td></tr>
+    <tr><td>Dependencies</td><td>Dependabot · <code>composer audit</code> · <code>pnpm audit</code> (high and critical fail CI) · SBOM attached to each release</td><td>Daily / release</td></tr>
+    <tr><td>Secrets</td><td>Vault only; never in chat or the repository (push protection) · gitleaks in CI · rotation calendar (Cloudflare tokens, Resend, provider keys, APP_KEY with re-encryption)</td><td>CI / quarterly</td></tr>
+    <tr><td>Penetration test</td><td>External, of the seller app, admin and webhooks, before support sessions and break-glass go on (#182), then yearly</td><td>Before A4, yearly</td></tr>
+    <tr><td>Access review</td><td>Staff, their roles and last activity · server users and keys · Cloudflare members · GitHub collaborators</td><td>Quarterly</td></tr>
+    <tr><td>Incident response</td><td>A runbook: declare, contain (maintenance mode, revoke tokens, block at Cloudflare), communicate (status page within 15 min), recover, review within 5 days</td><td>Drill twice a year</td></tr>
+    <tr><td>Logging</td><td>Structured logs (JSON) with request ids · no secrets or message bodies in logs (a test checks) · 30 days hot, 1 year archived · alerts on auth anomalies</td><td>Always</td></tr>
+  </table>
+
+  <div class="avoid">
+  <h3>Hardening backlog (ranked)</h3>
+  <table class="doc">
+    <tr><th style="width:8mm">#</th><th>Item</th><th style="width:16mm">Priority</th></tr>
+    <tr><td>1</td><td>Cloudflare WAF managed rules and rate rules for <code>/v1/auth/*</code> and <code>/webhooks/*</code></td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>2</td><td>Egress allow-list on KVM 4 (nftables): outbound only to known hosts</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>3</td><td>Dependabot, audit gates, gitleaks, SBOM in CI</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>4</td><td>A breached-password check (k-anonymity) and new-device sign-in emails</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>5</td><td>Weekly ZAP baseline on staging; findings tracked as issues</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>6</td><td>Passkeys for staff, then sellers</td><td><span class="pill p2">P2</span></td></tr>
+  </table>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">5</span>Load and capacity</h2>
+  <p class="lead">Measure the knee of each path on staging, write the number down, and scale before 60% of it is used.</p>
+  <table class="doc">
+    <tr><th style="width:44mm">Path</th><th>Capacity target (one KVM 4)</th><th>Scale when</th></tr>
+    <tr><td>Webhook intake</td><td>2,000/s accepted, p99 &lt; 50 ms</td><td>Peak &gt; 1,200/s for a week</td></tr>
+    <tr><td>Drain (per worker)</td><td>≥ 3,000/s in batches</td><td>Backlog oldest &gt; 10 s at peak</td></tr>
+    <tr><td>Seller API</td><td>500 concurrent agents, p95 &lt; 300 ms</td><td>p95 &gt; 250 ms at peak</td></tr>
+    <tr><td>Postgres</td><td>CPU &lt; 60%, connections &lt; 200, cache hit &gt; 99%</td><td>Any one above for a week → read replica or a bigger plan</td></tr>
+    <tr><td>Real time</td><td>5,000 connections</td><td>&gt; 3,000 connected</td></tr>
+  </table>
+  <div class="avoid">
+  <h3>The test suite (k6 on staging, weekly and before each minor release)</h3>
+  <div class="grid3">
+    <div class="card"><h4>intake</h4>Ramp 200 → 3,000/s over 10 min; WhatsApp and store mix.</div>
+    <div class="card"><h4>drain</h4>Preload 1M deliveries, time to empty per worker count.</div>
+    <div class="card"><h4>seller-day</h4>500 agents: inbox, board, orders, sends, a real 8-hour day compressed to 1 hour.</div>
+    <div class="card"><h4>flash-sale</h4>10 stores × 1,000 orders in a minute; confirmations paced at 80/s per number.</div>
+    <div class="card"><h4>realtime</h4>5,000 sockets, 1,000 publishes/s.</div>
+    <div class="card"><h4>soak</h4>8 hours at 30%: memory flat in Octane workers, no leaked connections.</div>
+  </div>
+  <p class="small">Results go in <code>docs/perf/</code> with the commit and settings. A regression of more than 15% fails the weekly run. Beyond one server, ADR 0010's path applies: separate intake, queue on its own Redis, read replicas, then Go services for the hot paths.</p>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">6</span>Reliability</h2>
+  <table class="doc">
+    <tr><th style="width:40mm">Practice</th><th>What</th></tr>
+    <tr><td>Backups</td><td>pgBackRest: weekly full, daily differential, continuous WAL, two repositories (local and off-site), encrypted. <code>backup.sh check</code> daily, with an alert if the WAL lags &gt; 5 min.</td></tr>
+    <tr><td>Restore drills</td><td>Monthly: restore to staging at a chosen minute, run the Lab's full check against it, and record the time (target &lt; 1 h).</td></tr>
+    <tr><td>Releases</td><td>A GitHub release deploys. Migrations keep the previous release working (expand, then contract). A rollback is "run the previous release". The Lab's full check runs after each deploy.</td></tr>
+    <tr><td>Graceful degradation</td><td>Redis down: intake still stores, and the sweep catches up. Centrifugo down: polling. Mail down: queued. Provider down: sends retried with backoff, and the status page says so.</td></tr>
+    <tr><td>Maintenance mode</td><td>Writes answer 503 with a message, and the admin API keeps working (A5).</td></tr>
+    <tr><td>Disaster</td><td>KVM 4 lost: rebuild from Ansible on a new server and restore from the off-site repository. Target &lt; 4 h, drilled twice a year.</td></tr>
+  </table>
+
+  <div class="avoid">
+  <h2 class="cont" style="margin-top:7mm"><span class="n">7</span>Front-end rules: SPAs only</h2>
+  <table class="doc">
+    <tr><th style="width:36mm">App</th><th>Stack</th><th style="width:40mm">Where</th></tr>
+    <tr><td>Seller app</td><td>Nuxt 4 SPA (Vue 3, TypeScript strict), shared UI layer</td><td>app.trik.chat</td></tr>
+    <tr><td>HQ (admin, desk, Lab)</td><td>Nuxt 4 SPA, extends the same UI layer, its own shell</td><td>trikhq.cloud</td></tr>
+    <tr><td>Status page</td><td>Vue 3 + Vite SPA, prerendered first view</td><td>status.trik.chat (Worker)</td></tr>
+    <tr><td>Landing</td><td>Nuxt 4, static generation (marketing pages, SEO)</td><td>trik.chat</td></tr>
+    <tr><td>Mobile</td><td>Flutter</td><td>App stores</td></tr>
+  </table>
+  <ul>
+    <li><b>No server-rendered UI from Laravel</b>: no Blade, Livewire, Filament, Nova or Pulse. Laravel is an API, and every screen is Vue.</li>
+    <li>The typed API client is generated from <code>trik.v1.yaml</code>; CI fails when the types are stale.</li>
+    <li>CSP without <code>unsafe-inline</code> scripts. <code>v-html</code> is forbidden by lint. No third-party scripts in HQ.</li>
+    <li>Budgets per app (JS size, LCP), checked by Lighthouse CI. WCAG 2.2 AA. Arabic and English with key parity tests.</li>
+  </ul>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">8</span>UI samples</h2>
+  <p class="lead"><span class="small">All names, numbers and versions in the samples are invented.</span></p>
+  <figure class="sample">
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><div class="url"><span class="lock">●</span> trikhq.cloud/system/slos</div></div>
+      <div class="app" style="min-height:86mm">
+        <div class="side"><div class="logo"><i></i>Trik HQ <span class="staff">STAFF</span></div><div class="sec">Operate</div><a>System health</a><a class="on">Service levels</a><a>Security</a><a>Releases</a></div>
+        <div class="main">
+          <div class="top"><h5>Service levels · 30 days</h5><span class="sp"></span><span class="b ok">All within budget</span></div>
+          <table class="ui">
+            <tr><th>Objective</th><th>Target</th><th>Now</th><th>Budget left</th><th style="width:44mm">Budget used</th></tr>
+            <tr><td>API availability</td><td>99.9%</td><td>99.97%</td><td>30 of 43 min</td><td><div style="height:2mm;background:var(--paper);border-radius:2mm"><div style="width:30%;height:100%;background:var(--indigo);border-radius:2mm"></div></div></td></tr>
+            <tr><td>Webhook acceptance</td><td>99.99%</td><td>99.996%</td><td>60%</td><td><div style="height:2mm;background:var(--paper);border-radius:2mm"><div style="width:40%;height:100%;background:var(--indigo);border-radius:2mm"></div></div></td></tr>
+            <tr><td>Inbound to inbox p95</td><td>&lt; 2 s</td><td>0.8 s</td><td>88%</td><td><div style="height:2mm;background:var(--paper);border-radius:2mm"><div style="width:12%;height:100%;background:var(--indigo);border-radius:2mm"></div></div></td></tr>
+            <tr><td>Confirmation sent &lt; 60 s</td><td>95%</td><td>93.8%</td><td><span class="b warn">burning</span></td><td><div style="height:2mm;background:var(--paper);border-radius:2mm"><div style="width:72%;height:100%;background:#D89A00;border-radius:2mm"></div></div></td></tr>
+          </table>
+          <div class="banner" style="margin-top:3mm">Confirmation SLO: 72% of the budget used in 9 days. Cause so far: provider latency (incident #12). Reliability work comes first this week.</div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Service levels in HQ.</b> Budgets, burn and the reason, so "ship or stabilize" is a decision from data.</figcaption>
+  </figure>
+
+  <div class="grid2">
+    <figure class="sample">
+      <div class="frame" style="background:#fff">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">trikhq.cloud/system/security</div></div>
+        <div style="padding:3mm">
+          <div style="font:700 9.6pt var(--display);margin-bottom:2mm">Security</div>
+          <table class="ui"><tr><td>Staff with 2FA</td><td><span class="b ok">5 of 5</span></td></tr><tr><td>Sellers with 2FA</td><td>38%</td></tr><tr><td>Failed sign-ins (24 h)</td><td>212 · 3 accounts locked</td></tr><tr><td>Dependency alerts</td><td><span class="b warn">1 high</span></td></tr><tr><td>Last pen test</td><td class="muted">not yet (#182)</td></tr><tr><td>Tokens to rotate</td><td><span class="b">Cloudflare in 12 d</span></td></tr></table>
+        </div>
+      </div>
+      <figcaption><b>The security view.</b> The program's state at a glance; every line links to its detail.</figcaption>
+    </figure>
+    <figure class="sample">
+      <div class="frame" style="background:#fff">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">trikhq.cloud/system/releases</div></div>
+        <div style="padding:3mm">
+          <div style="font:700 9.6pt var(--display);margin-bottom:2mm">Releases</div>
+          <ul class="steps"><li><span class="s done">●</span><b>v1.3.0</b> live · full check passed<span class="t">14:00</span></li><li><span class="s done">●</span>v1.2.0 · 3 migrations<span class="t">28 Nov</span></li><li><span class="s fail">●</span>v1.1.1 · rolled back (route cache)<span class="t">28 Nov</span></li><li><span class="s done">●</span>v1.1.0<span class="t">28 Nov</span></li></ul>
+          <div class="small" style="margin-top:2mm">Rollback = run Deploy with the previous release (GitHub Actions). Performance numbers per release in docs/perf.</div>
+        </div>
+      </div>
+      <figcaption><b>Releases (A5).</b> What's live, how it was checked, and how to go back.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2><span class="n">9</span>Roadmap and acceptance</h2>
+  <table class="doc">
+    <tr><th style="width:30mm">When</th><th>What</th></tr>
+    <tr><td>Next 2 weeks</td><td>WAF and rate rules · egress allow-list · CI gates (Dependabot, audits, gitleaks, SBOM) · structured logs with request ids · the first k6 runs on staging (intake, drain) with numbers written down</td></tr>
+    <tr><td>Next month</td><td>SLO measurement and burn alerts in HQ · monthly restore drill with the Lab's check · ZAP weekly · the incident runbook and a first drill</td></tr>
+    <tr><td>Before support sessions</td><td>The external penetration test (#182) · privacy policy update (#175) · a staff-compromise tabletop</td></tr>
+    <tr><td>Quarterly</td><td>Access review · token rotation · capacity review against the knees (scale before 60%)</td></tr>
+  </table>
+  <h3>Done means</h3>
+  <ul>
+    <li>Every control in section 3 marked "to add" has an issue, an owner and a test or a check.</li>
+    <li>Each SLO is measured and visible in HQ, with alerts tested by a drill.</li>
+    <li>Each load path has a recorded knee on staging, and the weekly run guards it.</li>
+    <li>Restore and disaster drills have recorded times within target.</li>
+  </ul>
+  <footer class="doc-foot">Trik plan 5 of 5 · platform services · sources in <code>docs/plan/hq</code>. Related: ADR 0010 (scale path), ADR 0011 (Hostinger first), docs/security/2026-11-review.md.</footer>
+</section>
+
+</body>
+</html>
