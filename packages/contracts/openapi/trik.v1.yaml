@@ -3908,6 +3908,257 @@ paths:
           description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/lab/scenarios:
+    get:
+      operationId: adminLabScenarios
+      summary: System Lab scenarios
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'What the Lab can send: WhatsApp messages and statuses in the Cloud API envelope (Meta, 360dialog and most BSPs), Shopify order and privacy webhooks, EasyOrders order and status events. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      responses:
+        '200':
+          description: Scenarios
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LabScenario'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/environments:
+    get:
+      operationId: adminLabEnvironments
+      summary: Lab environments
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'The 50 most recent lab environments. Their secrets are never returned. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      responses:
+        '200':
+          description: Environments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LabEnvironment'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminLabEnvironmentCreate
+      summary: Create a lab environment
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'A sandbox workspace owned by the staff member (in their "Trik Lab" organization, so they can open it in the seller app), with a lab WhatsApp number, a lab Shopify store and a lab EasyOrders store, and confirmation turned on. Every feature is on in a sandbox workspace. Audited (`lab.environment.created`). Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 80
+              required:
+              - name
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabEnvironment'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/environments/{environment}:
+    delete:
+      operationId: adminLabEnvironmentDelete
+      summary: Delete a lab environment
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'Deletes the sandbox workspace and everything in it (never a real workspace). Needs a fresh authenticator code (`step-up-required`). Audited (`lab.environment.deleted`). Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      parameters:
+      - in: path
+        name: environment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/runs:
+    get:
+      operationId: adminLabRuns
+      summary: Lab runs
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'Runs, newest first. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      parameters:
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: environment_id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LabRun'
+                  meta:
+                    type: object
+                    additionalProperties: true
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminLabRunCreate
+      summary: Send a scenario
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'Builds the scenario''s webhook exactly as its sender would and queues it: a worker signs it (the number''s shared secret, Shopify''s HMAC with the lab secret, the EasyOrders token) and sends it to the public intake (`LAB_TARGET`, default the API URL). Then read the run to follow it through the pipeline. Audited (`lab.run`). Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                environment_id:
+                  type: string
+                  format: uuid
+                scenario:
+                  type: string
+                  description: A scenario key from GET /admin/lab/scenarios.
+              required:
+              - environment_id
+              - scenario
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabRun'
+                required:
+                - data
+        '409':
+          description: '`lab-not-ready`: the scenario needs something first (e.g. a message sent from the lab number, or a store order).'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/lab/runs/{run}:
+    get:
+      operationId: adminLabRun
+      summary: A run and its trace
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.lab.run
+      description: 'Follows the delivery through the pipeline: accepted by the intake → stored → processed by the queue → what it became (a message and its conversation, a message status, an order and its status). Poll it until `passed` or `failed`. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).'
+      parameters:
+      - in: path
+        name: run
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LabRunDetail'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -5721,3 +5972,292 @@ components:
         data:
           type: object
           additionalProperties: true
+    LabScenario:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        source:
+          type: string
+          enum:
+          - whatsapp
+          - shopify
+          - easyorders
+        needs:
+          type:
+          - string
+          - 'null'
+          description: What must happen first (e.g. a message sent from the lab number), or null.
+      required:
+      - key
+      - label
+      - source
+      - needs
+    LabEnvironment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        workspace_id:
+          type: string
+          format: uuid
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        customer_phone:
+          type: string
+          description: The lab customer every WhatsApp and store scenario uses.
+        whatsapp_number_id:
+          type: string
+          format: uuid
+        shopify_domain:
+          type: string
+          description: '`trik-lab-<12 hex>.myshopify.com`'
+        easyorders_store_id:
+          type: string
+        has:
+          type: object
+          properties:
+            shopify_order:
+              type: boolean
+            easyorders_order:
+              type: boolean
+      required:
+      - id
+      - name
+      - workspace_id
+      - created_at
+      - customer_phone
+      - whatsapp_number_id
+      - shopify_domain
+      - easyorders_store_id
+      - has
+    LabRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        environment_id:
+          type: string
+          format: uuid
+        scenario:
+          type: object
+          properties:
+            key:
+              type: string
+            label:
+              type: string
+            source:
+              type: string
+              enum:
+              - whatsapp
+              - shopify
+              - easyorders
+            needs:
+              type:
+              - string
+              - 'null'
+              description: What must happen first (e.g. a message sent from the lab number), or null.
+          required:
+          - key
+          - label
+          - source
+          - needs
+        status:
+          type: string
+          enum:
+          - queued
+          - sent
+          - passed
+          - failed
+          description: '`sent`: answered, the trace is following it; `passed` when every step is done; `failed` on a failed step or after 60 s still waiting.'
+        error:
+          type:
+          - string
+          - 'null'
+        http_status:
+          type:
+          - integer
+          - 'null'
+        latency_ms:
+          type:
+          - integer
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - environment_id
+      - scenario
+      - status
+      - created_at
+    LabRunStep:
+      type: object
+      properties:
+        key:
+          type: string
+          description: accepted, stored, processed, message, conversation, status, order
+        label:
+          type: string
+        state:
+          type: string
+          enum:
+          - done
+          - waiting
+          - failed
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        detail:
+          type:
+          - string
+          - 'null'
+      required:
+      - key
+      - label
+      - state
+      - at
+      - detail
+    LabRunDetail:
+      allOf:
+      - type: object
+        properties:
+          id:
+            type: string
+            format: uuid
+          environment_id:
+            type: string
+            format: uuid
+          scenario:
+            type: object
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+              source:
+                type: string
+                enum:
+                - whatsapp
+                - shopify
+                - easyorders
+              needs:
+                type:
+                - string
+                - 'null'
+                description: What must happen first (e.g. a message sent from the lab number), or null.
+            required:
+            - key
+            - label
+            - source
+            - needs
+          status:
+            type: string
+            enum:
+            - queued
+            - sent
+            - passed
+            - failed
+            description: '`sent`: answered, the trace is following it; `passed` when every step is done; `failed` on a failed step or after 60 s still waiting.'
+          error:
+            type:
+            - string
+            - 'null'
+          http_status:
+            type:
+            - integer
+            - 'null'
+          latency_ms:
+            type:
+            - integer
+            - 'null'
+          created_at:
+            type: string
+            format: date-time
+          sent_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          finished_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+        required:
+        - id
+        - environment_id
+        - scenario
+        - status
+        - created_at
+      - type: object
+        properties:
+          steps:
+            type: array
+            items:
+              type: object
+              properties:
+                key:
+                  type: string
+                  description: accepted, stored, processed, message, conversation, status, order
+                label:
+                  type: string
+                state:
+                  type: string
+                  enum:
+                  - done
+                  - waiting
+                  - failed
+                at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                detail:
+                  type:
+                  - string
+                  - 'null'
+              required:
+              - key
+              - label
+              - state
+              - at
+              - detail
+          request:
+            type:
+            - object
+            - 'null'
+            description: 'What was sent, as the sender would: method, path, headers and body. Secrets (the number secret, the Shopify signature, the EasyOrders token) are never stored; they are added at send time.'
+            additionalProperties: true
+          response:
+            type:
+            - object
+            - 'null'
+            description: 'The intake''s answer: status, body, ms.'
+            additionalProperties: true
+        required:
+        - steps

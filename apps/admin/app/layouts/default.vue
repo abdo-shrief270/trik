@@ -7,6 +7,7 @@ const session = useAdminSession()
 const nav = computed(() => [
   { to: '/', label: t('nav.overview'), show: true },
   { to: '/audit', label: t('nav.audit'), show: session.can('platform.audit.view') },
+  { to: '/lab', label: t('nav.lab'), show: session.can('platform.lab.run') },
   { to: '/staff', label: t('nav.staff'), show: session.can('platform.staff.view') },
 ].filter((i) => i.show))
 

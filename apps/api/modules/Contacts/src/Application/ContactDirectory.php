@@ -48,6 +48,14 @@ final class ContactDirectory
         return Contact::query()->whereIn('phone', array_map('strval', array_keys($phones)))->pluck('id', 'phone')->all();
     }
 
+    /** The contact with these phone digits in the active workspace, if any (never creates one). */
+    public function idForPhone(string $digits): ?string
+    {
+        $id = Contact::query()->where('phone', $digits)->value('id');
+
+        return $id === null ? null : (string) $id;
+    }
+
     /**
      * @param  list<string>  $ids
      * @return array<string, array{id: string, name: string|null, phone: string}>

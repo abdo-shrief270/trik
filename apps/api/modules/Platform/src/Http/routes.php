@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Platform\Http\Controllers\AuditController;
+use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\SessionController;
 
 /*
@@ -25,5 +26,16 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
 
         Route::get('audit', [AuditController::class, 'index'])->middleware('can:platform.audit.view')->name('audit.index');
         Route::get('staff', [AuditController::class, 'staff'])->middleware('can:platform.staff.view')->name('staff.index');
+
+        // System Lab (ADR 0014): synthetic webhooks into sandbox workspaces, traced through the pipeline
+        Route::middleware('can:platform.lab.run')->prefix('lab')->name('lab.')->group(function (): void {
+            Route::get('scenarios', [LabController::class, 'scenarios'])->name('scenarios');
+            Route::get('environments', [LabController::class, 'environments'])->name('environments.index');
+            Route::post('environments', [LabController::class, 'createEnvironment'])->name('environments.store');
+            Route::delete('environments/{environment}', [LabController::class, 'deleteEnvironment'])->middleware('platform.step-up')->whereUuid('environment')->name('environments.destroy');
+            Route::get('runs', [LabController::class, 'runs'])->name('runs.index');
+            Route::post('runs', [LabController::class, 'run'])->name('runs.store');
+            Route::get('runs/{run}', [LabController::class, 'showRun'])->whereUuid('run')->name('runs.show');
+        });
     });
 });

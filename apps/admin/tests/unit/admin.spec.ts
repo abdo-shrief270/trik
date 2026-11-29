@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failureKind, hasPermission, toProblem } from '../../app/utils/admin'
+import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, toProblem } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -30,6 +30,19 @@ describe('permissions and audit lines', () => {
   it('summarises an audit event', () => {
     expect(auditSummary({ action: 'request', request: { method: 'GET', path: '/v1/admin/me' }, data: { status: 200 } })).toBe('GET /v1/admin/me · 200')
     expect(auditSummary({ action: 'staff.granted' })).toBe('staff.granted')
+  })
+})
+
+describe('system lab', () => {
+  it('never shows a run in lime, and polls only moving runs', () => {
+    expect([labTone('passed'), labTone('failed'), labTone('sent'), labTone('queued')]).toEqual(['success', 'danger', 'warning', 'warning'])
+    expect([labRunning('queued'), labRunning('sent'), labRunning('passed'), labRunning('failed')]).toEqual([true, true, false, false])
+  })
+
+  it('groups scenarios by source in a fixed order, unknown sources last', () => {
+    const groups = groupScenarios([{ source: 'easyorders' }, { source: 'beon' }, { source: 'whatsapp' }, { source: 'shopify' }, { source: 'whatsapp' }])
+    expect(groups.map((g) => g.source)).toEqual(['whatsapp', 'shopify', 'easyorders', 'beon'])
+    expect(groups[0]!.items).toHaveLength(2)
   })
 })
 

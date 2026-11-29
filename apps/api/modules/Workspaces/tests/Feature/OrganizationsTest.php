@@ -148,8 +148,10 @@ it('has read and write policies on every tenant table', function (): void {
         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
         join pg_attribute a on a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped
         left join pg_policy p on p.polrelid = c.oid
-        -- registry tables, as in RowLevelSecurityTest (the platform audit log and its partitions: staff only, ADR 0013)
+        -- registry tables, as in RowLevelSecurityTest (the platform audit log and its partitions: staff only, ADR 0013;
+        -- the System Lab's tables: staff only, ADR 0014)
         where c.relkind in ('r', 'p') and c.relname not in ('workspaces_members') and c.relname not like 'platform\_audit\_events%'
+          and c.relname not like 'platform\_lab\_%'
         group by c.relname
         SQL);
 

@@ -9,6 +9,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
+use Modules\Commerce\Application\StoreCallFailed;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 
 /**
@@ -19,6 +20,14 @@ final class ShopifyAdminClient
 {
     public function __construct(private readonly CostThrottle $throttle) {}
 
+    /** System Lab shops (ADR 0014) don't exist at Shopify: nothing about them ever leaves the server. */
+    private static function refuseLab(ShopDomain $shop): void
+    {
+        if ($shop->isLab()) {
+            throw new StoreCallFailed('System Lab shop: never sent to Shopify.', null, true);
+        }
+    }
+
     /**
      * Runs a query or mutation and returns its `data`.
      *
@@ -28,6 +37,7 @@ final class ShopifyAdminClient
      */
     public function graphql(ShopDomain $shop, string $token, string $query, array $variables = [], int $expectedCost = 50): array
     {
+        self::refuseLab($shop);
         $this->throttle->reserve($shop->value, $expectedCost);
 
         $version = (string) config('commerce.shopify.api_version');
@@ -72,6 +82,7 @@ final class ShopifyAdminClient
      */
     public function exchangeCode(ShopDomain $shop, string $code): array
     {
+        self::refuseLab($shop);
         $response = $this->send(fn () => Http::acceptJson()
             ->asJson()
             ->timeout((int) config('commerce.shopify.timeout', 15))

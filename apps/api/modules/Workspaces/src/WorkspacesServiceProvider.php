@@ -20,6 +20,7 @@ final class WorkspacesServiceProvider extends ModuleServiceProvider
 {
     protected function registerModule(): void
     {
+        $this->app->scoped(Application\SandboxWorkspaces::class); // caches per request (Octane)
         $this->app->bind(WorkspaceMembership::class, EloquentWorkspaceMembership::class);
         $this->app->bind(WorkspacePermissions::class, EloquentWorkspacePermissions::class);
         $this->app->scoped(ActiveOrganization::class);

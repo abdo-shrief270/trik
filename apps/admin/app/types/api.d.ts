@@ -1445,6 +1445,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/lab/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System Lab scenarios
+         * @description What the Lab can send: WhatsApp messages and statuses in the Cloud API envelope (Meta, 360dialog and most BSPs), Shopify order and privacy webhooks, EasyOrders order and status events. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        get: operations["adminLabScenarios"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lab environments
+         * @description The 50 most recent lab environments. Their secrets are never returned. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        get: operations["adminLabEnvironments"];
+        put?: never;
+        /**
+         * Create a lab environment
+         * @description A sandbox workspace owned by the staff member (in their "Trik Lab" organization, so they can open it in the seller app), with a lab WhatsApp number, a lab Shopify store and a lab EasyOrders store, and confirmation turned on. Every feature is on in a sandbox workspace. Audited (`lab.environment.created`). Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        post: operations["adminLabEnvironmentCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/environments/{environment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a lab environment
+         * @description Deletes the sandbox workspace and everything in it (never a real workspace). Needs a fresh authenticator code (`step-up-required`). Audited (`lab.environment.deleted`). Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        delete: operations["adminLabEnvironmentDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lab runs
+         * @description Runs, newest first. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        get: operations["adminLabRuns"];
+        put?: never;
+        /**
+         * Send a scenario
+         * @description Builds the scenario's webhook exactly as its sender would and queues it: a worker signs it (the number's shared secret, Shopify's HMAC with the lab secret, the EasyOrders token) and sends it to the public intake (`LAB_TARGET`, default the API URL). Then read the run to follow it through the pipeline. Audited (`lab.run`). Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        post: operations["adminLabRunCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lab/runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A run and its trace
+         * @description Follows the delivery through the pipeline: accepted by the intake → stored → processed by the queue → what it became (a message and its conversation, a message status, an order and its status). Poll it until `passed` or `failed`. Requires `platform.lab.run`. System Lab, ADR 0014: lab environments are sandbox workspaces fenced from the outside world (lab numbers and stores never call WhatsApp, Shopify or EasyOrders).
+         */
+        get: operations["adminLabRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2199,6 +2307,121 @@ export interface components {
             data?: {
                 [key: string]: unknown;
             };
+        };
+        LabScenario: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            source: "whatsapp" | "shopify" | "easyorders";
+            /** @description What must happen first (e.g. a message sent from the lab number), or null. */
+            needs: string | null;
+        };
+        LabEnvironment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            workspace_id: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The lab customer every WhatsApp and store scenario uses. */
+            customer_phone: string;
+            /** Format: uuid */
+            whatsapp_number_id: string;
+            /** @description `trik-lab-<12 hex>.myshopify.com` */
+            shopify_domain: string;
+            easyorders_store_id: string;
+            has: {
+                shopify_order?: boolean;
+                easyorders_order?: boolean;
+            };
+        };
+        LabRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            environment_id: string;
+            scenario: {
+                key: string;
+                label: string;
+                /** @enum {string} */
+                source: "whatsapp" | "shopify" | "easyorders";
+                /** @description What must happen first (e.g. a message sent from the lab number), or null. */
+                needs: string | null;
+            };
+            /**
+             * @description `sent`: answered, the trace is following it; `passed` when every step is done; `failed` on a failed step or after 60 s still waiting.
+             * @enum {string}
+             */
+            status: "queued" | "sent" | "passed" | "failed";
+            error?: string | null;
+            http_status?: number | null;
+            latency_ms?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            sent_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        LabRunStep: {
+            /** @description accepted, stored, processed, message, conversation, status, order */
+            key: string;
+            label: string;
+            /** @enum {string} */
+            state: "done" | "waiting" | "failed";
+            /** Format: date-time */
+            at: string | null;
+            detail: string | null;
+        };
+        LabRunDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            environment_id: string;
+            scenario: {
+                key: string;
+                label: string;
+                /** @enum {string} */
+                source: "whatsapp" | "shopify" | "easyorders";
+                /** @description What must happen first (e.g. a message sent from the lab number), or null. */
+                needs: string | null;
+            };
+            /**
+             * @description `sent`: answered, the trace is following it; `passed` when every step is done; `failed` on a failed step or after 60 s still waiting.
+             * @enum {string}
+             */
+            status: "queued" | "sent" | "passed" | "failed";
+            error?: string | null;
+            http_status?: number | null;
+            latency_ms?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            sent_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+        } & {
+            steps: {
+                /** @description accepted, stored, processed, message, conversation, status, order */
+                key: string;
+                label: string;
+                /** @enum {string} */
+                state: "done" | "waiting" | "failed";
+                /** Format: date-time */
+                at: string | null;
+                detail: string | null;
+            }[];
+            /** @description What was sent, as the sender would: method, path, headers and body. Secrets (the number secret, the Shopify signature, the EasyOrders token) are never stored; they are added at send time. */
+            request?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description The intake's answer: status, body, ms. */
+            response?: {
+                [key: string]: unknown;
+            } | null;
         };
     };
     responses: {
@@ -5514,6 +5737,297 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabScenarios: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scenarios */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabScenario"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabEnvironments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabEnvironment"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabEnvironmentCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabEnvironment"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminLabEnvironmentDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabRuns: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                environment_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabRun"][];
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminLabRunCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    environment_id: string;
+                    /** @description A scenario key from GET /admin/lab/scenarios. */
+                    scenario: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabRun"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `lab-not-ready`: the scenario needs something first (e.g. a message sent from the lab number, or a store order). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminLabRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LabRunDetail"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
             404: {
                 headers: {
                     [name: string]: unknown;

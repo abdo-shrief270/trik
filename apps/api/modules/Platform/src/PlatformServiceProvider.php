@@ -31,6 +31,7 @@ final class PlatformServiceProvider extends ModuleServiceProvider
     protected function registerModule(): void
     {
         $this->app->scoped(StaffContext::class);
+        $this->app->bind(Application\Lab\LabTransport::class, Infrastructure\Lab\HttpLabTransport::class);
     }
 
     protected function bootModule(): void

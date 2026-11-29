@@ -41,6 +41,36 @@ It's **append-only**:
 - the app role may only insert and read, on the parent and on every monthly partition (`AuditLockdown`, which runs after each partition is created);
 - `platform:maintain` (daily at 02:20) creates partitions ahead and drops those older than 24 months.
 
+## System Lab (`/v1/admin/lab`, ADR 0014)
+
+Synthetic webhooks through the **real** public intake, followed through the pipeline. Needs `platform.lab.run`
+(admin, engineer, owner).
+
+- **Lab environment.** A sandbox workspace (`workspaces.sandbox`) owned by the staff member, in their "Trik Lab"
+  organization, so they can open it in the seller app. It comes with:
+  - a lab WhatsApp number (provider `lab`);
+  - a lab Shopify store (`trik-lab-<12 hex>.myshopify.com`) and a lab EasyOrders store;
+  - confirmation turned on, with the lab provider's approved template;
+  - every feature on.
+
+  Deleting one deletes the workspace (step-up).
+- **The fence.** Lab numbers and stores never call the outside world:
+  - the `lab` provider sends nothing, and works only in sandbox workspaces; real providers are refused there;
+  - lab write-backs are recorded (`LabStores::writeBacks`), never queued;
+  - the Shopify client refuses `trik-lab-*` shops;
+  - the EasyOrders client answers lab stores' order fetch from what the Lab sent, and refuses anything else;
+  - Shopify's lab secret (`SHOPIFY_LAB_SECRET`, or derived from `APP_KEY`) is accepted only for lab shops of sandbox
+    workspaces.
+- **Scenarios** (`LabScenario`):
+  - WhatsApp messages and statuses, in the Cloud API envelope (Meta, 360dialog, most BSPs);
+  - Shopify orders created, updated or cancelled, and a privacy request;
+  - EasyOrders orders created, and status changes.
+- **Runs.** `POST /lab/runs` builds the delivery and stores it **without secrets**. `RunLabScenario` (queued) signs it
+  like the sender would and sends it to `LAB_TARGET` (default `APP_URL`). `GET /lab/runs/{id}` traces it (`LabTracer`):
+  accepted → stored → processed → message and conversation, status, or order. It passes when every step is done, and
+  fails on a failed step or after 60 s.
+- **Coming:** journeys and the "check the full system" button (L2), load runs (L3), the status page (S1, S2).
+
 ## Public API (Application layer)
 
 | Contract | Purpose |

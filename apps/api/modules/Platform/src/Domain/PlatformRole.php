@@ -24,6 +24,7 @@ enum PlatformRole: string
         'platform.support.session' => 'Open a support session in a workspace that granted access',
         'platform.support.break_glass' => 'Open a support session without a grant (emergencies)',
         'platform.maintenance.manage' => 'System health, failed jobs, webhook replay, announcements, maintenance mode',
+        'platform.lab.run' => 'The System Lab: lab workspaces, synthetic webhooks and end-to-end checks (never real data)',
         'platform.staff.view' => 'See platform staff',
         'platform.staff.manage' => 'Manage platform staff',
         'platform.audit.view' => 'Read the platform audit log',
@@ -37,9 +38,9 @@ enum PlatformRole: string
 
         return match ($this) {
             self::Owner => ['platform.*'],
-            self::Admin => [...$view, 'platform.flags.manage', 'platform.accounts.suspend', 'platform.accounts.manage', 'platform.maintenance.manage', 'platform.staff.view', 'platform.audit.view'],
+            self::Admin => [...$view, 'platform.flags.manage', 'platform.accounts.suspend', 'platform.accounts.manage', 'platform.maintenance.manage', 'platform.lab.run', 'platform.staff.view', 'platform.audit.view'],
             self::Support => [...$view, 'platform.support.session'],
-            self::Engineer => [...$view, 'platform.maintenance.manage'],
+            self::Engineer => [...$view, 'platform.maintenance.manage', 'platform.lab.run'],
             self::Finance => ['platform.workspaces.view', 'platform.users.view', 'platform.billing.manage'],
         };
     }

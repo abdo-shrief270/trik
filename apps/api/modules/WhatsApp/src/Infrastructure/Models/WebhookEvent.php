@@ -22,6 +22,7 @@ use Modules\WhatsApp\Domain\Provider;
  * @property Carbon|null $processed_at
  * @property int $attempts
  * @property string|null $last_error
+ * @property Carbon|null $created_at
  */
 final class WebhookEvent extends Model
 {
