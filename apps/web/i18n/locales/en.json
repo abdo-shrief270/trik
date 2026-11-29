@@ -580,7 +580,8 @@
     "confirmation": "Confirmation rules",
     "risk": "Refusal risk",
     "privacy": "Privacy requests",
-    "team": "Team"
+    "team": "Team",
+    "whatsapp": "WhatsApp"
   },
   "stores": {
     "title": "Connected stores",
@@ -964,6 +965,89 @@
       "wrongPassword": "That password isn't right.",
       "expired": "That took too long, or too many tries. Sign in again.",
       "locked": "Too many wrong codes. Wait 15 minutes and try again."
+    }
+  },
+  "whatsapp": {
+    "title": "WhatsApp",
+    "numbers": "WhatsApp numbers",
+    "numbersSub": "The numbers your team chats and confirms orders from. Connect one with the details your WhatsApp provider gave you.",
+    "none": "No number yet. Connect one to start confirming orders on WhatsApp.",
+    "connect": "Connect a number",
+    "connectTitle": "Connect a WhatsApp number",
+    "provider": "Provider",
+    "providers": {
+      "360dialog": "360dialog",
+      "meta_cloud": "Meta Cloud API (advanced)"
+    },
+    "help": {
+      "360dialog": "In the 360dialog hub, open your number and create an API key. The channel id is in the same place.",
+      "meta_cloud": "In Meta for Developers → WhatsApp → API setup: the phone number id, the WhatsApp Business Account id, and a permanent access token from a system user."
+    },
+    "fields": {
+      "api_key": "API key",
+      "channel_id": "Channel id",
+      "phone_number_id": "Phone number id",
+      "waba_id": "WhatsApp Business Account id",
+      "access_token": "Access token",
+      "display": "Phone number (optional)",
+      "displayHint": "As customers see it, e.g. +20 10 1234 5678."
+    },
+    "connected": "Number connected.",
+    "done": "Done",
+    "copy": "Copy",
+    "copied": "Copied.",
+    "metaWebhook": "One more step for Meta Cloud: in your Meta app → WhatsApp → Configuration, set this callback URL so messages reach Trik.",
+    "status": {
+      "active": "Connected",
+      "disconnected": "Disconnected"
+    },
+    "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect {number}?",
+    "disconnectBody": "Trik stops sending and receiving on this number straight away. Conversations and messages stay. You can connect it again later.",
+    "disconnected": "{number} disconnected.",
+    "templates": {
+      "title": "Message templates",
+      "sub": "WhatsApp only lets you start a conversation (or write after 24 hours) with a template Meta approved. Approval usually takes minutes, sometimes a day.",
+      "number": "Number",
+      "none": "No templates yet. Add the order confirmation template to start confirming orders.",
+      "loadFailed": "We couldn't load the templates from WhatsApp. Try again in a minute.",
+      "addConfirmation": "Add the order confirmation template",
+      "new": "New template",
+      "newTitle": "New message template",
+      "name": "Name",
+      "nameRule": "Lowercase letters, numbers and _ only, e.g. order_confirmation_ar.",
+      "language": "Language",
+      "category": "Category",
+      "categories": {
+        "utility": "Utility (orders, delivery)",
+        "marketing": "Marketing (offers)"
+      },
+      "body": "Message",
+      "bodyHint": "Use {vars} where the customer name, order number or amount go.",
+      "variables": {
+        "gap": "Number the variables {vars} without gaps.",
+        "edge": "The message can't start or end with a variable."
+      },
+      "example": "Example for {v}",
+      "footer": "Footer (optional)",
+      "buttons": "Quick-reply buttons (optional)",
+      "button": "Button {n}",
+      "submit": "Send for approval",
+      "submitted": "Template sent to WhatsApp for approval.",
+      "delete": "Delete {name}",
+      "status": {
+        "success": "Approved",
+        "warning": "Waiting for approval",
+        "danger": "Rejected",
+        "neutral": "Unknown"
+      }
+    },
+    "errors": {
+      "provider-rejected": "The provider refused these details. Check the key and the id, then try again.",
+      "number-already-connected": "This number is already connected here.",
+      "number-connected-elsewhere": "This number is connected to another Trik workspace. Disconnect it there first.",
+      "number-disconnected": "This number is disconnected. Connect it again first.",
+      "field": "This doesn't look right."
     }
   }
 }

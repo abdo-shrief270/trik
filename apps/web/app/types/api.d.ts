@@ -364,7 +364,7 @@ export interface paths {
         put?: never;
         /**
          * Connect a number with provider credentials (pilot onboarding)
-         * @description Requires the `whatsapp.numbers.manage` permission in the workspace.
+         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Requires the `whatsapp.numbers.manage` permission in the workspace.
          */
         post: operations["connectNumber"];
         delete?: never;
@@ -1367,6 +1367,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/whatsapp/numbers/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a number
+         * @description It stops sending (409 `number-disconnected`) and receiving at once: its credentials and webhook secret are wiped and webhooks for it are no longer routed. Conversations and messages stay. Connect it again to bring it back. Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        delete: operations["disconnectNumber"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1461,7 +1481,9 @@ export interface components {
             language?: string;
             status?: string;
             category?: string;
-            components?: Record<string, never>[];
+            components?: {
+                [key: string]: unknown;
+            }[];
         };
         Money: {
             /** @description Minor units (piastres, halalas) */
@@ -3034,7 +3056,9 @@ export interface operations {
                     language: string;
                     /** @enum {string} */
                     category: "marketing" | "utility" | "authentication";
-                    components: Record<string, never>[];
+                    components: {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };
@@ -5204,6 +5228,36 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    disconnectNumber: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumber"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

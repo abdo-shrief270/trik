@@ -889,7 +889,7 @@ paths:
                     access_token:
                       type: string
       x-permission: whatsapp.numbers.manage
-      description: Requires the `whatsapp.numbers.manage` permission in the workspace.
+      description: 'Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Requires the `whatsapp.numbers.manage` permission in the workspace.'
       responses:
         '201':
           description: Connected
@@ -988,6 +988,8 @@ paths:
                   type: array
                   items:
                     type: object
+                    additionalProperties: true
+                    description: Meta's template components as Meta defines them (BODY, FOOTER, BUTTONS…).
       x-permission: whatsapp.templates.manage
       description: Requires the `whatsapp.templates.manage` permission in the workspace.
       responses:
@@ -3732,6 +3734,40 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           description: 'Real time is not configured (`realtime-unavailable`): keep polling.'
+  /whatsapp/numbers/{number}:
+    delete:
+      operationId: disconnectNumber
+      summary: Disconnect a number
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.numbers.manage
+      description: 'It stops sending (409 `number-disconnected`) and receiving at once: its credentials and webhook secret are wiped and webhooks for it are no longer routed. Conversations and messages stay. Connect it again to bring it back. Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '200':
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsAppNumber'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -4066,6 +4102,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: true
     Money:
       type: object
       required:
