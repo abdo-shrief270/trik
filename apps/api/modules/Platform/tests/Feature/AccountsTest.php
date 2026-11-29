@@ -6,6 +6,9 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\Commerce\Domain\Platform;
+use Modules\Commerce\Domain\StoreStatus;
+use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -157,5 +160,74 @@ describe('viewing (#419, #420)', function (): void {
         $finance = paSignIn(paUser(PlatformRole::Finance));
         paAs($finance)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}")->assertOk(); // finance: workspaces and users view
         paAs($finance)->getJson("/v1/admin/users/{$user->id}")->assertOk();
+    });
+});
+
+describe('timeline and diagnostics (#421)', function (): void {
+    it('tells the story of a workspace: milestones, team events and staff actions', function (): void {
+        $ws = $this->seller['workspace'];
+        paAs($this->admin)->putJson("/v1/admin/workspaces/{$ws}/features/risk", ['enabled' => true, 'reason' => 'pilot week 1'])->assertOk();
+
+        $timeline = paAs($this->admin)->getJson("/v1/admin/workspaces/{$ws}/timeline")->assertOk()->json('data');
+        $kinds = array_column($timeline, 'kind');
+        expect($kinds)->toContain('workspace.created', 'owner.signed_up', 'number.connected', 'staff.flags.changed')
+            ->and(collect($timeline)->firstWhere('kind', 'staff.flags.changed')['detail']['reason'])->toBe('pilot week 1')
+            ->and(array_column($timeline, 'at'))->toBe(collect($timeline)->pluck('at')->sortDesc()->values()->all()) // newest first
+            ->and(collect($timeline)->where('kind', 'team.workspace.created'))->toBeEmpty(); // no duplicate of the milestone
+    });
+
+    it('shows a number\'s recent sends with the recipient masked and never the text', function (): void {
+        $ws = $this->seller['workspace'];
+        asSeller($this->seller)->withHeader('Idempotency-Key', (string) Str::uuid())->postJson("/v1/whatsapp/numbers/{$this->number->id}/messages", ['to' => '01012345678', 'type' => 'text', 'text' => 'شحنتك هتوصل بكرة الساعة ٥'])
+            ->assertSuccessful();
+
+        $res = paAs($this->admin)->getJson("/v1/admin/workspaces/{$ws}/diagnostics")->assertOk();
+        $send = $res->json('data.numbers.0.sends.0');
+        expect($send)->toMatchArray(['type' => 'text', 'recipient' => '+2010•• ••• 678'])
+            ->and($send['status'])->not->toBeNull();
+        $json = $res->getContent();
+        expect($json)->not->toContain('شحنتك')
+            ->and($json)->not->toContain('201012345678')
+            ->and($json)->not->toContain('عنواني'); // the customer's own message from beforeEach
+    });
+
+    it('shows a store\'s problem deliveries without their payload, and confirmation problems', function (): void {
+        $ws = $this->seller['workspace'];
+        $store = inWs($ws, fn () => Store::query()->create([
+            'platform' => Platform::Shopify, 'shop_domain' => 'laila.myshopify.com', 'access_token' => 'shpat_secret_token',
+            'scopes' => 'read_orders', 'status' => StoreStatus::Active, 'installed_at' => now(),
+        ]));
+        inWs($ws, fn () => DB::table('commerce_webhook_events')->insert([
+            'id' => (string) Str::uuid(), 'workspace_id' => $ws, 'store_id' => $store->id, 'topic' => 'orders/create', 'delivery_id' => 'd-1',
+            'payload' => json_encode(['customer' => ['phone' => '01099998888', 'first_name' => 'Mona']]), 'attempts' => 3,
+            'last_error' => str_repeat('Shopify 502 Bad Gateway. ', 30), 'created_at' => now(),
+        ]));
+
+        $res = paAs($this->admin)->getJson("/v1/admin/workspaces/{$ws}/diagnostics")->assertOk();
+        $problem = $res->json('data.stores.0.problems.0');
+        expect($problem)->toMatchArray(['topic' => 'orders/create', 'attempts' => 3])
+            ->and(mb_strlen($problem['error']))->toBe(200)
+            ->and($res->getContent())->not->toContain('01099998888')
+            ->and($res->getContent())->not->toContain('shpat_secret_token')
+            ->and($res->json('data.confirmation_problems'))->toBeArray();
+
+        $timeline = paAs($this->admin)->getJson("/v1/admin/workspaces/{$ws}/timeline")->json('data');
+        expect(array_column($timeline, 'kind'))->toContain('store.connected', 'store.problems');
+    });
+
+    it('never mixes workspaces, and diagnostics need their own permission', function (): void {
+        $other = ownerWithWorkspace('Nour Fashion');
+        app(TenantContext::class)->run($other['workspace'], fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-N', ['api_key' => 'k']));
+
+        $mine = paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}/diagnostics")->json('data.numbers');
+        expect(array_column($mine, 'id'))->toBe([$this->number->id]);
+        // a number can't be read through another workspace (the functions check both ids)
+        $leak = DB::selectOne('select admin_number_sends(?, ?, 10) as j', [$other['workspace'], $this->number->id])->j;
+        expect(json_decode($leak, true))->toBe([]);
+
+        $finance = paSignIn(paUser(PlatformRole::Finance));
+        paAs($finance)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}/timeline")->assertOk();
+        paAs($finance)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}/diagnostics")->assertForbidden();
+        paAs($this->admin)->getJson('/v1/admin/workspaces/'.Str::uuid().'/diagnostics')->assertNotFound();
     });
 });

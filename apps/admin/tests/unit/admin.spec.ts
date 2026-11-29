@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, toProblem } from '../../app/utils/admin'
+import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, timelineDetail, timelineTone, toProblem } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -58,6 +58,18 @@ describe('accounts screens', () => {
     expect(relativeTime('2026-11-26T12:00:00Z', 'en', now)).toBe('3 days ago')
     expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
     expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('٣')
+  })
+})
+
+describe('timeline', () => {
+  it('colours problems and staff actions', () => {
+    expect([timelineTone('messages.failed'), timelineTone('store.problems'), timelineTone('staff.flags.changed'), timelineTone('number.connected')]).toEqual(['danger', 'danger', 'staff', 'plain'])
+  })
+
+  it('says what an event carries, in one line', () => {
+    expect(timelineDetail('messages.failed', { count: 12, code: '131026' })).toBe('×12 · 131026')
+    expect(timelineDetail('staff.flags.changed', { actor: 'abdo@trik', reason: 'pilot week 1' })).toBe('“pilot week 1” · abdo@trik')
+    expect(timelineDetail('team.member.invited', { actor_id: 'u1', subject_user_id: 'u2' })).toBe('')
   })
 })
 

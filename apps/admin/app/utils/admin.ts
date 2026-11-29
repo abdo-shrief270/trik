@@ -93,3 +93,22 @@ export function relativeTime(iso: string, locale: string, now: number = Date.now
   }
   return rtf.format(0, 'minute')
 }
+
+/** How a timeline event is shown: problems in red, staff actions in indigo, the rest plain. */
+export function timelineTone(kind: string): 'danger' | 'staff' | 'plain' {
+  if (kind.endsWith('.failed') || kind === 'store.problems' || kind === 'number.disconnected' || kind === 'store.uninstalled') return 'danger'
+  return kind.startsWith('staff.') ? 'staff' : 'plain'
+}
+
+/** One short line from an event's detail: counts, codes, numbers, reasons. Never more than it carries. */
+export function timelineDetail(kind: string, d: Record<string, unknown>): string {
+  const parts: string[] = []
+  if (typeof d.count === 'number') parts.push(`×${d.count}`)
+  for (const key of ['code', 'outcome', 'provider', 'display_phone_number', 'platform', 'shop_domain', 'source', 'status']) {
+    const v = d[key]
+    if (typeof v === 'string' && v !== '') parts.push(v)
+  }
+  if (kind.startsWith('staff.') && typeof d.reason === 'string' && d.reason !== '') parts.push(`“${d.reason}”`)
+  if (kind.startsWith('staff.') && typeof d.actor === 'string') parts.push(d.actor)
+  return parts.join(' · ')
+}

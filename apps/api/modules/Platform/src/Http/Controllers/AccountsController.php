@@ -10,6 +10,7 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Modules\Platform\Application\Diagnostics;
 use Modules\Platform\Application\Overview;
 use Modules\Platform\Application\UserDirectory;
 use Modules\Platform\Application\WorkspaceDirectory;
@@ -50,15 +51,36 @@ final class AccountsController
             'enabled' => ['present', 'nullable', 'boolean'],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ]);
-        if (! Str::isUuid($workspace) || $directory->find($workspace) === null) {
-            throw Problem::notFound();
-        }
+        $this->requireWorkspace($workspace, $directory);
         if (! in_array($feature, Features::known(), true)) {
             throw Problem::notFound('unknown-feature', 'Unknown feature.');
         }
         $features->set($workspace, $feature, $data['enabled'] === null ? null : (bool) $data['enabled'], $data['reason']);
 
         return response()->json(['data' => $features->list($workspace)]);
+    }
+
+    /** Milestones, problems, team events and staff actions, newest first (#421). */
+    public function timeline(string $workspace, WorkspaceDirectory $directory, Diagnostics $diagnostics): JsonResponse
+    {
+        $this->requireWorkspace($workspace, $directory);
+
+        return response()->json(['data' => $diagnostics->timeline($workspace)]);
+    }
+
+    /** Recent sends per number (recipient masked, no text), store problems, failed and escalated confirmations (#421). */
+    public function diagnostics(string $workspace, WorkspaceDirectory $directory, Diagnostics $diagnostics): JsonResponse
+    {
+        $this->requireWorkspace($workspace, $directory);
+
+        return response()->json(['data' => $diagnostics->diagnostics($workspace)]);
+    }
+
+    private function requireWorkspace(string $workspace, WorkspaceDirectory $directory): void
+    {
+        if (! Str::isUuid($workspace) || ! $directory->exists($workspace)) {
+            throw Problem::notFound();
+        }
     }
 
     public function users(Request $request, UserDirectory $directory): JsonResponse

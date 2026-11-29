@@ -1841,6 +1841,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/workspaces/{workspace}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened in a workspace
+         * @description Up to 300 events, newest first: milestones (created, owner signed up, numbers connected or disconnected, stores connected, uninstalled or backfilled, first order, first confirmation), problems per Cairo day (send failures by Meta code, failed confirmations, store webhook errors; 30 days), team events from the workspace audit log and staff actions from the platform audit log (with their reason). Actions and ids only. #421.
+         */
+        get: operations["adminWorkspaceTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diagnostics for a workspace
+         * @description Per number, the last 50 sends: status, type, template name, Meta error code, attempts, recipient **masked**, never the text. Per store, the last 50 problem deliveries (errors, skips, stuck): topic, outcome, attempts, the error cut to 200 characters, never the payload. Failed and escalated confirmation runs (30 days). Number quality and template review status are not stored by Trik (the provider holds them). #421.
+         */
+        get: operations["adminWorkspaceDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3086,6 +3126,78 @@ export interface components {
             failed_jobs_24h: number;
             /** Format: date-time */
             generated_at: string;
+        };
+        AdminTimelineEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @description workspace.created, owner.signed_up, number.connected, number.disconnected, store.connected, store.uninstalled, store.backfill, order.first, confirmation.first, confirmation.failed, messages.failed, store.problems, team.<workspace audit action>, staff.<platform audit action> */
+            kind: string;
+            /** @description Ids, counts, codes and statuses. Never audit `data`, customer content or secrets. */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
+        AdminSend: {
+            /** Format: date-time */
+            at: string;
+            status: string;
+            type: string;
+            template?: string | null;
+            error_code?: string | null;
+            attempts?: number;
+            /** @description Masked: +2010•• ••• 678. */
+            recipient: string;
+        };
+        AdminStoreProblem: {
+            /** Format: date-time */
+            at: string;
+            topic: string;
+            outcome?: string | null;
+            attempts: number;
+            /** Format: date-time */
+            processed_at?: string | null;
+            /** @description The last error, cut to 200 characters. Never the payload. */
+            error?: string | null;
+            stuck: boolean;
+        };
+        AdminConfirmationProblem: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            order_id: string;
+            /** @enum {string} */
+            status: "failed" | "escalated";
+            outcome?: string | null;
+            messages_sent: number;
+            reminders_sent: number;
+            /** Format: date-time */
+            resolved_at?: string | null;
+        };
+        AdminDiagnostics: {
+            numbers: {
+                /** Format: uuid */
+                id: string;
+                display_phone_number?: string | null;
+                provider: string;
+                status: string;
+                /** Format: date-time */
+                last_webhook_at?: string | null;
+                sends: components["schemas"]["AdminSend"][];
+            }[];
+            stores: {
+                /** Format: uuid */
+                id: string;
+                platform: string;
+                shop_domain: string;
+                status: string;
+                /** Format: date-time */
+                last_webhook_at?: string | null;
+                problems: components["schemas"]["AdminStoreProblem"][];
+            }[];
+            confirmation_problems: components["schemas"]["AdminConfirmationProblem"][];
+            confirmations_30d: {
+                [key: string]: number;
+            };
         };
     };
     responses: {
@@ -7374,6 +7486,84 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspaceTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The timeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminTimelineEvent"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspaceDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Diagnostics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminDiagnostics"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown workspace. */
             404: {
                 headers: {
                     [name: string]: unknown;

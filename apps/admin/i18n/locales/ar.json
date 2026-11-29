@@ -250,7 +250,12 @@
     "apply": "نفّذ",
     "cancel": "إلغاء",
     "membersTitle": "الأعضاء",
-    "no2fa": "من غير 2FA"
+    "no2fa": "من غير 2FA",
+    "tabs": {
+      "summary": "الملخص",
+      "timeline": "اللي حصل",
+      "diagnostics": "التشخيص"
+    }
   },
   "users": {
     "sub": "كل اللي عندهم حساب في تريك، الأحدث الأول. عمرنا ما بنعرض باسوردات أو أكواد أو توكنز.",
@@ -275,5 +280,54 @@
     "lastUsed": "اتستخدم {when}",
     "noSessions": "مفيش جلسات.",
     "privacy": "الشبكات بس (a.b.*.*): عمرنا ما بنعرض عناوين IP كاملة."
+  },
+  "timeline": {
+    "none": "لسه مفيش حاجة.",
+    "hint": "الأحدث الأول، بتوقيت القاهرة. المشاكل متجمعة كل يوم؛ أحداث الفريق وفريق تريك من سجلات المراجعة.",
+    "kinds": {
+      "workspace.created": "اتعملت مساحة العمل",
+      "owner.signed_up": "المالك سجّل",
+      "number.connected": "رقم واتساب اتوصل",
+      "number.disconnected": "رقم واتساب اتفصل",
+      "store.connected": "متجر اتوصل",
+      "store.uninstalled": "المتجر اتشال",
+      "store.backfill": "استيراد المتجر خلص",
+      "order.first": "أول طلب",
+      "confirmation.first": "أول طلب اتأكد على واتساب",
+      "confirmation.failed": "تأكيدات فشلت",
+      "messages.failed": "رسائل فشلت",
+      "store.problems": "مشاكل في Webhooks المتجر",
+      "team.member.invited": "زميل اتدعى",
+      "team.member.joined": "زميل انضم",
+      "team.member.added": "زميل اتضاف",
+      "team.member.removed": "زميل اتشال",
+      "team.member.left": "زميل ساب",
+      "team.member.role_changed": "الدور اتغير",
+      "team.role.created": "دور مخصص اتعمل",
+      "team.role.updated": "دور مخصص اتعدل",
+      "team.role.deleted": "دور مخصص اتمسح",
+      "team.compliance.request_received": "طلب خصوصية وصل",
+      "team.compliance.data_exported": "بيانات عميل اتصدّرت",
+      "team.compliance.data_redacted": "بيانات عميل اتمسحت",
+      "staff.flags.changed": "فريق تريك غيّر خاصية",
+      "staff.lab.environment.created": "بيئة مختبر اتعملت",
+      "staff.lab.run": "سيناريو مختبر اتبعت"
+    }
+  },
+  "diagnostics": {
+    "lastWebhook": "آخر Webhook {when}",
+    "noSends": "لسه متبعتش رسائل.",
+    "when": "إمتى",
+    "to": "لمين",
+    "what": "إيه",
+    "code": "كود Meta",
+    "noProblems": "مفيش مشاكل.",
+    "stuck": "واقفة",
+    "error": "خطأ",
+    "attempts": "{n} محاولة",
+    "confirmations": "التأكيدات (٣٠ يوم)",
+    "noConfirmationProblems": "مفيش تأكيدات فشلت أو اتصعّدت.",
+    "runCounts": "{m} رسالة، {r} تذكير",
+    "privacy": "أرقام العملاء متخبية ونص الرسائل عمره ما بيظهر. جودة الرقم وحالة مراجعة القوالب عند مزود الخدمة."
   }
 }

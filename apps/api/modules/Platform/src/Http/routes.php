@@ -29,6 +29,8 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('overview', [AccountsController::class, 'overview'])->middleware('can:platform.workspaces.view')->name('overview');
         Route::get('workspaces', [AccountsController::class, 'workspaces'])->middleware('can:platform.workspaces.view')->name('workspaces.index');
         Route::get('workspaces/{workspace}', [AccountsController::class, 'workspace'])->middleware('can:platform.workspaces.view')->name('workspaces.show');
+        Route::get('workspaces/{workspace}/timeline', [AccountsController::class, 'timeline'])->middleware('can:platform.workspaces.view')->name('workspaces.timeline');
+        Route::get('workspaces/{workspace}/diagnostics', [AccountsController::class, 'diagnostics'])->middleware('can:platform.diagnostics.view')->name('workspaces.diagnostics');
         Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
             ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
         Route::get('users', [AccountsController::class, 'users'])->middleware('can:platform.users.view')->name('users.index');

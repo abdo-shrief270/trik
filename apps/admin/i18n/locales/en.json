@@ -250,7 +250,12 @@
     "apply": "Apply",
     "cancel": "Cancel",
     "membersTitle": "Members",
-    "no2fa": "no 2FA"
+    "no2fa": "no 2FA",
+    "tabs": {
+      "summary": "Summary",
+      "timeline": "Timeline",
+      "diagnostics": "Diagnostics"
+    }
   },
   "users": {
     "sub": "Everyone with a Trik account, newest first. Never passwords, codes or tokens.",
@@ -275,5 +280,54 @@
     "lastUsed": "used {when}",
     "noSessions": "No sessions.",
     "privacy": "Networks only (a.b.*.*): never full IP addresses."
+  },
+  "timeline": {
+    "none": "Nothing yet.",
+    "hint": "Newest first, in Cairo time. Problems are grouped per day; team and staff events come from the audit logs.",
+    "kinds": {
+      "workspace.created": "Workspace created",
+      "owner.signed_up": "Owner signed up",
+      "number.connected": "WhatsApp number connected",
+      "number.disconnected": "WhatsApp number disconnected",
+      "store.connected": "Store connected",
+      "store.uninstalled": "Store uninstalled",
+      "store.backfill": "Store backfill finished",
+      "order.first": "First order",
+      "confirmation.first": "First order confirmed on WhatsApp",
+      "confirmation.failed": "Confirmations failed",
+      "messages.failed": "Messages failed",
+      "store.problems": "Store webhook problems",
+      "team.member.invited": "Teammate invited",
+      "team.member.joined": "Teammate joined",
+      "team.member.added": "Teammate added",
+      "team.member.removed": "Teammate removed",
+      "team.member.left": "Teammate left",
+      "team.member.role_changed": "Role changed",
+      "team.role.created": "Custom role created",
+      "team.role.updated": "Custom role changed",
+      "team.role.deleted": "Custom role deleted",
+      "team.compliance.request_received": "Privacy request received",
+      "team.compliance.data_exported": "Customer data exported",
+      "team.compliance.data_redacted": "Customer data erased",
+      "staff.flags.changed": "Staff changed a feature",
+      "staff.lab.environment.created": "Lab environment created",
+      "staff.lab.run": "Lab scenario sent"
+    }
+  },
+  "diagnostics": {
+    "lastWebhook": "last webhook {when}",
+    "noSends": "No messages sent yet.",
+    "when": "When",
+    "to": "To",
+    "what": "What",
+    "code": "Meta code",
+    "noProblems": "No problem deliveries.",
+    "stuck": "stuck",
+    "error": "error",
+    "attempts": "{n} attempt(s)",
+    "confirmations": "Confirmations (30 days)",
+    "noConfirmationProblems": "No failed or escalated confirmations.",
+    "runCounts": "{m} message(s), {r} reminder(s)",
+    "privacy": "Recipients are masked and message text is never shown. Number quality and template review status live at the provider."
   }
 }
