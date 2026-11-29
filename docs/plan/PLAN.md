@@ -18,8 +18,8 @@ This plan turns the product specification into GitHub milestones and issues. It 
 | **M1 · Launch α · WhatsApp, inbox & contacts** | 2027-01-31 | 60 | A seller connects WhatsApp through Embedded Signup and the team answers customers in a shared inbox. Contacts, teams and roles, Arabic-first UI, waitlist landing page. |
 | **M2 · Launch β · Orders & confirmation** | 2027-03-07 | 22 | Store connectors, order card, confirmation engine and board, refusal risk score, address normalisation, selling in chat. |
 | **M3 · Launch γ · Campaigns, costs, analytics & billing** | 2027-04-11 | 34 | Broadcasts with cost estimate, cost meter and budget caps, owner dashboard and reports, plans with order bundle and usage meter, recipes, Messaging API. |
-| **M4 · Public launch · Mobile, landing & readiness** | 2027-05-16 | 33 | Mobile apps in the stores, full landing page with pricing, security and privacy basics, pilot with 10–20 sellers, load and security tests, go-live. |
-| **M5 · Growth 1 · Deposits, couriers & true profit** | 2027-07-11 | 44 | Deposits and payment gateways, call queue and confirmation ladder, courier integrations and scorecard, delivery rescue, true profit per order. |
+| **M4 · Public launch · Mobile, landing & readiness** | 2027-05-16 | 45 | Mobile apps in the stores, full landing page with pricing, security and privacy basics, pilot with 10–20 sellers, load and security tests, go-live. |
+| **M5 · Growth 1 · Deposits, couriers & true profit** | 2027-07-11 | 52 | Deposits and payment gateways, call queue and confirmation ladder, courier integrations and scorecard, delivery rescue, true profit per order. |
 | **M6 · Growth 2 · Automations, AI agent & campaigns** | 2027-09-05 | 35 | Visual flow builder, AI agent with dialects and order actions, advanced campaigns, inbox AI assist. |
 | **M7 · Growth 3 · Teams, developers, Gulf & mobile** | 2027-10-31 | 32 | Public API and webhooks, supervisor tools, multiple workspaces, Salla and Zid, Gulf localisation, mobile offline and dashboard. |
 | **M8 · Scale** | 2028-02-28 | 30 | Voice confirmation, shared risk network (after legal clearance), partners and white label, new channels, regional hosting, SSO. |
@@ -224,6 +224,18 @@ Target dates assume a team of 2 backend, 1–2 web, 1 mobile and 1 designer/QA w
 
 ### M4 · Public launch · Mobile, landing & readiness
 
+- **Admin A0: staff registry, platform roles and the staff CLI** — P0 · api, infra
+- **Admin A0: admin API guard: staff + 2FA + Cloudflare Access + admin session + step-up** — P0 · api, infra
+- **Admin A0: platform audit log (append-only)** — P0 · api
+- **Admin A0: admin web app at admin.trik.chat** — P0 · web, infra
+- **Admin A1: overview dashboard** — P0 · api, web
+- **Admin A1: workspaces, organizations and users: search and detail** — P0 · api, web
+- **Admin A1: account timeline and diagnostics** — P1 · api, web
+- **Admin A2: feature flags per workspace in the database** — P0 · api, web
+- **Admin A2: suspend and reactivate workspaces and users** — P0 · api, web
+- **Admin A2: account actions: sessions, verification, 2FA reset, email change, force-disconnect, limits** — P1 · api, web
+- **Admin A5: system health, failed jobs and webhook replay** — P1 · api, web, infra
+- **Admin A5: backups and release status** — P1 · api, web, infra
 - **Infra: production environment and disaster recovery** — P0 · infra
 - **Mobile: store listings and release pipeline** — P0 · mobile
 - **Arabic help and support** — P1 · landing, web
@@ -260,6 +272,14 @@ Target dates assume a team of 2 backend, 1–2 web, 1 mobile and 1 designer/QA w
 
 ### M5 · Growth 1 · Deposits, couriers & true profit
 
+- **Admin A2: deleting a workspace (two staff, 24 h delay)** — P1 · api, web
+- **Admin A3: support access grants (seller consent)** — P0 · api, web
+- **Admin A3: internal notes on accounts** — P2 · api, web
+- **Admin A3: privacy policy and terms: support access** — P0 · landing
+- **Admin A4: support sessions, view only** — P0 · api, web
+- **Admin A4: support sessions, view and act (deny-list)** — P1 · api, web
+- **Admin A4: break-glass access (no grant)** — P2 · api, web
+- **Admin A5: announcements and maintenance mode** — P2 · api, web
 - **Ad attribution** — P1 · api, web
 - **Ad spend import** — P1 · api, web
 - **Automation and AI results** — P1 · api, web
