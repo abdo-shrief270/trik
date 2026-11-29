@@ -120,24 +120,38 @@
     "unread": "unread",
     "mine": "assigned to you",
     "setupTitle": "Get ready to confirm orders",
-    "setupSub": "Four steps for this workspace.",
+    "setupSub": "What this workspace needs before it confirms orders on WhatsApp.",
     "progress": "{done} of {total} done",
     "steps": {
       "email": {
         "title": "Confirm your email",
-        "body": "Needed before you can connect a WhatsApp number."
+        "body": "Needed before you can connect a WhatsApp number.",
+        "action": "Check your email"
       },
       "whatsapp": {
         "title": "Connect your WhatsApp number",
-        "body": "The number your customers already know."
+        "body": "The number your customers already know.",
+        "action": "Connect"
       },
       "confirmation": {
         "title": "Turn on order confirmation",
-        "body": "Choose the message, the reminder and when to call."
+        "body": "Choose the message, the reminder and when to call.",
+        "action": "Set it up"
       },
       "store": {
         "title": "Connect your store",
-        "body": "Shopify and EasyOrders orders arrive by themselves."
+        "body": "Shopify and EasyOrders orders arrive by themselves.",
+        "action": "Connect a store"
+      },
+      "template": {
+        "title": "Get your confirmation message approved",
+        "body": "WhatsApp needs Meta to approve the message first. Usually minutes, sometimes a day.",
+        "action": "Add the template"
+      },
+      "team": {
+        "title": "Invite your team",
+        "body": "The people who chat with customers and confirm orders.",
+        "action": "Invite"
       }
     },
     "state": {
@@ -145,8 +159,12 @@
       "todo": "To do",
       "noAccess": "Ask an admin",
       "soon": "Coming soon",
-      "needsEmail": "Confirm your email first"
-    }
+      "needsEmail": "Confirm your email first",
+      "pending": "Waiting for Meta"
+    },
+    "optional": "optional",
+    "showSteps": "Show the steps",
+    "hideSteps": "Hide"
   },
   "settings": {
     "account": "Account",
