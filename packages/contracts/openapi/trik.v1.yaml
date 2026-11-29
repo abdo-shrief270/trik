@@ -4583,6 +4583,262 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/overview:
+    get:
+      operationId: adminOverview
+      summary: Trik at a glance
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'Sign-ups, orders and confirmations per Cairo day, active workspaces (7 and 30 days), numbers and stores connected, messages in the last 24 hours with the top failure codes, the real webhook backlog and failed jobs. Cached 5 minutes. #419. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.'
+      parameters:
+      - in: query
+        name: days
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 90
+          default: 14
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminOverview'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces:
+    get:
+      operationId: adminWorkspaces
+      summary: Find workspaces
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: '`q` matches an id, a name or slug, a member''s email, or the digits of a WhatsApp number (4 or more). Newest first. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.'
+      parameters:
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 120
+      - in: query
+        name: include_lab
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Workspaces
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminWorkspaceRow'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}:
+    get:
+      operationId: adminWorkspace
+      summary: A workspace
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'Members and roles, feature flags, the setup checklist, numbers (status, last message and webhook, failures by Meta code, backlog), stores (status, last webhook, backfill, backlog, skips and errors), orders, confirmations and the inbox, as counts. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The workspace
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspace'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/features/{feature}:
+    put:
+      operationId: adminWorkspaceFeature
+      summary: Turn a feature on or off
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.flags.manage
+      description: 'An override for this workspace over config `trik.features.*`: `true` on, `false` off, `null` back to the default. Takes effect at once (the cache is cleared). Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed` with before and after. Returns the workspace''s flags. #422.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: feature
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type:
+                  - boolean
+                  - 'null'
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+              required:
+              - enabled
+              - reason
+      responses:
+        '200':
+          description: The workspace's flags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminFeatureFlag'
+                required:
+                - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users:
+    get:
+      operationId: adminUsers
+      summary: Find users
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.users.view
+      description: '`q` matches an id, an email or a name. Newest first. #420.'
+      parameters:
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 120
+      responses:
+        '200':
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminUserRow'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/{user}:
+    get:
+      operationId: adminUser
+      summary: A user
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.users.view
+      description: 'Verification, two-step sign-in, staff role, workspaces and organizations with roles, recent sessions (device and network, never the full IP), token names and use (never a token), and the account-wide sign-in lock. Never passwords, two-step secrets or recovery codes. #420.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required` where noted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -7075,3 +7331,617 @@ components:
               $ref: '#/components/schemas/LabLoadPoint'
         required:
         - series
+    AdminFeatureFlag:
+      type: object
+      properties:
+        feature:
+          type: string
+          description: A key of config trik.features (inbox, orders, commerce, risk, …).
+        enabled:
+          type: boolean
+          description: What the workspace has now.
+        source:
+          type: string
+          enum:
+          - override
+          - lab
+          - default
+          description: '`override`: set in Trik HQ; `lab`: a System Lab workspace (every feature on); `default`: the config.'
+        default:
+          type: boolean
+          description: What the config alone says.
+        reason:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type:
+          - string
+          - 'null'
+      required:
+      - feature
+      - enabled
+      - source
+      - default
+    AdminWorkspaceRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        lab:
+          type: boolean
+        organization:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+          required:
+          - id
+          - name
+        owner_email:
+          type:
+          - string
+          - 'null'
+        members:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        numbers_active:
+          type: integer
+        stores_active:
+          type: integer
+        orders_30d:
+          type: integer
+        last_order_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_message_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - name
+      - slug
+      - lab
+      - members
+      - created_at
+      - numbers_active
+      - stores_active
+      - orders_30d
+    AdminWorkspace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        lab:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        organization:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+          required:
+          - id
+          - name
+        members:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              email:
+                type: string
+              role:
+                type: string
+              email_verified:
+                type: boolean
+              two_factor:
+                type: boolean
+              joined_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - user_id
+            - name
+            - email
+            - role
+            - email_verified
+            - two_factor
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminFeatureFlag'
+        checklist:
+          type: object
+          properties:
+            email:
+              type: boolean
+            whatsapp:
+              type: boolean
+            store:
+              type: boolean
+            confirmation:
+              type: boolean
+            team:
+              type: boolean
+          required:
+          - email
+          - whatsapp
+          - store
+          - confirmation
+          - team
+        numbers:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              provider:
+                type: string
+              status:
+                type: string
+              display_phone_number:
+                type:
+                - string
+                - 'null'
+              verified_name:
+                type:
+                - string
+                - 'null'
+              connected_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              last_message_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              last_webhook_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              sent_24h:
+                type: integer
+              failed_24h:
+                type: integer
+              failure_codes_24h:
+                type: object
+                additionalProperties:
+                  type: integer
+                description: Meta's error code → count.
+              webhook_backlog:
+                type: integer
+            required:
+            - id
+            - provider
+            - status
+            - sent_24h
+            - failed_24h
+            - failure_codes_24h
+            - webhook_backlog
+        stores:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              platform:
+                type: string
+              shop_domain:
+                type: string
+              name:
+                type:
+                - string
+                - 'null'
+              status:
+                type: string
+              installed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              uninstalled_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              last_webhook_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              backfill_status:
+                type:
+                - string
+                - 'null'
+              webhook_backlog:
+                type: integer
+              skipped_7d:
+                type: integer
+              errors_7d:
+                type: integer
+            required:
+            - id
+            - platform
+            - shop_domain
+            - status
+            - webhook_backlog
+            - skipped_7d
+            - errors_7d
+        orders:
+          type: object
+          properties:
+            total:
+              type: integer
+            last_30d:
+              type: integer
+            cod_30d:
+              type: integer
+            last_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            by_status:
+              type: object
+              additionalProperties:
+                type: integer
+          required:
+          - total
+          - last_30d
+          - cod_30d
+          - by_status
+        confirmations_30d:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Runs by outcome (or status while open).
+        confirmation:
+          type:
+          - object
+          - 'null'
+          properties:
+            enabled:
+              type: boolean
+            template_name:
+              type:
+              - string
+              - 'null'
+            number_id:
+              type:
+              - string
+              - 'null'
+        inbox:
+          type: object
+          properties:
+            open:
+              type: integer
+            total:
+              type: integer
+            last_message_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+          required:
+          - open
+          - total
+      required:
+      - id
+      - name
+      - slug
+      - lab
+      - created_at
+      - members
+      - features
+      - checklist
+      - numbers
+      - stores
+      - orders
+    AdminUserRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        email_verified:
+          type: boolean
+        two_factor:
+          type: boolean
+        workspaces:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - email
+      - email_verified
+      - two_factor
+      - workspaces
+      - created_at
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        email_verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        two_factor:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        staff_role:
+          type:
+          - string
+          - 'null'
+          description: Platform role, if this user is Trik staff.
+        workspaces:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              role:
+                type: string
+              lab:
+                type: boolean
+            required:
+            - id
+            - name
+            - role
+            - lab
+        organizations:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              role:
+                type: string
+            required:
+            - id
+            - name
+            - role
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              device:
+                type: string
+              network:
+                type:
+                - string
+                - 'null'
+                description: 'a.b.*.*: never the full address.'
+              last_active_at:
+                type: string
+                format: date-time
+            required:
+            - device
+            - last_active_at
+        tokens:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              admin:
+                type: boolean
+              last_used_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              expires_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              created_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - name
+            - admin
+          description: 'Names and use only: never a token.'
+        sign_in:
+          type: object
+          properties:
+            failed_attempts:
+              type: integer
+            locked:
+              type: boolean
+          required:
+          - failed_attempts
+          - locked
+      required:
+      - id
+      - name
+      - email
+      - two_factor
+      - workspaces
+      - organizations
+      - sessions
+      - tokens
+      - sign_in
+    AdminOverview:
+      type: object
+      properties:
+        days:
+          type: integer
+        signups:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: string
+                format: date
+              count:
+                type: integer
+            required:
+            - day
+            - count
+        orders:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: string
+                format: date
+              count:
+                type: integer
+              cod:
+                type: integer
+            required:
+            - day
+            - count
+            - cod
+        confirmations:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: string
+                format: date
+              confirmed:
+                type: integer
+              cancelled:
+                type: integer
+              escalated:
+                type: integer
+            required:
+            - day
+            - confirmed
+            - cancelled
+            - escalated
+        workspaces:
+          type: integer
+        active_7d:
+          type: integer
+        active_30d:
+          type: integer
+        numbers_active:
+          type: integer
+        stores_active:
+          type: integer
+        messages_24h:
+          type: object
+          properties:
+            sent:
+              type: integer
+            received:
+              type: integer
+            failed:
+              type: integer
+          required:
+          - sent
+          - received
+          - failed
+        failure_codes_24h:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              count:
+                type: integer
+            required:
+            - code
+            - count
+        webhook_backlog:
+          type: integer
+          description: Deliveries waiting in real (non-lab) workspaces.
+        failed_jobs_24h:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+      required:
+      - active_30d
+      - active_7d
+      - confirmations
+      - days
+      - failed_jobs_24h
+      - failure_codes_24h
+      - generated_at
+      - messages_24h
+      - numbers_active
+      - orders
+      - signups
+      - stores_active
+      - webhook_backlog
+      - workspaces

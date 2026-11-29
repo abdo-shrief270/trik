@@ -77,3 +77,19 @@ export function groupScenarios<T extends { source: string }>(scenarios: readonly
   const sources = [...new Set(scenarios.map((s) => s.source))].sort((a, b) => rank(a) - rank(b))
   return sources.map((source) => ({ source, items: scenarios.filter((s) => s.source === source) }))
 }
+
+/** Is a nav item the current page? Its own path, or a page below it (not for "/", which would match everything). */
+export function navActive(path: string, to: string): boolean {
+  return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
+}
+
+/** "12 min ago", "3 days ago", "in 2 hours", in the UI language. */
+export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
+  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { numeric: 'auto' })
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
+  }
+  return rtf.format(0, 'minute')
+}

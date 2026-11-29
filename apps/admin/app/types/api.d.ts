@@ -1721,6 +1721,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trik at a glance
+         * @description Sign-ups, orders and confirmations per Cairo day, active workspaces (7 and 30 days), numbers and stores connected, messages in the last 24 hours with the top failure codes, the real webhook backlog and failed jobs. Cached 5 minutes. #419. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.
+         */
+        get: operations["adminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find workspaces
+         * @description `q` matches an id, a name or slug, a member's email, or the digits of a WhatsApp number (4 or more). Newest first. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.
+         */
+        get: operations["adminWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace
+         * @description Members and roles, feature flags, the setup checklist, numbers (status, last message and webhook, failures by Meta code, backlog), stores (status, last webhook, backfill, backlog, skips and errors), orders, confirmations and the inbox, as counts. #420. Metadata only (ADR 0013 §4): counts, statuses and timestamps, never customer content, credentials or secrets. System Lab (sandbox) workspaces are excluded from every figure.
+         */
+        get: operations["adminWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/features/{feature}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a feature on or off
+         * @description An override for this workspace over config `trik.features.*`: `true` on, `false` off, `null` back to the default. Takes effect at once (the cache is cleared). Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed` with before and after. Returns the workspace's flags. #422.
+         */
+        put: operations["adminWorkspaceFeature"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find users
+         * @description `q` matches an id, an email or a name. Newest first. #420.
+         */
+        get: operations["adminUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A user
+         * @description Verification, two-step sign-in, staff role, workspaces and organizations with roles, recent sessions (device and network, never the full IP), token names and use (never a token), and the account-wide sign-in lock. Never passwords, two-step secrets or recovery codes. #420.
+         */
+        get: operations["adminUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2732,6 +2852,240 @@ export interface components {
         };
         LabLoadDetail: components["schemas"]["LabLoad"] & {
             series: components["schemas"]["LabLoadPoint"][];
+        };
+        AdminFeatureFlag: {
+            /** @description A key of config trik.features (inbox, orders, commerce, risk, …). */
+            feature: string;
+            /** @description What the workspace has now. */
+            enabled: boolean;
+            /**
+             * @description `override`: set in Trik HQ; `lab`: a System Lab workspace (every feature on); `default`: the config.
+             * @enum {string}
+             */
+            source: "override" | "lab" | "default";
+            /** @description What the config alone says. */
+            default: boolean;
+            reason?: string | null;
+            updated_at?: string | null;
+        };
+        AdminWorkspaceRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            lab: boolean;
+            organization?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
+            owner_email?: string | null;
+            members: number;
+            /** Format: date-time */
+            created_at: string;
+            numbers_active: number;
+            stores_active: number;
+            orders_30d: number;
+            /** Format: date-time */
+            last_order_at?: string | null;
+            /** Format: date-time */
+            last_message_at?: string | null;
+        };
+        AdminWorkspace: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            lab: boolean;
+            /** Format: date-time */
+            created_at: string;
+            organization?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
+            members: {
+                /** Format: uuid */
+                user_id: string;
+                name: string;
+                email: string;
+                role: string;
+                email_verified: boolean;
+                two_factor: boolean;
+                /** Format: date-time */
+                joined_at?: string | null;
+            }[];
+            features: components["schemas"]["AdminFeatureFlag"][];
+            checklist: {
+                email: boolean;
+                whatsapp: boolean;
+                store: boolean;
+                confirmation: boolean;
+                team: boolean;
+            };
+            numbers: {
+                /** Format: uuid */
+                id: string;
+                provider: string;
+                status: string;
+                display_phone_number?: string | null;
+                verified_name?: string | null;
+                /** Format: date-time */
+                connected_at?: string | null;
+                /** Format: date-time */
+                last_message_at?: string | null;
+                /** Format: date-time */
+                last_webhook_at?: string | null;
+                sent_24h: number;
+                failed_24h: number;
+                /** @description Meta's error code → count. */
+                failure_codes_24h: {
+                    [key: string]: number;
+                };
+                webhook_backlog: number;
+            }[];
+            stores: {
+                /** Format: uuid */
+                id: string;
+                platform: string;
+                shop_domain: string;
+                name?: string | null;
+                status: string;
+                /** Format: date-time */
+                installed_at?: string | null;
+                /** Format: date-time */
+                uninstalled_at?: string | null;
+                /** Format: date-time */
+                last_webhook_at?: string | null;
+                backfill_status?: string | null;
+                webhook_backlog: number;
+                skipped_7d: number;
+                errors_7d: number;
+            }[];
+            orders: {
+                total: number;
+                last_30d: number;
+                cod_30d: number;
+                /** Format: date-time */
+                last_at?: string | null;
+                by_status: {
+                    [key: string]: number;
+                };
+            };
+            /** @description Runs by outcome (or status while open). */
+            confirmations_30d?: {
+                [key: string]: number;
+            };
+            confirmation?: {
+                enabled?: boolean;
+                template_name?: string | null;
+                number_id?: string | null;
+            } | null;
+            inbox?: {
+                open: number;
+                total: number;
+                /** Format: date-time */
+                last_message_at?: string | null;
+            };
+        };
+        AdminUserRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            email_verified: boolean;
+            two_factor: boolean;
+            workspaces: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** Format: date-time */
+            email_verified_at?: string | null;
+            two_factor: boolean;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** @description Platform role, if this user is Trik staff. */
+            staff_role?: string | null;
+            workspaces: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                role: string;
+                lab: boolean;
+            }[];
+            organizations: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                role: string;
+            }[];
+            sessions: {
+                device: string;
+                /** @description a.b.*.*: never the full address. */
+                network?: string | null;
+                /** Format: date-time */
+                last_active_at: string;
+            }[];
+            /** @description Names and use only: never a token. */
+            tokens: {
+                name: string;
+                admin: boolean;
+                /** Format: date-time */
+                last_used_at?: string | null;
+                /** Format: date-time */
+                expires_at?: string | null;
+                /** Format: date-time */
+                created_at?: string | null;
+            }[];
+            sign_in: {
+                failed_attempts: number;
+                locked: boolean;
+            };
+        };
+        AdminOverview: {
+            days: number;
+            signups: {
+                /** Format: date */
+                day: string;
+                count: number;
+            }[];
+            orders: {
+                /** Format: date */
+                day: string;
+                count: number;
+                cod: number;
+            }[];
+            confirmations: {
+                /** Format: date */
+                day: string;
+                confirmed: number;
+                cancelled: number;
+                escalated: number;
+            }[];
+            workspaces: number;
+            active_7d: number;
+            active_30d: number;
+            numbers_active: number;
+            stores_active: number;
+            messages_24h: {
+                sent: number;
+                received: number;
+                failed: number;
+            };
+            failure_codes_24h: {
+                code: string;
+                count: number;
+            }[];
+            /** @description Deliveries waiting in real (non-lab) workspaces. */
+            webhook_backlog: number;
+            failed_jobs_24h: number;
+            /** Format: date-time */
+            generated_at: string;
         };
     };
     responses: {
@@ -6774,6 +7128,258 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    adminOverview: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminOverview"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspaces: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                q?: string;
+                include_lab?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspaces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspaceRow"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspace"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspaceFeature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean | null;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The workspace's flags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFeatureFlag"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminUsers: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUserRow"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

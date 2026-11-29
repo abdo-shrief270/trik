@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Application;
 
+use App\Support\Features\Features;
 use Illuminate\Support\Facades\DB;
 use Modules\Workspaces\Domain\OrganizationRole;
 use Modules\Workspaces\Infrastructure\Models\Organization;
@@ -49,6 +50,7 @@ final class SandboxWorkspaces
             throw new \InvalidArgumentException('Not a sandbox workspace.');
         }
         unset($this->known[$workspaceId]);
+        Features::forget($workspaceId);
     }
 
     /** A new lab workspace for a staff member, in their own "Trik Lab" organization (created on first use). */
@@ -63,6 +65,7 @@ final class SandboxWorkspaces
             $workspace = $this->create->handle($name, $ownerId, (string) $orgId);
             Workspace::query()->whereKey($workspace->id)->update(['sandbox' => true]);
             $this->known[$workspace->id] = true;
+            Features::forget($workspace->id); // a sandbox workspace has every feature: drop any cached "not sandbox"
 
             return $workspace;
         });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, toProblem } from '../../app/utils/admin'
+import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, toProblem } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -43,6 +43,21 @@ describe('system lab', () => {
     const groups = groupScenarios([{ source: 'easyorders' }, { source: 'beon' }, { source: 'whatsapp' }, { source: 'shopify' }, { source: 'whatsapp' }])
     expect(groups.map((g) => g.source)).toEqual(['whatsapp', 'shopify', 'easyorders', 'beon'])
     expect(groups[0]!.items).toHaveLength(2)
+  })
+})
+
+describe('accounts screens', () => {
+  it('marks a nav item active on its own page and the pages below it, never "/" for everything', () => {
+    expect([navActive('/workspaces', '/workspaces'), navActive('/workspaces/01a2', '/workspaces'), navActive('/workspaces-x', '/workspaces')]).toEqual([true, true, false])
+    expect([navActive('/', '/'), navActive('/users', '/')]).toEqual([true, false])
+  })
+
+  it('says how long ago, in both languages', () => {
+    const now = Date.parse('2026-11-29T12:00:00Z')
+    expect(relativeTime('2026-11-29T11:48:00Z', 'en', now)).toBe('12 minutes ago')
+    expect(relativeTime('2026-11-26T12:00:00Z', 'en', now)).toBe('3 days ago')
+    expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('٣')
   })
 })
 
