@@ -8,6 +8,15 @@
     mode: "0750"
   loop: [bin, infra/production, infra/production/postgres, infra/production/certs, infra/docker/postgres/init, infra/postgres]
 
+# backup.sh and deploy.sh write status/*.json; the API container (www-data) reads it through a read-only mount (#426).
+- name: Status directory for Trik HQ → Operations
+  ansible.builtin.file:
+    path: "{{ app_dir }}/infra/production/status"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0755"
+
 - name: Production files from the repo
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../{{ item.src }}"

@@ -32,3 +32,5 @@
       30 2 * * 0   {{ deploy_user }}  {{ app_dir }}/infra/production/backup.sh full 2>&1 | logger -t trik-backup
       30 2 * * 1-6 {{ deploy_user }}  {{ app_dir }}/infra/production/backup.sh diff 2>&1 | logger -t trik-backup
       */5 * * * *  {{ deploy_user }}  {{ app_dir }}/infra/production/backup.sh check 2>&1 | logger -t trik-backup
+      # a restore drill on the 1st of the month, recorded in status/drill.json (Trik HQ → Operations, #426)
+      15 4 1 * *   {{ deploy_user }}  {{ app_dir }}/infra/production/backup.sh drill 2>&1 | logger -t trik-backup

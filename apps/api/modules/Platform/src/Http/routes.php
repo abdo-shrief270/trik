@@ -53,6 +53,7 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         }
         // system health, failed jobs, webhook replay (#425)
         Route::get('health', [HealthController::class, 'show'])->middleware('can:platform.maintenance.manage')->name('health');
+        Route::get('operations', [HealthController::class, 'operations'])->middleware('can:platform.maintenance.manage')->name('operations');
         Route::get('failed-jobs', [HealthController::class, 'failedJobs'])->middleware('can:platform.maintenance.manage')->name('failed-jobs.index');
         foreach (['retry', 'forget'] as $action) {
             Route::post("failed-jobs/{$action}", [HealthController::class, 'failedJobsAction'])->defaults('action', $action)

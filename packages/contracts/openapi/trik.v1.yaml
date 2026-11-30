@@ -5938,6 +5938,34 @@ paths:
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /admin/operations:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminOperations
+      summary: Backups and releases
+      description: 'Last full and differential backup per repository, WAL archiving, the last restore drill, the live and previous release and the deploy history with its migrations. #426.'
+      responses:
+        '200':
+          description: The status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminOperations'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
 components:
   securitySchemes:
     bearerAuth:
@@ -9655,3 +9683,212 @@ components:
       - error
       - failed_at
       description: 'A failed job: never its serialized data (#425).'
+    AdminOperations:
+      type: object
+      properties:
+        backups:
+          type:
+          - object
+          - 'null'
+          properties:
+            checked_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            stale:
+              type: boolean
+              description: '`backup.sh check` has not written for 15 minutes: the checks stopped'
+            ok:
+              type: boolean
+            problems:
+              type: array
+              items:
+                type: string
+            wal_archive_lag_seconds:
+              type:
+              - integer
+              - 'null'
+            wal_archive_failing:
+              type: boolean
+            repos:
+              type: array
+              items:
+                type: object
+                properties:
+                  repo:
+                    type: integer
+                  kind:
+                    type: string
+                    enum:
+                    - local
+                    - offsite
+                  backups:
+                    type: integer
+                  last_full:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      seconds:
+                        type:
+                        - integer
+                        - 'null'
+                      size_bytes:
+                        type:
+                        - integer
+                        - 'null'
+                      stored_bytes:
+                        type:
+                        - integer
+                        - 'null'
+                    required:
+                    - at
+                    - seconds
+                    - size_bytes
+                    - stored_bytes
+                  last_diff:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      seconds:
+                        type:
+                        - integer
+                        - 'null'
+                      size_bytes:
+                        type:
+                        - integer
+                        - 'null'
+                      stored_bytes:
+                        type:
+                        - integer
+                        - 'null'
+                    required:
+                    - at
+                    - seconds
+                    - size_bytes
+                    - stored_bytes
+                required:
+                - repo
+                - kind
+                - backups
+                - last_full
+                - last_diff
+          required:
+          - checked_at
+          - stale
+          - ok
+          - problems
+          - wal_archive_lag_seconds
+          - wal_archive_failing
+          - repos
+          description: From `backup.sh check`; null before its first run
+        drill:
+          type:
+          - object
+          - 'null'
+          properties:
+            at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            repo:
+              type: integer
+            seconds:
+              type:
+              - integer
+              - 'null'
+            ok:
+              type: boolean
+            due:
+              type: boolean
+              description: Older than 35 days
+          required:
+          - at
+          - repo
+          - seconds
+          - ok
+          - due
+          description: The last restore drill (`backup.sh drill`); null before the first
+        release:
+          type: object
+          properties:
+            running:
+              type:
+              - string
+              - 'null'
+              description: The release this API container runs (APP_RELEASE)
+            live:
+              type:
+              - string
+              - 'null'
+              description: The last release deploy.sh put live
+            previous:
+              type:
+              - string
+              - 'null'
+            history:
+              type: array
+              description: The last 30 deploys, newest first
+              items:
+                type: object
+                properties:
+                  tag:
+                    type:
+                    - string
+                    - 'null'
+                  from:
+                    type:
+                    - string
+                    - 'null'
+                  outcome:
+                    type: string
+                    enum:
+                    - live
+                    - rolled_back
+                    - not_rolled_back
+                    - pull_failed
+                    - migration_failed
+                    - unknown
+                  at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  seconds:
+                    type:
+                    - integer
+                    - 'null'
+                  migrations:
+                    type: array
+                    items:
+                      type: string
+                required:
+                - tag
+                - from
+                - outcome
+                - at
+                - seconds
+                - migrations
+          required:
+          - running
+          - live
+          - previous
+          - history
+      required:
+      - backups
+      - drill
+      - release
+      description: Backups and releases (#426), from the status files the server's scripts write. No secrets.

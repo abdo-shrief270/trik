@@ -57,3 +57,5 @@ infra/ansible/vault.yml
 infra/ansible/inventory.ini
 infra/production/app.env
 infra/production/certs/
+# status files backup.sh and deploy.sh write on the server (#426)
+infra/production/status/
