@@ -52,7 +52,7 @@ onMounted(() => load())
         </thead>
         <tbody class="divide-y divide-line">
           <tr v-for="u in items" :key="u.id" class="hover:bg-paper">
-            <td class="px-4 py-3"><NuxtLink :to="`/users/${u.id}`" class="font-medium text-indigo-strong hover:underline">{{ u.name }}</NuxtLink></td>
+            <td class="px-4 py-3"><NuxtLink :to="`/users/${u.id}`" class="font-medium text-indigo-strong hover:underline">{{ u.name }}</NuxtLink> <UiBadge v-if="u.suspended" tone="danger">{{ t('actions.suspended') }}</UiBadge></td>
             <td class="px-4 py-3" dir="ltr">{{ u.email }}</td>
             <td class="px-4 py-3">
               <UiBadge :tone="u.email_verified ? 'success' : 'warning'">{{ u.email_verified ? t('users.verified') : t('users.unverified') }}</UiBadge>

@@ -33,6 +33,22 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('workspaces/{workspace}/diagnostics', [AccountsController::class, 'diagnostics'])->middleware('can:platform.diagnostics.view')->name('workspaces.diagnostics');
         Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
             ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
+        // control (#423, #424): a reason, a fresh code, audited
+        // (one literal route per action: routes are keyed by method and path, so "{action}" twice would overwrite)
+        foreach (['suspend', 'reactivate'] as $action) {
+            Route::post("workspaces/{workspace}/{$action}", [AccountsController::class, 'workspaceAction'])->defaults('action', $action)
+                ->middleware(['can:platform.accounts.suspend', 'platform.step-up'])->name("workspaces.{$action}");
+            Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
+                ->middleware(['can:platform.accounts.suspend', 'platform.step-up'])->name("users.{$action}");
+        }
+        foreach (['numbers', 'stores'] as $kind) {
+            Route::post("workspaces/{workspace}/{$kind}/{id}/disconnect", [AccountsController::class, 'disconnect'])->defaults('kind', $kind)
+                ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("workspaces.{$kind}.disconnect");
+        }
+        foreach (['revoke-sessions', 'resend-verification', 'reset-two-factor', 'change-email'] as $action) {
+            Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
+                ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
+        }
         Route::get('users', [AccountsController::class, 'users'])->middleware('can:platform.users.view')->name('users.index');
         Route::get('users/{user}', [AccountsController::class, 'user'])->middleware('can:platform.users.view')->name('users.show');
 

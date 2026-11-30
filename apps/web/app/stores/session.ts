@@ -15,6 +15,8 @@ export const useSessionStore = defineStore('session', {
     organizations: [] as Organization[],
     workspaceId: null as string | null,
     loaded: false,
+    /** Trik suspended the current workspace (#423): the API answers 423 `workspace-suspended`. */
+    suspended: false,
   }),
 
   getters: {
@@ -83,6 +85,7 @@ export const useSessionStore = defineStore('session', {
     },
 
     selectWorkspace(id: string): void {
+      this.suspended = false // learnt again from the next response
       this.workspaceId = id
       localStorage.setItem(WORKSPACE_KEY, id)
     },

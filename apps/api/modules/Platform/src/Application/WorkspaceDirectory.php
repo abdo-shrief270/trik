@@ -31,7 +31,7 @@ final class WorkspaceDirectory
         $q = $q !== null ? trim($q) : '';
         $query = DB::table('workspaces as w')
             ->leftJoin('workspaces_organizations as o', 'o.id', '=', 'w.organization_id')
-            ->select('w.id', 'w.name', 'w.slug', 'w.sandbox', 'w.created_at', 'o.id as organization_id', 'o.name as organization_name')
+            ->select('w.id', 'w.name', 'w.slug', 'w.sandbox', 'w.suspended_at', 'w.created_at', 'o.id as organization_id', 'o.name as organization_name')
             ->selectSub(
                 DB::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
                     ->whereColumn('m.workspace_id', 'w.id')->where('m.role', 'owner')->orderBy('m.created_at')->limit(1)->select('u.email'),
@@ -94,6 +94,7 @@ final class WorkspaceDirectory
             'name' => (string) $r->name,
             'slug' => (string) $r->slug,
             'lab' => (bool) $r->sandbox,
+            'suspended' => $r->suspended_at !== null,
             'organization' => $r->organization_id !== null ? ['id' => (string) $r->organization_id, 'name' => (string) $r->organization_name] : null,
             'owner_email' => $r->owner_email !== null ? (string) $r->owner_email : null,
             'members' => (int) $r->members,
@@ -115,7 +116,7 @@ final class WorkspaceDirectory
     public function find(string $id): ?array
     {
         $w = DB::table('workspaces as w')->leftJoin('workspaces_organizations as o', 'o.id', '=', 'w.organization_id')
-            ->where('w.id', $id)->first(['w.id', 'w.name', 'w.slug', 'w.sandbox', 'w.created_at', 'o.id as organization_id', 'o.name as organization_name']);
+            ->where('w.id', $id)->first(['w.id', 'w.name', 'w.slug', 'w.sandbox', 'w.suspended_at', 'w.suspended_reason', 'w.created_at', 'o.id as organization_id', 'o.name as organization_name']);
         if ($w === null) {
             return null;
         }
@@ -151,6 +152,8 @@ final class WorkspaceDirectory
             'name' => (string) $w->name,
             'slug' => (string) $w->slug,
             'lab' => (bool) $w->sandbox,
+            'suspended_at' => self::iso($w->suspended_at),
+            'suspended_reason' => $w->suspended_reason !== null ? (string) $w->suspended_reason : null,
             'created_at' => self::utc($w->created_at),
             'organization' => $w->organization_id !== null ? ['id' => (string) $w->organization_id, 'name' => (string) $w->organization_name] : null,
             'members' => $members,

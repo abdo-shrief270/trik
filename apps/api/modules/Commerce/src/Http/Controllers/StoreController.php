@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Application\EasyOrders\EasyOrdersInstall;
 use Modules\Commerce\Application\Jobs\BackfillShopifyOrders;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
@@ -74,13 +75,9 @@ final class StoreController
     }
 
     /** Drops the token and stops routing the shop's webhooks here. The app stays in the store until removed there. */
-    public function destroy(string $store): Response
+    public function destroy(string $store, DisconnectStore $disconnect): Response
     {
-        $model = $this->find($store);
-
-        if ($model->status === StoreStatus::Active) {
-            $model->update(['status' => StoreStatus::Disconnected, 'access_token' => null, 'uninstalled_at' => now()]);
-        }
+        $disconnect->handle($this->find($store)->id); // the same path as Trik support's force-disconnect
 
         return response()->noContent();
     }

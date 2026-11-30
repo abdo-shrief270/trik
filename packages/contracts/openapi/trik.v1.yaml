@@ -4911,6 +4911,568 @@ paths:
           description: '`admin-session-expired`.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/suspend:
+    post:
+      operationId: adminWorkspaceSuspend
+      summary: Suspend a workspace
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.suspend
+      description: 'Its routes answer 423 `workspace-suspended` (the seller app shows a banner); nothing is sent from it (replies, confirmations and broadcasts fail with `workspace-suspended`); confirmation runs wait; incoming messages are still stored. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspace'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/workspaces/{workspace}/reactivate:
+    post:
+      operationId: adminWorkspaceReactivate
+      summary: Reactivate a workspace
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.suspend
+      description: 'Undoes a suspension; waiting confirmation runs continue. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspace'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/workspaces/{workspace}/numbers/{id}/disconnect:
+    post:
+      operationId: adminNumberDisconnect
+      summary: Force-disconnect a WhatsApp number
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'The seller''s own disconnect: sending and receiving stop at once, credentials and the webhook secret are wiped; conversations stay. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspace'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/workspaces/{workspace}/stores/{id}/disconnect:
+    post:
+      operationId: adminStoreDisconnect
+      summary: Force-disconnect a store
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'The seller''s own disconnect: the token is dropped and the store''s webhooks are no longer routed here. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspace'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/users/{user}/suspend:
+    post:
+      operationId: adminUserSuspend
+      summary: Suspend a user
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.suspend
+      description: 'Signs them out everywhere (every token and session) and refuses sign-in with `account-suspended` (after a correct password only), including staff sign-in. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
+  /admin/users/{user}/reactivate:
+    post:
+      operationId: adminUserReactivate
+      summary: Reactivate a user
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.suspend
+      description: 'Undoes a suspension. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
+  /admin/users/{user}/revoke-sessions:
+    post:
+      operationId: adminUserRevokeSessions
+      summary: Sign a user out everywhere
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'Deletes every token (admin ones too) and web session. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                  result:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      revoked:
+                        type: integer
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
+  /admin/users/{user}/resend-verification:
+    post:
+      operationId: adminUserResendVerification
+      summary: Resend the verification email
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'Sent from the queue; nothing is sent when the email is already verified (`sent: false`). Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                  result:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      sent:
+                        type: boolean
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/users/{user}/reset-two-factor:
+    post:
+      operationId: adminUserResetTwoFactor
+      summary: Reset two-step sign-in
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'Only after the runbook''s identity checks (a code to the account''s email and a WhatsApp code), both confirmed here. Turns 2FA off, signs the user out everywhere, and emails them. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+                identity_checks:
+                  type: object
+                  properties:
+                    email_code:
+                      type: boolean
+                    whatsapp_code:
+                      type: boolean
+                  required:
+                  - email_code
+                  - whatsapp_code
+              required:
+              - reason
+              - identity_checks
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
+  /admin/users/{user}/change-email:
+    post:
+      operationId: adminUserChangeEmail
+      summary: Change a user's email
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.accounts.manage
+      description: 'The new address is unverified until its link is used; the old address is told. 422 if another account has it. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+              required:
+              - reason
+              - email
+      responses:
+        '200':
+          description: 'Done: the updated account'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code.'
+        '403':
+          description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
 components:
   securitySchemes:
     bearerAuth:
@@ -7485,16 +8047,19 @@ components:
           - string
           - 'null'
           format: date-time
+        suspended:
+          type: boolean
       required:
+      - created_at
       - id
-      - name
-      - slug
       - lab
       - members
-      - created_at
+      - name
       - numbers_active
-      - stores_active
       - orders_30d
+      - slug
+      - stores_active
+      - suspended
     AdminWorkspace:
       type: object
       properties:
@@ -7739,6 +8304,15 @@ components:
           required:
           - open
           - total
+        suspended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspended_reason:
+          type:
+          - string
+          - 'null'
       required:
       - id
       - name
@@ -7770,14 +8344,17 @@ components:
         created_at:
           type: string
           format: date-time
+        suspended:
+          type: boolean
       required:
-      - id
-      - name
+      - created_at
       - email
       - email_verified
+      - id
+      - name
+      - suspended
       - two_factor
       - workspaces
-      - created_at
     AdminUser:
       type: object
       properties:
@@ -7896,6 +8473,15 @@ components:
           required:
           - failed_attempts
           - locked
+        suspended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suspended_reason:
+          type:
+          - string
+          - 'null'
       required:
       - id
       - name

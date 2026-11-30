@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, problemMessageKey, signInFailureKey, toProblem } from '../../app/utils/problem'
+import { ApiError, isSuspension, problemMessageKey, signInFailureKey, toProblem } from '../../app/utils/problem'
 
 describe('toProblem', () => {
   it('reads RFC 9457 problem+json from the API', () => {
@@ -46,5 +46,14 @@ describe('ApiError', () => {
     const e = new ApiError({ status: 422, code: 'validation-failed', errors: { name: ['Required', 'Also'] } })
     expect([e.status, e.code, e.field('name'), e.field('email')]).toEqual([422, 'validation-failed', 'Required', undefined])
     expect(e).toBeInstanceOf(Error)
+  })
+})
+
+describe('workspace suspension (#423)', () => {
+  it('recognises only Trik suspending the workspace', () => {
+    expect(isSuspension(423, { code: 'workspace-suspended' })).toBe(true)
+    expect(isSuspension(423, { code: 'locked' })).toBe(false)
+    expect(isSuspension(403, { code: 'workspace-suspended' })).toBe(false)
+    expect(isSuspension(423, null)).toBe(false)
   })
 })

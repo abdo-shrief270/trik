@@ -499,16 +499,32 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 # viewing and flags (#419, #420, #422)
                 ("GET", "/v1/admin/overview"), ("GET", "/v1/admin/workspaces"), ("GET", f"/v1/admin/workspaces/{A['ws']}"),
                 ("PUT", f"/v1/admin/workspaces/{A['ws']}/features/commerce"), ("GET", "/v1/admin/users"), ("GET", f"/v1/admin/users/{A['id']}"),
-                ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics")]
+                ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics"),
+                # control (#423, #424)
+                ("POST", f"/v1/admin/workspaces/{A['ws']}/suspend"), ("POST", f"/v1/admin/workspaces/{A['ws']}/reactivate"),
+                ("POST", f"/v1/admin/workspaces/{A['ws']}/numbers/{uuid.uuid4()}/disconnect"), ("POST", f"/v1/admin/workspaces/{A['ws']}/stores/{uuid.uuid4()}/disconnect"),
+                ("POST", f"/v1/admin/users/{A['id']}/suspend"), ("POST", f"/v1/admin/users/{A['id']}/reactivate"),
+                ("POST", f"/v1/admin/users/{A['id']}/revoke-sessions"), ("POST", f"/v1/admin/users/{A['id']}/resend-verification"),
+                ("POST", f"/v1/admin/users/{A['id']}/reset-two-factor"), ("POST", f"/v1/admin/users/{A['id']}/change-email")]
+def patient(m, path, token=None, ws=None, body=None):
+    """The probe makes more calls per minute than the global API limit (120/IP) allows: wait it out, then retry."""
+    for _ in range(3):
+        r = call(m, path, token, ws, body)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+    return r
+
+
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
-    statuses = {f"{m} {path}": call(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
+    statuses = {f"{m} {path}": patient(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)
 # System Lab fence: sellers can't pick the lab provider
 r = call("POST", "/v1/whatsapp/numbers", A["token"], A["ws"], {"provider": "lab", "external_id": f"lab-{uuid.uuid4().hex[:6]}", "credentials": {}})
 check("a seller cannot connect a number on the System Lab's provider", r.status_code == 422, f"{r.status_code} {r.text[:160]}")
-r = call("POST", "/v1/admin/session", body={"email": A["email"], "password": "Probe-pass-123", "code": "123456"})
+r = patient("POST", "/v1/admin/session", body={"email": A["email"], "password": "Probe-pass-123", "code": "123456"})
 check("a seller's real password at admin sign-in gets the same 422 as anything else", r.status_code == 422 and "invalid-credentials" in r.text, f"{r.status_code} {r.text[:120]}")
-r = call("POST", "/v1/admin/session", body={"email": "nobody@probe.test", "password": "x", "code": "123456"})
+r = patient("POST", "/v1/admin/session", body={"email": "nobody@probe.test", "password": "x", "code": "123456"})
 check("admin sign-in doesn't reveal whether an account exists", r.status_code == 422 and "invalid-credentials" in r.text, r.status_code)
 
 # ---------------- transport and browser

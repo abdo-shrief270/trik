@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Tenancy\TenantContext;
+use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Contracts\Container\Container;
 use InvalidArgumentException;
 use Modules\WhatsApp\Application\Contracts\WebhookAdapter;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\Workspaces\Application\SandboxWorkspaces;
 
@@ -68,6 +70,10 @@ final class ProviderRegistry
 
         if ($provider === Provider::Lab ? ! $sandbox : ($sandbox && $provider !== Provider::Fake)) {
             throw new InvalidArgumentException("Provider {$provider->value} isn't allowed in this workspace.");
+        }
+        // suspended by Trik staff (#423): a permanent failure for whatever was about to be sent
+        if ($workspace !== null && WorkspaceStatus::suspended($workspace)) {
+            throw new ProviderRequestFailed('This workspace is suspended by Trik.', false, null, 'workspace-suspended');
         }
     }
 

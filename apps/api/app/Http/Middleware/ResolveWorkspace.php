@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\WorkspaceMembership;
+use App\Support\Workspaces\WorkspaceStatus;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -37,6 +38,11 @@ final class ResolveWorkspace
 
         if ($user === null || ! $this->membership->isMember($workspaceId, (string) $user->getAuthIdentifier())) {
             throw Problem::forbidden('not-a-member', 'You are not a member of this workspace.');
+        }
+
+        // suspended by Trik staff (#423): the seller app shows a banner with how to reach support
+        if (WorkspaceStatus::suspended($workspaceId)) {
+            throw Problem::make(423, 'workspace-suspended', 'This workspace is suspended. Contact Trik support on WhatsApp.');
         }
 
         return $this->context->run($workspaceId, fn (): Response => $next($request));

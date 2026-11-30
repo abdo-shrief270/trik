@@ -6,11 +6,16 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
+use Modules\Identity\Infrastructure\Notifications\AccountNotice;
+use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Tests\TestCase;
@@ -229,5 +234,105 @@ describe('timeline and diagnostics (#421)', function (): void {
         paAs($finance)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}/timeline")->assertOk();
         paAs($finance)->getJson("/v1/admin/workspaces/{$this->seller['workspace']}/diagnostics")->assertForbidden();
         paAs($this->admin)->getJson('/v1/admin/workspaces/'.Str::uuid().'/diagnostics')->assertNotFound();
+    });
+});
+
+describe('control (#423, #424)', function (): void {
+    it('suspends a workspace: its routes answer 423, nothing is sent, incoming messages are still stored; reactivating undoes it', function (): void {
+        $ws = $this->seller['workspace'];
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", [])->assertUnprocessable(); // a reason is required
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'Meta spam complaints #2291'])
+            ->assertOk()->assertJsonPath('data.suspended_reason', 'Meta spam complaints #2291');
+
+        asSeller($this->seller)->getJson('/v1/inbox/conversations')->assertStatus(423)->assertJsonPath('code', 'workspace-suspended');
+        expect(fn () => inWs($ws, fn () => app(ProviderRegistry::class)->for($this->number->toConnected())))
+            ->toThrow(ProviderRequestFailed::class, 'suspended');
+        deliver($this->number, customerWrites(text: 'لسه مستني', id: 'wamid.A2')); // inbound keeps working
+        expect(inWs($ws, fn () => DB::table('whatsapp_messages')->where('direction', 'in')->count()))->toBe(2);
+
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/reactivate", ['reason' => 'resolved with Meta'])->assertOk()->assertJsonPath('data.suspended_at', null);
+        asSeller($this->seller)->getJson('/v1/inbox/conversations')->assertOk();
+        expect(DB::table('platform_audit_events')->whereIn('action', ['workspace.suspended', 'workspace.reactivated'])->pluck('reason')->sort()->values()->all())
+            ->toBe(['Meta spam complaints #2291', 'resolved with Meta']);
+    });
+
+    it('suspends a user: signed out everywhere, sign-in refused; reactivating lets them back', function (): void {
+        $user = $this->seller['user'];
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/suspend", ['reason' => 'chargeback fraud'])->assertOk()->assertJsonPath('data.suspended_reason', 'chargeback fraud');
+
+        asSeller($this->seller)->getJson('/v1/auth/me')->assertUnauthorized(); // the token is gone
+        app('auth')->forgetGuards();
+        test()->flushHeaders()->postJson('/v1/auth/login', ['email' => $user->email, 'password' => 'password', 'device_name' => 'phone'])
+            ->assertForbidden()->assertJsonPath('code', 'account-suspended');
+        app('auth')->forgetGuards();
+        test()->flushHeaders()->postJson('/v1/auth/login', ['email' => $user->email, 'password' => 'wrong-password', 'device_name' => 'phone'])
+            ->assertUnprocessable(); // a wrong password still says nothing about suspension
+
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/reactivate", ['reason' => 'cleared'])->assertOk();
+        app('auth')->forgetGuards();
+        test()->flushHeaders()->postJson('/v1/auth/login', ['email' => $user->email, 'password' => 'password', 'device_name' => 'phone'])->assertSuccessful();
+    });
+
+    it('signs a user out everywhere, resends verification, resets 2FA only after both identity checks, changes the email', function (): void {
+        Notification::fake();
+        $user = $this->seller['user'];
+        $revoked = paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/revoke-sessions", ['reason' => 'lost phone'])->assertOk()->json('result.revoked');
+        expect($revoked)->toBeGreaterThanOrEqual(1);
+        asSeller($this->seller)->getJson('/v1/auth/me')->assertUnauthorized();
+
+        $user->forceFill(['email_verified_at' => null])->save();
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/resend-verification", ['reason' => 'never got it'])->assertOk()->assertJsonPath('result.sent', true);
+        Notification::assertSentTo($user, QueuedVerifyEmail::class);
+
+        $user->forceFill(['two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => ['a']])->save();
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/reset-two-factor", ['reason' => 'new phone', 'identity_checks' => ['email_code' => true, 'whatsapp_code' => false]])
+            ->assertUnprocessable()->assertJsonValidationErrors('identity_checks');
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/reset-two-factor", ['reason' => 'new phone', 'identity_checks' => ['email_code' => true, 'whatsapp_code' => true]])
+            ->assertOk()->assertJsonPath('data.two_factor', false);
+        Notification::assertSentTo($user, AccountNotice::class, fn (AccountNotice $n) => $n->kind === 'two_factor_reset');
+
+        $old = $user->email;
+        $other = ownerWithWorkspace('Nour');
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/change-email", ['reason' => 'typo', 'email' => $other['user']->email])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/change-email", ['reason' => 'typo at sign-up', 'email' => 'Laila.Store@Example.com'])
+            ->assertOk()->assertJsonPath('data.email', 'laila.store@example.com')->assertJsonPath('data.email_verified_at', null);
+        Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $channels, object $notifiable) => $notifiable->routes['mail'] === $old);
+        expect(json_decode((string) DB::table('platform_audit_events')->where('action', 'user.email_changed')->value('data'), true))
+            ->toMatchArray(['from' => $old, 'to' => 'laila.store@example.com']);
+    });
+
+    it('force-disconnects a number or a store through the seller\'s own code paths', function (): void {
+        $ws = $this->seller['workspace'];
+        $store = inWs($ws, fn () => Store::query()->create([
+            'platform' => Platform::Shopify, 'shop_domain' => 'laila.myshopify.com', 'access_token' => 'shpat_x',
+            'scopes' => 'read_orders', 'status' => StoreStatus::Active, 'installed_at' => now(),
+        ]));
+        $d = paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/numbers/{$this->number->id}/disconnect", ['reason' => 'banned by Meta'])->assertOk()->json('data');
+        expect($d['numbers'][0]['status'])->toBe('disconnected');
+        $d = paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/stores/{$store->id}/disconnect", ['reason' => 'seller asked'])->assertOk()->json('data');
+        expect($d['stores'][0]['status'])->toBe('disconnected')
+            ->and(inWs($ws, fn () => $store->fresh()->access_token))->toBeNull();
+
+        // another workspace's number can't be reached through this one
+        $other = ownerWithWorkspace('Nour');
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$other['workspace']}/numbers/{$this->number->id}/disconnect", ['reason' => 'x x x'])->assertNotFound();
+    });
+
+    it('guards who can do what: permissions, a fresh code, never your own account, staff only by the owner', function (): void {
+        $ws = $this->seller['workspace'];
+        $support = paSignIn(paUser(PlatformRole::Support));
+        paAs($support)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'x x x'])->assertForbidden();
+        paAs($support)->postJson("/v1/admin/users/{$this->seller['user']->id}/revoke-sessions", ['reason' => 'x x x'])->assertForbidden();
+
+        paAs($this->admin)->postJson("/v1/admin/users/{$this->staff['user']->id}/suspend", ['reason' => 'x x x'])->assertStatus(409)->assertJsonPath('code', 'own-account');
+        $otherStaff = paUser(PlatformRole::Engineer);
+        paAs($this->admin)->postJson("/v1/admin/users/{$otherStaff['user']->id}/revoke-sessions", ['reason' => 'x x x'])
+            ->assertForbidden()->assertJsonPath('code', 'staff-account');
+        $owner = paSignIn(paUser(PlatformRole::Owner));
+        paAs($owner)->postJson("/v1/admin/users/{$otherStaff['user']->id}/revoke-sessions", ['reason' => 'left the company'])->assertOk();
+
+        $this->travel(11)->minutes();
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'x x x'])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
     });
 });

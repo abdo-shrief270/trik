@@ -18,6 +18,37 @@ onMounted(async () => {
   }
 })
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : 'â€“')
+type Dialog = { title: string; description: string; danger?: boolean; fields?: { confirmText?: string; email?: boolean; identityChecks?: boolean }; run: (input: { reason: string; email?: string; identity_checks?: { email_code: boolean; whatsapp_code: boolean } }) => Promise<void> }
+const dialog = ref<Dialog | null>(null)
+const api = useAdminApi()
+const notice = ref<string | null>(null)
+type Action = 'suspend' | 'reactivate' | 'revoke-sessions' | 'resend-verification' | 'reset-two-factor' | 'change-email'
+const isSelf = computed(() => user.value?.id === session.staff.value?.id)
+
+function act(action: Action) {
+  const u = user.value!
+  dialog.value = {
+    title: t(`actions.user.${action}`),
+    description: t(`actions.user.${action}Hint`, { email: u.email }),
+    danger: ['suspend', 'reset-two-factor', 'change-email'].includes(action),
+    fields: action === 'suspend' ? { confirmText: u.email } : action === 'change-email' ? { email: true } : action === 'reset-two-factor' ? { identityChecks: true } : undefined,
+    run: async (input) => {
+      const args = { params: { path: { user: u.id } }, body: input }
+      const res = await adminCall(() => {
+        switch (action) {
+          case 'suspend': return api.POST('/admin/users/{user}/suspend', args)
+          case 'reactivate': return api.POST('/admin/users/{user}/reactivate', args)
+          case 'revoke-sessions': return api.POST('/admin/users/{user}/revoke-sessions', args)
+          case 'resend-verification': return api.POST('/admin/users/{user}/resend-verification', args)
+          case 'reset-two-factor': return api.POST('/admin/users/{user}/reset-two-factor', { ...args, body: { reason: input.reason, identity_checks: input.identity_checks! } })
+          default: return api.POST('/admin/users/{user}/change-email', { ...args, body: { reason: input.reason, email: input.email! } })
+        }
+      })
+      user.value = res.data
+      notice.value = t(`actions.user.${action}Done`)
+    },
+  }
+}
 </script>
 
 <template>
@@ -30,7 +61,22 @@ const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : 'â
       <div class="mt-3 flex flex-wrap items-center gap-3">
         <h1 class="font-display text-3xl font-bold">{{ user.name }}</h1>
         <UiBadge v-if="user.staff_role" tone="danger">{{ t('users.staff', { role: t(`roles.${user.staff_role}`) }) }}</UiBadge>
+        <UiBadge v-if="user.suspended_at" tone="danger">{{ t('actions.suspended') }}</UiBadge>
       </div>
+      <p v-if="user.suspended_at" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm text-danger">{{ t('actions.suspendedSince', { when: ago(user.suspended_at), reason: user.suspended_reason ?? '' }) }}</p>
+      <div v-if="!isSelf && (session.can('platform.accounts.suspend') || session.can('platform.accounts.manage'))" class="mt-4 flex flex-wrap gap-2">
+        <template v-if="session.can('platform.accounts.manage')">
+          <UiButton size="sm" variant="secondary" @click="act('revoke-sessions')">{{ t('actions.user.revoke-sessions') }}</UiButton>
+          <UiButton v-if="!user.email_verified_at" size="sm" variant="secondary" @click="act('resend-verification')">{{ t('actions.user.resend-verification') }}</UiButton>
+          <UiButton v-if="user.two_factor" size="sm" variant="secondary" @click="act('reset-two-factor')">{{ t('actions.user.reset-two-factor') }}</UiButton>
+          <UiButton size="sm" variant="secondary" @click="act('change-email')">{{ t('actions.user.change-email') }}</UiButton>
+        </template>
+        <template v-if="session.can('platform.accounts.suspend')">
+          <UiButton v-if="!user.suspended_at" size="sm" variant="danger" @click="act('suspend')">{{ t('actions.user.suspend') }}</UiButton>
+          <UiButton v-else size="sm" variant="secondary" @click="act('reactivate')">{{ t('actions.user.reactivate') }}</UiButton>
+        </template>
+      </div>
+      <p v-if="notice" role="status" class="mt-2 text-sm text-success">{{ notice }}</p>
       <p class="mt-1 text-sm text-muted" dir="ltr">{{ user.email }} Â· {{ user.id }}</p>
 
       <dl class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -63,5 +109,6 @@ const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : 'â
         </section>
       </div>
     </template>
+    <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
   </div>
 </template>

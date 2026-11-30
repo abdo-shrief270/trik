@@ -23,7 +23,8 @@ final class TickCommand extends Command
     public function handle(TenantContext $tenant): int
     {
         $due = DB::connection('owner')->select(
-            "select id, workspace_id from confirmation_runs where status in ('pending', 'sent') and next_action_at <= now() order by next_action_at limit ?",
+            // suspended workspaces (#423) are skipped: their runs wait, and resume when Trik reactivates them
+            "select r.id, r.workspace_id from confirmation_runs r join workspaces w on w.id = r.workspace_id and w.suspended_at is null where r.status in ('pending', 'sent') and r.next_action_at <= now() order by r.next_action_at limit ?",
             [(int) $this->option('limit')],
         );
 
