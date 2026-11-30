@@ -511,6 +511,8 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/approve"), ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/cancel"),
                 # system health, failed jobs, replay (#425)
                 ("GET", "/v1/admin/health"), ("GET", "/v1/admin/operations"),
+                # the status page's incidents (#440)
+                ("GET", "/v1/admin/status/incidents"), ("POST", "/v1/admin/status/incidents"), ("POST", f"/v1/admin/status/incidents/{uuid.uuid4()}/updates"),
                 # announcements and maintenance mode (#434)
                 ("GET", "/v1/admin/announcements"), ("POST", "/v1/admin/announcements"), ("POST", f"/v1/admin/announcements/{uuid.uuid4()}/end"),
                 ("GET", "/v1/admin/maintenance"), ("PUT", "/v1/admin/maintenance"), ("GET", "/v1/admin/failed-jobs"), ("POST", "/v1/admin/failed-jobs/retry"),
@@ -528,6 +530,11 @@ def patient(m, path, token=None, ws=None, body=None):
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": patient(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)
+# the public status (#440): anyone can read it; it names no host, email or error
+r = call("GET", "/v1/status")
+body = r.text.lower()
+check("the public status answers signed out, cacheable", r.status_code == 200 and "max-age=30" in r.headers.get("Cache-Control", ""), r.status_code)
+check("the public status shows no internals", not any(x in body for x in ("@", "exception", "sqlstate", "127.0.0.1", "redis", "postgres", "trik_app")), body[:200])
 # System Lab fence: sellers can't pick the lab provider
 r = call("POST", "/v1/whatsapp/numbers", A["token"], A["ws"], {"provider": "lab", "external_id": f"lab-{uuid.uuid4().hex[:6]}", "credentials": {}})
 check("a seller cannot connect a number on the System Lab's provider", r.status_code == 422, f"{r.status_code} {r.text[:160]}")

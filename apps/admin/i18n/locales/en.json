@@ -21,7 +21,8 @@
     "deletions": "Deletions",
     "health": "Health",
     "operations": "Operations",
-    "announcements": "Announcements"
+    "announcements": "Announcements",
+    "status": "Status page"
   },
   "roles": {
     "owner": "Owner",
@@ -530,5 +531,62 @@
     "window": "{from} → {to}",
     "untilEnded": "until ended",
     "none": "No announcements yet."
+  },
+  "st": {
+    "sub": "What the public status page shows, and the incidents and maintenance you publish there.",
+    "signals": "What the signals say now",
+    "signalsHint": "Computed from the system (lab workspaces excluded), before any incident you publish. The website, web app and API are checked by the status page itself, from outside.",
+    "publish": "Publish an incident or maintenance",
+    "kind": "Kind",
+    "k": {
+      "incident": "Incident",
+      "maintenance": "Planned maintenance"
+    },
+    "impact": "Impact",
+    "i": {
+      "none": "No impact",
+      "minor": "Minor (degraded)",
+      "major": "Major (outage)",
+      "critical": "Critical (outage)"
+    },
+    "components": "Affected",
+    "titleAr": "Title (Arabic)",
+    "titleEn": "Title (English)",
+    "bodyAr": "First update (Arabic)",
+    "bodyEn": "First update (English)",
+    "from": "From",
+    "to": "To",
+    "publishBtn": "Publish",
+    "update": "Post an update",
+    "newStatus": "Status",
+    "sameImpact": "Unchanged",
+    "post": "Post",
+    "window": "{from} → {to}",
+    "none": "Nothing published yet.",
+    "c": {
+      "website": "Website",
+      "web_app": "Web app",
+      "api": "API",
+      "whatsapp_receiving": "WhatsApp: receiving",
+      "whatsapp_sending": "WhatsApp: sending",
+      "store_sync": "Store sync",
+      "realtime": "Real-time updates",
+      "email": "Email"
+    },
+    "s": {
+      "operational": "Operational",
+      "maintenance": "Maintenance",
+      "degraded": "Degraded",
+      "outage": "Outage"
+    },
+    "st": {
+      "investigating": "Investigating",
+      "identified": "Identified",
+      "monitoring": "Monitoring",
+      "resolved": "Resolved",
+      "scheduled": "Scheduled",
+      "in_progress": "In progress",
+      "completed": "Completed"
+    }
   }
 }

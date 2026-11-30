@@ -48,6 +48,7 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         $router->aliasMiddleware('platform.audit', AuditAdminRequest::class);
 
         Gate::before(fn (?Authenticatable $user, string $ability) => app(PlatformGate::class)->before($ability));
+        RateLimiter::for('status', fn (Request $request) => Limit::perMinute(60)->by('status:'.$request->ip()));
         RateLimiter::for('platform-sign-in', fn (Request $request) => Limit::perMinute(10)->by('platform-sign-in:'.$request->ip()));
 
         // An admin token works only on /v1/admin; anywhere else it doesn't authenticate at all.

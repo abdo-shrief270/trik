@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Platform\Http\Controllers;
+
+use App\Support\Http\Problem;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Modules\Platform\Application\StatusPage;
+
+/** The status page's data (#440): public `GET /v1/status`, and incidents and maintenance for staff. */
+final class StatusController
+{
+    /** Public, no sign-in: read by the status Worker every minute. Cached 30 s here and by anyone in between. */
+    public function show(StatusPage $status): JsonResponse
+    {
+        return response()->json(['data' => $status->public()])
+            ->header('Cache-Control', 'public, max-age=30');
+    }
+
+    public function index(StatusPage $status): JsonResponse
+    {
+        return response()->json(['data' => $status->recent(), 'computed' => $status->computed()]);
+    }
+
+    public function store(Request $request, StatusPage $status): JsonResponse
+    {
+        $in = $request->validate([
+            'kind' => ['required', 'in:incident,maintenance'],
+            'status' => ['required', Rule::in([...StatusPage::INCIDENT_STATUSES, ...StatusPage::MAINTENANCE_STATUSES])],
+            'impact' => ['required', 'in:none,minor,major,critical'],
+            'components' => ['required', 'array', 'min:1'],
+            'components.*' => ['required', Rule::in(StatusPage::COMPONENTS), 'distinct'],
+            'title_ar' => ['required', 'string', 'min:3', 'max:200'],
+            'title_en' => ['required', 'string', 'min:3', 'max:200'],
+            'body_ar' => ['required', 'string', 'min:3', 'max:2000'],
+            'body_en' => ['required', 'string', 'min:3', 'max:2000'],
+            'scheduled_start' => ['nullable', 'date'],
+            'scheduled_end' => ['nullable', 'date'],
+        ]);
+
+        /** @var array{kind: string, status: string, impact: string, components: list<string>, title_ar: string, title_en: string, body_ar: string, body_en: string, scheduled_start?: string|null, scheduled_end?: string|null} $in */
+        return response()->json(['data' => $status->open($in)], 201);
+    }
+
+    public function update(Request $request, string $incident, StatusPage $status): JsonResponse
+    {
+        if (! Str::isUuid($incident)) {
+            throw Problem::notFound();
+        }
+        $in = $request->validate([
+            'status' => ['required', Rule::in([...StatusPage::INCIDENT_STATUSES, ...StatusPage::MAINTENANCE_STATUSES])],
+            'body_ar' => ['required', 'string', 'min:3', 'max:2000'],
+            'body_en' => ['required', 'string', 'min:3', 'max:2000'],
+            'impact' => ['nullable', 'in:none,minor,major,critical'],
+            'components' => ['nullable', 'array', 'min:1'],
+            'components.*' => ['required', Rule::in(StatusPage::COMPONENTS), 'distinct'],
+        ]);
+
+        /** @var array{status: string, body_ar: string, body_en: string, impact?: string|null, components?: list<string>|null} $in */
+        return response()->json(['data' => $status->update($incident, $in)]);
+    }
+}

@@ -11,6 +11,7 @@ const nav = computed(() => [
   { to: '/health', label: t('nav.health'), show: session.can('platform.maintenance.manage') },
   { to: '/operations', label: t('nav.operations'), show: session.can('platform.maintenance.manage') },
   { to: '/announcements', label: t('nav.announcements'), show: session.can('platform.maintenance.manage') },
+  { to: '/status', label: t('nav.status'), show: session.can('platform.maintenance.manage') },
   { to: '/deletions', label: t('nav.deletions'), show: session.can('platform.deletions.request') },
   { to: '/audit', label: t('nav.audit'), show: session.can('platform.audit.view') },
   { to: '/lab', label: t('nav.lab'), show: session.can('platform.lab.run') },

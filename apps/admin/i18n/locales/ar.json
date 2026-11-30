@@ -21,7 +21,8 @@
     "deletions": "الحذف",
     "health": "حالة النظام",
     "operations": "التشغيل",
-    "announcements": "الإعلانات"
+    "announcements": "الإعلانات",
+    "status": "صفحة الحالة"
   },
   "roles": {
     "owner": "مالك",
@@ -530,5 +531,62 @@
     "window": "{from} ← {to}",
     "untilEnded": "لحد ما يتنهي",
     "none": "لسه مفيش إعلانات."
+  },
+  "st": {
+    "sub": "اللي صفحة الحالة العامة بتعرضه، والأعطال والصيانة اللي بتنشرها هناك.",
+    "signals": "المؤشرات بتقول إيه دلوقتي",
+    "signalsHint": "محسوبة من النظام (من غير مساحات المعمل)، قبل أي عطل بتنشره. الموقع والتطبيق والـ API بتتفحص من صفحة الحالة نفسها، من برّه.",
+    "publish": "انشر عطل أو صيانة",
+    "kind": "النوع",
+    "k": {
+      "incident": "عطل",
+      "maintenance": "صيانة متخطط لها"
+    },
+    "impact": "التأثير",
+    "i": {
+      "none": "من غير تأثير",
+      "minor": "بسيط (بطء)",
+      "major": "كبير (عطل)",
+      "critical": "حرج (عطل)"
+    },
+    "components": "المتأثر",
+    "titleAr": "العنوان (عربي)",
+    "titleEn": "العنوان (إنجليزي)",
+    "bodyAr": "أول تحديث (عربي)",
+    "bodyEn": "أول تحديث (إنجليزي)",
+    "from": "من",
+    "to": "لحد",
+    "publishBtn": "انشر",
+    "update": "انشر تحديث",
+    "newStatus": "الحالة",
+    "sameImpact": "من غير تغيير",
+    "post": "انشر",
+    "window": "{from} ← {to}",
+    "none": "لسه مفيش حاجة منشورة.",
+    "c": {
+      "website": "الموقع",
+      "web_app": "التطبيق",
+      "api": "الـ API",
+      "whatsapp_receiving": "واتساب: الاستقبال",
+      "whatsapp_sending": "واتساب: الإرسال",
+      "store_sync": "مزامنة المتاجر",
+      "realtime": "التحديث اللحظي",
+      "email": "الإيميل"
+    },
+    "s": {
+      "operational": "شغال",
+      "maintenance": "صيانة",
+      "degraded": "بطء",
+      "outage": "عطل"
+    },
+    "st": {
+      "investigating": "بندوّر",
+      "identified": "عرفنا السبب",
+      "monitoring": "بنراقب",
+      "resolved": "اتحل",
+      "scheduled": "متجدولة",
+      "in_progress": "شغالة",
+      "completed": "خلصت"
+    }
   }
 }

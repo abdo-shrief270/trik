@@ -123,6 +123,36 @@ The health snapshot:
 Each part is `null` when it can't be read, so one broken dependency never hides the rest. Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.
 
+## The status page's data (#440, ADR 0014 §5)
+
+`GET /v1/status` is **public**: no sign-in, a 60/min limiter per IP, cached 30 s (`Cache-Control: public, max-age=30`).
+The status Worker (#441) reads it every minute. It returns the state of each of 8 components (`website`, `web_app`,
+`api`, `whatsapp_receiving`, `whatsapp_sending`, `store_sync`, `realtime`, `email`): `operational`, `maintenance`,
+`degraded` or `outage`. It also returns an overall state, and the incidents that are open or were resolved in the last
+14 days. **States and staff-written text only: never errors, hostnames, emails or numbers.**
+
+`StatusPage::computed()` reads the signals from `status_signals()`, which **excludes lab workspaces**:
+
+| Component | degraded | outage |
+|---|---|---|
+| WhatsApp receiving | the oldest waiting delivery is 2 min old, or > 20 deliveries parked in an hour | 10 min |
+| WhatsApp sending | ≥ 10% of the last 15 minutes' sends failed (from 20 sends), or a send stuck in `queued` for 5 min | ≥ 50% failed |
+| Store sync | the oldest waiting delivery is 5 min old, or > 20 parked in an hour | 30 min |
+| Email | a queued mail failed in the last hour | ≥ 10 failed |
+| Real time | — | Centrifugo doesn't answer (when it is set up) |
+| (queue lag) | the oldest job on `default` has waited 5 min: receiving, sending, store sync and email | 15 min |
+
+The website, the web app and the API itself are reported operational by the server. The Worker's own probes decide them.
+
+**Incidents and maintenance** (`platform_status_incidents` and `_updates`, `platform.maintenance.manage`, a fresh code,
+audited): `GET/POST admin/status/incidents` and `POST admin/status/incidents/{id}/updates`.
+- An incident goes investigating → identified → monitoring → resolved. Planned maintenance goes scheduled →
+  in_progress → completed, and needs a window. Each update is in Arabic and English.
+- An open incident's impact can only make its components look worse: minor shows degraded, major or critical shows an
+  outage.
+- Running maintenance (in progress, or scheduled and inside its window) shows its components as `maintenance`.
+- Who wrote an update stays in Trik HQ: it is never public.
+
 ## Announcements and maintenance mode (#434, ADR 0013 §8)
 
 `platform.maintenance.manage`. Writes need a reason and a fresh code, and are audited.
