@@ -5473,6 +5473,202 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '409':
           description: '`own-account`: staff never act on their own account.'
+  /admin/deletions:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      operationId: adminDeletions
+      summary: Workspace deletion requests
+      x-permission: platform.deletions.request
+      description: 'Newest first. `status=open` shows the ones waiting for approval or for their 24 hours. #427.'
+      parameters:
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - open
+          - requested
+          - scheduled
+          - cancelled
+          - done
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page of requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminWorkspaceDeletion'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/workspaces/{workspace}/deletion:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      operationId: adminDeletionRequest
+      summary: Ask for a workspace to be deleted
+      x-permission: platform.deletions.request
+      description: 'The first of two staff. Needs a reason, the workspace''s name typed back, and a fresh code. Trik''s owners are emailed. Nothing changes for the seller until an owner approves. #427.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+                confirm_name:
+                  type: string
+                  maxLength: 255
+                  description: The workspace's name, exactly
+              required:
+              - reason
+              - confirm_name
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspaceDeletion'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '409':
+          description: '`deletion-open`: this workspace already has a request.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/deletions/{deletion}/approve:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      operationId: adminDeletionApprove
+      summary: Approve deleting a workspace
+      x-permission: platform.deletions.approve
+      description: 'The second of two staff (owners only). The workspace is suspended now, its owners are told the date, and it is deleted 24 hours later unless cancelled. Needs a fresh code. #427.'
+      parameters:
+      - in: path
+        name: deletion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspaceDeletion'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '409':
+          description: '`four-eyes`: you asked for it, so someone else approves; or `deletion-not-pending`.'
+  /admin/deletions/{deletion}/cancel:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      operationId: adminDeletionCancel
+      summary: Cancel deleting a workspace
+      x-permission: platform.deletions.request
+      description: 'Before it runs. A suspension the deletion added is lifted, and the workspace''s owners are told. Needs a reason and a fresh code. #427.'
+      parameters:
+      - in: path
+        name: deletion
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminWorkspaceDeletion'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '409':
+          description: '`deletion-not-pending`: already done or cancelled.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -8313,6 +8509,32 @@ components:
           type:
           - string
           - 'null'
+        deletion:
+          type:
+          - object
+          - 'null'
+          description: The open deletion request, if any (#427)
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+              - requested
+              - scheduled
+            run_after:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            requested_by:
+              type: string
+          required:
+          - id
+          - status
+          - run_after
+          - requested_by
       required:
       - id
       - name
@@ -8787,3 +9009,82 @@ components:
       - stores
       - confirmation_problems
       - confirmations_30d
+    AdminWorkspaceDeletion:
+      type: object
+      description: A request to delete a workspace (#427). It outlives the workspace as the record that it was deleted. Never carries customer data.
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspace_id:
+          type: string
+          format: uuid
+        workspace_name:
+          type: string
+        status:
+          type: string
+          enum:
+          - requested
+          - scheduled
+          - cancelled
+          - done
+        reason:
+          type: string
+        requested_by:
+          type: string
+          description: Staff email
+        requested_at:
+          type: string
+          format: date-time
+        approved_by:
+          type:
+          - string
+          - 'null'
+        approved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        run_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'When the deletion runs: 24 hours after approval'
+        cancelled_by:
+          type:
+          - string
+          - 'null'
+        cancelled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cancel_reason:
+          type:
+          - string
+          - 'null'
+        done_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        yours:
+          type: boolean
+          description: You asked for it, so someone else has to approve it
+      required:
+      - id
+      - workspace_id
+      - workspace_name
+      - status
+      - reason
+      - requested_by
+      - requested_at
+      - approved_by
+      - approved_at
+      - run_after
+      - cancelled_by
+      - cancelled_at
+      - cancel_reason
+      - done_at
+      - yours

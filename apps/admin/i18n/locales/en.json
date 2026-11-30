@@ -17,7 +17,8 @@
     "staff": "Staff",
     "lab": "System Lab",
     "workspaces": "Workspaces",
-    "users": "Users"
+    "users": "Users",
+    "deletions": "Deletions"
   },
   "roles": {
     "owner": "Owner",
@@ -372,6 +373,35 @@
       "change-email": "Change email",
       "change-emailHint": "The new address must be verified; {email} is told about the change.",
       "change-emailDone": "Email changed; a verification link was sent."
+    }
+  },
+  "deletions": {
+    "sub": "Deleting a workspace takes two people: one asks, an owner approves, and it runs 24 hours later unless cancelled.",
+    "request": "Delete workspace",
+    "requestHint": "This asks for {name} and everything in it to be deleted. An owner has to approve it; the seller is told when it is approved.",
+    "approve": "Approve deletion",
+    "approveHint": "{name} is suspended now and deleted in 24 hours, with all its conversations, orders and contacts. Its owners are emailed. This can be cancelled until then.",
+    "cancel": "Cancel deletion",
+    "cancelHint": "Stops deleting {name}. A suspension the deletion added is lifted.",
+    "requested": "Asked by",
+    "approved": "Approved by",
+    "runs": "Deletes",
+    "cancelled": "Cancelled by",
+    "done": "Deleted",
+    "needsAnother": "You asked for this: another owner has to approve it.",
+    "requestedBanner": "Deletion requested by {by}, waiting for an owner.",
+    "scheduledBanner": "Scheduled for deletion {when}.",
+    "none": "Nothing here.",
+    "filter": {
+      "open": "Open",
+      "done": "Deleted",
+      "cancelled": "Cancelled"
+    },
+    "status": {
+      "requested": "Waiting for approval",
+      "scheduled": "Scheduled",
+      "cancelled": "Cancelled",
+      "done": "Deleted"
     }
   }
 }

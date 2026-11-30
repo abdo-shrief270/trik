@@ -8,6 +8,7 @@ const nav = computed(() => [
   { to: '/', label: t('nav.overview'), show: true },
   { to: '/workspaces', label: t('nav.workspaces'), show: session.can('platform.workspaces.view') },
   { to: '/users', label: t('nav.users'), show: session.can('platform.users.view') },
+  { to: '/deletions', label: t('nav.deletions'), show: session.can('platform.deletions.request') },
   { to: '/audit', label: t('nav.audit'), show: session.can('platform.audit.view') },
   { to: '/lab', label: t('nav.lab'), show: session.can('platform.lab.run') },
   { to: '/staff', label: t('nav.staff'), show: session.can('platform.staff.view') },

@@ -505,7 +505,10 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("POST", f"/v1/admin/workspaces/{A['ws']}/numbers/{uuid.uuid4()}/disconnect"), ("POST", f"/v1/admin/workspaces/{A['ws']}/stores/{uuid.uuid4()}/disconnect"),
                 ("POST", f"/v1/admin/users/{A['id']}/suspend"), ("POST", f"/v1/admin/users/{A['id']}/reactivate"),
                 ("POST", f"/v1/admin/users/{A['id']}/revoke-sessions"), ("POST", f"/v1/admin/users/{A['id']}/resend-verification"),
-                ("POST", f"/v1/admin/users/{A['id']}/reset-two-factor"), ("POST", f"/v1/admin/users/{A['id']}/change-email")]
+                ("POST", f"/v1/admin/users/{A['id']}/reset-two-factor"), ("POST", f"/v1/admin/users/{A['id']}/change-email"),
+                # deleting a workspace (#427)
+                ("GET", "/v1/admin/deletions"), ("POST", f"/v1/admin/workspaces/{A['ws']}/deletion"),
+                ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/approve"), ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/cancel")]
 def patient(m, path, token=None, ws=None, body=None):
     """The probe makes more calls per minute than the global API limit (120/IP) allows: wait it out, then retry."""
     for _ in range(3):

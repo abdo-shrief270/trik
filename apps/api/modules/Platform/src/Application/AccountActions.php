@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Identity\Application\AccountAdministration;
+use Modules\Platform\Domain\DeletionStatus;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\Workspaces\Application\WorkspaceSuspensions;
@@ -40,6 +41,9 @@ final class AccountActions
 
     public function reactivateWorkspace(string $workspaceId, string $reason): void
     {
+        if (app(WorkspaceDeletions::class)->open($workspaceId)?->status === DeletionStatus::Scheduled) {
+            throw Problem::make(409, 'deletion-scheduled', 'This workspace is scheduled for deletion: cancel the deletion first.');
+        }
         $this->suspensions->reactivate($workspaceId);
         $this->record('workspace.reactivated', ['workspace', $workspaceId], $workspaceId, $reason);
     }
