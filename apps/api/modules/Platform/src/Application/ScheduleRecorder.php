@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Platform\Application;
+
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Records each scheduled task's last run (#425) in platform_schedule_runs, from the scheduler's own events, with when
+ * it is next due: Trik HQ shows a task that failed or stopped running. Best effort: recording never fails a task.
+ */
+final class ScheduleRecorder
+{
+    public function starting(ScheduledTaskStarting $e): void
+    {
+        $this->write($e->task, ['started_at' => now()]);
+    }
+
+    public function finished(ScheduledTaskFinished $e): void
+    {
+        $this->write($e->task, [
+            'finished_at' => now(), 'runtime_ms' => (int) round($e->runtime * 1000),
+            'failed' => $e->task->exitCode !== null && $e->task->exitCode !== 0,
+        ]);
+    }
+
+    public function failed(ScheduledTaskFailed $e): void
+    {
+        $this->write($e->task, ['finished_at' => now(), 'failed' => true]);
+    }
+
+    /** `'/usr/bin/php' 'artisan' whatsapp:sweep --x` → `whatsapp:sweep --x`; a closure by its description. */
+    public static function name(Event $task): string
+    {
+        $command = (string) $task->command;
+        if ($command !== '' && preg_match("/artisan'?\\s+(.+)$/", $command, $m) === 1) {
+            return mb_substr(trim(str_replace("'", '', $m[1])), 0, 200);
+        }
+
+        return mb_substr($task->description ?? ($command !== '' ? $command : 'closure'), 0, 200);
+    }
+
+    /** @param array<string, mixed> $values */
+    private function write(Event $task, array $values): void
+    {
+        try {
+            DB::table('platform_schedule_runs')->upsert([[
+                'task' => self::name($task), 'expression' => $task->expression,
+                'next_due_at' => $task->nextRunDate()->toDateTimeString(), 'updated_at' => now(), ...$values,
+            ]], ['task'], ['expression', 'next_due_at', 'updated_at', ...array_keys($values)]);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+}

@@ -2161,6 +2161,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System health
+         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo. #425.
+         */
+        get: operations["adminHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/failed-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Failed jobs
+         * @description Newest first. #425.
+         */
+        get: operations["adminFailedJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/failed-jobs/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry failed jobs
+         * @description Puts them back on their own queue, inside their workspace. Up to 100 at a time; a reason and a fresh code. #425.
+         */
+        post: operations["adminFailedJobsRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/failed-jobs/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forget failed jobs
+         * @description Deletes their records for good. Up to 100 at a time; a reason and a fresh code. #425.
+         */
+        post: operations["adminFailedJobsForget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/webhooks/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a workspace's parked webhooks
+         * @description Deliveries that gave up after 5 attempts get another full set, and the drain is woken, inside the workspace. Processed deliveries are never replayed. A reason and a fresh code. #425.
+         */
+        post: operations["adminWebhooksReplay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3527,6 +3627,110 @@ export interface components {
             done_at: string | null;
             /** @description You asked for it, so someone else has to approve it */
             yours: boolean;
+        };
+        /** @description System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest. */
+        AdminHealth: {
+            /** Format: date-time */
+            at: string;
+            queues: {
+                name: string;
+                pending: number | null;
+                delayed: number | null;
+                reserved: number | null;
+                /** Format: date-time */
+                oldest_pending_at: string | null;
+                /** @description Failed jobs kept for this queue */
+                failed: number;
+            }[];
+            /** @description The last run of each scheduled task the scheduler has run since #425 */
+            scheduler: {
+                task: string;
+                expression: string;
+                /** Format: date-time */
+                started_at: string | null;
+                /** Format: date-time */
+                finished_at: string | null;
+                runtime_ms: number | null;
+                failed: boolean;
+                /** Format: date-time */
+                next_due_at: string | null;
+                /** @description More than 2 minutes past its next run */
+                overdue: boolean;
+            }[];
+            /** @description Stored deliveries not processed yet. Counts and ids only. */
+            webhooks: {
+                totals: {
+                    /** @enum {string} */
+                    source: "whatsapp" | "commerce";
+                    provider: string;
+                    pending: number;
+                    parked: number;
+                    /** Format: date-time */
+                    oldest_at: string | null;
+                }[];
+                /** @description The 20 workspaces with the most unprocessed deliveries */
+                workspaces: {
+                    /** Format: uuid */
+                    workspace_id: string;
+                    workspace_name: string | null;
+                    /** @enum {string} */
+                    source: "whatsapp" | "commerce";
+                    provider: string;
+                    pending: number;
+                    /** @description Gave up after 5 attempts: replay them */
+                    parked: number;
+                    /** Format: date-time */
+                    oldest_at: string | null;
+                }[];
+            };
+            postgres: {
+                connections: number;
+                by_state: {
+                    [key: string]: number;
+                };
+                max_connections: number;
+                size_bytes: number;
+                /** @description Never the query text */
+                longest_active_seconds: number[];
+                /** @description From pg_stat_statements (normalised, constants as $1); null when the extension is not installed */
+                slow_queries: {
+                    query: string;
+                    calls: number;
+                    mean_ms: number;
+                    total_ms: number;
+                }[] | null;
+            } | null;
+            redis: {
+                used_bytes: number;
+                peak_bytes: number;
+                max_bytes: number;
+                clients: number;
+                version: string | null;
+            } | null;
+            disk: {
+                total_bytes: number;
+                free_bytes: number;
+            } | null;
+            /** @description null when real time is not configured or did not answer in 2 s */
+            centrifugo: {
+                nodes: number;
+                clients: number;
+            } | null;
+        };
+        /** @description A failed job: never its serialized data (#425). */
+        AdminFailedJob: {
+            /** @description The job uuid */
+            id: string;
+            job: string;
+            queue: string;
+            connection: string;
+            /** Format: uuid */
+            workspace_id: string | null;
+            attempts: number | null;
+            /** @description The exception's first line, 300 characters at most, digit runs and emails masked */
+            error: string;
+            /** Format: date-time */
+            failed_at: string;
         };
     };
     responses: {
@@ -8696,6 +8900,269 @@ export interface operations {
             };
             /** @description `deletion-not-pending`: already done or cancelled. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminHealth"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminFailedJobs: {
+        parameters: {
+            query?: {
+                /** @description Part of the job class */
+                job?: string;
+                queue?: string;
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFailedJob"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFailedJobsRetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done: the ids that existed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            count: number;
+                            ids: string[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminFailedJobsForget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done: the ids that existed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            count: number;
+                            ids: string[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminWebhooksReplay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    source: "whatsapp" | "commerce" | "all";
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description How many were replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            whatsapp: number;
+                            commerce: number;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

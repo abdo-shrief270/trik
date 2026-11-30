@@ -97,6 +97,32 @@ Guard rails: staff never act on their own account (409 `own-account`). Only the 
 account (403 `staff-account`). Suspension state is cached for 60 s in `App\Support\Workspaces\WorkspaceStatus`
 and forgotten on change, and again after commit.
 
+## System health (#425, ADR 0013 §8)
+
+Everything here needs `platform.maintenance.manage` (admins and engineers). Every write also needs a reason and a
+fresh code, and is audited.
+
+| Route | What |
+|---|---|
+| `GET health` | `SystemHealth::snapshot()`, described below |
+| `GET failed-jobs?job=&queue=` | `FailedJobs`: the job class, queue, workspace, attempts, and the exception's first line with digit runs and emails masked. Never the job's data |
+| `POST failed-jobs/retry`, `/forget` | `ids` (job uuids, up to 100) + `reason`: `queue:retry` or the failer's `forget`. Answers with the ids that existed |
+| `POST workspaces/{ws}/webhooks/replay` | `source` = `whatsapp`, `commerce` or `all` + `reason`: inside the workspace, parked deliveries (gave up after 5 attempts) get a full set of attempts again and the drain is woken (`WhatsApp\ReplayWebhookEvents`, `Commerce\ReplayStoreWebhooks`). Processed deliveries are never replayed |
+
+The health snapshot:
+- **Queues:** pending, delayed, reserved and the oldest pending job, for each queue the workers serve, plus the failed jobs kept for each.
+- **Scheduler:** the last run of each task, recorded by `ScheduleRecorder` from the scheduler's own events into
+  `platform_schedule_runs`, with its next due time. A task is `overdue` when it is more than 2 minutes late.
+- **Webhooks:** unprocessed deliveries, pending and parked, per source and provider, and the 20 workspaces with the most
+  (`admin_webhook_backlog()`).
+- **Postgres:** connections by state, `max_connections`, database size, and how long the longest active queries have run
+  (`admin_pg_activity()`, never the query text). Slow queries come from `pg_stat_statements` when it is installed
+  (`admin_slow_queries()`); otherwise `null`.
+- **Redis:** memory and clients. **Disk:** the app's volume. **Centrifugo:** nodes and clients (`/api/info`, 2 s timeout).
+
+Each part is `null` when it can't be read, so one broken dependency never hides the rest. Reads go through narrow
+`SECURITY DEFINER` functions, because the api service has no owner credentials.
+
 ## Deleting a workspace (#427, ADR 0013 §5)
 
 The one irreversible action, behind four eyes and a delay (`WorkspaceDeletions`):

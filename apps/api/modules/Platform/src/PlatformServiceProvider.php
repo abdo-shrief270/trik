@@ -6,14 +6,19 @@ namespace Modules\Platform;
 
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Modules\Platform\Application\ScheduleRecorder;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Http\Middleware\AuditAdminRequest;
 use Modules\Platform\Http\Middleware\RequirePlatform;
@@ -54,6 +59,11 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([StaffCommand::class, MaintainCommand::class, RunDeletionsCommand::class]);
         }
+        // the scheduler's last run per task, for Trik HQ's health page (#425)
+        Event::listen(ScheduledTaskStarting::class, [ScheduleRecorder::class, 'starting']);
+        Event::listen(ScheduledTaskFinished::class, [ScheduleRecorder::class, 'finished']);
+        Event::listen(ScheduledTaskFailed::class, [ScheduleRecorder::class, 'failed']);
+
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('platform:maintain')->dailyAt('02:20')->onOneServer()->withoutOverlapping();
             $schedule->command('platform:run-deletions')->everyFiveMinutes()->onOneServer()->withoutOverlapping();

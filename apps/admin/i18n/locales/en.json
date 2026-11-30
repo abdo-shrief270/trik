@@ -18,7 +18,8 @@
     "lab": "System Lab",
     "workspaces": "Workspaces",
     "users": "Users",
-    "deletions": "Deletions"
+    "deletions": "Deletions",
+    "health": "Health"
   },
   "roles": {
     "owner": "Owner",
@@ -402,6 +403,52 @@
       "scheduled": "Scheduled",
       "cancelled": "Cancelled",
       "done": "Deleted"
+    }
+  },
+  "health": {
+    "updated": "updated {when}",
+    "refresh": "Refresh",
+    "unreadable": "Could not read it",
+    "offOrDown": "Off or not answering",
+    "pg": "{n} of {max} connections · {size}",
+    "longest": "longest active query: {s} s",
+    "clients": "{n} clients",
+    "disk": "Disk",
+    "free": "{free} free of {total}",
+    "queues": "Queues",
+    "queue": "Queue",
+    "pending": "Waiting",
+    "oldest": "Oldest",
+    "failedN": "Failed",
+    "scheduler": "Scheduled tasks",
+    "taskFailed": "Failed",
+    "overdue": "Overdue",
+    "noRuns": "No runs recorded yet.",
+    "webhooks": "Webhook backlog",
+    "webhooksHint": "Deliveries stored but not processed yet. Parked ones gave up after 5 attempts: replay them from the workspace once the cause is fixed.",
+    "backlog": "{p} waiting, {k} parked",
+    "noBacklog": "Nothing waiting.",
+    "slow": "Slowest queries",
+    "slowRow": "{ms} ms on average, {n} calls",
+    "noStatements": "Slow queries need the pg_stat_statements extension on the database.",
+    "replay": "Replay parked webhooks",
+    "replayHint": "Deliveries for this workspace that gave up after 5 attempts are tried again. Processed ones are never replayed. Fix the cause first.",
+    "replayDone": "Replaying {w} WhatsApp and {c} store deliveries.",
+    "jobs": {
+      "title": "Failed jobs",
+      "filter": "Job name",
+      "all": "Select all",
+      "job": "Job",
+      "error": "Error",
+      "when": "Failed",
+      "workspace": "Workspace",
+      "none": "No failed jobs.",
+      "retry": "Retry ({n})",
+      "retryHint": "{n} jobs go back on their queue, in their workspace.",
+      "retryDone": "{n} retried.",
+      "forget": "Forget ({n})",
+      "forgetHint": "The records of {n} jobs are deleted for good. They will not run.",
+      "forgetDone": "{n} forgotten."
     }
   }
 }

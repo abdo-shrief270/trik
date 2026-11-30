@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Platform\Http\Controllers\AccountsController;
 use Modules\Platform\Http\Controllers\AuditController;
 use Modules\Platform\Http\Controllers\DeletionsController;
+use Modules\Platform\Http\Controllers\HealthController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\SessionController;
 
@@ -50,6 +51,16 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
+        // system health, failed jobs, webhook replay (#425)
+        Route::get('health', [HealthController::class, 'show'])->middleware('can:platform.maintenance.manage')->name('health');
+        Route::get('failed-jobs', [HealthController::class, 'failedJobs'])->middleware('can:platform.maintenance.manage')->name('failed-jobs.index');
+        foreach (['retry', 'forget'] as $action) {
+            Route::post("failed-jobs/{$action}", [HealthController::class, 'failedJobsAction'])->defaults('action', $action)
+                ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name("failed-jobs.{$action}");
+        }
+        Route::post('workspaces/{workspace}/webhooks/replay', [HealthController::class, 'replay'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('webhooks.replay');
+
         // deleting a workspace (#427): two staff, 24 hours
         Route::get('deletions', [DeletionsController::class, 'index'])->middleware('can:platform.deletions.request')->name('deletions.index');
         Route::post('workspaces/{workspace}/deletion', [DeletionsController::class, 'store'])
