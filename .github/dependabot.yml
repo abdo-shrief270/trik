@@ -27,6 +27,14 @@ updates:
       nuxt-vue: { patterns: ["nuxt", "@nuxt/*", "vue", "vue-*", "@vue/*"] }
       minor-and-patch: { update-types: [minor, patch] }
 
+  - package-ecosystem: npm
+    directory: /services/status-worker
+    schedule: { interval: weekly, day: sunday, time: "06:00", timezone: Africa/Cairo }
+    open-pull-requests-limit: 5
+    groups:
+      nuxt-vue: { patterns: ["nuxt", "@nuxt/*", "vue", "vue-*", "@vue/*"] }
+      minor-and-patch: { update-types: [minor, patch] }
+
   - package-ecosystem: gomod
     directories: [/services/dispatcher, /services/message-writer, /services/webhook-intake]
     schedule: { interval: weekly, day: sunday, time: "06:00", timezone: Africa/Cairo }

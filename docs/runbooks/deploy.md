@@ -120,6 +120,11 @@ not the shell (#434):
 
 For an outage, publish an *Incident* announcement: sellers can't dismiss it. End it when the incident is over.
 
+**The public status page** (`status.trikhq.cloud`, `services/status-worker`) runs on Cloudflare, not on this server. It
+probes Trik every minute and shows what `/v1/status` says. Publish incidents and planned maintenance for it in
+**Trik HQ → Status page**: they show there within a minute, in Arabic and English. Setting it up is in
+`services/status-worker/README.md`.
+
 ## Backups
 
 PostgreSQL is archived continuously and backed up every night, encrypted, on the server and (once its bucket is
