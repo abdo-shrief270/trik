@@ -123,6 +123,40 @@ The health snapshot:
 Each part is `null` when it can't be read, so one broken dependency never hides the rest. Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.
 
+## Support access and internal notes (A3: #428, #429, ADR 0013 §6.1)
+
+**The seller's consent** (`SupportAccess`). Routes are under `/v1/workspace/support-access` and need
+`workspace.members.manage` (owners and admins):
+- `GET` returns the active grant and the last 10.
+- `POST {mode: view|act, duration: 1h|24h|7d, request?}` (idempotency key required) grants access and replaces any
+  open grant.
+- `DELETE` revokes it at once.
+- `GET requests/{token}` returns what a request link asks for.
+
+**The tables.** Both have row-level security:
+- `support_access_grants`: at most one open grant per workspace; it ends by itself at `expires_at`.
+- `support_access_requests`: a link from Trik support. Only the token's SHA-256 is stored. It works once, for 48 hours,
+  in its own workspace (410 `support-request-expired` otherwise).
+
+Every grant, revoke and request is in the **workspace's own audit log** (`support_access.*`).
+
+**Trik HQ** (`platform.support.session`): `POST admin/workspaces/{ws}/support-access/request` returns
+`{mode, duration, message, reason}` and the link to copy into WhatsApp or email
+(`{FRONTEND_URL}/settings/team?workspace=…&support_request=…`). The seller sees the staff member's first name and the
+message. The workspace detail shows `support_access`: the active grant and any pending request.
+
+This records consent only. **Support sessions** that use it (view-only impersonation, then "view and act" with the
+deny-list) are A4, after the penetration test.
+
+**Internal notes** (`Notes`, `platform_notes`, `platform.notes.write` for support, admins, engineers and the owner):
+`GET/POST admin/notes?subject_type=workspace|user&subject_id=`. Reading a subject's notes also needs the right to see
+that subject. Notes are staff only and never reach sellers. They are append-only: a correction is a new note. Each one
+is audited with its subject, never its text.
+
+**The privacy policy and terms (1.1, #430)** describe this:
+- support sees account details without permission, and content only with the seller's grant;
+- a legal or security emergency (break-glass, A4) is recorded, and the seller is told unless the law forbids it.
+
 ## The status page's data (#440, ADR 0014 §5)
 
 `GET /v1/status` is **public**: no sign-in, a 60/min limiter per IP, cached 30 s (`Cache-Control: public, max-age=30`).

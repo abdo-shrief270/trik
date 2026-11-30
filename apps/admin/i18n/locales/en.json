@@ -588,5 +588,38 @@
       "in_progress": "In progress",
       "completed": "Completed"
     }
+  },
+  "notes": {
+    "title": "Internal notes",
+    "hint": "Staff only: never shown to the seller. Who called, what was promised. A correction is a new note.",
+    "new": "New note",
+    "placeholder": "Called about…",
+    "add": "Add note",
+    "none": "No notes yet."
+  },
+  "access": {
+    "title": "Trik support access",
+    "none": "No access",
+    "hint": "The seller hasn’t let support in. You see account details only.",
+    "until": "Granted by {by}, until {when}.",
+    "pending": "{by} asked; the link works until {when}.",
+    "request": "Request access",
+    "duration": "For how long",
+    "mode": "What support may do",
+    "durations": {
+      "1h": "One hour",
+      "24h": "24 hours",
+      "7d": "7 days"
+    },
+    "modes": {
+      "view": "View only",
+      "act": "View and act"
+    },
+    "message": "Message to the seller",
+    "messageHint": "Shown on their screen, e.g. “To fix ticket #2291”.",
+    "create": "Create the link",
+    "linkHint": "Send this to the seller on WhatsApp or by email. It opens their grant screen, filled in, and works once, for 48 hours.",
+    "copy": "Copy link",
+    "done": "Done"
   }
 }

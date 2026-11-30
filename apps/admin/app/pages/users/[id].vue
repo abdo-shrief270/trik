@@ -108,6 +108,7 @@ function act(action: Action) {
           <p class="mt-2 text-xs text-muted">{{ t('users.privacy') }}</p>
         </section>
       </div>
+      <div class="mt-4"><NotesPanel subject-type="user" :subject-id="user.id" /></div>
     </template>
     <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
   </div>

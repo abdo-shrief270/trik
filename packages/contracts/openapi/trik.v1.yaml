@@ -6566,6 +6566,367 @@ paths:
           description: '`incident-closed`: already resolved or completed.'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /workspace/support-access:
+    get:
+      tags:
+      - Team
+      x-permission: workspace.members.manage
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      operationId: supportAccess
+      summary: Trik support access
+      description: 'Whether Trik support may see this workspace now, and the last 10 grants. #428.'
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupportAccess'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Team
+      x-permission: workspace.members.manage
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      operationId: supportAccessGrant
+      summary: Let Trik support see this workspace
+      description: 'For 1 hour, 24 hours or 7 days, view only or view and act. Replaces any open grant. With `request`, it answers a request link from Trik support. In the workspace audit log. #428.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum:
+                  - view
+                  - act
+                  description: '`view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list'
+                duration:
+                  type: string
+                  enum:
+                  - 1h
+                  - 24h
+                  - 7d
+                request:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 48
+                  maxLength: 48
+                  description: The token from a request link
+              required:
+              - mode
+              - duration
+      responses:
+        '201':
+          description: Granted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupportAccess'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '410':
+          description: '`support-request-expired`: the request link expired (48 hours) or was used.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Team
+      x-permission: workspace.members.manage
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      operationId: supportAccessRevoke
+      summary: Revoke Trik support access
+      description: 'At once. In the workspace audit log. #428.'
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupportAccess'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: '`no-support-access`: there was none.'
+  /workspace/support-access/requests/{token}:
+    get:
+      tags:
+      - Team
+      x-permission: workspace.members.manage
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+          minLength: 48
+          maxLength: 48
+      operationId: supportAccessRequest
+      summary: A request from Trik support
+      description: 'What a request link asks for, to prefill the grant screen. Works for 48 hours, once. #428.'
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      mode:
+                        type: string
+                        enum:
+                        - view
+                        - act
+                        description: '`view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list'
+                      duration:
+                        type: string
+                        enum:
+                        - 1h
+                        - 24h
+                        - 7d
+                      message:
+                        type:
+                        - string
+                        - 'null'
+                      requested_by:
+                        type: string
+                        description: The staff member's first name
+                      expires_at:
+                        type: string
+                        format: date-time
+                    required:
+                    - mode
+                    - duration
+                    - message
+                    - requested_by
+                    - expires_at
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '410':
+          description: '`support-request-expired`'
+  /admin/workspaces/{workspace}/support-access/request:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.support.session
+      operationId: adminSupportAccessAsk
+      summary: Ask a seller for access
+      description: 'A link to the seller''s grant screen, prefilled with the mode and duration (48 hours, once). Copy it into WhatsApp or email. It shows in the seller''s audit log. #428.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum:
+                  - view
+                  - act
+                  description: '`view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list'
+                duration:
+                  type: string
+                  enum:
+                  - 1h
+                  - 24h
+                  - 7d
+                message:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 300
+                  description: Shown to the seller, e.g. the ticket
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - mode
+              - duration
+              - reason
+      responses:
+        '201':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      link:
+                        type: string
+                        format: uri
+                      expires_at:
+                        type: string
+                        format: date-time
+                    required:
+                    - link
+                    - expires_at
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/notes:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.notes.write
+      operationId: adminNotes
+      summary: Internal notes
+      description: 'On a workspace or a user, newest first. Staff only, never shown to sellers. Needs also the right to see that account. #429.'
+      parameters:
+      - in: query
+        name: subject_type
+        required: true
+        schema:
+          type: string
+          enum:
+          - workspace
+          - user
+      - in: query
+        name: subject_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminNote'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing a permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.notes.write
+      operationId: adminNoteAdd
+      summary: Add an internal note
+      description: 'Append-only: a correction is a new note. Audited (the subject, not the text). #429.'
+      parameters:
+      - in: query
+        name: subject_type
+        required: true
+        schema:
+          type: string
+          enum:
+          - workspace
+          - user
+      - in: query
+        name: subject_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  minLength: 2
+                  maxLength: 4000
+              required:
+              - body
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminNote'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing a permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -9432,18 +9793,57 @@ components:
           - status
           - run_after
           - requested_by
+        support_access:
+          type: object
+          properties:
+            active:
+              oneOf:
+              - $ref: '#/components/schemas/SupportAccessGrant'
+              - type: 'null'
+            pending_request:
+              type:
+              - object
+              - 'null'
+              properties:
+                mode:
+                  type: string
+                  enum:
+                  - view
+                  - act
+                  description: '`view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list'
+                duration:
+                  type: string
+                  enum:
+                  - 1h
+                  - 24h
+                  - 7d
+                expires_at:
+                  type: string
+                  format: date-time
+                requested_by:
+                  type: string
+              required:
+              - mode
+              - duration
+              - expires_at
+              - requested_by
+          required:
+          - active
+          - pending_request
+          description: Whether the seller lets Trik support in now, and any request waiting for their answer (#428)
       required:
-      - id
-      - name
-      - slug
-      - lab
-      - created_at
-      - members
-      - features
       - checklist
+      - created_at
+      - features
+      - id
+      - lab
+      - members
+      - name
       - numbers
-      - stores
       - orders
+      - slug
+      - stores
+      - support_access
     AdminUserRow:
       type: object
       properties:
@@ -10935,3 +11335,74 @@ components:
       - components
       - incidents
       description: 'The public status (#440): states and staff-written text only, never errors, hostnames or numbers. Lab workspaces are excluded from every signal.'
+    SupportAccessGrant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum:
+          - view
+          - act
+          description: '`view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list'
+        granted_by:
+          type:
+          - string
+          - 'null'
+          description: The name of who granted it
+        granted_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - mode
+      - granted_by
+      - granted_at
+      - expires_at
+      - revoked_at
+      description: The seller lets Trik support see their workspace (#428).
+    SupportAccess:
+      type: object
+      properties:
+        active:
+          oneOf:
+          - $ref: '#/components/schemas/SupportAccessGrant'
+          - type: 'null'
+        history:
+          type: array
+          description: The last 10, newest first
+          items:
+            $ref: '#/components/schemas/SupportAccessGrant'
+      required:
+      - active
+      - history
+      description: Trik support access to this workspace (ADR 0013 §6.1).
+    AdminNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        author:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - body
+      - author
+      - created_at
+      description: A staff-only note (#429).

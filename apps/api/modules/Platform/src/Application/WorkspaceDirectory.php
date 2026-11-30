@@ -155,6 +155,7 @@ final class WorkspaceDirectory
             'suspended_at' => self::iso($w->suspended_at),
             'suspended_reason' => $w->suspended_reason !== null ? (string) $w->suspended_reason : null,
             'deletion' => self::deletion($id),
+            'support_access' => app(SupportAccess::class)->forStaff($id),
             'created_at' => self::utc($w->created_at),
             'organization' => $w->organization_id !== null ? ['id' => (string) $w->organization_id, 'name' => (string) $w->organization_name] : null,
             'members' => $members,

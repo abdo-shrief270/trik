@@ -78,6 +78,11 @@ assert r.status_code == 201, r.text
 NA = r.json()["data"]["id"]
 
 # ---------------- tenant isolation (IDOR)
+# support access (#428): another workspace's member can't see or grant it, and a forged request token is refused
+r = call("GET", "/v1/workspace/support-access", B["token"], A["ws"])
+check("cannot see another workspace's support access", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/workspace/support-access/requests/" + "x" * 48, A["token"], A["ws"])
+check("a forged support request token is refused", r.status_code == 410, f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/whatsapp/numbers", B["token"], A["ws"])
 check("cannot act in a workspace you are not a member of", r.status_code == 403, r.status_code)
 for method, path, body in [
@@ -511,6 +516,9 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/approve"), ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/cancel"),
                 # system health, failed jobs, replay (#425)
                 ("GET", "/v1/admin/health"), ("GET", "/v1/admin/operations"),
+                # support access requests and internal notes (#428, #429)
+                ("POST", f"/v1/admin/workspaces/{A['ws']}/support-access/request"), ("GET", f"/v1/admin/notes?subject_type=workspace&subject_id={A['ws']}"),
+                ("POST", f"/v1/admin/notes?subject_type=workspace&subject_id={A['ws']}"),
                 # the status page's incidents (#440)
                 ("GET", "/v1/admin/status/incidents"), ("POST", "/v1/admin/status/incidents"), ("POST", f"/v1/admin/status/incidents/{uuid.uuid4()}/updates"),
                 # announcements and maintenance mode (#434)

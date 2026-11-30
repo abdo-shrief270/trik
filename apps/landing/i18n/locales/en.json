@@ -489,6 +489,19 @@
           ]
         },
         {
+          "title": "When Trik support looks at your workspace",
+          "paragraphs": [
+            "To help you, Trik support sees your account’s details: your team, your connected numbers and stores, their health, and the errors you hit. They do not see your customers’ messages, names or orders.",
+            "To see what you see, support needs your permission. In Settings → Team, an owner or admin can let Trik support into the workspace:"
+          ],
+          "items": [
+            "You choose for how long (one hour, 24 hours or 7 days) and what they may do (view only, or view and act). You can revoke it at any time.",
+            "Even with your permission, support can never change your password, email or two-step sign-in, add or remove people, or change billing.",
+            "Every time support uses your permission is recorded in your workspace’s audit log, and you can see it.",
+            "Only in a legal or security emergency (for example, a court order or an attack on Trik) may a small number of senior staff look without your permission. That access is recorded, and we tell you about it unless the law forbids it."
+          ]
+        },
+        {
           "title": "Where your data is",
           "paragraphs": [
             "Our servers are outside Egypt. Data travels encrypted, and our providers are bound to protect it. Where the law requires further safeguards or permits for these transfers, we put them in place."
@@ -605,14 +618,16 @@
         {
           "title": "Availability and support",
           "paragraphs": [
-            "We work to keep Trik running and fast, and we back it up continuously. Still, it may sometimes be down for maintenance or problems outside our control. We don't promise it will never be. Support is on WhatsApp."
+            "We work to keep Trik running and fast, and we back it up continuously. Still, it may sometimes be down for maintenance or problems outside our control. We don't promise it will never be. Support is on WhatsApp.",
+            "Trik support may ask to see your workspace to help you. Only an owner or admin can allow it, for a time they choose, and can revoke it at any time. Each time support uses that access is recorded and visible to you in your workspace’s audit log. Our Privacy Policy explains what support sees with and without your permission."
           ],
           "items": []
         },
         {
           "title": "Suspending or closing an account",
           "paragraphs": [
-            "You can stop using Trik at any time. Ask us before you leave if you want a copy of your data. We may suspend or close an account that breaks these terms, puts others at risk or goes unpaid, and we will tell you why unless the law prevents it."
+            "You can stop using Trik at any time. Ask us before you leave if you want a copy of your data. We may suspend or close an account that breaks these terms, puts others at risk or goes unpaid, and we will tell you why unless the law prevents it.",
+            "We may pause an account that breaks these terms or harms others (for example, spam reported to Meta). While paused, nothing is sent from it and nothing is lost; we tell you why and how to sort it out. Deleting a workspace needs two people at Trik and waits 24 hours, and we tell you first."
           ],
           "items": []
         },

@@ -4,5 +4,5 @@ usePageSeo('terms')
 </script>
 
 <template>
-  <LegalDocument doc="terms" updated="2026-11-28" version="1.0" />
+  <LegalDocument doc="terms" updated="2026-11-30" version="1.1" />
 </template>
