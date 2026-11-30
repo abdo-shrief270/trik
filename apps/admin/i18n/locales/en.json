@@ -22,7 +22,8 @@
     "health": "Health",
     "operations": "Operations",
     "announcements": "Announcements",
-    "status": "Status page"
+    "status": "Status page",
+    "desk": "Desk"
   },
   "roles": {
     "owner": "Owner",
@@ -621,5 +622,63 @@
     "linkHint": "Send this to the seller on WhatsApp or by email. It opens their grant screen, filled in, and works once, for 48 hours.",
     "copy": "Copy link",
     "done": "Done"
+  },
+  "desk": {
+    "sub": "Sellers’ requests to Trik support. Reply in the seller’s language; notes stay internal.",
+    "views": {
+      "mine": "Mine",
+      "unassigned": "Unassigned",
+      "open": "Open",
+      "all": "All"
+    },
+    "search": "Subject, seller email, workspace or #number",
+    "seller": "Seller",
+    "subject": "Subject",
+    "priority": "Priority",
+    "status": "Status",
+    "assignee": "Assignee",
+    "updated": "Updated",
+    "none": "Nothing here.",
+    "channels": {
+      "app": "In app",
+      "whatsapp": "WhatsApp",
+      "email": "Email"
+    },
+    "priorities": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "statuses": {
+      "new": "New",
+      "open": "Open",
+      "waiting": "Waiting on seller",
+      "solved": "Solved",
+      "closed": "Closed"
+    },
+    "internal": "Internal note",
+    "reply": "Reply",
+    "note": "Internal note",
+    "send": "Send reply",
+    "addNote": "Add note",
+    "replyPlaceholder": "Write to the seller…",
+    "notePlaceholder": "Only staff see this…",
+    "replyHint": "The seller sees it in the app and gets an email.",
+    "noteHint": "Never sent to the seller.",
+    "triage": "Triage",
+    "reason": "Reason tag",
+    "reasonHint": "e.g. confirmation, store-sync, templates",
+    "nobody": "Nobody",
+    "take": "Take this ticket",
+    "sellerPanel": "Seller",
+    "openUser": "Open the account →",
+    "openWorkspace": "Open the workspace →",
+    "ticketsCount": "{n} tickets in total",
+    "context": "From the app",
+    "event": {
+      "assignment": "{by} changed the assignee",
+      "change": "{by} set {field} to {to}"
+    }
   }
 }

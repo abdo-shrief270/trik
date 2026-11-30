@@ -50,6 +50,8 @@ export default defineNuxtConfig({
       siteUrl: 'https://trik.chat',
       // NUXT_PUBLIC_SUPPORT_WHATSAPP: Trik support's WhatsApp number (digits), for the suspension banner's button.
       supportWhatsapp: '',
+      // NUXT_PUBLIC_APP_VERSION: the release, sent with support requests
+      appVersion: '',
     },
   },
   typescript: { strict: true },
