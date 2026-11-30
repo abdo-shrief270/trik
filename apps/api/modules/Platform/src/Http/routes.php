@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Platform\Http\Controllers\AccountsController;
+use Modules\Platform\Http\Controllers\AnnouncementsController;
 use Modules\Platform\Http\Controllers\AuditController;
 use Modules\Platform\Http\Controllers\DeletionsController;
 use Modules\Platform\Http\Controllers\HealthController;
@@ -51,6 +52,16 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
+        // announcements and maintenance mode (#434)
+        Route::get('announcements', [AnnouncementsController::class, 'index'])->middleware('can:platform.maintenance.manage')->name('announcements.index');
+        Route::post('announcements', [AnnouncementsController::class, 'store'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('announcements.store');
+        Route::post('announcements/{announcement}/end', [AnnouncementsController::class, 'end'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('announcements.end');
+        Route::get('maintenance', [AnnouncementsController::class, 'maintenance'])->middleware('can:platform.maintenance.manage')->name('maintenance.show');
+        Route::put('maintenance', [AnnouncementsController::class, 'setMaintenance'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('maintenance.update');
+
         // system health, failed jobs, webhook replay (#425)
         Route::get('health', [HealthController::class, 'show'])->middleware('can:platform.maintenance.manage')->name('health');
         Route::get('operations', [HealthController::class, 'operations'])->middleware('can:platform.maintenance.manage')->name('operations');
@@ -98,3 +109,6 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         });
     });
 });
+
+// What a signed-in seller sees: running announcements for them, and whether maintenance mode is on (#434)
+Route::get('announcements', [AnnouncementsController::class, 'mine'])->middleware('auth:sanctum')->name('platform.announcements.mine');

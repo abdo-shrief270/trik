@@ -60,7 +60,8 @@
     "last-owner": "A workspace needs at least one owner. Make someone else an owner first.",
     "cannot-change-own-role": "Ask another owner or admin to change your role.",
     "invitation-limit": "Too many open invitations. Withdraw some first.",
-    "invitation-closed": "This invitation was already used or withdrawn."
+    "invitation-closed": "This invitation was already used or withdrawn.",
+    "maintenance": "Trik is under maintenance: changes are paused for a few minutes."
   },
   "auth": {
     "signIn": "Sign in",
@@ -1071,5 +1072,9 @@
   "suspended": {
     "banner": "This workspace is suspended by Trik. Nothing can be sent from it for now; incoming messages are still kept. Contact Trik support to sort it out.",
     "contact": "Contact support"
+  },
+  "notices": {
+    "maintenance": "Trik is under maintenance: you can look around, but changes are paused for a few minutes.",
+    "dismiss": "Dismiss"
   }
 }

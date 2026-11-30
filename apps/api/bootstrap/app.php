@@ -4,6 +4,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\LimitRequestSize;
+use App\Http\Middleware\ReadOnlyDuringMaintenance;
 use App\Http\Middleware\RejectMethodOverride;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Http\Middleware\SecurityHeaders;
@@ -35,7 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         $middleware->statefulApi();
         $middleware->throttleApi();
-        $middleware->api(append: [Idempotency::class]);
+        // maintenance first: a refused write never reaches idempotency or a controller (#434)
+        $middleware->api(prepend: [ReadOnlyDuringMaintenance::class], append: [Idempotency::class]);
         $middleware->alias([
             'workspace' => ResolveWorkspace::class,
             'idempotency' => Idempotency::class,

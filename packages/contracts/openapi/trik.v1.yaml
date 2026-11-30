@@ -5966,6 +5966,279 @@ paths:
           description: Missing the permission.
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+  /admin/announcements:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminAnnouncements
+      summary: Announcements
+      description: 'Newest first. #434.'
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminAnnouncement'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminAnnouncementCreate
+      summary: Announce something
+      description: 'A banner in Arabic and English for everyone, or for some workspaces, from `starts_at` (default now) to `ends_at` (default until ended). A reason and a fresh code. #434.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tone:
+                  type: string
+                  enum:
+                  - info
+                  - warning
+                  - incident
+                body_ar:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                body_en:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                starts_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                ends_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                workspace_ids:
+                  type:
+                  - array
+                  - 'null'
+                  items:
+                    type: string
+                    format: uuid
+                  maxItems: 500
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - tone
+              - body_ar
+              - body_en
+              - reason
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminAnnouncement'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/announcements/{announcement}/end:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminAnnouncementEnd
+      summary: End an announcement
+      description: 'Now; one that has not started yet never shows. A reason and a fresh code. #434.'
+      parameters:
+      - in: path
+        name: announcement
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - reason
+      responses:
+        '200':
+          description: Ended
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminAnnouncement'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '409':
+          description: '`announcement-ended`: it already ended.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/maintenance:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminMaintenance
+      summary: Maintenance mode
+      description: '#434.'
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminMaintenance'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+    put:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminMaintenanceSet
+      summary: Turn maintenance mode on or off
+      description: 'While on, app writes answer 503 `maintenance` with the message (both languages). Reads, Trik HQ, signing in and out, the real-time token and webhooks keep working. Takes effect within 10 seconds. A reason and a fresh code. #434.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                message_ar:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: Required to turn it on
+                message_en:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 3
+                  maxLength: 500
+                  description: Required to turn it on
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - enabled
+              - reason
+      responses:
+        '200':
+          description: The new state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminMaintenance'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /announcements:
+    get:
+      operationId: announcements
+      summary: What Trik is telling you
+      tags:
+      - Auth
+      description: 'The announcements running now for everyone or for one of your workspaces (never which other workspaces one targets), and maintenance mode. For any signed-in user. #434.'
+      responses:
+        '200':
+          description: Now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcements'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
 components:
   securitySchemes:
     bearerAuth:
@@ -9892,3 +10165,160 @@ components:
       - drill
       - release
       description: Backups and releases (#426), from the status files the server's scripts write. No secrets.
+    AdminAnnouncement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tone:
+          type: string
+          enum:
+          - info
+          - warning
+          - incident
+        body_ar:
+          type: string
+        body_en:
+          type: string
+        workspace_ids:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+            format: uuid
+          description: null = everyone
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          type: string
+          enum:
+          - scheduled
+          - running
+          - ended
+        created_by:
+          type: string
+        ended_by:
+          type:
+          - string
+          - 'null'
+      required:
+      - id
+      - tone
+      - body_ar
+      - body_en
+      - workspace_ids
+      - starts_at
+      - ends_at
+      - status
+      - created_by
+      - ended_by
+      description: A banner in the app (#434).
+    AdminMaintenance:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        message_ar:
+          type:
+          - string
+          - 'null'
+        message_en:
+          type:
+          - string
+          - 'null'
+        since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        changed_by:
+          type:
+          - string
+          - 'null'
+      required:
+      - enabled
+      - message_ar
+      - message_en
+      - since
+      - changed_by
+      description: 'Read-only maintenance mode (#434): app writes answer 503 `maintenance` while it is on.'
+    Announcements:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              tone:
+                type: string
+                enum:
+                - info
+                - warning
+                - incident
+              body_ar:
+                type: string
+              body_en:
+                type: string
+              starts_at:
+                type: string
+                format: date-time
+              ends_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              workspace_ids:
+                type:
+                - array
+                - 'null'
+                items:
+                  type: string
+                  format: uuid
+                description: Which of your workspaces it is about; null = everyone
+            required:
+            - id
+            - tone
+            - body_ar
+            - body_en
+            - starts_at
+            - ends_at
+            - workspace_ids
+        maintenance:
+          type:
+          - object
+          - 'null'
+          properties:
+            message_ar:
+              type:
+              - string
+              - 'null'
+            message_en:
+              type:
+              - string
+              - 'null'
+            since:
+              type:
+              - string
+              - 'null'
+              format: date-time
+          required:
+          - message_ar
+          - message_en
+          - since
+          description: null unless maintenance mode is on
+      required:
+      - data
+      - maintenance
+      description: What Trik is telling you now (#434).

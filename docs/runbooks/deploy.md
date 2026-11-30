@@ -105,6 +105,21 @@ cat .live_tag .previous_tag               # what runs now, and before
 ./deploy.sh "$(cat .previous_tag)"        # or any earlier release, e.g. v1.1.0
 ```
 
+## Risky operations: maintenance mode and announcements
+
+Before anything risky (a big migration, a restore, a database upgrade), tell sellers and stop their writes from Trik HQ,
+not the shell (#434):
+
+1. **Trik HQ → Announcements → New announcement**, kind *Planned maintenance*, a day ahead, in Arabic and English.
+2. When it starts, **turn on maintenance mode** (it takes effect within 10 seconds). Sellers can still sign in and look,
+   but every change answers "under maintenance" with your message. Trik HQ and webhooks keep working, so incoming
+   WhatsApp messages are still stored.
+3. For a full freeze (a restore), also stop the workers and the scheduler:
+   `docker compose stop worker lab-worker scheduler`. Start them again afterwards.
+4. Turn maintenance mode off, and end the announcement.
+
+For an outage, publish an *Incident* announcement: sellers can't dismiss it. End it when the incident is over.
+
 ## Backups
 
 PostgreSQL is archived continuously and backed up every night, encrypted, on the server and (once its bucket is

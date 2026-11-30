@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, isSuspension, problemMessageKey, signInFailureKey, toProblem } from '../../app/utils/problem'
+import { ApiError, isSuspension, maintenanceMessage, problemMessageKey, signInFailureKey, toProblem } from '../../app/utils/problem'
 
 describe('toProblem', () => {
   it('reads RFC 9457 problem+json from the API', () => {
@@ -55,5 +55,18 @@ describe('workspace suspension (#423)', () => {
     expect(isSuspension(423, { code: 'locked' })).toBe(false)
     expect(isSuspension(403, { code: 'workspace-suspended' })).toBe(false)
     expect(isSuspension(423, null)).toBe(false)
+  })
+})
+
+describe('maintenance mode (#434)', () => {
+  it('reads the message from a 503 maintenance answer only', () => {
+    expect(maintenanceMessage(503, { code: 'maintenance', message: { ar: 'صيانة', en: 'Maintenance' } })).toEqual({ ar: 'صيانة', en: 'Maintenance' })
+    expect(maintenanceMessage(503, { code: 'maintenance' })).toEqual({})
+    expect(maintenanceMessage(503, { code: 'server-error' })).toBeNull()
+    expect(maintenanceMessage(500, { code: 'maintenance' })).toBeNull()
+  })
+
+  it('has its own error text', () => {
+    expect(problemMessageKey({ status: 503, code: 'maintenance' })).toBe('errors.maintenance')
   })
 })

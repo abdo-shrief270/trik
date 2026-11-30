@@ -72,6 +72,7 @@ onBeforeUnmount(() => clearInterval(timer))
     </nav>
 
     <div class="flex min-w-0 flex-1 flex-col">
+      <NoticesBanner />
       <SuspendedBanner />
       <VerifyEmailBanner />
       <main id="main" tabindex="-1" class="flex min-h-0 flex-1 overflow-y-auto outline-none">

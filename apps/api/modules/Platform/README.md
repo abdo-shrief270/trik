@@ -123,6 +123,26 @@ The health snapshot:
 Each part is `null` when it can't be read, so one broken dependency never hides the rest. Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.
 
+## Announcements and maintenance mode (#434, ADR 0013 §8)
+
+`platform.maintenance.manage`. Writes need a reason and a fresh code, and are audited.
+
+- **Announcements** (`Announcements`, table `platform_announcements`): `GET/POST announcements`, `POST announcements/{id}/end`.
+  Each has a tone (`info`, `warning` or `incident`), Arabic and English text (500 characters), and an audience: everyone,
+  or `workspace_ids`. It runs from `starts_at` (default now) to `ends_at` (default until ended). Ending one that hasn't
+  started yet means it never shows.
+- **Sellers** call `GET /v1/announcements` (any signed-in user). It returns what is running now for everyone or for one
+  of their workspaces, never which other workspaces one targets. Incidents come first, at most 5. It also returns
+  `maintenance` when the mode is on. The web app shows them above the page: incidents can't be dismissed, the rest can
+  (per announcement, in the browser).
+- **Maintenance mode** (`GET/PUT maintenance`, one row in `platform_maintenance`, read through
+  `App\Support\Maintenance\Maintenance` with a 10 s cache): while it's on, `ReadOnlyDuringMaintenance` (first in the
+  `api` group) answers **503 `maintenance`** to app writes. The problem carries `message: {ar, en}`, and the web app
+  shows the banner at once. These keep working: reads, `/v1/admin`, signing in and out and the two-step challenge, the
+  real-time token, and **webhooks**. Webhooks only store raw deliveries, and refusing them would delay customers'
+  messages. For a full freeze (a restore), stop the workers as the runbook says. If the flag can't be read, the app
+  stays writable (it fails open).
+
 ## Backups and releases (#426, ADR 0013 §8)
 
 `GET operations` (`platform.maintenance.manage`) shows `OperationsStatus::snapshot()`. The data comes from status files

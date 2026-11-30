@@ -2281,6 +2281,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Announcements
+         * @description Newest first. #434.
+         */
+        get: operations["adminAnnouncements"];
+        put?: never;
+        /**
+         * Announce something
+         * @description A banner in Arabic and English for everyone, or for some workspaces, from `starts_at` (default now) to `ends_at` (default until ended). A reason and a fresh code. #434.
+         */
+        post: operations["adminAnnouncementCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/announcements/{announcement}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an announcement
+         * @description Now; one that has not started yet never shows. A reason and a fresh code. #434.
+         */
+        post: operations["adminAnnouncementEnd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Maintenance mode
+         * @description #434.
+         */
+        get: operations["adminMaintenance"];
+        /**
+         * Turn maintenance mode on or off
+         * @description While on, app writes answer 503 `maintenance` with the message (both languages). Reads, Trik HQ, signing in and out, the real-time token and webhooks keep working. Takes effect within 10 seconds. A reason and a fresh code. #434.
+         */
+        put: operations["adminMaintenanceSet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Trik is telling you
+         * @description The announcements running now for everyone or for one of your workspaces (never which other workspaces one targets), and maintenance mode. For any signed-in user. #434.
+         */
+        get: operations["announcements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3813,6 +3901,58 @@ export interface components {
                     migrations: string[];
                 }[];
             };
+        };
+        /** @description A banner in the app (#434). */
+        AdminAnnouncement: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            tone: "info" | "warning" | "incident";
+            body_ar: string;
+            body_en: string;
+            /** @description null = everyone */
+            workspace_ids: string[] | null;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string | null;
+            /** @enum {string} */
+            status: "scheduled" | "running" | "ended";
+            created_by: string;
+            ended_by: string | null;
+        };
+        /** @description Read-only maintenance mode (#434): app writes answer 503 `maintenance` while it is on. */
+        AdminMaintenance: {
+            enabled: boolean;
+            message_ar: string | null;
+            message_en: string | null;
+            /** Format: date-time */
+            since: string | null;
+            changed_by: string | null;
+        };
+        /** @description What Trik is telling you now (#434). */
+        Announcements: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                tone: "info" | "warning" | "incident";
+                body_ar: string;
+                body_en: string;
+                /** Format: date-time */
+                starts_at: string;
+                /** Format: date-time */
+                ends_at: string | null;
+                /** @description Which of your workspaces it is about; null = everyone */
+                workspace_ids: string[] | null;
+            }[];
+            /** @description null unless maintenance mode is on */
+            maintenance: {
+                message_ar: string | null;
+                message_en: string | null;
+                /** Format: date-time */
+                since: string | null;
+            } | null;
         };
     };
     responses: {
@@ -9294,6 +9434,295 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    adminAnnouncements: {
+        parameters: {
+            query?: {
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminAnnouncement"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminAnnouncementCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    tone: "info" | "warning" | "incident";
+                    body_ar: string;
+                    body_en: string;
+                    /** Format: date-time */
+                    starts_at?: string | null;
+                    /** Format: date-time */
+                    ends_at?: string | null;
+                    workspace_ids?: string[] | null;
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminAnnouncement"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminAnnouncementEnd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminAnnouncement"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `announcement-ended`: it already ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminMaintenance"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminMaintenanceSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    /** @description Required to turn it on */
+                    message_ar?: string | null;
+                    /** @description Required to turn it on */
+                    message_en?: string | null;
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminMaintenance"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    announcements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcements"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
         };
     };
 }

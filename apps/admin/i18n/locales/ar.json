@@ -20,7 +20,8 @@
     "users": "المستخدمين",
     "deletions": "الحذف",
     "health": "حالة النظام",
-    "operations": "التشغيل"
+    "operations": "التشغيل",
+    "announcements": "الإعلانات"
   },
   "roles": {
     "owner": "مالك",
@@ -490,5 +491,44 @@
       "migration_failed": "الترحيل فشل",
       "unknown": "مش معروف"
     }
+  },
+  "ann": {
+    "sub": "شرايط فوق التطبيق للبائعين، ووضع الصيانة للقراءة بس.",
+    "maintenance": "وضع الصيانة",
+    "maintenanceHint": "وهو شغال، البائعين يقدروا يتفرجوا بس مش يعدلوا: أي تعديل بيرد «في صيانة» برسالتك. Trik HQ والدخول والـ Webhooks شغالين عادي. بيتطبق خلال ١٠ ثواني.",
+    "on": "شغال من {when}",
+    "off": "مقفول",
+    "turnOn": "شغّل وضع الصيانة",
+    "turnOff": "اقفله",
+    "messageAr": "الرسالة (عربي)",
+    "messageEn": "الرسالة (إنجليزي)",
+    "defaultAr": "تريك في صيانة لدقايق: تقدر تتفرج، بس التعديل متوقف.",
+    "defaultEn": "Trik is under maintenance for a few minutes: you can look around, but changes are paused.",
+    "new": "إعلان جديد",
+    "tone": "النوع",
+    "tones": {
+      "info": "معلومة",
+      "warning": "صيانة متخطط لها",
+      "incident": "عطل (مينفعش يتخفى)"
+    },
+    "bodyAr": "النص (عربي)",
+    "bodyEn": "النص (إنجليزي)",
+    "starts": "يبدأ (فاضي = دلوقتي)",
+    "ends": "ينتهي (فاضي = لحد ما تنهيه)",
+    "workspaces": "مساحات العمل دي بس",
+    "workspacesHint": "أرقام مساحات العمل، مفصولة بفاصلة أو مسافة. فاضي = الكل.",
+    "publish": "انشر",
+    "end": "أنهِ",
+    "endHint": "هيبطل يظهر دلوقتي. اللي لسه مبدأش مش هيظهر خالص.",
+    "status": {
+      "running": "ظاهر",
+      "scheduled": "متجدول",
+      "ended": "انتهى"
+    },
+    "forAll": "الكل",
+    "forN": "{n} مساحة عمل",
+    "window": "{from} ← {to}",
+    "untilEnded": "لحد ما يتنهي",
+    "none": "لسه مفيش إعلانات."
   }
 }
