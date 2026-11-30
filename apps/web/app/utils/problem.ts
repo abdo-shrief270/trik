@@ -58,6 +58,8 @@ function isErrorMap(v: unknown): v is Record<string, string[]> {
 const KNOWN = new Set([
   'network', 'server-error', 'unauthenticated', 'forbidden', 'not-found', 'rate-limited', 'validation-failed',
   'email-not-verified', 'conflict', 'unavailable',
+  // Trik's maintenance mode (#434)
+  'maintenance',
   // team (Workspaces module)
   'owner-only', 'beyond-own-permissions', 'already-a-member', 'last-owner', 'cannot-change-own-role', 'invitation-limit',
   'invitation-closed',
@@ -89,4 +91,11 @@ export function signInFailureKey(p: ApiProblem): string {
 /** Is this response Trik's suspension of the workspace (#423)? */
 export function isSuspension(status: number, body: unknown): boolean {
   return status === 423 && !!body && typeof body === 'object' && (body as { code?: unknown }).code === 'workspace-suspended'
+}
+
+/** Is this response Trik's maintenance mode (#434)? Returns its message in both languages. */
+export function maintenanceMessage(status: number, body: unknown): { ar?: string | null; en?: string | null } | null {
+  if (status !== 503 || !body || typeof body !== 'object' || (body as { code?: unknown }).code !== 'maintenance') return null
+  const m = (body as { message?: unknown }).message
+  return m && typeof m === 'object' ? (m as { ar?: string | null; en?: string | null }) : {}
 }

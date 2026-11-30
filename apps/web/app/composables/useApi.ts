@@ -42,12 +42,18 @@ export function useApi(): Client {
     },
   }
 
-  // a workspace suspended by Trik (#423) answers 423 on every workspace route: show the banner instead of errors
+  // a workspace suspended by Trik (#423) answers 423 on every workspace route, and maintenance mode (#434) answers
+  // 503 to writes: show a banner instead of errors
   const suspension: Middleware = {
     async onResponse({ response }) {
       if (response.status === 423) {
         const body = await response.clone().json().catch(() => null)
         if (isSuspension(response.status, body)) useSessionStore().suspended = true
+      }
+      // maintenance mode (#434): writes answer 503 with the message; show the banner at once
+      if (response.status === 503) {
+        const message = maintenanceMessage(response.status, await response.clone().json().catch(() => null))
+        if (message) useNoticesStore().sawMaintenance(message)
       }
       return response
     },

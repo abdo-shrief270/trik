@@ -20,7 +20,8 @@
     "users": "Users",
     "deletions": "Deletions",
     "health": "Health",
-    "operations": "Operations"
+    "operations": "Operations",
+    "announcements": "Announcements"
   },
   "roles": {
     "owner": "Owner",
@@ -490,5 +491,44 @@
       "migration_failed": "Migration failed",
       "unknown": "Unknown"
     }
+  },
+  "ann": {
+    "sub": "Banners above the app for sellers, and read-only maintenance mode.",
+    "maintenance": "Maintenance mode",
+    "maintenanceHint": "While on, sellers can look but not change anything: every write answers “under maintenance” with your message. Trik HQ, signing in and webhooks keep working. Takes effect within 10 seconds.",
+    "on": "On since {when}",
+    "off": "Off",
+    "turnOn": "Turn on maintenance mode",
+    "turnOff": "Turn it off",
+    "messageAr": "Message (Arabic)",
+    "messageEn": "Message (English)",
+    "defaultAr": "تريك في صيانة لدقايق: تقدر تتفرج، بس التعديل متوقف.",
+    "defaultEn": "Trik is under maintenance for a few minutes: you can look around, but changes are paused.",
+    "new": "New announcement",
+    "tone": "Kind",
+    "tones": {
+      "info": "Information",
+      "warning": "Planned maintenance",
+      "incident": "Incident (can’t be dismissed)"
+    },
+    "bodyAr": "Text (Arabic)",
+    "bodyEn": "Text (English)",
+    "starts": "Starts (empty = now)",
+    "ends": "Ends (empty = until you end it)",
+    "workspaces": "Only these workspaces",
+    "workspacesHint": "Workspace ids, separated by commas or spaces. Empty = everyone.",
+    "publish": "Publish",
+    "end": "End",
+    "endHint": "It stops showing now. One that hasn’t started yet never shows.",
+    "status": {
+      "running": "Showing",
+      "scheduled": "Scheduled",
+      "ended": "Ended"
+    },
+    "forAll": "Everyone",
+    "forN": "{n} workspaces",
+    "window": "{from} → {to}",
+    "untilEnded": "until ended",
+    "none": "No announcements yet."
   }
 }
