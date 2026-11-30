@@ -1,0 +1,80 @@
+name: Status page
+
+# The public status page (services/status-worker, ADR 0014 §5, #441): a Cloudflare Worker on status.trikhq.cloud.
+# Checks run on every pull request that touches it. Deploying is off until the Cloudflare side exists: set the
+# repository variable STATUS_WORKER_ENABLED=true and the `status` environment's secrets (README.md there).
+
+on:
+  pull_request:
+    paths: ["services/status-worker/**", "packages/design-tokens/**", ".github/workflows/status-worker.yml"]
+  push:
+    branches: [main]
+    paths: ["services/status-worker/**", "packages/design-tokens/**", ".github/workflows/status-worker.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/status-worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: services/status-worker/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm, cache-dependency-path: services/status-worker/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: The page's JavaScript stays under 60 kB gzipped
+        run: |
+          size=$(cat dist/assets/*.js | gzip -c | wc -c)
+          echo "JavaScript: ${size} bytes gzipped"
+          [ "$size" -lt 61440 ]
+      - name: The Worker bundles (no account needed)
+        run: pnpm exec wrangler deploy --dry-run --outdir /tmp/bundle
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && vars.STATUS_WORKER_ENABLED == 'true' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: status
+    defaults:
+      run:
+        working-directory: services/status-worker
+    env:
+      # scoped to this Worker and its D1 database only (README.md), kept in the `status` environment
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: services/status-worker/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: pnpm, cache-dependency-path: services/status-worker/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - name: The D1 database id
+        env:
+          D1_ID: ${{ vars.STATUS_D1_ID }}
+        run: |
+          [[ "$D1_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Set the repository variable STATUS_D1_ID (wrangler d1 create trik-status)"; exit 1; }
+          sed -i "s/^database_id = .*/database_id = \"${D1_ID}\"/" wrangler.toml
+      - run: pnpm build
+      - run: pnpm exec wrangler d1 migrations apply trik-status --remote
+      - run: pnpm exec wrangler deploy
+      - name: The page answers
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://status.trikhq.cloud/api/summary.json) && [ "$code" = 200 ] && exit 0
+            sleep 5
+          done
+          echo "status.trikhq.cloud did not answer 200"; exit 1

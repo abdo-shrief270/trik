@@ -1,0 +1,27 @@
+{
+  "name": "trik-status-worker",
+  "private": true,
+  "type": "module",
+  "description": "The public status page (status.trikhq.cloud): a Cloudflare Worker that probes Trik every minute, keeps history in D1 and serves a Vue SPA. ADR 0014 §5, #441.",
+  "scripts": {
+    "dev": "vite build && wrangler dev --test-scheduled",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "dependencies": {
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.3.14",
+    "wrangler": "^4.169.1"
+  }
+}

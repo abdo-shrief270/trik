@@ -1,0 +1,35 @@
+# The public status page (ADR 0014 §5, #441): status.trikhq.cloud, outside Trik's server.
+# One Worker: the Vue SPA's files (static assets), its JSON API (/api/*), and a Cron Trigger that probes Trik every
+# minute and keeps the history in D1. Deployed by .github/workflows/status-worker.yml; see README.md.
+name = "trik-status"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+# The custom domain (Workers → Custom Domains) creates its own DNS record: delete any existing `status` record in the
+# trikhq.cloud zone first. Cloudflare Access keeps a Bypass application on this one name (everyone may read it).
+routes = [{ pattern = "status.trikhq.cloud", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+# every request reaches the Worker first: it serves /api/*, prerenders the pages and adds the security headers
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "trik-status"
+# set by the deploy workflow from the STATUS_D1_ID repository variable (wrangler d1 create trik-status)
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+SITE_URL = "https://trik.chat"
+APP_URL = "https://app.trik.chat"
+API_URL = "https://api.trik.chat"
+
+[observability]
+enabled = true

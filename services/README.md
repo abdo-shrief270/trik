@@ -10,3 +10,9 @@ where latency and throughput matter most:
 | [`dispatcher`](dispatcher) | Sending every outbound message within Meta's limits |
 
 They communicate only through Redpanda topics defined in [`packages/contracts/events`](../packages/contracts/events).
+
+## Outside the server
+
+| Service | What |
+|---|---|
+| [`status-worker`](status-worker) | The public status page on `status.trikhq.cloud`: a Cloudflare Worker (TypeScript and a Vue page) that probes Trik every minute, so it keeps working when Trik's server doesn't (ADR 0014 §5) |

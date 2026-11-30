@@ -44,7 +44,7 @@ jobs:
       - name: JavaScript (pnpm audit, high and critical fail)
         run: |
           status=0
-          for app in apps/web apps/landing apps/admin; do
+          for app in apps/web apps/landing apps/admin services/status-worker; do
             [ -f "$app/pnpm-lock.yaml" ] || continue
             echo "::group::$app"
             (cd "$app" && pnpm audit --audit-level=high) || status=1

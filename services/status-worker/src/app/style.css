@@ -1,0 +1,86 @@
+/* The Trik brand from the shared tokens. States are colour plus words (never colour alone). No lime: lime means
+   "confirmed" in Trik, and never sits on light backgrounds. System fonts: nothing loads from elsewhere (CSP, speed). */
+@import "../../../../packages/design-tokens/tokens.css";
+
+:root {
+  --ok: var(--trik-color-success);
+  --ok-bg: var(--trik-color-success-bg);
+  --warn: var(--trik-color-warning);
+  --warn-bg: var(--trik-color-warning-bg);
+  --bad: var(--trik-color-danger);
+  --bad-bg: var(--trik-color-danger-bg);
+  --maint: var(--trik-color-indigo);
+  --maint-bg: var(--trik-color-indigo-soft);
+  --none: #D6D8DD;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--trik-color-paper); color: var(--trik-color-ink); }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "IBM Plex Sans Arabic", Tahoma, sans-serif; }
+a { color: var(--trik-color-indigo-strong); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--trik-color-indigo); outline-offset: 2px; border-radius: 4px; }
+
+.page { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: var(--trik-color-ink); text-decoration: none; }
+.dot { width: 22px; height: 22px; border-radius: 7px; background: var(--trik-color-indigo); box-shadow: inset 0 0 0 6px var(--trik-color-indigo), inset 0 0 0 12px #fff; }
+.lang { font-size: 15px; }
+
+.card { background: #fff; border: 1px solid var(--trik-color-border); border-radius: var(--trik-radius-xl); padding: 18px 20px; margin: 12px 0; }
+.muted { color: var(--trik-color-muted); }
+.small { font-size: 14px; }
+.pre { white-space: pre-line; }
+.section-title { font-size: 18px; margin: 28px 0 8px; }
+.section-title.small { font-size: 15px; color: var(--trik-color-muted); }
+
+.hero { border-radius: var(--trik-radius-xl); padding: 22px 24px; margin-bottom: 12px; }
+.hero h1 { margin: 0; font-size: 24px; }
+.hero p { margin: 6px 0 0; }
+.hero-operational { background: var(--ok-bg); color: var(--ok); }
+.hero-degraded { background: var(--warn-bg); color: var(--warn); }
+.hero-outage { background: var(--bad-bg); color: var(--bad); }
+.hero-maintenance { background: var(--maint-bg); color: var(--trik-color-indigo-strong); }
+
+.components { padding: 4px 20px; }
+.component { padding: 16px 0; border-bottom: 1px solid var(--trik-color-border); }
+.component:last-child { border-bottom: 0; }
+.component-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+.pill { font-size: 14px; font-weight: 600; padding: 1px 10px; border-radius: 999px; white-space: nowrap; }
+.pill-operational { background: var(--ok-bg); color: var(--ok); }
+.pill-degraded { background: var(--warn-bg); color: var(--warn); }
+.pill-outage { background: var(--bad-bg); color: var(--bad); }
+.pill-maintenance { background: var(--maint-bg); color: var(--trik-color-indigo-strong); }
+
+.bars-wrap { margin-top: 10px; }
+.bars { display: flex; gap: 2px; height: 30px; }
+.bar { flex: 1; border-radius: 2px; background: var(--none); }
+.bar:hover { opacity: .7; }
+.bar-operational { background: var(--ok); }
+.bar-degraded { background: #D99A00; }
+.bar-outage { background: var(--bad); }
+.bar-maintenance { background: var(--maint); }
+.bars-legend { display: flex; justify-content: space-between; font-size: 12px; color: var(--trik-color-muted); margin-top: 4px; }
+@media (max-width: 560px) { .bars { gap: 1px; } .bar:nth-child(-n+60) { display: none; } } /* 30 days on a phone */
+
+.incident { border-inline-start: 4px solid var(--trik-color-border); }
+.incident h3 { margin: 0 0 6px; font-size: 17px; }
+.incident h3 a { color: inherit; text-decoration: none; }
+.incident h3 a:hover { text-decoration: underline; }
+.edge-outage { border-inline-start-color: var(--bad); }
+.edge-degraded { border-inline-start-color: #D99A00; }
+.edge-maintenance { border-inline-start-color: var(--maint); }
+.edge-operational { border-inline-start-color: var(--ok); }
+.timeline { list-style: none; margin: 8px 0; padding: 0; }
+.timeline li { padding: 6px 0; }
+.timeline time { display: block; }
+
+.foot { margin-top: 36px; font-size: 13px; color: var(--trik-color-muted); text-align: center; }
+
+/* the prerendered summary (before JavaScript, and without it) */
+.ssr-overall { font-size: 24px; padding: 20px 24px; border-radius: var(--trik-radius-xl); }
+.ssr-list { list-style: none; padding: 0; background: #fff; border: 1px solid var(--trik-color-border); border-radius: var(--trik-radius-xl); }
+.ssr-list li { display: flex; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--trik-color-border); }
+.state-operational { color: var(--ok); } .state-degraded { color: var(--warn); } .state-outage { color: var(--bad); } .state-maintenance { color: var(--trik-color-indigo-strong); }
+.ssr-overall.state-operational { background: var(--ok-bg); } .ssr-overall.state-degraded { background: var(--warn-bg); }
+.ssr-overall.state-outage { background: var(--bad-bg); } .ssr-overall.state-maintenance { background: var(--maint-bg); }
