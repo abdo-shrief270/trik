@@ -2369,6 +2369,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trik status
+         * @description Public, no sign-in. Per-component state computed from health signals (lab workspaces excluded) and worsened by the incidents and planned maintenance staff publish. Read every minute by the status page Worker. `Cache-Control: public, max-age=30`. #440.
+         */
+        get: operations["status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/status/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status page incidents and maintenance
+         * @description The last 90 days and anything scheduled, newest first, with `computed`: the component states from the signals alone, before any incident. #440.
+         */
+        get: operations["adminStatusIncidents"];
+        put?: never;
+        /**
+         * Publish an incident or planned maintenance
+         * @description Shown on the public status page within 30 seconds. An incident with minor impact shows its components as degraded, major or critical as an outage; running maintenance shows them as maintenance. A fresh code. #440.
+         */
+        post: operations["adminStatusIncidentOpen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/status/incidents/{incident}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post an update
+         * @description A new timeline entry and status (investigating → identified → monitoring → resolved; scheduled → in_progress → completed); optionally a new impact or components. A fresh code. #440.
+         */
+        post: operations["adminStatusIncidentUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3953,6 +4017,93 @@ export interface components {
                 /** Format: date-time */
                 since: string | null;
             } | null;
+        };
+        /** @description An incident or planned maintenance, as the public sees it (#440). */
+        StatusIncident: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "incident" | "maintenance";
+            /** @enum {string} */
+            status: "investigating" | "identified" | "monitoring" | "resolved" | "scheduled" | "in_progress" | "completed";
+            /** @enum {string} */
+            impact: "none" | "minor" | "major" | "critical";
+            components: ("website" | "web_app" | "api" | "whatsapp_receiving" | "whatsapp_sending" | "store_sync" | "realtime" | "email")[];
+            title: {
+                ar: string;
+                en: string;
+            };
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+            /** Format: date-time */
+            scheduled_start: string | null;
+            /** Format: date-time */
+            scheduled_end: string | null;
+            /** @description Newest first */
+            updates: {
+                /** @enum {string} */
+                status: "investigating" | "identified" | "monitoring" | "resolved" | "scheduled" | "in_progress" | "completed";
+                body: {
+                    ar: string;
+                    en: string;
+                };
+                /** Format: date-time */
+                at: string;
+            }[];
+        };
+        /** @description An incident or planned maintenance, with who wrote it (#440). */
+        AdminStatusIncident: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "incident" | "maintenance";
+            /** @enum {string} */
+            status: "investigating" | "identified" | "monitoring" | "resolved" | "scheduled" | "in_progress" | "completed";
+            /** @enum {string} */
+            impact: "none" | "minor" | "major" | "critical";
+            components: ("website" | "web_app" | "api" | "whatsapp_receiving" | "whatsapp_sending" | "store_sync" | "realtime" | "email")[];
+            title: {
+                ar: string;
+                en: string;
+            };
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+            /** Format: date-time */
+            scheduled_start: string | null;
+            /** Format: date-time */
+            scheduled_end: string | null;
+            created_by: string;
+            /** @description Newest first */
+            updates: {
+                /** @enum {string} */
+                status: "investigating" | "identified" | "monitoring" | "resolved" | "scheduled" | "in_progress" | "completed";
+                body: {
+                    ar: string;
+                    en: string;
+                };
+                /** Format: date-time */
+                at: string;
+                by: string;
+            }[];
+        };
+        /** @description The public status (#440): states and staff-written text only, never errors, hostnames or numbers. Lab workspaces are excluded from every signal. */
+        Status: {
+            /** Format: date-time */
+            updated_at: string;
+            /** @enum {string} */
+            overall: "operational" | "maintenance" | "degraded" | "outage";
+            components: {
+                /** @enum {string} */
+                key: "website" | "web_app" | "api" | "whatsapp_receiving" | "whatsapp_sending" | "store_sync" | "realtime" | "email";
+                /** @enum {string} */
+                state: "operational" | "maintenance" | "degraded" | "outage";
+            }[];
+            /** @description Open ones, and those resolved in the last 14 days */
+            incidents: components["schemas"]["StatusIncident"][];
         };
     };
     responses: {
@@ -9723,6 +9874,225 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Status"];
+                    };
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    adminStatusIncidents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Incidents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStatusIncident"][];
+                        computed: {
+                            /** @enum {string} */
+                            website: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            web_app: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            api: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            whatsapp_receiving: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            whatsapp_sending: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            store_sync: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            realtime: "operational" | "maintenance" | "degraded" | "outage";
+                            /** @enum {string} */
+                            email: "operational" | "maintenance" | "degraded" | "outage";
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminStatusIncidentOpen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "incident" | "maintenance";
+                    /** @enum {string} */
+                    status: "investigating" | "identified" | "monitoring" | "resolved" | "scheduled" | "in_progress" | "completed";
+                    /** @enum {string} */
+                    impact: "none" | "minor" | "major" | "critical";
+                    components: ("website" | "web_app" | "api" | "whatsapp_receiving" | "whatsapp_sending" | "store_sync" | "realtime" | "email")[];
+                    title_ar: string;
+                    title_en: string;
+                    body_ar: string;
+                    body_en: string;
+                    /**
+                     * Format: date-time
+                     * @description Required for maintenance
+                     */
+                    scheduled_start?: string | null;
+                    /**
+                     * Format: date-time
+                     * @description Required for maintenance
+                     */
+                    scheduled_end?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Published */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStatusIncident"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminStatusIncidentUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "investigating" | "identified" | "monitoring" | "resolved" | "scheduled" | "in_progress" | "completed";
+                    body_ar: string;
+                    body_en: string;
+                    /** @enum {string|null} */
+                    impact?: "none" | "minor" | "major" | "critical" | null;
+                    components?: ("website" | "web_app" | "api" | "whatsapp_receiving" | "whatsapp_sending" | "store_sync" | "realtime" | "email")[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStatusIncident"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `incident-closed`: already resolved or completed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

@@ -32,6 +32,8 @@ tags:
   description: Platform administration for Trik staff (ADR 0013). Served only from the admin domain, trikhq.cloud/v1/admin, behind Cloudflare Access; api.trik.chat refuses /v1/admin.
 - name: Realtime
   description: 'Live updates over Centrifugo (#98): small hints that something changed, so clients refetch instead of polling.'
+- name: Status
+  description: The public status page data (ADR 0014 §5)
 paths:
   /auth/register:
     post:
@@ -6239,6 +6241,331 @@ paths:
                 $ref: '#/components/schemas/Announcements'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+  /status:
+    get:
+      operationId: status
+      summary: Trik status
+      tags:
+      - Status
+      security: []
+      description: 'Public, no sign-in. Per-component state computed from health signals (lab workspaces excluded) and worsened by the incidents and planned maintenance staff publish. Read every minute by the status page Worker. `Cache-Control: public, max-age=30`. #440.'
+      responses:
+        '200':
+          description: Now
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Status'
+                required:
+                - data
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /admin/status/incidents:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminStatusIncidents
+      summary: Status page incidents and maintenance
+      description: 'The last 90 days and anything scheduled, newest first, with `computed`: the component states from the signals alone, before any incident. #440.'
+      responses:
+        '200':
+          description: Incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminStatusIncident'
+                  computed:
+                    type: object
+                    properties:
+                      website:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      web_app:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      api:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      whatsapp_receiving:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      whatsapp_sending:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      store_sync:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      realtime:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                      email:
+                        type: string
+                        enum:
+                        - operational
+                        - maintenance
+                        - degraded
+                        - outage
+                    required:
+                    - website
+                    - web_app
+                    - api
+                    - whatsapp_receiving
+                    - whatsapp_sending
+                    - store_sync
+                    - realtime
+                    - email
+                required:
+                - data
+                - computed
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminStatusIncidentOpen
+      summary: Publish an incident or planned maintenance
+      description: 'Shown on the public status page within 30 seconds. An incident with minor impact shows its components as degraded, major or critical as an outage; running maintenance shows them as maintenance. A fresh code. #440.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - incident
+                  - maintenance
+                status:
+                  type: string
+                  enum:
+                  - investigating
+                  - identified
+                  - monitoring
+                  - resolved
+                  - scheduled
+                  - in_progress
+                  - completed
+                impact:
+                  type: string
+                  enum:
+                  - none
+                  - minor
+                  - major
+                  - critical
+                components:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - website
+                    - web_app
+                    - api
+                    - whatsapp_receiving
+                    - whatsapp_sending
+                    - store_sync
+                    - realtime
+                    - email
+                title_ar:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                title_en:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                body_ar:
+                  type: string
+                  minLength: 3
+                  maxLength: 2000
+                body_en:
+                  type: string
+                  minLength: 3
+                  maxLength: 2000
+                scheduled_start:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                  description: Required for maintenance
+                scheduled_end:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                  description: Required for maintenance
+              required:
+              - kind
+              - status
+              - impact
+              - components
+              - title_ar
+              - title_en
+              - body_ar
+              - body_en
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminStatusIncident'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/status/incidents/{incident}/updates:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminStatusIncidentUpdate
+      summary: Post an update
+      description: 'A new timeline entry and status (investigating → identified → monitoring → resolved; scheduled → in_progress → completed); optionally a new impact or components. A fresh code. #440.'
+      parameters:
+      - in: path
+        name: incident
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - investigating
+                  - identified
+                  - monitoring
+                  - resolved
+                  - scheduled
+                  - in_progress
+                  - completed
+                body_ar:
+                  type: string
+                  minLength: 3
+                  maxLength: 2000
+                body_en:
+                  type: string
+                  minLength: 3
+                  maxLength: 2000
+                impact:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - none
+                  - minor
+                  - major
+                  - critical
+                components:
+                  type:
+                  - array
+                  - 'null'
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - website
+                    - web_app
+                    - api
+                    - whatsapp_receiving
+                    - whatsapp_sending
+                    - store_sync
+                    - realtime
+                    - email
+              required:
+              - status
+              - body_ar
+              - body_en
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminStatusIncident'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '409':
+          description: '`incident-closed`: already resolved or completed.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -10322,3 +10649,289 @@ components:
       - data
       - maintenance
       description: What Trik is telling you now (#434).
+    StatusIncident:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - incident
+          - maintenance
+        status:
+          type: string
+          enum:
+          - investigating
+          - identified
+          - monitoring
+          - resolved
+          - scheduled
+          - in_progress
+          - completed
+        impact:
+          type: string
+          enum:
+          - none
+          - minor
+          - major
+          - critical
+        components:
+          type: array
+          items:
+            type: string
+            enum:
+            - website
+            - web_app
+            - api
+            - whatsapp_receiving
+            - whatsapp_sending
+            - store_sync
+            - realtime
+            - email
+        title:
+          type: object
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
+          required:
+          - ar
+          - en
+        started_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        scheduled_start:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        scheduled_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updates:
+          type: array
+          description: Newest first
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                enum:
+                - investigating
+                - identified
+                - monitoring
+                - resolved
+                - scheduled
+                - in_progress
+                - completed
+              body:
+                type: object
+                properties:
+                  ar:
+                    type: string
+                  en:
+                    type: string
+                required:
+                - ar
+                - en
+              at:
+                type: string
+                format: date-time
+            required:
+            - status
+            - body
+            - at
+      required:
+      - id
+      - kind
+      - status
+      - impact
+      - components
+      - title
+      - started_at
+      - resolved_at
+      - scheduled_start
+      - scheduled_end
+      - updates
+      description: An incident or planned maintenance, as the public sees it (#440).
+    AdminStatusIncident:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - incident
+          - maintenance
+        status:
+          type: string
+          enum:
+          - investigating
+          - identified
+          - monitoring
+          - resolved
+          - scheduled
+          - in_progress
+          - completed
+        impact:
+          type: string
+          enum:
+          - none
+          - minor
+          - major
+          - critical
+        components:
+          type: array
+          items:
+            type: string
+            enum:
+            - website
+            - web_app
+            - api
+            - whatsapp_receiving
+            - whatsapp_sending
+            - store_sync
+            - realtime
+            - email
+        title:
+          type: object
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
+          required:
+          - ar
+          - en
+        started_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        scheduled_start:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        scheduled_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_by:
+          type: string
+        updates:
+          type: array
+          description: Newest first
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                enum:
+                - investigating
+                - identified
+                - monitoring
+                - resolved
+                - scheduled
+                - in_progress
+                - completed
+              body:
+                type: object
+                properties:
+                  ar:
+                    type: string
+                  en:
+                    type: string
+                required:
+                - ar
+                - en
+              at:
+                type: string
+                format: date-time
+              by:
+                type: string
+            required:
+            - status
+            - body
+            - at
+            - by
+      required:
+      - id
+      - kind
+      - status
+      - impact
+      - components
+      - title
+      - started_at
+      - resolved_at
+      - scheduled_start
+      - scheduled_end
+      - created_by
+      - updates
+      description: An incident or planned maintenance, with who wrote it (#440).
+    Status:
+      type: object
+      properties:
+        updated_at:
+          type: string
+          format: date-time
+        overall:
+          type: string
+          enum:
+          - operational
+          - maintenance
+          - degraded
+          - outage
+        components:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+                enum:
+                - website
+                - web_app
+                - api
+                - whatsapp_receiving
+                - whatsapp_sending
+                - store_sync
+                - realtime
+                - email
+              state:
+                type: string
+                enum:
+                - operational
+                - maintenance
+                - degraded
+                - outage
+            required:
+            - key
+            - state
+        incidents:
+          type: array
+          description: Open ones, and those resolved in the last 14 days
+          items:
+            $ref: '#/components/schemas/StatusIncident'
+      required:
+      - updated_at
+      - overall
+      - components
+      - incidents
+      description: 'The public status (#440): states and staff-written text only, never errors, hostnames or numbers. Lab workspaces are excluded from every signal.'

@@ -147,8 +147,12 @@ final class SystemHealth
         return ['total_bytes' => (int) disk_total_space($path), 'free_bytes' => (int) disk_free_space($path)];
     }
 
-    /** @return array{nodes: int, clients: int}|null null when real time isn't configured */
-    private function centrifugo(): ?array
+    /**
+     * Throws when Centrifugo doesn't answer within 2 s.
+     *
+     * @return array{nodes: int, clients: int}|null null when real time isn't configured
+     */
+    public function centrifugo(): ?array
     {
         $url = (string) config('services.centrifugo.url');
         if ($url === '') {

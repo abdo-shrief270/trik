@@ -10,6 +10,7 @@ use Modules\Platform\Http\Controllers\DeletionsController;
 use Modules\Platform\Http\Controllers\HealthController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\SessionController;
+use Modules\Platform\Http\Controllers\StatusController;
 
 /*
  * Platform administration (ADR 0013), under /v1/admin. No auth:sanctum here: `platform` resolves the admin token
@@ -52,6 +53,13 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
+        // the public status page's incidents and maintenance (#440)
+        Route::get('status/incidents', [StatusController::class, 'index'])->middleware('can:platform.maintenance.manage')->name('status.incidents.index');
+        Route::post('status/incidents', [StatusController::class, 'store'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('status.incidents.store');
+        Route::post('status/incidents/{incident}/updates', [StatusController::class, 'update'])
+            ->middleware(['can:platform.maintenance.manage', 'platform.step-up'])->name('status.incidents.update');
+
         // announcements and maintenance mode (#434)
         Route::get('announcements', [AnnouncementsController::class, 'index'])->middleware('can:platform.maintenance.manage')->name('announcements.index');
         Route::post('announcements', [AnnouncementsController::class, 'store'])
@@ -112,3 +120,7 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
 
 // What a signed-in seller sees: running announcements for them, and whether maintenance mode is on (#434)
 Route::get('announcements', [AnnouncementsController::class, 'mine'])->middleware('auth:sanctum')->name('platform.announcements.mine');
+
+// The public status page's data (#440, ADR 0014 §5): no sign-in; states and staff-written text only. Read by the status
+// Worker every minute; cached 30 s.
+Route::get('status', [StatusController::class, 'show'])->middleware('throttle:status')->name('platform.status');
