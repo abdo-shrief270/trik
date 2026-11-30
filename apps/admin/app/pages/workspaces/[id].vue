@@ -45,6 +45,26 @@ function replay() {
     },
   }
 }
+// asking the seller for support access (#428): a link to copy into WhatsApp or email
+const ask = reactive({ open: false, mode: 'view' as 'view' | 'act', duration: '1h' as '1h' | '24h' | '7d', message: '', reason: '', busy: false, link: '', error: '' })
+async function askAccess() {
+  ask.busy = true
+  ask.error = ''
+  try {
+    const res = await adminCall(() => api.POST('/admin/workspaces/{workspace}/support-access/request', { params: { path: { workspace: id.value } },
+      body: { mode: ask.mode, duration: ask.duration, message: ask.message.trim() || null, reason: ask.reason.trim() } }))
+    ask.link = res.data.link
+    ws.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}', { params: { path: { workspace: id.value } } }))).data
+  } catch (e) {
+    ask.error = e instanceof ApiError ? (Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic')) : t('errors.generic')
+  } finally {
+    ask.busy = false
+  }
+}
+async function copyLink() {
+  await navigator.clipboard.writeText(ask.link)
+  ask.error = ''
+}
 function requestDeletion() {
   const name = ws.value!.name
   dialog.value = {
@@ -147,7 +167,42 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
       <div v-if="tab === 'diagnostics'" class="mt-6"><WorkspaceDiagnostics :workspace-id="ws.id" /></div>
 
       <template v-if="tab === 'summary'">
-      <div class="mt-6 grid gap-4 lg:grid-cols-3">
+      <div class="mt-6 grid gap-4 lg:grid-cols-2">
+        <section class="rounded-2xl border border-line bg-white p-5">
+          <div class="flex items-center gap-2">
+            <h2 class="font-display text-lg font-bold">{{ t('access.title') }}</h2>
+            <UiBadge :tone="ws.support_access.active ? 'warning' : 'neutral'">{{ ws.support_access.active ? t(`access.modes.${ws.support_access.active.mode}`) : t('access.none') }}</UiBadge>
+          </div>
+          <p class="mt-2 text-sm text-muted">
+            <template v-if="ws.support_access.active">{{ t('access.until', { when: ago(ws.support_access.active.expires_at), by: ws.support_access.active.granted_by ?? '–' }) }}</template>
+            <template v-else-if="ws.support_access.pending_request">{{ t('access.pending', { by: ws.support_access.pending_request.requested_by, when: ago(ws.support_access.pending_request.expires_at) }) }}</template>
+            <template v-else>{{ t('access.hint') }}</template>
+          </p>
+          <UiButton v-if="session.can('platform.support.session') && !ask.open" class="mt-3" size="sm" variant="secondary" @click="ask.open = true">{{ t('access.request') }}</UiButton>
+          <form v-if="ask.open && !ask.link" class="mt-3 grid gap-2 rounded-xl bg-paper p-3 text-sm" @submit.prevent="askAccess">
+            <label class="flex flex-col gap-1 font-semibold">{{ t('access.duration') }}
+              <select v-model="ask.duration" class="rounded-lg border border-line bg-white px-2 py-1 font-normal"><option v-for="d in (['1h', '24h', '7d'] as const)" :key="d" :value="d">{{ t(`access.durations.${d}`) }}</option></select>
+            </label>
+            <label class="flex flex-col gap-1 font-semibold">{{ t('access.mode') }}
+              <select v-model="ask.mode" class="rounded-lg border border-line bg-white px-2 py-1 font-normal"><option v-for="m in (['view', 'act'] as const)" :key="m" :value="m">{{ t(`access.modes.${m}`) }}</option></select>
+            </label>
+            <UiInput v-model="ask.message" :label="t('access.message')" :hint="t('access.messageHint')" />
+            <UiInput v-model="ask.reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
+            <p v-if="ask.error" role="alert" class="text-danger">{{ ask.error }}</p>
+            <div class="flex justify-end gap-2">
+              <UiButton variant="ghost" size="sm" @click="ask.open = false">{{ t('workspace.cancel') }}</UiButton>
+              <UiButton type="submit" size="sm" :loading="ask.busy" :disabled="ask.reason.trim().length < 3">{{ t('access.create') }}</UiButton>
+            </div>
+          </form>
+          <div v-if="ask.link" class="mt-3 rounded-xl bg-paper p-3 text-sm">
+            <p>{{ t('access.linkHint') }}</p>
+            <code class="mt-2 block break-all text-xs" dir="ltr">{{ ask.link }}</code>
+            <div class="mt-2 flex gap-2"><UiButton size="sm" @click="copyLink">{{ t('access.copy') }}</UiButton><UiButton size="sm" variant="ghost" @click="Object.assign(ask, { open: false, link: '', reason: '', message: '' })">{{ t('access.done') }}</UiButton></div>
+          </div>
+        </section>
+        <NotesPanel subject-type="workspace" :subject-id="ws.id" />
+      </div>
+      <div class="mt-4 grid gap-4 lg:grid-cols-3">
         <section class="rounded-2xl border border-line bg-white p-5">
           <h2 class="font-display text-lg font-bold">{{ t('workspace.checklist') }}</h2>
           <ul class="mt-3 flex flex-col gap-1.5 text-sm">

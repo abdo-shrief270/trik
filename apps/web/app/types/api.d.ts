@@ -2433,6 +2433,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace/support-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trik support access
+         * @description Whether Trik support may see this workspace now, and the last 10 grants. #428.
+         */
+        get: operations["supportAccess"];
+        put?: never;
+        /**
+         * Let Trik support see this workspace
+         * @description For 1 hour, 24 hours or 7 days, view only or view and act. Replaces any open grant. With `request`, it answers a request link from Trik support. In the workspace audit log. #428.
+         */
+        post: operations["supportAccessGrant"];
+        /**
+         * Revoke Trik support access
+         * @description At once. In the workspace audit log. #428.
+         */
+        delete: operations["supportAccessRevoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/support-access/requests/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A request from Trik support
+         * @description What a request link asks for, to prefill the grant screen. Works for 48 hours, once. #428.
+         */
+        get: operations["supportAccessRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/support-access/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a seller for access
+         * @description A link to the seller's grant screen, prefilled with the mode and duration (48 hours, once). Copy it into WhatsApp or email. It shows in the seller's audit log. #428.
+         */
+        post: operations["adminSupportAccessAsk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Internal notes
+         * @description On a workspace or a user, newest first. Staff only, never shown to sellers. Needs also the right to see that account. #429.
+         */
+        get: operations["adminNotes"];
+        put?: never;
+        /**
+         * Add an internal note
+         * @description Append-only: a correction is a new note. Audited (the subject, not the text). #429.
+         */
+        post: operations["adminNoteAdd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3593,6 +3685,22 @@ export interface components {
                 run_after: string | null;
                 requested_by: string;
             } | null;
+            /** @description Whether the seller lets Trik support in now, and any request waiting for their answer (#428) */
+            support_access: {
+                active: components["schemas"]["SupportAccessGrant"] | null;
+                pending_request: {
+                    /**
+                     * @description `view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list
+                     * @enum {string}
+                     */
+                    mode: "view" | "act";
+                    /** @enum {string} */
+                    duration: "1h" | "24h" | "7d";
+                    /** Format: date-time */
+                    expires_at: string;
+                    requested_by: string;
+                } | null;
+            };
         };
         AdminUserRow: {
             /** Format: uuid */
@@ -4104,6 +4212,39 @@ export interface components {
             }[];
             /** @description Open ones, and those resolved in the last 14 days */
             incidents: components["schemas"]["StatusIncident"][];
+        };
+        /** @description The seller lets Trik support see their workspace (#428). */
+        SupportAccessGrant: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list
+             * @enum {string}
+             */
+            mode: "view" | "act";
+            /** @description The name of who granted it */
+            granted_by: string | null;
+            /** Format: date-time */
+            granted_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        /** @description Trik support access to this workspace (ADR 0013 §6.1). */
+        SupportAccess: {
+            active: components["schemas"]["SupportAccessGrant"] | null;
+            /** @description The last 10, newest first */
+            history: components["schemas"]["SupportAccessGrant"][];
+        };
+        /** @description A staff-only note (#429). */
+        AdminNote: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            author: string;
+            /** Format: date-time */
+            created_at: string;
         };
     };
     responses: {
@@ -10087,6 +10228,334 @@ export interface operations {
             };
             /** @description `incident-closed`: already resolved or completed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    supportAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportAccess"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    supportAccessGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list
+                     * @enum {string}
+                     */
+                    mode: "view" | "act";
+                    /** @enum {string} */
+                    duration: "1h" | "24h" | "7d";
+                    /** @description The token from a request link */
+                    request?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Granted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportAccess"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `support-request-expired`: the request link expired (48 hours) or was used. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    supportAccessRevoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportAccess"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `no-support-access`: there was none. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    supportAccessRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description `view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list
+                             * @enum {string}
+                             */
+                            mode: "view" | "act";
+                            /** @enum {string} */
+                            duration: "1h" | "24h" | "7d";
+                            message: string | null;
+                            /** @description The staff member's first name */
+                            requested_by: string;
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `support-request-expired` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminSupportAccessAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `view`: view only (the default); `act`: view and act, within ADR 0013 §6.3 deny-list
+                     * @enum {string}
+                     */
+                    mode: "view" | "act";
+                    /** @enum {string} */
+                    duration: "1h" | "24h" | "7d";
+                    /** @description Shown to the seller, e.g. the ticket */
+                    message?: string | null;
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uri */
+                            link: string;
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminNotes: {
+        parameters: {
+            query: {
+                subject_type: "workspace" | "user";
+                subject_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminNote"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing a permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminNoteAdd: {
+        parameters: {
+            query: {
+                subject_type: "workspace" | "user";
+                subject_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminNote"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing a permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

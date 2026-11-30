@@ -23,6 +23,7 @@ enum PlatformRole: string
         'platform.accounts.manage' => 'Revoke sessions, resend verification, reset two-step sign-in, change emails, force-disconnect, limits',
         'platform.deletions.request' => 'Ask for a workspace to be deleted (an owner approves; it runs 24 hours later)',
         'platform.deletions.approve' => 'Approve or cancel deleting a workspace (never your own request)',
+        'platform.notes.write' => 'Read and write internal notes on workspaces and users (staff only, never shown to sellers)',
         'platform.support.session' => 'Open a support session in a workspace that granted access',
         'platform.support.break_glass' => 'Open a support session without a grant (emergencies)',
         'platform.maintenance.manage' => 'System health, failed jobs, webhook replay, announcements, maintenance mode',
@@ -40,9 +41,9 @@ enum PlatformRole: string
 
         return match ($this) {
             self::Owner => ['platform.*'],
-            self::Admin => [...$view, 'platform.flags.manage', 'platform.accounts.suspend', 'platform.accounts.manage', 'platform.deletions.request', 'platform.maintenance.manage', 'platform.lab.run', 'platform.staff.view', 'platform.audit.view'],
-            self::Support => [...$view, 'platform.support.session'],
-            self::Engineer => [...$view, 'platform.maintenance.manage', 'platform.lab.run'],
+            self::Admin => [...$view, 'platform.flags.manage', 'platform.accounts.suspend', 'platform.accounts.manage', 'platform.deletions.request', 'platform.notes.write', 'platform.maintenance.manage', 'platform.lab.run', 'platform.staff.view', 'platform.audit.view'],
+            self::Support => [...$view, 'platform.support.session', 'platform.notes.write'],
+            self::Engineer => [...$view, 'platform.maintenance.manage', 'platform.lab.run', 'platform.notes.write'],
             self::Finance => ['platform.workspaces.view', 'platform.users.view', 'platform.billing.manage'],
         };
     }

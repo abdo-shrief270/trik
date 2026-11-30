@@ -11,6 +11,7 @@ use Modules\Platform\Http\Controllers\HealthController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\SessionController;
 use Modules\Platform\Http\Controllers\StatusController;
+use Modules\Platform\Http\Controllers\SupportAccessController;
 
 /*
  * Platform administration (ADR 0013), under /v1/admin. No auth:sanctum here: `platform` resolves the admin token
@@ -53,6 +54,12 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
+        // support access requests (#428) and internal notes (#429)
+        Route::post('workspaces/{workspace}/support-access/request', [SupportAccessController::class, 'ask'])
+            ->middleware('can:platform.support.session')->name('support-access.ask');
+        Route::get('notes', [SupportAccessController::class, 'notes'])->middleware('can:platform.notes.write')->name('notes.index');
+        Route::post('notes', [SupportAccessController::class, 'addNote'])->middleware('can:platform.notes.write')->name('notes.store');
+
         // the public status page's incidents and maintenance (#440)
         Route::get('status/incidents', [StatusController::class, 'index'])->middleware('can:platform.maintenance.manage')->name('status.incidents.index');
         Route::post('status/incidents', [StatusController::class, 'store'])
@@ -124,3 +131,11 @@ Route::get('announcements', [AnnouncementsController::class, 'mine'])->middlewar
 // The public status page's data (#440, ADR 0014 §5): no sign-in; states and staff-written text only. Read by the status
 // Worker every minute; cached 30 s.
 Route::get('status', [StatusController::class, 'show'])->middleware('throttle:status')->name('platform.status');
+
+// The seller lets Trik support see their workspace (A3, #428, ADR 0013 §6.1): Settings → Team
+Route::middleware(['auth:sanctum', 'workspace', 'can:workspace.members.manage'])->prefix('workspace/support-access')->name('platform.support-access.')->group(function (): void {
+    Route::get('/', [SupportAccessController::class, 'show'])->name('show');
+    Route::post('/', [SupportAccessController::class, 'store'])->middleware('idempotency:required')->name('store');
+    Route::delete('/', [SupportAccessController::class, 'destroy'])->name('destroy');
+    Route::get('requests/{token}', [SupportAccessController::class, 'request'])->middleware('throttle:30,1')->name('request');
+});

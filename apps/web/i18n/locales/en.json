@@ -1076,5 +1076,37 @@
   "notices": {
     "maintenance": "Trik is under maintenance: you can look around, but changes are paused for a few minutes.",
     "dismiss": "Dismiss"
+  },
+  "supportAccess": {
+    "title": "Let Trik support see this workspace",
+    "off": "Off",
+    "sub": "Trik support sees only account details (numbers, stores, errors) to help you. To see your conversations and orders, they need your permission here.",
+    "until": "Trik support can see this workspace until {when}. Everything they open is in the audit log.",
+    "allow": "Allow access",
+    "revoke": "Revoke now",
+    "modalTitle": "Let Trik support in",
+    "askedBy": "{name} from Trik support asked to see your workspace.",
+    "explain": "They will see what you see. Everything they open is recorded in your audit log, and you can revoke access any time.",
+    "duration": "For how long",
+    "mode": "What they may do",
+    "durations": {
+      "1h": "One hour",
+      "24h": "24 hours",
+      "7d": "7 days"
+    },
+    "modes": {
+      "view": "View only",
+      "act": "View and act"
+    },
+    "viewHint": "Recommended: they can look, but not change anything.",
+    "actHint": "They can also make changes for you, like fixing settings.",
+    "never": "Trik support can never change your password, email or two-step sign-in, add or remove people, or change billing.",
+    "notNow": "Not now",
+    "confirm": "Allow",
+    "granted": "Trik support can see this workspace now.",
+    "revoked": "Trik support’s access was revoked.",
+    "expired": "This request from Trik support expired or was already answered. Ask them for a new link.",
+    "historyRow": "{mode} · allowed by {by} · {when}",
+    "endedAt": "ended {when}"
   }
 }

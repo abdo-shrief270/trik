@@ -345,6 +345,8 @@ async function confirmRemove() {
       </template>
     </UiModal>
 
+    <SupportAccessSection v-if="canManage" />
+
     <UiModal
       v-model="removeOpen"
       size="sm"
