@@ -97,6 +97,29 @@ Guard rails: staff never act on their own account (409 `own-account`). Only the 
 account (403 `staff-account`). Suspension state is cached for 60 s in `App\Support\Workspaces\WorkspaceStatus`
 and forgotten on change, and again after commit.
 
+## Deleting a workspace (#427, ADR 0013 §5)
+
+The one irreversible action, behind four eyes and a delay (`WorkspaceDeletions`):
+
+1. **Request** (`POST workspaces/{ws}/deletion`, `platform.deletions.request`, admins and owners): a reason, plus the
+   workspace's name typed back. One open request per workspace (409 `deletion-open`). Trik's owner staff are emailed.
+   Nothing changes for the seller yet.
+2. **Approve** (`POST deletions/{id}/approve`, `platform.deletions.approve`, owners only): never your own request
+   (409 `four-eyes`). The workspace is suspended now, its owners are emailed the date, and `run_after` is 24 hours later.
+   The owners' emails are kept on the request, because the members go with the workspace.
+3. **Cancel** (`POST deletions/{id}/cancel`, a reason) any time before it runs. It lifts the suspension the deletion
+   added, but keeps one that was already there.
+4. **Run:** `platform:run-deletions` (every five minutes, one server) calls `Workspaces\DeleteWorkspace`, which runs
+   one `delete from workspaces` on the owner connection. Every tenant table cascades from `workspaces`, and
+   `DeletionTest` fails if a new table forgets to. Users stay (they may be in other workspaces). The platform audit log
+   and the request row stay as the record. The seller and Trik's owners are emailed. Backups age the data out within
+   about 5 weeks (privacy policy).
+
+`GET deletions?status=open|requested|scheduled|cancelled|done` lists requests. The workspace detail carries its open
+`deletion`. Audited: `workspace.deletion_requested`, `_approved`, `_cancelled`, and `workspace.deleted` (actor `system`).
+
+With a single owner on the staff, an admin asks and the owner approves. The owner's own request would need a second owner.
+
 ## System Lab (`/v1/admin/lab`, ADR 0014)
 
 Synthetic webhooks through the **real** public intake, followed through the pipeline. Needs `platform.lab.run`

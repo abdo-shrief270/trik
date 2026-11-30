@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Platform\Http\Controllers\AccountsController;
 use Modules\Platform\Http\Controllers\AuditController;
+use Modules\Platform\Http\Controllers\DeletionsController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\SessionController;
 
@@ -49,6 +50,15 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
+        // deleting a workspace (#427): two staff, 24 hours
+        Route::get('deletions', [DeletionsController::class, 'index'])->middleware('can:platform.deletions.request')->name('deletions.index');
+        Route::post('workspaces/{workspace}/deletion', [DeletionsController::class, 'store'])
+            ->middleware(['can:platform.deletions.request', 'platform.step-up'])->name('deletions.store');
+        Route::post('deletions/{deletion}/approve', [DeletionsController::class, 'approve'])
+            ->middleware(['can:platform.deletions.approve', 'platform.step-up'])->name('deletions.approve');
+        Route::post('deletions/{deletion}/cancel', [DeletionsController::class, 'cancel'])
+            ->middleware(['can:platform.deletions.request', 'platform.step-up'])->name('deletions.cancel');
+
         Route::get('users', [AccountsController::class, 'users'])->middleware('can:platform.users.view')->name('users.index');
         Route::get('users/{user}', [AccountsController::class, 'user'])->middleware('can:platform.users.view')->name('users.show');
 

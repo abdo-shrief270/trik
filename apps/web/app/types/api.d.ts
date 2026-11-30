@@ -2081,6 +2081,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace deletion requests
+         * @description Newest first. `status=open` shows the ones waiting for approval or for their 24 hours. #427.
+         */
+        get: operations["adminDeletions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a workspace to be deleted
+         * @description The first of two staff. Needs a reason, the workspace's name typed back, and a fresh code. Trik's owners are emailed. Nothing changes for the seller until an owner approves. #427.
+         */
+        post: operations["adminDeletionRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/deletions/{deletion}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve deleting a workspace
+         * @description The second of two staff (owners only). The workspace is suspended now, its owners are told the date, and it is deleted 24 hours later unless cancelled. Needs a fresh code. #427.
+         */
+        post: operations["adminDeletionApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/deletions/{deletion}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel deleting a workspace
+         * @description Before it runs. A suspension the deletion added is lifted, and the workspace's owners are told. Needs a reason and a fresh code. #427.
+         */
+        post: operations["adminDeletionCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3231,6 +3311,16 @@ export interface components {
             /** Format: date-time */
             suspended_at?: string | null;
             suspended_reason?: string | null;
+            /** @description The open deletion request, if any (#427) */
+            deletion?: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                status: "requested" | "scheduled";
+                /** Format: date-time */
+                run_after: string | null;
+                requested_by: string;
+            } | null;
         };
         AdminUserRow: {
             /** Format: uuid */
@@ -3406,6 +3496,37 @@ export interface components {
             confirmations_30d: {
                 [key: string]: number;
             };
+        };
+        /** @description A request to delete a workspace (#427). It outlives the workspace as the record that it was deleted. Never carries customer data. */
+        AdminWorkspaceDeletion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspace_id: string;
+            workspace_name: string;
+            /** @enum {string} */
+            status: "requested" | "scheduled" | "cancelled" | "done";
+            reason: string;
+            /** @description Staff email */
+            requested_by: string;
+            /** Format: date-time */
+            requested_at: string;
+            approved_by: string | null;
+            /** Format: date-time */
+            approved_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the deletion runs: 24 hours after approval
+             */
+            run_after: string | null;
+            cancelled_by: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            cancel_reason: string | null;
+            /** Format: date-time */
+            done_at: string | null;
+            /** @description You asked for it, so someone else has to approve it */
+            yours: boolean;
         };
     };
     responses: {
@@ -8350,6 +8471,230 @@ export interface operations {
                 content?: never;
             };
             /** @description `own-account`: staff never act on their own account. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminDeletions: {
+        parameters: {
+            query?: {
+                status?: "open" | "requested" | "scheduled" | "cancelled" | "done";
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspaceDeletion"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminDeletionRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                    /** @description The workspace's name, exactly */
+                    confirm_name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Requested */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspaceDeletion"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `deletion-open`: this workspace already has a request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminDeletionApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deletion: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspaceDeletion"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `four-eyes`: you asked for it, so someone else approves; or `deletion-not-pending`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminDeletionCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deletion: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Kept in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminWorkspaceDeletion"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `deletion-not-pending`: already done or cancelled. */
             409: {
                 headers: {
                     [name: string]: unknown;

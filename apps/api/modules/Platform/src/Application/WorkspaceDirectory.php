@@ -154,6 +154,7 @@ final class WorkspaceDirectory
             'lab' => (bool) $w->sandbox,
             'suspended_at' => self::iso($w->suspended_at),
             'suspended_reason' => $w->suspended_reason !== null ? (string) $w->suspended_reason : null,
+            'deletion' => self::deletion($id),
             'created_at' => self::utc($w->created_at),
             'organization' => $w->organization_id !== null ? ['id' => (string) $w->organization_id, 'name' => (string) $w->organization_name] : null,
             'members' => $members,
@@ -184,5 +185,16 @@ final class WorkspaceDirectory
     private static function iso(mixed $v): ?string
     {
         return $v === null ? null : Carbon::parse((string) $v)->toIso8601String();
+    }
+
+    /** @return array{id: string, status: string, run_after: string|null, requested_by: string}|null the open deletion request (#427) */
+    private static function deletion(string $workspaceId): ?array
+    {
+        $d = DB::table('platform_workspace_deletions')->where('workspace_id', $workspaceId)->whereIn('status', ['requested', 'scheduled'])
+            ->first(['id', 'status', 'run_after', 'requested_by_email']);
+
+        return $d === null ? null : [
+            'id' => (string) $d->id, 'status' => (string) $d->status, 'run_after' => self::iso($d->run_after), 'requested_by' => (string) $d->requested_by_email,
+        ];
     }
 }

@@ -19,6 +19,7 @@ use Modules\Platform\Http\Middleware\AuditAdminRequest;
 use Modules\Platform\Http\Middleware\RequirePlatform;
 use Modules\Platform\Http\Middleware\RequireStepUp;
 use Modules\Platform\Infrastructure\Console\MaintainCommand;
+use Modules\Platform\Infrastructure\Console\RunDeletionsCommand;
 use Modules\Platform\Infrastructure\Console\StaffCommand;
 use Modules\Platform\Infrastructure\PlatformGate;
 
@@ -51,10 +52,11 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         );
 
         if ($this->app->runningInConsole()) {
-            $this->commands([StaffCommand::class, MaintainCommand::class]);
+            $this->commands([StaffCommand::class, MaintainCommand::class, RunDeletionsCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('platform:maintain')->dailyAt('02:20')->onOneServer()->withoutOverlapping();
+            $schedule->command('platform:run-deletions')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
         });
     }
 }

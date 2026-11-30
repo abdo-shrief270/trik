@@ -8,6 +8,8 @@ export interface ActionField {
   confirmText?: string
   email?: boolean
   identityChecks?: boolean
+  /** the action takes no reason (approving someone else's request: theirs is on record) */
+  noReason?: boolean
 }
 
 export interface ActionInput { reason: string; email?: string; identity_checks?: { email_code: boolean; whatsapp_code: boolean } }
@@ -27,7 +29,7 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 
 const ready = computed(() =>
-  reason.value.trim().length >= 3
+  (props.fields?.noReason || reason.value.trim().length >= 3)
   && (!props.fields?.confirmText || confirm.value.trim() === props.fields.confirmText)
   && (!props.fields?.email || /.+@.+\..+/.test(email.value))
   && (!props.fields?.identityChecks || (emailCode.value && whatsappCode.value)),
@@ -62,7 +64,7 @@ async function submit() {
         <label class="mt-1 flex gap-2"><input v-model="emailCode" type="checkbox"> {{ t('actions.emailCode') }}</label>
         <label class="mt-1 flex gap-2"><input v-model="whatsappCode" type="checkbox"> {{ t('actions.whatsappCode') }}</label>
       </fieldset>
-      <UiInput v-model="reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
+      <UiInput v-if="!fields?.noReason" v-model="reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
       <UiInput v-if="fields?.confirmText" v-model="confirm" :label="t('actions.typeName', { name: fields.confirmText })" />
       <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
       <div class="flex justify-end gap-2">

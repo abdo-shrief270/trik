@@ -34,6 +34,19 @@ function workspaceAction(action: 'suspend' | 'reactivate') {
     },
   }
 }
+function requestDeletion() {
+  const name = ws.value!.name
+  dialog.value = {
+    title: t('deletions.request'),
+    description: t('deletions.requestHint', { name }),
+    danger: true,
+    fields: { confirmText: name },
+    run: async ({ reason }) => {
+      await adminCall(() => api.POST('/admin/workspaces/{workspace}/deletion', { params: { path: { workspace: id.value } }, body: { reason, confirm_name: name } }))
+      ws.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}', { params: { path: { workspace: id.value } } }))).data
+    },
+  }
+}
 function disconnect(kind: 'numbers' | 'stores', target: string, label: string) {
   dialog.value = {
     title: t(`actions.disconnect.${kind}`),
@@ -97,11 +110,18 @@ const checklist = computed(() => (ws.value ? (['email', 'whatsapp', 'store', 'co
         <UiBadge v-if="ws.lab" tone="warning">LAB</UiBadge>
         <UiBadge v-if="ws.suspended_at" tone="danger">{{ t('actions.suspended') }}</UiBadge>
         <span class="text-sm text-muted" dir="ltr">{{ ws.slug }} · {{ ws.id }}</span>
-        <span v-if="session.can('platform.accounts.suspend')" class="ms-auto">
-          <UiButton v-if="!ws.suspended_at" variant="danger" size="sm" @click="workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiButton>
-          <UiButton v-else variant="secondary" size="sm" @click="workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiButton>
+        <span class="ms-auto flex gap-2">
+          <template v-if="session.can('platform.accounts.suspend')">
+            <UiButton v-if="!ws.suspended_at" variant="danger" size="sm" @click="workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiButton>
+            <UiButton v-else-if="ws.deletion?.status !== 'scheduled'" variant="secondary" size="sm" @click="workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiButton>
+          </template>
+          <UiButton v-if="session.can('platform.deletions.request') && !ws.deletion" variant="ghost" size="sm" class="text-danger" @click="requestDeletion">{{ t('deletions.request') }}</UiButton>
         </span>
       </div>
+      <p v-if="ws.deletion" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm font-semibold text-danger">
+        {{ ws.deletion.status === 'scheduled' ? t('deletions.scheduledBanner', { when: ago(ws.deletion.run_after) }) : t('deletions.requestedBanner', { by: ws.deletion.requested_by }) }}
+        <NuxtLink to="/deletions" class="ms-2 underline">{{ t('nav.deletions') }}</NuxtLink>
+      </p>
       <p v-if="ws.suspended_at" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm text-danger">{{ t('actions.suspendedSince', { when: ago(ws.suspended_at), reason: ws.suspended_reason ?? '' }) }}</p>
       <p class="mt-1 text-sm text-muted">{{ ws.organization?.name }} · {{ t('workspace.created', { when: ago(ws.created_at) }) }}</p>
 
