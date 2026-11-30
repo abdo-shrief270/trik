@@ -80,3 +80,7 @@ export function itemsSummary(items: { title?: string; quantity?: number }[] | un
   const count = list.reduce((n, i) => n + (i.quantity ?? 1), 0)
   return { titles: list.slice(0, max).map((i) => i.title ?? ''), more: Math.max(0, list.length - max), count }
 }
+
+/** Why an agent cancels an order (#142): grouped in the confirmation report. The customer's own Cancel button on WhatsApp is recorded by the engine. */
+export const CANCEL_REASONS = ['unreachable', 'wrong_address', 'changed_mind', 'duplicate', 'fake', 'out_of_stock', 'price', 'other'] as const
+export type CancelReasonCode = (typeof CANCEL_REASONS)[number]

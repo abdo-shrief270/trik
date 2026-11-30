@@ -2292,6 +2292,22 @@ paths:
                   - string
                   - 'null'
                   maxLength: 500
+                reason_code:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - customer_cancelled
+                  - unreachable
+                  - wrong_address
+                  - changed_mind
+                  - duplicate
+                  - fake
+                  - out_of_stock
+                  - price
+                  - other
+                  - null
+                  description: Why it was cancelled, for the confirmation report (#142). `customer_cancelled` is what the confirmation engine sets when the customer taps Cancel.
       x-permission: orders.orders.confirm
       description: Requires the `orders.orders.confirm` permission in the workspace. Not possible once shipped (409 `invalid-transition`). Returns 404 where orders are not rolled out yet (feature flag).
       responses:
@@ -2659,6 +2675,22 @@ paths:
                   - string
                   - 'null'
                   maxLength: 500
+                reason_code:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - customer_cancelled
+                  - unreachable
+                  - wrong_address
+                  - changed_mind
+                  - duplicate
+                  - fake
+                  - out_of_stock
+                  - price
+                  - other
+                  - null
+                  description: Why it was cancelled, for the confirmation report (#142). `customer_cancelled` is what the confirmation engine sets when the customer taps Cancel.
       x-permission: orders.orders.confirm
       description: Requires the `orders.orders.confirm` permission in the workspace. Each order is handled on its own and reported; written to the workspace audit log (`orders.bulk_<action>`) and each order's timeline. Remind sends the confirmation template again now (or the first one when there is none). Returns 404 where orders are not rolled out yet (feature flag).
       responses:
@@ -6925,6 +6957,46 @@ paths:
           description: Missing a permission.
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/confirmation:
+    get:
+      tags:
+      - Analytics
+      operationId: confirmationReport
+      summary: Confirmation report
+      x-permission: analytics.reports.view
+      description: 'Confirmation rate, time to confirm (median, p90, share within an hour), who confirmed, and why orders were cancelled, for COD orders placed between two Cairo days (the last 30 by default; a year at most). Behind the `orders` feature. #142.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConfirmationReport'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
 components:
@@ -11406,3 +11478,135 @@ components:
       - author
       - created_at
       description: A staff-only note (#429).
+    CancelReason:
+      type: string
+      enum:
+      - customer_cancelled
+      - unreachable
+      - wrong_address
+      - changed_mind
+      - duplicate
+      - fake
+      - out_of_stock
+      - price
+      - other
+      description: Why an order was cancelled (#142).
+    ConfirmationReport:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        totals:
+          type: object
+          properties:
+            placed:
+              type: integer
+            confirmed:
+              type: integer
+            cancelled:
+              type: integer
+            open:
+              type: integer
+          required:
+          - placed
+          - confirmed
+          - cancelled
+          - open
+        confirmation_rate:
+          type:
+          - number
+          - 'null'
+          description: Confirmed out of confirmed + cancelled
+        cancellation_rate:
+          type:
+          - number
+          - 'null'
+        time_to_confirm:
+          type: object
+          properties:
+            median_minutes:
+              type:
+              - number
+              - 'null'
+            p90_minutes:
+              type:
+              - number
+              - 'null'
+            within_hour_share:
+              type:
+              - number
+              - 'null'
+          required:
+          - median_minutes
+          - p90_minutes
+          - within_hour_share
+        by_channel:
+          type: object
+          additionalProperties:
+            type: integer
+          description: 'Who confirmed: `whatsapp` (the customer) or `agent`'
+        cancellation_reasons:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                enum:
+                - customer_cancelled
+                - unreachable
+                - wrong_address
+                - changed_mind
+                - duplicate
+                - fake
+                - out_of_stock
+                - price
+                - other
+                - unspecified
+              count:
+                type: integer
+            required:
+            - code
+            - count
+        daily:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              placed:
+                type: integer
+              confirmed:
+                type: integer
+              cancelled:
+                type: integer
+              median_minutes:
+                type:
+                - number
+                - 'null'
+            required:
+            - date
+            - placed
+            - confirmed
+            - cancelled
+            - median_minutes
+      required:
+      - from
+      - to
+      - timezone
+      - totals
+      - confirmation_rate
+      - cancellation_rate
+      - time_to_confirm
+      - by_channel
+      - cancellation_reasons
+      - daily
+      description: 'The confirmation report (#142): COD orders placed in the period.'

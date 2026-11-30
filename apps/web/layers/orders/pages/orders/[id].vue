@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { CancelReasonCode, AddressForm } from '../../utils/orders'
 import type { components } from '~/types/api'
-import { addressBody, addressForm, addressLooksComplete, missingAddressFields, type AddressForm } from '../../utils/orders'
+import { addressBody, addressForm, addressLooksComplete, missingAddressFields } from '../../utils/orders'
 import { formatMoney, orderTone } from '../../../inbox/utils/inbox'
 
 type Order = components['schemas']['Order']
@@ -126,6 +127,7 @@ const ownerOptions = computed(() => [{ value: '', label: t('board.ownerNone') },
 const busy = ref<'confirm' | 'cancel' | null>(null)
 const cancelOpen = ref(false)
 const reason = ref('')
+const reasonCode = ref<CancelReasonCode | ''>('')
 async function act(action: 'confirm' | 'cancel') {
   if (!order.value) return
   busy.value = action
@@ -134,7 +136,7 @@ async function act(action: 'confirm' | 'cancel') {
     const p = { ...inWorkspace(), path: { order: order.value.id } }
     const res = action === 'confirm'
       ? await call(useApi().POST('/orders/{order}/confirm', { params: p }))
-      : await call(useApi().POST('/orders/{order}/cancel', { params: p, body: reason.value.trim() ? { reason: reason.value.trim() } : {} }))
+      : await call(useApi().POST('/orders/{order}/cancel', { params: p, body: { ...(reason.value.trim() ? { reason: reason.value.trim() } : {}), ...(reasonCode.value ? { reason_code: reasonCode.value } : {}) } }))
     if ((res as { data?: Order }).data) order.value = (res as { data: Order }).data
     activityKey.value++
     toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: order.value.number }))
@@ -143,6 +145,7 @@ async function act(action: 'confirm' | 'cancel') {
   } finally {
     busy.value = null
     reason.value = ''
+    reasonCode.value = ''
   }
 }
 </script>
@@ -272,7 +275,8 @@ async function act(action: 'confirm' | 'cancel') {
 
       <UiModal v-model="cancelOpen" size="sm" :title="t('order.cancelTitle', { n: order.number })">
         <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
-        <div class="mt-4"><UiInput v-model="reason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
+        <div class="mt-4"><CancelReasonSelect v-model="reasonCode" /></div>
+        <div class="mt-3"><UiInput v-model="reason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
         <template #footer>
           <UiButton variant="secondary" @click="cancelOpen = false">{{ t('order.keep') }}</UiButton>
           <UiButton variant="danger" @click="act('cancel')">{{ t('order.cancelYes') }}</UiButton>

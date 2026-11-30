@@ -17,6 +17,7 @@ use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
+use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\SendMessage;
@@ -136,7 +137,7 @@ final class ConfirmationEngine
             $this->close($run, RunStatus::Resolved, $action === ReplyAction::Confirm ? 'confirmed' : 'cancelled');
 
             try {
-                $this->manage->moveById($order->id, $to, null, 'whatsapp', $action === ReplyAction::Cancel ? 'customer_cancelled' : null);
+                $this->manage->moveById($order->id, $to, null, 'whatsapp', null, $action === ReplyAction::Cancel ? CancelReason::CustomerCancelled : null);
             } catch (Problem $e) {
                 // e.g. the address is flagged for a fix: a person takes it from here
                 $this->escalate($run, $order, $e->problemCode);

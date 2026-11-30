@@ -8,9 +8,11 @@ use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Modules\Confirmation\Application\ConfirmationEngine;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderReader;
+use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Workspaces\Application\AuditLog;
 
@@ -30,7 +32,9 @@ final class BulkController
             'order_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX],
             'order_ids.*' => ['uuid', 'distinct'],
             'reason' => ['nullable', 'string', 'max:500'],
+            'reason_code' => ['nullable', Rule::in(CancelReason::values())],
         ]);
+        $code = CancelReason::tryFrom((string) ($data['reason_code'] ?? ''));
 
         $id = $request->user()?->getAuthIdentifier();
         $actor = is_string($id) ? $id : null;
@@ -46,7 +50,7 @@ final class BulkController
             try {
                 $result = match ($data['action']) {
                     'confirm' => $this->move($manage, $orderId, OrderStatus::Confirmed, $actor, null),
-                    'cancel' => $this->move($manage, $orderId, OrderStatus::Cancelled, $actor, $data['reason'] ?? null),
+                    'cancel' => $this->move($manage, $orderId, OrderStatus::Cancelled, $actor, $data['reason'] ?? null, $code),
                     default => $engine->remindNow($orderId),
                 };
                 $results[] = ['order_id' => $orderId, 'result' => $result];
@@ -65,9 +69,9 @@ final class BulkController
         return response()->json(['data' => $results]);
     }
 
-    private function move(ManageOrder $manage, string $orderId, OrderStatus $to, ?string $actor, ?string $reason): string
+    private function move(ManageOrder $manage, string $orderId, OrderStatus $to, ?string $actor, ?string $reason, ?CancelReason $code = null): string
     {
-        $manage->moveById($orderId, $to, $actor, 'agent', $reason);
+        $manage->moveById($orderId, $to, $actor, 'agent', $reason, $code);
 
         return 'ok';
     }

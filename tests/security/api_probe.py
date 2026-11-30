@@ -78,6 +78,9 @@ assert r.status_code == 201, r.text
 NA = r.json()["data"]["id"]
 
 # ---------------- tenant isolation (IDOR)
+# the confirmation report (#142): only inside your own workspace
+r = call("GET", "/v1/analytics/confirmation", B["token"], A["ws"])
+check("cannot read another workspace's confirmation report", r.status_code in (403, 404), r.status_code)
 # support access (#428): another workspace's member can't see or grant it, and a forged request token is refused
 r = call("GET", "/v1/workspace/support-access", B["token"], A["ws"])
 check("cannot see another workspace's support access", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")

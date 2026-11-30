@@ -1,3 +1,4 @@
+import type { CancelReasonCode } from '../../orders/utils/orders'
 import type { components } from '~/types/api'
 import { boardQuery, eligibleFor, summarizeBulk, type BoardFilters, type Stage } from '../utils/board'
 
@@ -81,23 +82,23 @@ export function useBoard(filters: Ref<BoardFilters>) {
   }
 
   /** Runs a bulk action on the selected orders the action applies to (max 100 per call). */
-  async function bulk(action: 'confirm' | 'cancel' | 'remind', reason?: string) {
+  async function bulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, reasonCode?: CancelReasonCode) {
     if (!eligibleFor(action, filters.value.stage)) return null
     const ids = [...selected.value].slice(0, 100)
     if (!ids.length) return null
     const res = await call(useApi().POST('/confirmation/bulk', {
       params: { header: { ...inWorkspace().header, 'Idempotency-Key': crypto.randomUUID() } },
-      body: { action, order_ids: ids, ...(reason ? { reason } : {}) },
+      body: { action, order_ids: ids, ...(reason ? { reason } : {}), ...(reasonCode ? { reason_code: reasonCode } : {}) },
     }))
     selected.value = new Set()
     await refresh()
     return summarizeBulk(res.data ?? [])
   }
 
-  async function single(order: BoardOrder, action: 'confirm' | 'cancel', reason?: string) {
+  async function single(order: BoardOrder, action: 'confirm' | 'cancel', reason?: string, reasonCode?: CancelReasonCode) {
     const p = { ...inWorkspace(), path: { order: order.id } }
     if (action === 'confirm') await call(useApi().POST('/orders/{order}/confirm', { params: p }))
-    else await call(useApi().POST('/orders/{order}/cancel', { params: p, body: reason ? { reason } : {} }))
+    else await call(useApi().POST('/orders/{order}/cancel', { params: p, body: { ...(reason ? { reason } : {}), ...(reasonCode ? { reason_code: reasonCode } : {}) } }))
     await refresh()
   }
 

@@ -22,6 +22,7 @@ use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Application\OrderPresenter;
 use Modules\Orders\Application\RecordOrder;
+use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -152,8 +153,12 @@ final class OrderController
 
     public function cancel(Request $request, string $order, ManageOrder $manage, OrderPresenter $presenter): JsonResponse
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
-        $model = $manage->moveTo(Order::query()->findOrFail($order), OrderStatus::Cancelled, $this->actor($request), reason: $data['reason'] ?? null);
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+            'reason_code' => ['nullable', Rule::in(CancelReason::values())],
+        ]);
+        $model = $manage->moveTo(Order::query()->findOrFail($order), OrderStatus::Cancelled, $this->actor($request),
+            reason: $data['reason'] ?? null, reasonCode: CancelReason::tryFrom((string) ($data['reason_code'] ?? '')));
 
         return response()->json(['data' => $presenter->one($model)]);
     }

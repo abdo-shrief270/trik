@@ -2525,6 +2525,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Confirmation report
+         * @description Confirmation rate, time to confirm (median, p90, share within an hour), who confirmed, and why orders were cancelled, for COD orders placed between two Cairo days (the last 30 by default; a year at most). Behind the `orders` feature. #142.
+         */
+        get: operations["confirmationReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4245,6 +4265,50 @@ export interface components {
             author: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /**
+         * @description Why an order was cancelled (#142).
+         * @enum {string}
+         */
+        CancelReason: "customer_cancelled" | "unreachable" | "wrong_address" | "changed_mind" | "duplicate" | "fake" | "out_of_stock" | "price" | "other";
+        /** @description The confirmation report (#142): COD orders placed in the period. */
+        ConfirmationReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            timezone: string;
+            totals: {
+                placed: number;
+                confirmed: number;
+                cancelled: number;
+                open: number;
+            };
+            /** @description Confirmed out of confirmed + cancelled */
+            confirmation_rate: number | null;
+            cancellation_rate: number | null;
+            time_to_confirm: {
+                median_minutes: number | null;
+                p90_minutes: number | null;
+                within_hour_share: number | null;
+            };
+            /** @description Who confirmed: `whatsapp` (the customer) or `agent` */
+            by_channel: {
+                [key: string]: number;
+            };
+            cancellation_reasons: {
+                /** @enum {string} */
+                code: "customer_cancelled" | "unreachable" | "wrong_address" | "changed_mind" | "duplicate" | "fake" | "out_of_stock" | "price" | "other" | "unspecified";
+                count: number;
+            }[];
+            daily: {
+                /** Format: date */
+                date: string;
+                placed: number;
+                confirmed: number;
+                cancelled: number;
+                median_minutes: number | null;
+            }[];
         };
     };
     responses: {
@@ -6202,6 +6266,11 @@ export interface operations {
             content: {
                 "application/json": {
                     reason?: string | null;
+                    /**
+                     * @description Why it was cancelled, for the confirmation report (#142). `customer_cancelled` is what the confirmation engine sets when the customer taps Cancel.
+                     * @enum {string|null}
+                     */
+                    reason_code?: "customer_cancelled" | "unreachable" | "wrong_address" | "changed_mind" | "duplicate" | "fake" | "out_of_stock" | "price" | "other" | null;
                 };
             };
         };
@@ -6472,6 +6541,11 @@ export interface operations {
                     action: "confirm" | "cancel" | "remind";
                     order_ids: string[];
                     reason?: string | null;
+                    /**
+                     * @description Why it was cancelled, for the confirmation report (#142). `customer_cancelled` is what the confirmation engine sets when the customer taps Cancel.
+                     * @enum {string|null}
+                     */
+                    reason_code?: "customer_cancelled" | "unreachable" | "wrong_address" | "changed_mind" | "duplicate" | "fake" | "out_of_stock" | "price" | "other" | null;
                 };
             };
         };
@@ -10561,6 +10635,38 @@ export interface operations {
                 };
                 content?: never;
             };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    confirmationReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConfirmationReport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
         };
     };
