@@ -5669,6 +5669,275 @@ paths:
           description: '`deletion-not-pending`: already done or cancelled.'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /admin/health:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminHealth
+      summary: System health
+      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo. #425.'
+      responses:
+        '200':
+          description: The snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminHealth'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+  /admin/failed-jobs:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminFailedJobs
+      summary: Failed jobs
+      description: 'Newest first. #425.'
+      parameters:
+      - in: query
+        name: job
+        schema:
+          type: string
+          maxLength: 200
+        description: Part of the job class
+      - in: query
+        name: queue
+        schema:
+          type: string
+          maxLength: 100
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminFailedJob'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/failed-jobs/retry:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminFailedJobsRetry
+      summary: Retry failed jobs
+      description: 'Puts them back on their own queue, inside their workspace. Up to 100 at a time; a reason and a fresh code. #425.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - ids
+              - reason
+      responses:
+        '200':
+          description: 'Done: the ids that existed'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+                      ids:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                    - count
+                    - ids
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/failed-jobs/forget:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminFailedJobsForget
+      summary: Forget failed jobs
+      description: 'Deletes their records for good. Up to 100 at a time; a reason and a fresh code. #425.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - ids
+              - reason
+      responses:
+        '200':
+          description: 'Done: the ids that existed'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+                      ids:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                    - count
+                    - ids
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/workspaces/{workspace}/webhooks/replay:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.maintenance.manage
+      operationId: adminWebhooksReplay
+      summary: Replay a workspace's parked webhooks
+      description: 'Deliveries that gave up after 5 attempts get another full set, and the drain is woken, inside the workspace. Processed deliveries are never replayed. A reason and a fresh code. #425.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                source:
+                  type: string
+                  enum:
+                  - whatsapp
+                  - commerce
+                  - all
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the audit log.
+              required:
+              - source
+              - reason
+      responses:
+        '200':
+          description: How many were replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      whatsapp:
+                        type: integer
+                      commerce:
+                        type: integer
+                    required:
+                    - whatsapp
+                    - commerce
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -9088,3 +9357,301 @@ components:
       - cancel_reason
       - done_at
       - yours
+    AdminHealth:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        queues:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              pending:
+                type:
+                - integer
+                - 'null'
+              delayed:
+                type:
+                - integer
+                - 'null'
+              reserved:
+                type:
+                - integer
+                - 'null'
+              oldest_pending_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              failed:
+                type: integer
+                description: Failed jobs kept for this queue
+            required:
+            - name
+            - pending
+            - delayed
+            - reserved
+            - oldest_pending_at
+            - failed
+        scheduler:
+          type: array
+          description: 'The last run of each scheduled task the scheduler has run since #425'
+          items:
+            type: object
+            properties:
+              task:
+                type: string
+              expression:
+                type: string
+              started_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              finished_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              runtime_ms:
+                type:
+                - integer
+                - 'null'
+              failed:
+                type: boolean
+              next_due_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              overdue:
+                type: boolean
+                description: More than 2 minutes past its next run
+            required:
+            - task
+            - expression
+            - started_at
+            - finished_at
+            - runtime_ms
+            - failed
+            - next_due_at
+            - overdue
+        webhooks:
+          type: object
+          properties:
+            totals:
+              type: array
+              items:
+                type: object
+                properties:
+                  source:
+                    type: string
+                    enum:
+                    - whatsapp
+                    - commerce
+                  provider:
+                    type: string
+                  pending:
+                    type: integer
+                  parked:
+                    type: integer
+                  oldest_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                required:
+                - source
+                - provider
+                - pending
+                - parked
+                - oldest_at
+            workspaces:
+              type: array
+              description: The 20 workspaces with the most unprocessed deliveries
+              items:
+                type: object
+                properties:
+                  workspace_id:
+                    type: string
+                    format: uuid
+                  workspace_name:
+                    type:
+                    - string
+                    - 'null'
+                  source:
+                    type: string
+                    enum:
+                    - whatsapp
+                    - commerce
+                  provider:
+                    type: string
+                  pending:
+                    type: integer
+                  parked:
+                    type: integer
+                    description: 'Gave up after 5 attempts: replay them'
+                  oldest_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                required:
+                - workspace_id
+                - workspace_name
+                - source
+                - provider
+                - pending
+                - parked
+                - oldest_at
+          required:
+          - totals
+          - workspaces
+          description: Stored deliveries not processed yet. Counts and ids only.
+        postgres:
+          type:
+          - object
+          - 'null'
+          properties:
+            connections:
+              type: integer
+            by_state:
+              type: object
+              additionalProperties:
+                type: integer
+            max_connections:
+              type: integer
+            size_bytes:
+              type: integer
+            longest_active_seconds:
+              type: array
+              items:
+                type: integer
+              description: Never the query text
+            slow_queries:
+              type:
+              - array
+              - 'null'
+              description: From pg_stat_statements (normalised, constants as $1); null when the extension is not installed
+              items:
+                type: object
+                properties:
+                  query:
+                    type: string
+                  calls:
+                    type: integer
+                  mean_ms:
+                    type: number
+                  total_ms:
+                    type: number
+                required:
+                - query
+                - calls
+                - mean_ms
+                - total_ms
+          required:
+          - connections
+          - by_state
+          - max_connections
+          - size_bytes
+          - longest_active_seconds
+          - slow_queries
+        redis:
+          type:
+          - object
+          - 'null'
+          properties:
+            used_bytes:
+              type: integer
+            peak_bytes:
+              type: integer
+            max_bytes:
+              type: integer
+            clients:
+              type: integer
+            version:
+              type:
+              - string
+              - 'null'
+          required:
+          - used_bytes
+          - peak_bytes
+          - max_bytes
+          - clients
+          - version
+        disk:
+          type:
+          - object
+          - 'null'
+          properties:
+            total_bytes:
+              type: integer
+            free_bytes:
+              type: integer
+          required:
+          - total_bytes
+          - free_bytes
+        centrifugo:
+          type:
+          - object
+          - 'null'
+          properties:
+            nodes:
+              type: integer
+            clients:
+              type: integer
+          required:
+          - nodes
+          - clients
+          description: null when real time is not configured or did not answer in 2 s
+      required:
+      - at
+      - queues
+      - scheduler
+      - webhooks
+      - postgres
+      - redis
+      - disk
+      - centrifugo
+      description: System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest.
+    AdminFailedJob:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The job uuid
+        job:
+          type: string
+        queue:
+          type: string
+        connection:
+          type: string
+        workspace_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        attempts:
+          type:
+          - integer
+          - 'null'
+        error:
+          type: string
+          description: The exception's first line, 300 characters at most, digit runs and emails masked
+        failed_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - job
+      - queue
+      - connection
+      - workspace_id
+      - attempts
+      - error
+      - failed_at
+      description: 'A failed job: never its serialized data (#425).'

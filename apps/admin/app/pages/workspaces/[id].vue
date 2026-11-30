@@ -34,6 +34,17 @@ function workspaceAction(action: 'suspend' | 'reactivate') {
     },
   }
 }
+const replayed = ref<string | null>(null)
+function replay() {
+  dialog.value = {
+    title: t('health.replay'),
+    description: t('health.replayHint'),
+    run: async ({ reason }) => {
+      const res = await adminCall(() => api.POST('/admin/workspaces/{workspace}/webhooks/replay', { params: { path: { workspace: id.value } }, body: { source: 'all', reason } }))
+      replayed.value = t('health.replayDone', { w: res.data.whatsapp, c: res.data.commerce })
+    },
+  }
+}
 function requestDeletion() {
   const name = ws.value!.name
   dialog.value = {
@@ -115,9 +126,11 @@ const checklist = computed(() => (ws.value ? (['email', 'whatsapp', 'store', 'co
             <UiButton v-if="!ws.suspended_at" variant="danger" size="sm" @click="workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiButton>
             <UiButton v-else-if="ws.deletion?.status !== 'scheduled'" variant="secondary" size="sm" @click="workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiButton>
           </template>
+          <UiButton v-if="session.can('platform.maintenance.manage')" variant="ghost" size="sm" @click="replay">{{ t('health.replay') }}</UiButton>
           <UiButton v-if="session.can('platform.deletions.request') && !ws.deletion" variant="ghost" size="sm" class="text-danger" @click="requestDeletion">{{ t('deletions.request') }}</UiButton>
         </span>
       </div>
+      <p v-if="replayed" role="status" class="mt-3 text-sm text-success">{{ replayed }}</p>
       <p v-if="ws.deletion" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm font-semibold text-danger">
         {{ ws.deletion.status === 'scheduled' ? t('deletions.scheduledBanner', { when: ago(ws.deletion.run_after) }) : t('deletions.requestedBanner', { by: ws.deletion.requested_by }) }}
         <NuxtLink to="/deletions" class="ms-2 underline">{{ t('nav.deletions') }}</NuxtLink>

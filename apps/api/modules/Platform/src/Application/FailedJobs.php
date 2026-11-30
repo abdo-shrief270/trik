@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Platform\Application;
+
+use App\Support\Tenancy\QueueTenancy;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Pagination\Cursor;
+use Illuminate\Queue\Failed\FailedJobProviderInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use stdClass;
+
+/**
+ * Failed queue jobs (#425): list, retry, forget. A job is known by its `uuid` (what `queue:retry` takes); `id` only
+ * orders the list. A row shows what failed and why, never the job's serialized data (it can hold message text, phone
+ * numbers or tokens): the job class, its queue, its workspace, and the exception's first line with digit runs and
+ * emails masked.
+ */
+final class FailedJobs
+{
+    public const int MAX_IDS = 100;
+
+    /** @return CursorPaginator<int, stdClass> */
+    public function list(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): CursorPaginator
+    {
+        /** @var CursorPaginator<int, stdClass> $page */
+        $page = DB::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
+            ->when($job !== null, fn ($q) => $q->whereRaw("payload::jsonb->>'displayName' ilike ?", ['%'.addcslashes((string) $job, '%_\\').'%']))
+            ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
+            ->orderByDesc('failed_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
+
+        return $page;
+    }
+
+    /** @return array<string, mixed> */
+    public function present(stdClass $row): array
+    {
+        $payload = json_decode((string) $row->payload, true);
+        $payload = is_array($payload) ? $payload : [];
+
+        return [
+            'id' => (string) $row->uuid,
+            'job' => (string) ($payload['displayName'] ?? 'unknown'),
+            'queue' => (string) $row->queue,
+            'connection' => (string) $row->connection,
+            'workspace_id' => isset($payload[QueueTenancy::PAYLOAD_KEY]) && is_string($payload[QueueTenancy::PAYLOAD_KEY]) ? $payload[QueueTenancy::PAYLOAD_KEY] : null,
+            'attempts' => isset($payload['attempts']) ? (int) $payload['attempts'] : null,
+            'error' => self::summary((string) $row->exception),
+            'failed_at' => Carbon::parse((string) $row->failed_at)->utc()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Back onto their own queue. Returns the ids that existed (and were retried).
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public function retry(array $ids): array
+    {
+        $found = $this->existing($ids);
+        if ($found !== []) {
+            Artisan::call('queue:retry', ['id' => $found]);
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return list<string> the ids that existed (and were forgotten)
+     */
+    public function forget(array $ids): array
+    {
+        $found = $this->existing($ids);
+        $failer = app(FailedJobProviderInterface::class);
+        foreach ($found as $id) {
+            $failer->forget($id);
+        }
+
+        return $found;
+    }
+
+    /** The exception's first line, at most 300 characters, digit runs (phones, ids) and emails masked. */
+    public static function summary(string $exception): string
+    {
+        $line = trim(strtok($exception, "\n") ?: '');
+        $line = (string) preg_replace('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', '•@•', $line);
+        $line = (string) preg_replace('/\d{6,}/', '•••', $line);
+
+        return mb_substr($line, 0, 300);
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    private function existing(array $ids): array
+    {
+        return array_values(DB::table('failed_jobs')->whereIn('uuid', $ids)->pluck('uuid')->map(fn ($id): string => (string) $id)->all());
+    }
+}

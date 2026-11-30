@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Modules\Platform\Domain\PlatformRole;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+
+require_once __DIR__.'/../PlatformHelpers.php';
+
+beforeEach(function (): void {
+    $this->engineer = paSignIn(paUser(PlatformRole::Engineer));
+    $this->seller = ownerWithWorkspace('Laila Store');
+    $this->number = app(TenantContext::class)->run($this->seller['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-H', ['api_key' => 'k']));
+});
+
+/** A delivery that gave up after five attempts (or $attempts), kept with its error. */
+function parkedDelivery(string $workspace, string $numberId, int $attempts = 5): string
+{
+    return inWs($workspace, function () use ($workspace, $numberId, $attempts): string {
+        $id = (string) Str::uuid7();
+        DB::table('whatsapp_webhook_events')->insert([
+            'id' => $id, 'workspace_id' => $workspace, 'number_id' => $numberId, 'provider' => 'fake',
+            'payload' => json_encode(['text' => 'عنواني ١٢ شارع التحرير، 201099998888']), 'attempts' => $attempts, 'last_error' => 'boom', 'created_at' => now(),
+        ]);
+
+        return $id;
+    });
+}
+
+function failedJob(string $display, ?string $workspace = null, string $exception = "RuntimeException: send to 201012345678 failed (mona@example.com)\n#0 /app/x.php(12)"): string
+{
+    $uuid = (string) Str::uuid();
+    DB::table('failed_jobs')->insert([
+        'uuid' => $uuid, 'connection' => 'database', 'queue' => 'default',
+        'payload' => json_encode(['uuid' => $uuid, 'displayName' => $display, 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call', 'attempts' => 3,
+            'workspace_id' => $workspace, 'data' => ['command' => 'O:8:"stdClass":1:{s:4:"text";s:12:"secret token";}']]),
+        'exception' => $exception, 'failed_at' => now(),
+    ]);
+
+    return $uuid;
+}
+
+describe('system health (#425)', function (): void {
+    it('shows queues, the scheduler, webhook backlog and the infrastructure, without any payload', function (): void {
+        config(['queue.default' => 'database', 'services.centrifugo.url' => 'http://centrifugo:8000', 'services.centrifugo.api_key' => 'k']);
+        Http::fake(['centrifugo:8000/api/info' => Http::response(['result' => ['nodes' => [['num_clients' => 7], ['num_clients' => 5]]]])]);
+        Queue::connection('database')->push(new ProcessWebhookEvents($this->seller['workspace']));
+        failedJob('Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage');
+        parkedDelivery($this->seller['workspace'], $this->number->id);
+        parkedDelivery($this->seller['workspace'], $this->number->id, attempts: 1);
+
+        $task = app(Schedule::class)->command('whatsapp:sweep')->everyMinute();
+        event(new ScheduledTaskStarting($task));
+        event(new ScheduledTaskFinished($task, 0.42));
+
+        $res = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk();
+        $h = $res->json('data');
+        $default = collect($h['queues'])->firstWhere('name', 'default');
+        expect($default['pending'])->toBe(1)->and($default['oldest_pending_at'])->not->toBeNull()->and($default['failed'])->toBe(1);
+        expect(collect($h['scheduler'])->firstWhere('task', 'whatsapp:sweep'))
+            ->toMatchArray(['expression' => '* * * * *', 'runtime_ms' => 420, 'failed' => false, 'overdue' => false]);
+        expect($h['webhooks']['totals'][0])->toMatchArray(['source' => 'whatsapp', 'provider' => 'fake', 'pending' => 1, 'parked' => 1])
+            ->and($h['webhooks']['workspaces'][0])->toMatchArray(['workspace_id' => $this->seller['workspace'], 'workspace_name' => 'Laila Store']);
+        expect($h['postgres']['size_bytes'])->toBeGreaterThan(0)->and($h['postgres']['connections'])->toBeGreaterThan(0)
+            ->and($h['redis']['used_bytes'])->toBeGreaterThan(0)->and($h['disk']['free_bytes'])->toBeGreaterThan(0)
+            ->and($h['centrifugo'])->toBe(['nodes' => 2, 'clients' => 12]);
+        expect($res->getContent())->not->toContain('201099998888')->not->toContain('التحرير');
+
+        // a task that stopped running shows as overdue
+        $this->travel(5)->minutes();
+        expect(collect(paAs($this->engineer)->getJson('/v1/admin/health')->json('data.scheduler'))->firstWhere('task', 'whatsapp:sweep')['overdue'])->toBeTrue();
+    });
+
+    it('still answers when a dependency is down', function (): void {
+        config(['services.centrifugo.url' => 'http://centrifugo:8000']);
+        Http::fake(['centrifugo:8000/*' => Http::response('down', 503)]);
+        paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->assertJsonPath('data.centrifugo', null)
+            ->assertJsonPath('data.redis.clients', fn ($n) => $n >= 1);
+    });
+
+    it('lists failed jobs with the error masked and never their data; retries and forgets them with a reason', function (): void {
+        Queue::fake();
+        $a = failedJob('Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage', $this->seller['workspace']);
+        $b = failedJob('Modules\\Commerce\\Application\\Jobs\\RefreshShopifyOrder');
+
+        $res = paAs($this->engineer)->getJson('/v1/admin/failed-jobs')->assertOk();
+        expect($res->json('data.1'))->toMatchArray([
+            'id' => $a, 'job' => 'Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage', 'queue' => 'default', 'workspace_id' => $this->seller['workspace'],
+            'attempts' => 3, 'error' => 'RuntimeException: send to ••• failed (•@•)',
+        ]);
+        expect($res->getContent())->not->toContain('201012345678')->not->toContain('secret token')->not->toContain('mona@');
+        expect(paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=Shopify')->json('data.*.id'))->toBe([$b]);
+
+        paAs($this->engineer)->postJson('/v1/admin/failed-jobs/retry', ['ids' => [$a]])->assertUnprocessable();
+        paAs($this->engineer)->postJson('/v1/admin/failed-jobs/retry', ['ids' => array_fill(0, 101, (string) Str::uuid()), 'reason' => 'too many'])->assertUnprocessable();
+        paAs($this->engineer)->postJson('/v1/admin/failed-jobs/retry', ['ids' => [$a, (string) Str::uuid()], 'reason' => 'Meta outage over'])
+            ->assertOk()->assertJsonPath('data.count', 1)->assertJsonPath('data.ids', [$a]);
+        paAs($this->engineer)->postJson('/v1/admin/failed-jobs/forget', ['ids' => [$b], 'reason' => 'store deleted'])->assertOk()->assertJsonPath('data.count', 1);
+        expect(DB::table('failed_jobs')->count())->toBe(0);
+
+        expect(DB::table('platform_audit_events')->whereIn('action', ['failed_jobs.retry', 'failed_jobs.forget'])->orderBy('action')->pluck('reason')->all())
+            ->toBe(['store deleted', 'Meta outage over']);
+    });
+
+    it('replays a workspace\'s parked webhooks only, inside the workspace, and wakes the drain', function (): void {
+        Queue::fake();
+        $parked = parkedDelivery($this->seller['workspace'], $this->number->id);
+        $retrying = parkedDelivery($this->seller['workspace'], $this->number->id, attempts: 2);
+        $other = ownerWithWorkspace('Nour');
+        $otherNumber = app(TenantContext::class)->run($other['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-N', ['api_key' => 'k']));
+        $otherParked = parkedDelivery($other['workspace'], $otherNumber->id);
+
+        paAs($this->engineer)->postJson("/v1/admin/workspaces/{$this->seller['workspace']}/webhooks/replay", ['source' => 'all', 'reason' => 'fixed the parser'])
+            ->assertOk()->assertJson(['data' => ['whatsapp' => 1, 'commerce' => 0]]);
+        Queue::assertPushed(ProcessWebhookEvents::class, fn (ProcessWebhookEvents $j) => $j->workspaceId === $this->seller['workspace']);
+        $attempts = fn (string $ws, string $id) => inWs($ws, fn () => DB::table('whatsapp_webhook_events')->where('id', $id)->value('attempts'));
+        expect($attempts($this->seller['workspace'], $parked))->toBe(0)
+            ->and($attempts($this->seller['workspace'], $retrying))->toBe(2)
+            ->and($attempts($other['workspace'], $otherParked))->toBe(5);
+        expect(json_decode((string) DB::table('platform_audit_events')->where('action', 'webhooks.replayed')->value('data'), true))
+            ->toMatchArray(['source' => 'all', 'whatsapp' => 1, 'commerce' => 0]);
+
+        paAs($this->engineer)->postJson('/v1/admin/workspaces/'.Str::uuid7().'/webhooks/replay', ['source' => 'all', 'reason' => 'x x x'])->assertNotFound();
+        paAs($this->engineer)->postJson("/v1/admin/workspaces/{$this->seller['workspace']}/webhooks/replay", ['source' => 'sms', 'reason' => 'x x x'])->assertUnprocessable();
+    });
+
+    it('needs platform.maintenance.manage, and a fresh code to change anything', function (): void {
+        $support = paSignIn(paUser(PlatformRole::Support));
+        paAs($support)->getJson('/v1/admin/health')->assertForbidden();
+        paAs($support)->getJson('/v1/admin/failed-jobs')->assertForbidden();
+        paAs($support)->postJson("/v1/admin/workspaces/{$this->seller['workspace']}/webhooks/replay", ['source' => 'all', 'reason' => 'x x x'])->assertForbidden();
+
+        $this->travel(11)->minutes();
+        paAs($this->engineer)->getJson('/v1/admin/health')->assertOk();
+        paAs($this->engineer)->postJson('/v1/admin/failed-jobs/forget', ['ids' => [(string) Str::uuid()], 'reason' => 'x x x'])
+            ->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
+    });
+});
