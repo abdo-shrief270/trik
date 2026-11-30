@@ -123,6 +123,22 @@ The health snapshot:
 Each part is `null` when it can't be read, so one broken dependency never hides the rest. Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.
 
+## Backups and releases (#426, ADR 0013 §8)
+
+`GET operations` (`platform.maintenance.manage`) shows `OperationsStatus::snapshot()`. The data comes from status files
+that the server's own scripts write into `infra/production/status/`, mounted read-only at `/var/trik/status`
+(`trik.ops.status_dir`):
+
+| File | Written by | Holds |
+|---|---|---|
+| `backups.json` | `backup.sh check`, every 5 minutes | ok, problems, WAL archive lag and failures, and per repository the count plus the last full and differential backup (when, how long, sizes) |
+| `drill.json` | `backup.sh drill`, monthly | when it ran, which repository, how long, and whether it worked |
+| `release.json` | `deploy.sh` | the live and previous tag, and the last 30 deploys: tag, from, outcome, duration, migrations run |
+
+Only known fields pass, typed and pattern-checked (tags, migration names): nothing else in those files reaches a
+response. Flags: `stale` when the last check is older than 15 minutes, and `due` when the last drill is older than
+35 days. `release.running` is the image tag the API container runs (`APP_RELEASE`), so a mismatch with `live` shows.
+
 ## Deleting a workspace (#427, ADR 0013 §5)
 
 The one irreversible action, behind four eyes and a delay (`WorkspaceDeletions`):

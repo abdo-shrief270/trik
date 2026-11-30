@@ -43,6 +43,9 @@ q "insert into users default values" >/dev/null
 step "init, check, differential"
 ./backup.sh init
 ./backup.sh check
+# what Trik HQ → Operations reads (#426)
+python3 -c 'import json; d = json.load(open("status/backups.json")); assert d["ok"] and d["repos"][0]["last_full"]["at"], d'
+echo "OK: status/backups.json"
 q "insert into users default values" >/dev/null
 ./backup.sh diff
 
@@ -64,3 +67,5 @@ if [ "$got" != "$expected" ]; then
   echo "FAIL: the restore has $got users, the database $expected"; exit 1
 fi
 echo "OK: the restore has all $expected rows"
+python3 -c 'import json; d = json.load(open("status/drill.json")); assert d["ok"] is True and d["repo"] == 1, d'
+echo "OK: status/drill.json"

@@ -9,6 +9,9 @@ x-app: &app
   image: ${IMAGE_REPO}/trik-api:${IMAGE_TAG}
   restart: unless-stopped
   env_file: [app.env]
+  # the release this container runs, for Trik HQ → Operations (#426); services that set their own environment drop it
+  environment:
+    APP_RELEASE: ${IMAGE_TAG}
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -127,6 +130,8 @@ services:
 
   api:
     <<: *app
+    # backup.sh and deploy.sh write status/*.json here (no secrets); Trik HQ → Operations reads them (#426)
+    volumes: ["./status:/var/trik/status:ro"]
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz') === false ? 1 : 0);"]
       interval: 15s

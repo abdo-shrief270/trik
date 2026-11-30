@@ -19,7 +19,8 @@
     "workspaces": "Workspaces",
     "users": "Users",
     "deletions": "Deletions",
-    "health": "Health"
+    "health": "Health",
+    "operations": "Operations"
   },
   "roles": {
     "owner": "Owner",
@@ -449,6 +450,45 @@
       "forget": "Forget ({n})",
       "forgetHint": "The records of {n} jobs are deleted for good. They will not run.",
       "forgetDone": "{n} forgotten."
+    }
+  },
+  "ops": {
+    "sub": "Backups and releases, as the server last reported them.",
+    "backups": "Backups",
+    "ok": "Healthy",
+    "problem": "Problem",
+    "stale": "Checks stopped",
+    "checked": "checked {when}",
+    "noBackups": "No backup check has reported yet (backup.sh check writes it every 5 minutes).",
+    "walLag": "WAL archiving: {s} s behind",
+    "walFailing": "WAL archiving is failing",
+    "repo": {
+      "local": "Repository {n} · on the server",
+      "offsite": "Repository {n} · off-site"
+    },
+    "count": "{n} backups",
+    "full": "Last full",
+    "diff": "Last differential",
+    "dbSize": "Database size",
+    "drill": "Restore drill",
+    "drillOk": "repository {n} restored and opened in {s} s",
+    "drillFailed": "repository {n} FAILED to restore",
+    "drillDue": "Due",
+    "noDrill": "never run yet",
+    "releases": "Releases",
+    "live": "Live",
+    "previous": "Previous (rollback)",
+    "running": "This API runs",
+    "mismatch": "The API is not running the release deploy.sh put live: check the server.",
+    "migrations": "{n} migrations",
+    "noDeploys": "No deploy recorded yet (deploy.sh writes it on the next release).",
+    "outcome": {
+      "live": "Live",
+      "rolled_back": "Rolled back",
+      "not_rolled_back": "Failed, nothing to roll back to",
+      "pull_failed": "Pull failed",
+      "migration_failed": "Migration failed",
+      "unknown": "Unknown"
     }
   }
 }

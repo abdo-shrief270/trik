@@ -14,6 +14,9 @@ repositories:
   a check every 5 minutes.
 - **Encryption:** every file in both repositories is encrypted (AES-256) with `backup_cipher_pass` from the vault.
   **Keep a copy of that passphrase outside the server** (a password manager): without it, no backup can be read.
+- **Trik HQ → Operations** shows what `check` (every 5 minutes) and `drill` (monthly cron, 1st at 04:15) last
+  wrote to `status/backups.json` and `status/drill.json`: last full and differential backup per repository, WAL
+  archiving, and the last drill with its time. A check older than 15 minutes shows as stale (#426).
 - **Restore drill:** `./backup.sh drill` restores into a throwaway container and checks it. On the test stack it
   took 6–13 s. Run it after every change to the image, and once a quarter.
 

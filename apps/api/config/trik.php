@@ -41,6 +41,12 @@ return [
 
     // System Lab (ADR 0014): where synthetic webhooks are sent. Empty = APP_URL (through Cloudflare and the edge, like a
     // provider); e.g. http://api:8080 to stay inside the server.
+    // Trik HQ → Operations (#426): the release this container runs, and where backup.sh and deploy.sh write status
+    'ops' => [
+        'release' => env('APP_RELEASE'),
+        'status_dir' => env('OPS_STATUS_DIR', '/var/trik/status'),
+    ],
+
     'lab' => [
         'target' => env('LAB_TARGET'),
         'timeout' => (int) env('LAB_TIMEOUT', 10),

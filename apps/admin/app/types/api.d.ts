@@ -2261,6 +2261,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backups and releases
+         * @description Last full and differential backup per repository, WAL archiving, the last restore drill, the live and previous release and the deploy history with its migrations. #426.
+         */
+        get: operations["adminOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3731,6 +3751,68 @@ export interface components {
             error: string;
             /** Format: date-time */
             failed_at: string;
+        };
+        /** @description Backups and releases (#426), from the status files the server's scripts write. No secrets. */
+        AdminOperations: {
+            /** @description From `backup.sh check`; null before its first run */
+            backups: {
+                /** Format: date-time */
+                checked_at: string | null;
+                /** @description `backup.sh check` has not written for 15 minutes: the checks stopped */
+                stale: boolean;
+                ok: boolean;
+                problems: string[];
+                wal_archive_lag_seconds: number | null;
+                wal_archive_failing: boolean;
+                repos: {
+                    repo: number;
+                    /** @enum {string} */
+                    kind: "local" | "offsite";
+                    backups: number;
+                    last_full: {
+                        /** Format: date-time */
+                        at: string | null;
+                        seconds: number | null;
+                        size_bytes: number | null;
+                        stored_bytes: number | null;
+                    } | null;
+                    last_diff: {
+                        /** Format: date-time */
+                        at: string | null;
+                        seconds: number | null;
+                        size_bytes: number | null;
+                        stored_bytes: number | null;
+                    } | null;
+                }[];
+            } | null;
+            /** @description The last restore drill (`backup.sh drill`); null before the first */
+            drill: {
+                /** Format: date-time */
+                at: string | null;
+                repo: number;
+                seconds: number | null;
+                ok: boolean;
+                /** @description Older than 35 days */
+                due: boolean;
+            } | null;
+            release: {
+                /** @description The release this API container runs (APP_RELEASE) */
+                running: string | null;
+                /** @description The last release deploy.sh put live */
+                live: string | null;
+                previous: string | null;
+                /** @description The last 30 deploys, newest first */
+                history: {
+                    tag: string | null;
+                    from: string | null;
+                    /** @enum {string} */
+                    outcome: "live" | "rolled_back" | "not_rolled_back" | "pull_failed" | "migration_failed" | "unknown";
+                    /** Format: date-time */
+                    at: string | null;
+                    seconds: number | null;
+                    migrations: string[];
+                }[];
+            };
         };
     };
     responses: {
@@ -9169,6 +9251,49 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminOperations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminOperations"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

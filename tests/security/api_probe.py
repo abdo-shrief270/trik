@@ -510,7 +510,7 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("GET", "/v1/admin/deletions"), ("POST", f"/v1/admin/workspaces/{A['ws']}/deletion"),
                 ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/approve"), ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/cancel"),
                 # system health, failed jobs, replay (#425)
-                ("GET", "/v1/admin/health"), ("GET", "/v1/admin/failed-jobs"), ("POST", "/v1/admin/failed-jobs/retry"),
+                ("GET", "/v1/admin/health"), ("GET", "/v1/admin/operations"), ("GET", "/v1/admin/failed-jobs"), ("POST", "/v1/admin/failed-jobs/retry"),
                 ("POST", "/v1/admin/failed-jobs/forget"), ("POST", f"/v1/admin/workspaces/{A['ws']}/webhooks/replay")]
 def patient(m, path, token=None, ws=None, body=None):
     """The probe makes more calls per minute than the global API limit (120/IP) allows: wait it out, then retry."""

@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Commerce\Application\ReplayStoreWebhooks;
 use Modules\Platform\Application\FailedJobs;
+use Modules\Platform\Application\OperationsStatus;
 use Modules\Platform\Application\PlatformAudit;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Application\SystemHealth;
@@ -26,6 +27,12 @@ final class HealthController
     public function show(SystemHealth $health): JsonResponse
     {
         return response()->json(['data' => $health->snapshot()]);
+    }
+
+    /** Backups and releases (#426), from the server's status files. */
+    public function operations(OperationsStatus $status): JsonResponse
+    {
+        return response()->json(['data' => $status->snapshot()]);
     }
 
     public function failedJobs(Request $request, FailedJobs $jobs): JsonResponse
