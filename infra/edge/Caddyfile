@@ -171,6 +171,11 @@ www.{$LANDING_DOMAIN} {
 	}
 }
 
+# ---------------------------------------------------------------- other apps on this server
+# Sites of other apps sharing this server (docs/runbooks/shared-host.md): written by Ansible from the server's vars
+# (shared_sites), mounted read-only. None by default; each brings its own `tls` (its Cloudflare Origin Certificate).
+import /etc/caddy/sites/*.caddy
+
 # ---------------------------------------------------------------- anything else: no answer at all
 # A request for a host not listed above (a scanner, a misconfigured DNS record) gets its connection closed.
 :443 {

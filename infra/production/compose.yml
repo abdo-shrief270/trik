@@ -199,6 +199,8 @@ services:
     volumes:
       - ./certs:/certs:ro
       - caddy_data:/data
+      # other apps' sites on this server (Ansible: shared_sites); compose.override.yml adds their networks
+      - ./sites:/etc/caddy/sites:ro
     depends_on: [api, centrifugo]
     deploy: { resources: { limits: { memory: 256m } } }
     networks:

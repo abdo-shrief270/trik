@@ -1,0 +1,112 @@
+# Other apps on this server, served through Trik's edge (one Caddy owns port 443). docs/runbooks/shared-host.md
+#
+# Each entry in `shared_sites` (vars.yml) is another app's sites: its own Docker network (which its containers
+# join), a Caddy site file, and its Cloudflare Origin Certificate (vault: shared_site_certs[name]). Their domains
+# live only in the server's vars, never in Trik's code. With `shared_sites` empty, nothing is shared and the
+# override file is removed.
+
+- name: Shared site folders (mounted into the edge)
+  ansible.builtin.file:
+    path: "{{ app_dir }}/infra/production/{{ item }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0755"
+  loop: [sites, certs/shared]
+
+- name: Each shared site's Docker network (its containers join it; the edge does too)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if docker network inspect {{ item.network | quote }} >/dev/null 2>&1; then echo exists; exit 0; fi
+    docker network create --subnet {{ item.subnet | quote }} {{ item.network | quote }}
+    echo created
+  args: { executable: /bin/bash }
+  register: shared_network
+  changed_when: "'created' in shared_network.stdout"
+  loop: "{{ shared_sites }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Each shared site's Caddy file
+  ansible.builtin.copy:
+    dest: "{{ app_dir }}/infra/production/sites/{{ item.name }}.caddy"
+    content: "{{ item.caddy }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ shared_sites }}"
+  loop_control: { label: "{{ item.name }}" }
+  register: shared_caddy
+
+- name: Each shared site's Cloudflare Origin Certificate (from the vault)
+  ansible.builtin.copy:
+    dest: "{{ app_dir }}/infra/production/certs/shared/{{ item.0.name }}.{{ item.1.ext }}"
+    content: "{{ shared_site_certs[item.0.name][item.1.key] }}"
+    owner: root
+    group: root
+    mode: "{{ item.1.mode }}"
+  loop: "{{ shared_sites | product([{'ext': 'pem', 'key': 'pem', 'mode': '0644'}, {'ext': 'key', 'key': 'key', 'mode': '0600'}]) | list }}"
+  loop_control: { label: "{{ item.0.name }}.{{ item.1.ext }}" }
+  no_log: true
+  register: shared_certs
+
+- name: Site files no longer listed
+  ansible.builtin.find:
+    paths: "{{ app_dir }}/infra/production/sites"
+    patterns: "*.caddy"
+  register: shared_existing
+
+- name: Remove them
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ shared_existing.files | rejectattr('path', 'in', shared_sites | map(attribute='name') | map('regex_replace', '^(.*)$', app_dir ~ '/infra/production/sites/\\1.caddy') | list) | list }}"
+  loop_control: { label: "{{ item.path | basename }}" }
+  register: shared_removed
+
+# Docker Compose reads compose.override.yml next to compose.yml by itself: it adds the shared networks to the edge.
+- name: The edge joins the shared networks (compose.override.yml)
+  ansible.builtin.copy:
+    dest: "{{ app_dir }}/infra/production/compose.override.yml"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0640"
+    content: |
+      # Managed by Ansible (tasks/shared_sites.yml): other apps' networks the edge serves. Do not edit by hand.
+      services:
+        edge:
+          networks:
+      {% for site in shared_sites %}
+            {{ site.network }}: {}
+      {% endfor %}
+      networks:
+      {% for site in shared_sites %}
+        {{ site.network }}:
+          external: true
+      {% endfor %}
+  when: shared_sites | length > 0
+  register: shared_override
+
+- name: No shared sites, no override
+  ansible.builtin.file:
+    path: "{{ app_dir }}/infra/production/compose.override.yml"
+    state: absent
+  when: shared_sites | length == 0
+  register: shared_override_removed
+
+# Caddy's admin API is off (no live reload): a changed site, certificate or network recreates the edge
+# (a few seconds). Only when the stack is running; the next deploy picks it up otherwise.
+- name: Apply to the running edge
+  ansible.builtin.shell: |
+    set -euo pipefail
+    cd {{ app_dir }}/infra/production
+    if [ -z "$(docker compose ps -q edge 2>/dev/null)" ]; then echo "not running"; exit 0; fi
+    docker compose up -d --no-deps --force-recreate edge
+    echo recreated
+  args: { executable: /bin/bash }
+  become: true
+  become_user: "{{ deploy_user }}"
+  register: shared_apply
+  changed_when: "'recreated' in shared_apply.stdout"
+  when: >-
+    shared_network.changed or shared_caddy.changed or shared_certs.changed or shared_removed.changed
+    or shared_override.changed or shared_override_removed.changed

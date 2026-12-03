@@ -59,3 +59,6 @@ infra/production/app.env
 infra/production/certs/
 # status files backup.sh and deploy.sh write on the server (#426)
 infra/production/status/
+# other apps' sites and the edge's extra networks: written on the server by Ansible (shared_sites)
+infra/production/sites/
+infra/production/compose.override.yml

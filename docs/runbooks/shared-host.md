@@ -1,0 +1,56 @@
+# Another app on the Trik server (shared host)
+
+Port 443 on this server belongs to Trik's edge (Caddy, `infra/edge`). Another app on the same server is served
+**through** that edge: the edge joins the app's Docker network and forwards its domains to it. The app's domains,
+certificate and routing live only in the server's settings (`/root/trik-ops`), never in Trik's code.
+
+## How it fits the server's rules
+- **DNS on Cloudflare, proxied.** The firewall lets only Cloudflare reach 443, and port 80 is closed: a domain
+  pointed straight at the IP does not work, and would publish the server's IP.
+- **TLS with a Cloudflare Origin Certificate**, SSL mode "Full (strict)". The edge has automatic certificates off.
+- **Its own network**, joined by the edge (and by the app's entry container). Pick a subnet that isn't Trik's
+  `172.30.0.0/24`.
+
+## Adding an app
+1. **Cloudflare:** add the domain, move its nameservers, create its records as **proxied** A records to the
+   server's IP, set SSL to "Full (strict)", and create an **Origin Certificate** for `domain` and `*.domain`.
+2. **The vault** (`ansible-vault edit vault.yml` in `/root/trik-ops/infra/ansible`):
+   ```yaml
+   shared_site_certs:
+     myapp:
+       pem: |
+         -----BEGIN CERTIFICATE----- …
+       key: |
+         -----BEGIN PRIVATE KEY----- …
+   ```
+3. **The server's vars** (`/root/trik-ops/infra/ansible/vars.yml`):
+   ```yaml
+   shared_sites:
+     - name: myapp
+       network: myapp-edge
+       subnet: 172.31.231.0/24
+       caddy: |
+         myapp.com, www.myapp.com {
+           tls /certs/shared/myapp.pem /certs/shared/myapp.key
+           request_body {
+             max_size 60MB
+           }
+           reverse_proxy myapp-edge:80
+         }
+   ```
+4. **Apply:** `ansible-playbook … --tags shared_sites`. This creates the network, writes `sites/myapp.caddy`, the
+   certificate and `compose.override.yml`, and recreates the edge (a few seconds of downtime for every site on it).
+   The edge image must already load site files (`import /etc/caddy/sites/*.caddy`, Trik v1.3.1 and later).
+5. **The app** puts its entry container on that network under the name the site block uses (for example
+   `myapp-edge`), and stays off port 443.
+
+## Removing an app
+Remove it from `shared_sites` and apply again: its site file goes, and the override drops its network. Delete the
+Docker network after the app's containers are gone.
+
+## Things to keep in mind
+- **Every site restarts together:** a Trik deploy recreates the edge, so the other app blips for a few seconds too.
+- **Resources:** give the other app's containers CPU and memory limits, so they can't starve Trik's queues.
+- **Backups:** Trik's backups (pgBackRest) cover only Trik's database. The other app needs its own.
+- **Access:** root on this server can read every app's data. Sensitive data needs its owner's written agreement to
+  share a server.
