@@ -78,6 +78,9 @@ assert r.status_code == 201, r.text
 NA = r.json()["data"]["id"]
 
 # ---------------- tenant isolation (IDOR)
+# the confirmation report (#142): only inside your own workspace
+r = call("GET", "/v1/analytics/confirmation", B["token"], A["ws"])
+check("cannot read another workspace's confirmation report", r.status_code in (403, 404), r.status_code)
 # the help desk: a seller's request is theirs alone, and only diagnostic context is accepted
 IDEM = lambda: {"Idempotency-Key": str(uuid.uuid4())}
 r = call("POST", "/v1/support/tickets", A["token"], body={"subject": "Probe question", "body": "Hello"}, headers=IDEM())

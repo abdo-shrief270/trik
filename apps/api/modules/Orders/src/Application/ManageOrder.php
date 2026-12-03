@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Domain\Address;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderConfirmed;
+use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 
@@ -21,7 +22,7 @@ final class ManageOrder
     /**
      * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
      */
-    public function moveTo(Order $order, OrderStatus $to, ?string $actorId, string $channel = 'agent', ?string $reason = null): Order
+    public function moveTo(Order $order, OrderStatus $to, ?string $actorId, string $channel = 'agent', ?string $reason = null, ?CancelReason $reasonCode = null): Order
     {
         $from = $order->status;
 
@@ -37,7 +38,7 @@ final class ManageOrder
             throw Problem::conflict('address-needs-fix', 'Fix the delivery address before confirming this order.');
         }
 
-        DB::transaction(function () use ($order, $from, $to, $actorId, $channel, $reason): void {
+        DB::transaction(function () use ($order, $from, $to, $actorId, $channel, $reason, $reasonCode): void {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($locked->status !== $from) {
                 throw Problem::conflict('order-changed', 'The order changed meanwhile. Reload it and try again.');
@@ -56,6 +57,8 @@ final class ManageOrder
 
             OrderTimeline::add($order->id, 'status_changed', $actorId, array_filter([
                 'from' => $from->value, 'to' => $to->value, 'channel' => $channel, 'reason' => $reason,
+                // why it was cancelled, for the confirmation report (#142)
+                'reason_code' => $to === OrderStatus::Cancelled ? $reasonCode?->value : null,
             ], fn (?string $v): bool => $v !== null));
         });
 
@@ -73,9 +76,9 @@ final class ManageOrder
      *
      * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
      */
-    public function moveById(string $orderId, OrderStatus $to, ?string $actorId, string $channel, ?string $reason = null): void
+    public function moveById(string $orderId, OrderStatus $to, ?string $actorId, string $channel, ?string $reason = null, ?CancelReason $reasonCode = null): void
     {
-        $this->moveTo(Order::query()->findOrFail($orderId), $to, $actorId, $channel, $reason);
+        $this->moveTo(Order::query()->findOrFail($orderId), $to, $actorId, $channel, $reason, $reasonCode);
     }
 
     /** Confirmation needs a person (no reply, a change requested…): the order joins "needs a call". */

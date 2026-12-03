@@ -39,6 +39,13 @@ the list). `address: {governorate, area, street, building, floor, apartment, lan
 address; governorate, area and street are required. The store's original text stays in `raw`.
 Governorates: `GET /v1/addresses/governorates` (the 27, ISO 3166-2:EG codes).
 
+## Cancellation reasons (#142)
+
+Cancelling (`POST /orders/{id}/cancel`, or the board's bulk cancel) takes an optional `reason_code`
+(`Domain\CancelReason`): `unreachable`, `wrong_address`, `changed_mind`, `duplicate`, `fake`, `out_of_stock`, `price`
+or `other`, next to the free-text `reason`. The confirmation engine records `customer_cancelled` when the customer taps
+Cancel on WhatsApp. The code is kept in the timeline's `status_changed` event, and the confirmation report groups by it.
+
 ## The confirmation board (#107)
 
 `GET /v1/orders/board?stage=` returns one column, paged, plus the counts of all five columns under the same

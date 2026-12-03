@@ -1109,6 +1109,52 @@
     "historyRow": "{mode} · allowed by {by} · {when}",
     "endedAt": "ended {when}"
   },
+  "cancelReasons": {
+    "label": "Why is it cancelled?",
+    "pick": "Choose a reason (optional)",
+    "customer_cancelled": "Customer cancelled on WhatsApp",
+    "unreachable": "Couldn’t reach the customer",
+    "wrong_address": "Wrong or incomplete address",
+    "changed_mind": "Customer changed their mind",
+    "duplicate": "Duplicate order",
+    "fake": "Fake order",
+    "out_of_stock": "Out of stock",
+    "price": "Price or shipping cost",
+    "other": "Other",
+    "unspecified": "No reason given"
+  },
+  "confirmationReport": {
+    "title": "Confirmation report",
+    "sub": "Cash-on-delivery orders placed in the period: how many were confirmed, how fast, by whom, and why the rest were cancelled.",
+    "lastDays": "Last {n} days",
+    "empty": "No COD orders in this period yet.",
+    "rate": "Confirmation rate",
+    "rateOf": "{c} of {n} decided orders",
+    "median": "Median time to confirm",
+    "p90": "9 in 10 within {v}",
+    "withinHour": "Confirmed within an hour",
+    "open": "Still waiting",
+    "placed": "of {n} orders placed",
+    "minutes": "{n} min",
+    "hours": "{n} h",
+    "byWhom": "Who confirmed",
+    "whyCancelled": "Why orders were cancelled",
+    "none": "Nothing yet.",
+    "channels": {
+      "whatsapp": "The customer, on WhatsApp",
+      "agent": "Your team",
+      "call": "By phone",
+      "sms": "By SMS"
+    },
+    "daily": "Day by day",
+    "dailyLabel": "Orders per day: confirmed, cancelled and still open",
+    "dayTip": "{date}: {placed} placed, {confirmed} confirmed, {cancelled} cancelled",
+    "legend": {
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled",
+      "open": "Still open"
+    }
+  },
   "support": {
     "contact": "Contact support",
     "title": "Trik support",

@@ -35,6 +35,21 @@ Owners and admins see the results; agents don't.
 it (EasyOrders statuses, or a courier integration later). Until then a refused Shopify order stays "shipped" and isn't
 counted at the door.
 
+## Confirmation report (#142)
+
+`GET /v1/analytics/confirmation?from=YYYY-MM-DD&to=YYYY-MM-DD` (`analytics.reports.view`, behind `orders`) covers COD
+orders placed between two Cairo days: the last 30 by default, a year at most. It comes from
+`Orders\Application\ConfirmationStats` and returns:
+- **Totals:** placed, confirmed, cancelled, still open.
+- **Rates:** the confirmation rate (confirmed out of confirmed plus cancelled) and the cancellation rate.
+- **Time to confirm:** the median, the p90, and the share confirmed within an hour.
+- **Who confirmed:** the last move to confirmed per order, by channel: `whatsapp` (the customer) or `agent`.
+- **Why cancelled:** the last cancellation per order, by `reason_code`. Cancellations from before reason codes count as
+  `unspecified`, except the engine's old `customer_cancelled` note.
+- **A daily series.**
+
+The web app's page is `/reports/confirmation`, linked from Results.
+
 ## Tables
 
 `analytics_pilots`: per workspace, `live_at` and `baseline_days`.

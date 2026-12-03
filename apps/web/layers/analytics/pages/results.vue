@@ -88,7 +88,10 @@ async function downloadWeekly() {
         <h1 class="font-display text-4xl font-bold tracking-[-0.03em]">{{ t('results.title') }}</h1>
         <p class="mt-2 text-muted">{{ t('results.sub') }}</p>
       </div>
-      <UiButton variant="secondary" :loading="downloading" @click="downloadWeekly"><UiIcon name="chevronDown" :size="16" />{{ t('results.download') }}</UiButton>
+      <div class="flex flex-wrap gap-2">
+        <UiButton variant="ghost" to="/reports/confirmation">{{ t('confirmationReport.title') }} →</UiButton>
+        <UiButton variant="secondary" :loading="downloading" @click="downloadWeekly"><UiIcon name="chevronDown" :size="16" />{{ t('results.download') }}</UiButton>
+      </div>
     </header>
 
     <UiSkeleton v-if="status === 'pending' && !data" class="mt-8 h-64 w-full" />

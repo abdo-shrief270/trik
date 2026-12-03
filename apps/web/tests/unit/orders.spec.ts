@@ -48,3 +48,13 @@ describe('itemsSummary', () => {
     expect(itemsSummary([{ title: 'A', quantity: 2 }, { title: 'B', quantity: 1 }, { title: 'C', quantity: 1 }])).toEqual({ titles: ['A', 'B'], more: 1, count: 4 })
   })
 })
+
+describe('cancellation reasons (#142)', () => {
+  it('has a label for every reason, and for the engine\'s and older ones, in both languages', async () => {
+    const { CANCEL_REASONS } = await import('../../layers/orders/utils/orders')
+    for (const lang of ['ar', 'en']) {
+      const labels = (await import(`../../i18n/locales/${lang}.json`)).default.cancelReasons as Record<string, string>
+      for (const code of [...CANCEL_REASONS, 'customer_cancelled', 'unspecified']) expect(labels[code], `${lang}.${code}`).toBeTruthy()
+    }
+  })
+})

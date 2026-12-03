@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
 import { STAGES, activeFilters, eligibleFor, emptyFilters, isStage, type BoardFilters } from '../../utils/board'
@@ -54,10 +55,10 @@ async function confirmOne(o: BoardOrder, fromDrawer = false) {
   }
 }
 
-async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string) {
+async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string, code?: CancelReasonCode) {
   busyBulk.value = action
   try {
-    const s = await board.bulk(action, reason)
+    const s = await board.bulk(action, reason, code)
     if (!s) return
     const lines = [t(`board.bulk.done.${action}`, { n: s.done })]
     if (s.skipped) lines.push(t('board.bulk.skipped', { n: s.skipped }))
@@ -75,17 +76,20 @@ async function runBulk(action: 'confirm' | 'cancel' | 'remind', reason?: string)
 // Cancel (one or many) asks first, with an optional reason.
 const cancelTarget = ref<'bulk' | BoardOrder | null>(null)
 const cancelReason = ref('')
+const cancelCode = ref<CancelReasonCode | ''>('')
 const cancelOpen = computed({ get: () => !!cancelTarget.value, set: (v) => { if (!v) cancelTarget.value = null } })
 async function doCancel() {
   const target = cancelTarget.value
   const reason = cancelReason.value.trim() || undefined
+  const code = cancelCode.value || undefined
   cancelTarget.value = null
   cancelReason.value = ''
-  if (target === 'bulk') return runBulk('cancel', reason)
+  cancelCode.value = ''
+  if (target === 'bulk') return runBulk('cancel', reason, code)
   if (!target) return
   drawerBusy.value = 'cancel'
   try {
-    await board.single(target, 'cancel', reason)
+    await board.single(target, 'cancel', reason, code)
     toast.success(t('order.cancelledDone', { n: target.number }))
     drawer.value = null
   } catch (e) {
@@ -183,7 +187,8 @@ async function doCancel() {
 
     <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: (cancelTarget as BoardOrder | null)?.number ?? '' })">
       <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
-      <div class="mt-4"><UiInput v-model="cancelReason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
+      <div class="mt-4"><CancelReasonSelect v-model="cancelCode" /></div>
+      <div class="mt-3"><UiInput v-model="cancelReason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
       <template #footer>
         <UiButton variant="secondary" @click="cancelTarget = null">{{ t('order.keep') }}</UiButton>
         <UiButton variant="danger" @click="doCancel">{{ t('order.cancelYes') }}</UiButton>
