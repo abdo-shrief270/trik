@@ -1,3 +1,6 @@
 allowBuilds:
   esbuild: true
   workerd: true
+overrides:
+  # advisory 2026-12 on ws (dev only: wrangler and miniflare)
+  "ws@<8.23.0": "^8.23.0"
