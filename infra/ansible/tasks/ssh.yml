@@ -39,6 +39,52 @@
       {% endfor %}
   when: root_ssh_keys | default([]) | length > 0
 
+# Other apps' deploy logins (app_users): one Linux user per app on this server, for that app's CI. Keys only, no
+# sudo; in the `docker` group to run its stack (docker access is root-equivalent on any host: only for apps you
+# trust). It owns the app's folder, except a `documents` folder (owned by the app's container user).
+- name: Other apps' users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    shell: /bin/bash
+    create_home: true
+    groups: [docker]
+    append: true
+  loop: "{{ app_users | default([]) }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Other apps' SSH directories
+  ansible.builtin.file: { path: "/home/{{ item.name }}/.ssh", state: directory, owner: "{{ item.name }}", group: "{{ item.name }}", mode: "0700" }
+  loop: "{{ app_users | default([]) }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Other apps' keys (exactly these)
+  ansible.builtin.copy:
+    dest: "/home/{{ item.name }}/.ssh/authorized_keys"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+    content: |
+      {% for key in item['keys'] %}
+      {{ key }}
+      {% endfor %}
+  loop: "{{ app_users | default([]) }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Other apps' folders belong to their user (documents excepted)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    dir={{ item.owns | quote }}
+    [ -d "$dir" ] || { echo "no folder"; exit 0; }
+    changed=$(find "$dir" -mindepth 0 -maxdepth 1 ! -name documents ! -user {{ item.name | quote }} -print | wc -l)
+    chown {{ item.name | quote }}:{{ item.name | quote }} "$dir"
+    find "$dir" -mindepth 1 -maxdepth 1 ! -name documents -exec chown -R {{ item.name | quote }}:{{ item.name | quote }} {} +
+    echo "changed=$changed"
+  args: { executable: /bin/bash }
+  register: app_owns
+  changed_when: "'changed=0' not in app_owns.stdout and 'no folder' not in app_owns.stdout"
+  loop: "{{ (app_users | default([])) | selectattr('owns', 'defined') | list }}"
+  loop_control: { label: "{{ item.name }}: {{ item.owns }}" }
+
 - name: The deploy user administers the server (it logs in with keys only; the CI key stays forced to deploy)
   ansible.builtin.copy:
     dest: /etc/sudoers.d/90-trik-deploy
@@ -57,7 +103,7 @@
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PubkeyAuthentication yes
-      AllowUsers {{ deploy_user }}{{ ' root' if (root_ssh_keys | default([]) | length > 0) else '' }}
+      AllowUsers {{ deploy_user }}{{ ' root' if (root_ssh_keys | default([]) | length > 0) else '' }}{{ ([''] + (app_users | default([]) | map(attribute='name') | list)) | join(' ') if (app_users | default([]) | length > 0) else '' }}
       X11Forwarding no
       MaxAuthTries 3
       LoginGraceTime 30

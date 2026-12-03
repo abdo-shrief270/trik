@@ -44,6 +44,19 @@ certificate and routing live only in the server's settings (`/root/trik-ops`), n
 5. **The app** puts its entry container on that network under the name the site block uses (for example
    `myapp-edge`), and stays off port 443.
 
+## Its deploy login (optional)
+If the app deploys over SSH from its CI, give it a user of its own, never Trik's `deploy` (which has sudo):
+```yaml
+app_users:
+  - name: myapp
+    keys: ["ssh-ed25519 AAAA… myapp-ci"]
+    owns: /srv/myapp
+```
+`--tags ssh` creates the user (keys only, no sudo, in the `docker` group), allows it in SSH, and gives it the app's
+folder (except a `documents` folder, which stays with the app's container user). Its CI then uses `DEPLOY_USER=myapp`
+and `DEPLOY_KNOWN_HOSTS` from `ssh-keyscan <server>`. Docker access is root-equivalent on any host: only for apps you
+trust.
+
 ## Removing an app
 Remove it from `shared_sites` and apply again: its site file goes, and the override drops its network. Delete the
 Docker network after the app's containers are gone.
