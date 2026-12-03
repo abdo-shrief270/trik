@@ -18,6 +18,13 @@ shared_sites: []
 #        reverse_proxy example-edge:80
 #      }
 
+# Other apps' deploy logins (docs/runbooks/shared-host.md): a user per app, for its CI, with its own key, no sudo,
+# in the docker group (root-equivalent: only for apps you trust), owning the app's folder (`owns`). Empty: none.
+app_users: []
+#  - name: example
+#    keys: ["ssh-ed25519 AAAA… example-ci"]
+#    owns: /srv/example
+
 # Public keys that may log in as root over SSH (keys only, never a password). Empty: root login stays off, and you
 # administer the server as the deploy user with sudo.
 root_ssh_keys: []
