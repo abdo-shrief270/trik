@@ -5,6 +5,19 @@ deploy_user: deploy
 # Public keys with full shell access as the deploy user (yours; the server you administer from).
 deploy_ssh_keys: []
 
+# Other apps on this server, served through Trik's edge (docs/runbooks/shared-host.md). Each: a name, its Docker
+# network and subnet (its containers join the network), and its Caddy site block, which uses its certificate
+# from the vault (shared_site_certs[name].pem / .key) at /certs/shared/<name>.pem and .key. Empty: nothing shared.
+shared_sites: []
+#  - name: example
+#    network: example-edge
+#    subnet: 172.31.231.0/24
+#    caddy: |
+#      example.com, www.example.com {
+#        tls /certs/shared/example.pem /certs/shared/example.key
+#        reverse_proxy example-edge:80
+#      }
+
 # Public keys that may log in as root over SSH (keys only, never a password). Empty: root login stays off, and you
 # administer the server as the deploy user with sudo.
 root_ssh_keys: []
