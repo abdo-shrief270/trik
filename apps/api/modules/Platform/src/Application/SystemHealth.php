@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Realtime\CentrifugoRealtime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -159,7 +160,7 @@ final class SystemHealth
             return null;
         }
         $nodes = (array) Http::timeout(2)->withHeaders(['X-API-Key' => (string) config('services.centrifugo.api_key')])
-            ->post(rtrim($url, '/').'/api/info', [])->throw()->json('result.nodes', []);
+            ->post(CentrifugoRealtime::endpoint($url, 'info'), [])->throw()->json('result.nodes', []);
 
         return ['nodes' => count($nodes), 'clients' => array_sum(array_map(fn ($n): int => (int) (is_array($n) ? ($n['num_clients'] ?? 0) : 0), $nodes))];
     }
