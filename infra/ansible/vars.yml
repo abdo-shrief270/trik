@@ -5,6 +5,10 @@ deploy_user: deploy
 # Public keys with full shell access as the deploy user (yours; the server you administer from).
 deploy_ssh_keys: []
 
+# Public keys that may log in as root over SSH (keys only, never a password). Empty: root login stays off, and you
+# administer the server as the deploy user with sudo.
+root_ssh_keys: []
+
 # The CI deploy key (public half of the DEPLOY_SSH_KEY secret). It is locked to a forced command: it can only
 # run `deploy.sh <tag>`, no shell, no forwarding. If it leaks, the worst case is redeploying an image we built.
 ci_deploy_key: ""
