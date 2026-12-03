@@ -104,7 +104,7 @@ describe('deleting a workspace (#427)', function (): void {
         $missing = DB::connection('owner')->select(<<<'SQL'
             select c.table_name from information_schema.columns c join pg_class k on k.relname = c.table_name and not k.relispartition
             where c.table_schema = 'public' and c.column_name = 'workspace_id' and k.relkind in ('r', 'p')
-              and c.table_name not in ('platform_audit_events', 'platform_workspace_deletions')
+              and c.table_name not in ('platform_audit_events', 'platform_workspace_deletions', 'support_tickets')
               and not exists (
                 select 1 from pg_constraint f join pg_class r on r.oid = f.confrelid
                 where f.contype = 'f' and f.conrelid = k.oid and r.relname = 'workspaces' and f.confdeltype = 'c')

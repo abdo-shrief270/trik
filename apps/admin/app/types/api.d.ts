@@ -2525,6 +2525,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/support/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My requests to Trik support
+         * @description Newest first, at most 50.
+         */
+        get: operations["supportTickets"];
+        put?: never;
+        /**
+         * Contact Trik support
+         * @description Opens a request. With `X-Workspace-Id` (a workspace you belong to) it is about that workspace. `context` is diagnostic (never customer data); the browser is added. 10 messages an hour.
+         */
+        post: operations["supportTicketOpen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/tickets/{ticket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of my requests
+         * @description With its conversation (no internal notes).
+         */
+        get: operations["supportTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/tickets/{ticket}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply to Trik support
+         * @description Reopens a waiting or solved request; a closed one answers 409 `ticket-closed`.
+         */
+        post: operations["supportTicketReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/desk/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The desk queue
+         * @description Views: `mine`, `unassigned` and `open` (new, open or waiting), `all`. Newest activity first. `meta.counts` has the numbers for the navigation.
+         */
+        get: operations["deskTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/desk/tickets/{ticket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A ticket
+         * @description Conversation, internal notes, triage history and the seller panel.
+         */
+        get: operations["deskTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Triage a ticket
+         * @description Status, priority, reason tag, assignee. Taking it yourself needs `reply`; assigning someone else needs `platform.desk.assign`. Audited.
+         */
+        patch: operations["deskTicketUpdate"];
+        trace?: never;
+    };
+    "/admin/desk/tickets/{ticket}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply, or add an internal note
+         * @description A reply goes to the seller (in the app, and an email that links to it) and waits on them; whoever answers first takes the ticket. `internal: true` is a note the seller never sees.
+         */
+        post: operations["deskTicketPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/desk/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who can be assigned */
+        get: operations["deskAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4245,6 +4390,165 @@ export interface components {
             author: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description A request to Trik support (help desk D1). */
+        SupportTicket: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            subject: string;
+            /** @enum {string} */
+            status: "new" | "open" | "waiting" | "solved" | "closed";
+            /** @enum {string} */
+            priority: "low" | "normal" | "high" | "urgent";
+            /** @enum {string} */
+            channel: "app" | "whatsapp" | "email";
+            /** Format: uuid */
+            workspace_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A request and its conversation, as the seller sees it. */
+        SupportTicketDetail: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            subject: string;
+            /** @enum {string} */
+            status: "new" | "open" | "waiting" | "solved" | "closed";
+            /** @enum {string} */
+            priority: "low" | "normal" | "high" | "urgent";
+            /** @enum {string} */
+            channel: "app" | "whatsapp" | "email";
+            /** Format: uuid */
+            workspace_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Messages only, oldest first. Staff are named by first name. */
+            events: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "message" | "note" | "status" | "assignment" | "priority";
+                /** @enum {string} */
+                author_type: "seller" | "staff" | "system";
+                author: string | null;
+                body: string | null;
+                /** Format: date-time */
+                at: string;
+            }[];
+        };
+        /** @description A ticket in the desk queue. */
+        DeskTicket: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            subject: string;
+            /** @enum {string} */
+            status: "new" | "open" | "waiting" | "solved" | "closed";
+            /** @enum {string} */
+            priority: "low" | "normal" | "high" | "urgent";
+            /** @enum {string} */
+            channel: "app" | "whatsapp" | "email";
+            /** Format: uuid */
+            workspace_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            requester: {
+                name: string;
+                email: string;
+            };
+            workspace_name: string | null;
+            assignee: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            } | null;
+            reason: string | null;
+            /** Format: date-time */
+            waiting_since: string | null;
+        };
+        /** @description A ticket with its conversation, internal notes and the seller panel. */
+        DeskTicketDetail: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            subject: string;
+            /** @enum {string} */
+            status: "new" | "open" | "waiting" | "solved" | "closed";
+            /** @enum {string} */
+            priority: "low" | "normal" | "high" | "urgent";
+            /** @enum {string} */
+            channel: "app" | "whatsapp" | "email";
+            /** Format: uuid */
+            workspace_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            requester: {
+                name: string;
+                email: string;
+            };
+            workspace_name: string | null;
+            assignee: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            } | null;
+            reason: string | null;
+            /** Format: date-time */
+            waiting_since: string | null;
+            /** @description What the app sent: route, app version, the last problem code and request id, the browser. Never customer data. */
+            context: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            first_response_at: string | null;
+            events: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "message" | "note" | "status" | "assignment" | "priority";
+                /** @enum {string} */
+                author_type: "seller" | "staff" | "system";
+                author: string | null;
+                body: string | null;
+                /** Format: date-time */
+                at: string;
+                author_email: string | null;
+                data: Record<string, never>;
+            }[];
+            /** @description Account metadata next to the conversation (D2): never customers' data */
+            seller: {
+                user: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    email: string;
+                    email_verified: boolean;
+                    two_factor: boolean;
+                    suspended: boolean;
+                    /** Format: date-time */
+                    since: string | null;
+                } | null;
+                workspace: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    lab: boolean;
+                    suspended: boolean;
+                    role: string | null;
+                    support_access: components["schemas"]["SupportAccessGrant"] | null;
+                } | null;
+                tickets: number;
+            };
         };
     };
     responses: {
@@ -10562,6 +10866,412 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    supportTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportTicket"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    supportTicketOpen: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Workspace-Id"?: string;
+                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    subject: string;
+                    body: string;
+                    context?: {
+                        route?: string | null;
+                        app_version?: string | null;
+                        problem_code?: string | null;
+                        request_id?: string | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Opened */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportTicketDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    supportTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportTicketDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    supportTicketReply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupportTicketDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description `ticket-closed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deskTickets: {
+        parameters: {
+            query?: {
+                view?: "mine" | "unassigned" | "open" | "all";
+                status?: "new" | "open" | "waiting" | "solved" | "closed";
+                priority?: "low" | "normal" | "high" | "urgent";
+                /** @description Subject, seller email, workspace name or #number */
+                q?: string;
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskTicket"][];
+                        meta: {
+                            next_cursor?: string | null;
+                            counts: {
+                                mine: number;
+                                unassigned: number;
+                                open: number;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deskTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskTicketDetail"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deskTicketUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status?: "new" | "open" | "waiting" | "solved" | "closed";
+                    /** @enum {string} */
+                    priority?: "low" | "normal" | "high" | "urgent";
+                    reason?: string | null;
+                    /** Format: uuid */
+                    assignee_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskTicketDetail"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deskTicketPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    internal?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Posted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeskTicketDetail"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ticket-closed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deskAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staff who answer tickets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

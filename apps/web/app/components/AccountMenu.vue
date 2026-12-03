@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const route = useRoute()
 const session = useSessionStore()
 const { t, locale, locales, setLocale } = useI18n()
 
@@ -27,6 +28,9 @@ const other = computed(() => locales.value.find((l) => l.code !== locale.value))
         <UiIcon name="globe" :size="18" class="text-muted" />
         <span :lang="other.code">{{ other.name }}</span>
       </button>
+      <NuxtLink :to="{ path: '/support', query: route.path.startsWith('/support') ? {} : { from: route.path } }" role="menuitem" class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-paper focus:bg-paper focus:outline-none">
+        <UiIcon name="info" :size="18" class="text-muted" />{{ t('support.contact') }}
+      </NuxtLink>
       <NuxtLink to="/settings" role="menuitem" class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-paper focus:bg-paper focus:outline-none">
         <UiIcon name="settings" :size="18" class="text-muted" />{{ t('nav.settings') }}
       </NuxtLink>

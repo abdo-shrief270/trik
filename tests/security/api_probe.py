@@ -78,6 +78,17 @@ assert r.status_code == 201, r.text
 NA = r.json()["data"]["id"]
 
 # ---------------- tenant isolation (IDOR)
+# the help desk: a seller's request is theirs alone, and only diagnostic context is accepted
+IDEM = lambda: {"Idempotency-Key": str(uuid.uuid4())}
+r = call("POST", "/v1/support/tickets", A["token"], body={"subject": "Probe question", "body": "Hello"}, headers=IDEM())
+check("a seller can contact support", r.status_code == 201, f"{r.status_code} {r.text[:120]}")
+TK = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("GET", f"/v1/support/tickets/{TK}", B["token"])
+check("cannot read another seller's support request", r.status_code == 404, r.status_code)
+r = call("POST", f"/v1/support/tickets/{TK}/messages", B["token"], body={"body": "hi"}, headers=IDEM())
+check("cannot reply to another seller's support request", r.status_code == 404, r.status_code)
+r = call("POST", "/v1/support/tickets", A["token"], body={"subject": "x x x", "body": "x x x", "context": {"customer_phone": "201012345678"}}, headers=IDEM())
+check("support requests refuse anything but diagnostic context", r.status_code == 422, r.status_code)
 # support access (#428): another workspace's member can't see or grant it, and a forged request token is refused
 r = call("GET", "/v1/workspace/support-access", B["token"], A["ws"])
 check("cannot see another workspace's support access", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")
@@ -516,6 +527,9 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/approve"), ("POST", f"/v1/admin/deletions/{uuid.uuid4()}/cancel"),
                 # system health, failed jobs, replay (#425)
                 ("GET", "/v1/admin/health"), ("GET", "/v1/admin/operations"),
+                # the help desk (D1, D2)
+                ("GET", "/v1/admin/desk/tickets"), ("GET", f"/v1/admin/desk/tickets/{uuid.uuid4()}"), ("POST", f"/v1/admin/desk/tickets/{uuid.uuid4()}/messages"),
+                ("PATCH", f"/v1/admin/desk/tickets/{uuid.uuid4()}"), ("GET", "/v1/admin/desk/agents"),
                 # support access requests and internal notes (#428, #429)
                 ("POST", f"/v1/admin/workspaces/{A['ws']}/support-access/request"), ("GET", f"/v1/admin/notes?subject_type=workspace&subject_id={A['ws']}"),
                 ("POST", f"/v1/admin/notes?subject_type=workspace&subject_id={A['ws']}"),

@@ -1108,5 +1108,28 @@
     "expired": "This request from Trik support expired or was already answered. Ask them for a new link.",
     "historyRow": "{mode} · allowed by {by} · {when}",
     "endedAt": "ended {when}"
+  },
+  "support": {
+    "contact": "Contact support",
+    "title": "Trik support",
+    "sub": "Ask anything, in Arabic or English. We answer here and by email, usually within the hour during working hours (Cairo, Saturday to Thursday).",
+    "subject": "What is it about?",
+    "body": "Tell us what happened",
+    "send": "Send",
+    "contextNote": "We add the page you came from, the app version and the last error code, so we can find the problem faster. Never your customers’ data.",
+    "sent": "Sent. We’ll answer here.",
+    "mine": "Your requests",
+    "none": "No requests yet.",
+    "you": "You",
+    "fromTrik": "{name} from Trik support",
+    "reply": "Write a reply…",
+    "closed": "This request is closed. Open a new one if you need more help.",
+    "status": {
+      "new": "Sent",
+      "open": "Open",
+      "waiting": "Waiting for you",
+      "solved": "Solved",
+      "closed": "Closed"
+    }
   }
 }

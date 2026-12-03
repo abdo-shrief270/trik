@@ -139,10 +139,24 @@ chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy
 Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback). Feature flags `commerce` and `risk`
 default to `none`: turn them on per pilot workspace.
 
-Platform administration (ADR 0013, epic #414) is in review: the admin API (#435) and the admin app on its own domain,
-trikhq.cloud, behind Cloudflare Access (#436). The System Lab (ADR 0014, #442) sends synthetic webhooks into sandbox
-workspaces (`workspaces.sandbox`): lab numbers and stores never call WhatsApp, Shopify or EasyOrders. Keep that fence
-when touching any outbound client. Then: Lab journeys (#438), load runs (#439), the status API (#440) and status.trik.chat (#441).
+**Trik HQ** (trikhq.cloud, behind Cloudflare Access; ADR 0013, epic #414) is on `main`:
+- **Accounts:** viewing and diagnostics; suspend and reactivate; account actions; workspace deletion (two staff, 24 h).
+- **Operations:** the Health page (queues, scheduler, webhook backlog, failed jobs, replay); the Operations page
+  (backups and releases, from `infra/production/status/*.json`); announcements and read-only maintenance mode.
+- **Support:** support access grants (the seller's consent, A3); internal notes; the help desk (`Support` module:
+  in-app tickets, the desk queue and the seller panel).
+- **Testing:** the System Lab (ADR 0014): synthetic webhooks into sandbox workspaces (`workspaces.sandbox`). Lab numbers
+  and stores never call WhatsApp, Shopify or EasyOrders: keep that fence when touching any outbound client.
+
+**The public status page:** `GET /v1/status` (component states, lab excluded; incidents in HQ), and
+`services/status-worker` (a Cloudflare Worker on status.trikhq.cloud). The Worker deploys once
+`STATUS_WORKER_ENABLED`, `STATUS_D1_ID` and the `status` environment secrets are set (see its README).
+
+**Still open:**
+- support sessions and impersonation (A4), after a penetration test;
+- the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);
+- limit overrides (#424);
+- the legal review of privacy and terms 1.1 (#430).
 
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
 real time (a Centrifugo connection-token endpoint) to replace polling; team invites; the mobile app.
