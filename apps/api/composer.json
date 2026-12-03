@@ -51,7 +51,8 @@
             "Modules\\Risk\\": "modules/Risk/src/",
             "Modules\\WhatsApp\\": "modules/WhatsApp/src/",
             "Modules\\Workspaces\\": "modules/Workspaces/src/",
-            "Modules\\Platform\\": "modules/Platform/src/"
+            "Modules\\Platform\\": "modules/Platform/src/",
+            "Modules\\Support\\": "modules/Support/src/"
         }
     },
     "autoload-dev": {
@@ -78,7 +79,8 @@
             "Modules\\Risk\\Tests\\": "modules/Risk/tests/",
             "Modules\\WhatsApp\\Tests\\": "modules/WhatsApp/tests/",
             "Modules\\Workspaces\\Tests\\": "modules/Workspaces/tests/",
-            "Modules\\Platform\\Tests\\": "modules/Platform/tests/"
+            "Modules\\Platform\\Tests\\": "modules/Platform/tests/",
+            "Modules\\Support\\Tests\\": "modules/Support/tests/"
         }
     },
     "scripts": {

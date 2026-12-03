@@ -110,8 +110,9 @@ it('turns row-level security on for every table with a workspace_id column', fun
           -- names the workspace an admin action touched; no tenant reads it, and RLS on the active workspace would hide it from staff),
           -- platform_lab_* (System Lab, ADR 0014: staff only, and they span the lab workspaces),
           -- workspace_features (#422: platform configuration set by staff, read by the feature middleware through a cache),
-          -- platform_workspace_deletions (#427: staff only, and the record outlives the workspace)
-          and c.relname not in ('workspaces_members', 'workspace_features', 'platform_workspace_deletions') and c.relname not like 'platform\_audit\_events%' and c.relname not like 'platform\_lab\_%'
+          -- platform_workspace_deletions (#427: staff only, and the record outlives the workspace),
+          -- support_tickets (the help desk: a seller's correspondence with Trik, keyed by user; sellers read only their own)
+          and c.relname not in ('workspaces_members', 'workspace_features', 'platform_workspace_deletions', 'support_tickets') and c.relname not like 'platform\_audit\_events%' and c.relname not like 'platform\_lab\_%'
           and not c.relrowsecurity
         SQL);
 

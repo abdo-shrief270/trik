@@ -9,6 +9,9 @@ import type { paths } from '~/types/api'
  * - `call(api.GET('/auth/me'))` returns the data or throws one ApiError (problem+json, network, anything).
  */
 type Client = ReturnType<typeof createClient<paths>>
+
+/** The last problem the API answered (code and request id), sent with "Contact support" so support can find it. */
+export const lastProblem: { code: string | null; request_id: string | null } = { code: null, request_id: null }
 let client: Client | null = null
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -49,6 +52,12 @@ export function useApi(): Client {
       if (response.status === 423) {
         const body = await response.clone().json().catch(() => null)
         if (isSuspension(response.status, body)) useSessionStore().suspended = true
+      }
+      // the last problem, for a support request's context: its code and request id only (never the body)
+      if (!response.ok) {
+        const body = await response.clone().json().catch(() => null) as { code?: unknown; request_id?: unknown } | null
+        if (body && typeof body.code === 'string') lastProblem.code = body.code
+        if (body && typeof body.request_id === 'string') lastProblem.request_id = body.request_id
       }
       // maintenance mode (#434): writes answer 503 with the message; show the banner at once
       if (response.status === 503) {

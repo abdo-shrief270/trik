@@ -21,6 +21,24 @@
       command="{{ app_dir }}/bin/ci-deploy",restrict {{ ci_deploy_key }}
       {% endif %}
 
+# Root over SSH, keys only, when root_ssh_keys lists keys (the owner's choice: manage the whole server as root).
+# Passwords stay off for everyone. With root_ssh_keys empty, root's keys are left alone and root login stays off.
+- name: Root's SSH directory
+  ansible.builtin.file: { path: /root/.ssh, state: directory, owner: root, mode: "0700" }
+  when: root_ssh_keys | default([]) | length > 0
+
+- name: Root's keys (exactly these)
+  ansible.builtin.copy:
+    dest: /root/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      {% for key in root_ssh_keys %}
+      {{ key }}
+      {% endfor %}
+  when: root_ssh_keys | default([]) | length > 0
+
 - name: The deploy user administers the server (it logs in with keys only; the CI key stays forced to deploy)
   ansible.builtin.copy:
     dest: /etc/sudoers.d/90-trik-deploy
@@ -29,17 +47,17 @@
     content: |
       {{ deploy_user }} ALL=(ALL) NOPASSWD:ALL
 
-- name: Harden sshd (keys only, no root, only the deploy user)
+- name: Harden sshd (keys only; root only with a key, and only when root_ssh_keys is set)
   ansible.builtin.copy:
     dest: /etc/ssh/sshd_config.d/10-trik.conf
     mode: "0644"
     validate: /usr/sbin/sshd -t -f %s
     content: |
-      PermitRootLogin no
+      PermitRootLogin {{ 'prohibit-password' if (root_ssh_keys | default([]) | length > 0) else 'no' }}
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PubkeyAuthentication yes
-      AllowUsers {{ deploy_user }}
+      AllowUsers {{ deploy_user }}{{ ' root' if (root_ssh_keys | default([]) | length > 0) else '' }}
       X11Forwarding no
       MaxAuthTries 3
       LoginGraceTime 30

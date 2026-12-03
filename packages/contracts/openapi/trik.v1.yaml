@@ -34,6 +34,8 @@ tags:
   description: 'Live updates over Centrifugo (#98): small hints that something changed, so clients refetch instead of polling.'
 - name: Status
   description: The public status page data (ADR 0014 §5)
+- name: Support
+  description: Contacting Trik support from the app (help desk)
 paths:
   /auth/register:
     post:
@@ -6999,6 +7001,474 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /support/tickets:
+    get:
+      tags:
+      - Support
+      operationId: supportTickets
+      summary: My requests to Trik support
+      description: Newest first, at most 50.
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportTicket'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      tags:
+      - Support
+      operationId: supportTicketOpen
+      summary: Contact Trik support
+      description: Opens a request. With `X-Workspace-Id` (a workspace you belong to) it is about that workspace. `context` is diagnostic (never customer data); the browser is added. 10 messages an hour.
+      parameters:
+      - in: header
+        name: X-Workspace-Id
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                body:
+                  type: string
+                  minLength: 3
+                  maxLength: 5000
+                context:
+                  type: object
+                  properties:
+                    route:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    app_version:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 40
+                    problem_code:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 60
+                    request_id:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 64
+                  required: []
+              required:
+              - subject
+              - body
+      responses:
+        '201':
+          description: Opened
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupportTicketDetail'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /support/tickets/{ticket}:
+    get:
+      tags:
+      - Support
+      operationId: supportTicket
+      summary: One of my requests
+      description: With its conversation (no internal notes).
+      parameters:
+      - in: path
+        name: ticket
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupportTicketDetail'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /support/tickets/{ticket}/messages:
+    post:
+      tags:
+      - Support
+      operationId: supportTicketReply
+      summary: Reply to Trik support
+      description: Reopens a waiting or solved request; a closed one answers 409 `ticket-closed`.
+      parameters:
+      - in: path
+        name: ticket
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+              required:
+              - body
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupportTicketDetail'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`ticket-closed`'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /admin/desk/tickets:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.view
+      operationId: deskTickets
+      summary: The desk queue
+      description: 'Views: `mine`, `unassigned` and `open` (new, open or waiting), `all`. Newest activity first. `meta.counts` has the numbers for the navigation.'
+      parameters:
+      - in: query
+        name: view
+        schema:
+          type: string
+          enum:
+          - mine
+          - unassigned
+          - open
+          - all
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - new
+          - open
+          - waiting
+          - solved
+          - closed
+      - in: query
+        name: priority
+        schema:
+          type: string
+          enum:
+          - low
+          - normal
+          - high
+          - urgent
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 100
+        description: 'Subject, seller email, workspace name or #number'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskTicket'
+                  meta:
+                    type: object
+                    properties:
+                      next_cursor:
+                        type:
+                        - string
+                        - 'null'
+                      counts:
+                        type: object
+                        properties:
+                          mine:
+                            type: integer
+                          unassigned:
+                            type: integer
+                          open:
+                            type: integer
+                        required:
+                        - mine
+                        - unassigned
+                        - open
+                    required:
+                    - counts
+                required:
+                - data
+                - meta
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/desk/tickets/{ticket}:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.view
+      operationId: deskTicket
+      summary: A ticket
+      description: Conversation, internal notes, triage history and the seller panel.
+      parameters:
+      - in: path
+        name: ticket
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeskTicketDetail'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
+    patch:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.reply
+      operationId: deskTicketUpdate
+      summary: Triage a ticket
+      description: Status, priority, reason tag, assignee. Taking it yourself needs `reply`; assigning someone else needs `platform.desk.assign`. Audited.
+      parameters:
+      - in: path
+        name: ticket
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - new
+                  - open
+                  - waiting
+                  - solved
+                  - closed
+                priority:
+                  type: string
+                  enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 40
+                  pattern: ^[a-z0-9_-]+$
+                assignee_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+              required: []
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeskTicketDetail'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/desk/tickets/{ticket}/messages:
+    post:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.reply
+      operationId: deskTicketPost
+      summary: Reply, or add an internal note
+      description: 'A reply goes to the seller (in the app, and an email that links to it) and waits on them; whoever answers first takes the ticket. `internal: true` is a note the seller never sees.'
+      parameters:
+      - in: path
+        name: ticket
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+                internal:
+                  type: boolean
+              required:
+              - body
+      responses:
+        '201':
+          description: Posted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeskTicketDetail'
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
+        '409':
+          description: '`ticket-closed`'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/desk/agents:
+    get:
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.desk.view
+      operationId: deskAgents
+      summary: Who can be assigned
+      responses:
+        '200':
+          description: Staff who answer tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type:
+                          - string
+                          - 'null'
+                      required:
+                      - id
+                      - name
+                required:
+                - data
+        '401':
+          description: '`admin-session-expired`'
+        '403':
+          description: Missing the permission.
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
 components:
   securitySchemes:
     bearerAuth:
@@ -11610,3 +12080,475 @@ components:
       - cancellation_reasons
       - daily
       description: 'The confirmation report (#142): COD orders placed in the period.'
+    SupportTicket:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - open
+          - waiting
+          - solved
+          - closed
+        priority:
+          type: string
+          enum:
+          - low
+          - normal
+          - high
+          - urgent
+        channel:
+          type: string
+          enum:
+          - app
+          - whatsapp
+          - email
+        workspace_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - number
+      - subject
+      - status
+      - priority
+      - channel
+      - workspace_id
+      - created_at
+      - updated_at
+      description: A request to Trik support (help desk D1).
+    SupportTicketDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - open
+          - waiting
+          - solved
+          - closed
+        priority:
+          type: string
+          enum:
+          - low
+          - normal
+          - high
+          - urgent
+        channel:
+          type: string
+          enum:
+          - app
+          - whatsapp
+          - email
+        workspace_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        events:
+          type: array
+          description: Messages only, oldest first. Staff are named by first name.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              kind:
+                type: string
+                enum:
+                - message
+                - note
+                - status
+                - assignment
+                - priority
+              author_type:
+                type: string
+                enum:
+                - seller
+                - staff
+                - system
+              author:
+                type:
+                - string
+                - 'null'
+              body:
+                type:
+                - string
+                - 'null'
+              at:
+                type: string
+                format: date-time
+            required:
+            - id
+            - kind
+            - author_type
+            - author
+            - body
+            - at
+      required:
+      - id
+      - number
+      - subject
+      - status
+      - priority
+      - channel
+      - workspace_id
+      - created_at
+      - updated_at
+      - events
+      description: A request and its conversation, as the seller sees it.
+    DeskTicket:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - open
+          - waiting
+          - solved
+          - closed
+        priority:
+          type: string
+          enum:
+          - low
+          - normal
+          - high
+          - urgent
+        channel:
+          type: string
+          enum:
+          - app
+          - whatsapp
+          - email
+        workspace_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        requester:
+          type: object
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+          required:
+          - name
+          - email
+        workspace_name:
+          type:
+          - string
+          - 'null'
+        assignee:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+          required:
+          - id
+          - name
+        reason:
+          type:
+          - string
+          - 'null'
+        waiting_since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - number
+      - subject
+      - status
+      - priority
+      - channel
+      - workspace_id
+      - created_at
+      - updated_at
+      - requester
+      - workspace_name
+      - assignee
+      - reason
+      - waiting_since
+      description: A ticket in the desk queue.
+    DeskTicketDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - open
+          - waiting
+          - solved
+          - closed
+        priority:
+          type: string
+          enum:
+          - low
+          - normal
+          - high
+          - urgent
+        channel:
+          type: string
+          enum:
+          - app
+          - whatsapp
+          - email
+        workspace_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        requester:
+          type: object
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+          required:
+          - name
+          - email
+        workspace_name:
+          type:
+          - string
+          - 'null'
+        assignee:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+          required:
+          - id
+          - name
+        reason:
+          type:
+          - string
+          - 'null'
+        waiting_since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        context:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'What the app sent: route, app version, the last problem code and request id, the browser. Never customer data.'
+        first_response_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              kind:
+                type: string
+                enum:
+                - message
+                - note
+                - status
+                - assignment
+                - priority
+              author_type:
+                type: string
+                enum:
+                - seller
+                - staff
+                - system
+              author:
+                type:
+                - string
+                - 'null'
+              body:
+                type:
+                - string
+                - 'null'
+              at:
+                type: string
+                format: date-time
+              author_email:
+                type:
+                - string
+                - 'null'
+              data:
+                type: object
+            required:
+            - id
+            - kind
+            - author_type
+            - author
+            - body
+            - at
+            - author_email
+            - data
+        seller:
+          type: object
+          properties:
+            user:
+              type:
+              - object
+              - 'null'
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                email:
+                  type: string
+                email_verified:
+                  type: boolean
+                two_factor:
+                  type: boolean
+                suspended:
+                  type: boolean
+                since:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+              required:
+              - id
+              - name
+              - email
+              - email_verified
+              - two_factor
+              - suspended
+              - since
+            workspace:
+              type:
+              - object
+              - 'null'
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                lab:
+                  type: boolean
+                suspended:
+                  type: boolean
+                role:
+                  type:
+                  - string
+                  - 'null'
+                support_access:
+                  oneOf:
+                  - $ref: '#/components/schemas/SupportAccessGrant'
+                  - type: 'null'
+              required:
+              - id
+              - name
+              - lab
+              - suspended
+              - role
+              - support_access
+            tickets:
+              type: integer
+          required:
+          - user
+          - workspace
+          - tickets
+          description: 'Account metadata next to the conversation (D2): never customers'' data'
+      required:
+      - id
+      - number
+      - subject
+      - status
+      - priority
+      - channel
+      - workspace_id
+      - created_at
+      - updated_at
+      - requester
+      - workspace_name
+      - assignee
+      - reason
+      - waiting_since
+      - context
+      - first_response_at
+      - events
+      - seller
+      description: A ticket with its conversation, internal notes and the seller panel.
