@@ -24,12 +24,23 @@ final class CentrifugoRealtime implements Realtime
             Http::withHeaders(['X-API-Key' => $this->apiKey])
                 ->timeout(2)
                 ->connectTimeout(1)
-                ->post(rtrim($this->url, '/').'/api/batch', [
+                ->post(self::endpoint($this->url, 'batch'), [
                     'commands' => array_map(fn (array $m): array => ['publish' => $m], $messages),
                 ])
                 ->throw();
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * A server API method's URL. CENTRIFUGO_API_URL may be the server (`http://centrifugo:8000`) or its API
+     * (`http://centrifugo:8000/api`, as production's app.env has it): both work, never `/api/api/...`.
+     */
+    public static function endpoint(string $url, string $method): string
+    {
+        $base = (string) preg_replace('#/api$#', '', rtrim($url, '/'));
+
+        return "{$base}/api/{$method}";
     }
 }
