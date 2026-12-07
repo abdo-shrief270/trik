@@ -2,7 +2,7 @@ name: API
 
 on:
   pull_request:
-    paths: ["apps/api/**", "tests/security/**", "packages/contracts/**", ".github/workflows/api.yml"]
+    paths: ["apps/api/**", "tests/security/**", "packages/contracts/**", "infra/docker/replica/**", ".github/workflows/api.yml"]
   push:
     branches: [main]
     paths: ["apps/api/**"]
@@ -96,3 +96,71 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
           pip install --quiet requests
           python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5432 user=trik password=trik dbname=trik_probe" || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
+
+  # The same suite, and the security probes under Octane, with reads on a real synchronous replica (ADR 0015):
+  # infra/docker/replica runs a primary (5442) and a replica (5443) with synchronous_commit = remote_apply.
+  replica:
+    needs: detect
+    if: needs.detect.outputs.present == 'true'
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5442
+      DB_READ_HOST: 127.0.0.1
+      DB_READ_PORT: 5443
+      DB_DATABASE: trik_test
+      DB_USERNAME: trik
+      DB_PASSWORD: trik
+      REDIS_HOST: 127.0.0.1
+
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, redis, intl, bcmath, swoole
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - name: The replica is synchronous (remote_apply) and streaming
+        env: { PGPASSWORD: trik }
+        run: |
+          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -Atc "show synchronous_commit" | grep -qx remote_apply
+          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -Atc "select sync_state from pg_stat_replication where application_name = 'trik_replica'" | grep -Eqx 'sync|quorum'
+          psql -h 127.0.0.1 -p 5443 -U trik -d trik_test -Atc "select pg_is_in_recovery()" | grep -qx t
+      # includes tests/Feature/Database/ReplicaTest.php (skipped without a replica): no stale read in 500 write-reads
+      - run: vendor/bin/pest
+
+      - name: Security probes under Octane, reads on the replica
+        env:
+          APP_ENV: staging
+          APP_DEBUG: "false"
+          DB_DATABASE: trik_probe
+          CACHE_STORE: redis
+          QUEUE_CONNECTION: redis
+          OCTANE_SERVER: swoole
+          MAIL_MAILER: log
+          PGPASSWORD: trik
+          FEATURE_COMMERCE: all
+          FEATURE_RISK: all
+          SHOPIFY_CLIENT_ID: probe-client
+          SHOPIFY_CLIENT_SECRET: probe-shopify-secret
+          CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
+        run: |
+          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_probe"
+          php artisan migrate --database=owner --force
+          php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
+          pip install --quiet requests
+          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }

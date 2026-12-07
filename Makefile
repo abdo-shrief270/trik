@@ -27,6 +27,19 @@ ps: ## Show stack status
 logs: ## Follow stack logs
 	docker compose logs -f --tail=100
 
+# ---------------------------------------------------------------- read replica (ADR 0015)
+REPLICA := docker compose -f infra/docker/replica/compose.yml
+REPLICA_ENV := DB_HOST=127.0.0.1 DB_PORT=5442 DB_READ_HOST=127.0.0.1 DB_READ_PORT=5443 DB_DATABASE=trik_test DB_USERNAME=trik DB_PASSWORD=trik
+
+replica-up: ## Start a primary (5442) and a synchronous replica (5443)
+	$(REPLICA) up -d --wait
+
+replica-down: ## Stop them (their data goes with them)
+	$(REPLICA) down -v
+
+replica-test: ## Run the API tests with reads on the replica (make replica-test args="tests/Feature/Database")
+	cd $(API) && $(REPLICA_ENV) vendor/bin/pest $(args)
+
 # ---------------------------------------------------------------- first-time scaffolding
 scaffold-api: ## Create the Laravel app in apps/api
 	./scripts/scaffold-api.sh

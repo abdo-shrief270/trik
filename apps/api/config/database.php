@@ -104,6 +104,15 @@ return [
             // Laravel writes timestamps without an offset: the session must be in the app's zone (UTC),
             // whatever the server's default, or every naive timestamp is shifted on the way in.
             'timezone' => 'UTC',
+            // Read replicas (ADR 0015): with DB_READ_HOST set, plain selects go to a replica, everything else (and
+            // every query in a transaction) to DB_HOST. Replicas must be synchronous with remote_apply: then a replica
+            // has every committed write before the commit returns, and `sticky` is not needed (it would pin a
+            // long-lived Octane worker to the primary after its first write).
+            ...(env('DB_READ_HOST') ? [
+                'read' => ['host' => explode(',', (string) env('DB_READ_HOST')), 'port' => env('DB_READ_PORT') ?: env('DB_PORT', '5432')],
+                'write' => ['host' => [env('DB_HOST', '127.0.0.1')]],
+                'sticky' => (bool) env('DB_STICKY', false),
+            ] : []),
         ],
 
         // Owns the tables. Used for migrations and for system work across workspaces only.

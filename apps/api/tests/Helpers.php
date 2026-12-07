@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Connection;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
@@ -94,4 +95,26 @@ function teammate(string $workspace, WorkspaceRole $role): array
 function inWs(string $ws, callable $fn): mixed
 {
     return app(TenantContext::class)->run($ws, $fn);
+}
+
+/**
+ * Registers `$name`: a copy of the `$from` connection with its own read connection (ADR 0015). It reads from the
+ * configured replica (DB_READ_HOST) when there is one, otherwise from a second session on the same server, so the
+ * routing and the tenant settings can be checked without a replica. Outside the test's transaction (RefreshDatabase
+ * wraps only the default connection): it sees committed data only.
+ */
+function splitConnection(string $name, string $from = 'pgsql'): Connection
+{
+    $base = config("database.connections.{$from}");
+    $replica = config('database.connections.pgsql.read') ?? ['host' => [$base['host']], 'port' => $base['port']];
+    config(["database.connections.{$name}" => [...$base, 'read' => $replica, 'write' => ['host' => [$base['host']], 'port' => $base['port']], 'sticky' => false]]);
+    app('db')->purge($name);
+
+    return app('db')->connection($name);
+}
+
+/** True when the suite runs with a real read replica (the CI replica job, or `make replica-test`). */
+function hasRealReplica(): bool
+{
+    return config('database.connections.pgsql.read') !== null;
 }
