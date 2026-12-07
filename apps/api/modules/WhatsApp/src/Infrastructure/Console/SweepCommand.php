@@ -41,7 +41,10 @@ final class SweepCommand extends Command
             $woken += count($workspaces);
 
             foreach ($workspaces as $workspaceId) {
-                $context->run((string) $workspaceId, fn () => ProcessWebhookEvents::dispatch((string) $workspaceId));
+                // A statement: PendingDispatch queues on destruction, which must happen inside the workspace.
+                $context->run((string) $workspaceId, function () use ($workspaceId): void {
+                    ProcessWebhookEvents::dispatch((string) $workspaceId);
+                });
             }
 
             $lost += $owner->table('whatsapp_messages')

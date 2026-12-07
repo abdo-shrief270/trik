@@ -167,8 +167,10 @@ final class SystemHealth
         if ($url === '') {
             return null;
         }
+        // The body must be a JSON object: an empty PHP array goes out as `[]`, which Centrifugo rejects (the status
+        // page showed real time as an outage while it worked).
         $nodes = (array) Http::timeout(2)->withHeaders(['X-API-Key' => (string) config('services.centrifugo.api_key')])
-            ->post(CentrifugoRealtime::endpoint($url, 'info'), [])->throw()->json('result.nodes', []);
+            ->withBody('{}', 'application/json')->post(CentrifugoRealtime::endpoint($url, 'info'))->throw()->json('result.nodes', []);
 
         return ['nodes' => count($nodes), 'clients' => array_sum(array_map(fn ($n): int => (int) (is_array($n) ? ($n['num_clients'] ?? 0) : 0), $nodes))];
     }

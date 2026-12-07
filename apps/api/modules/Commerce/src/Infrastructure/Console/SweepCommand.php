@@ -39,7 +39,10 @@ final class SweepCommand extends Command
             $woken += $workspaces->count();
 
             foreach ($workspaces as $workspaceId) {
-                $context->run((string) $workspaceId, fn () => ProcessStoreWebhooks::dispatch((string) $workspaceId));
+                // A statement: PendingDispatch queues on destruction, which must happen inside the workspace.
+                $context->run((string) $workspaceId, function () use ($workspaceId): void {
+                    ProcessStoreWebhooks::dispatch((string) $workspaceId);
+                });
             }
 
             if (now()->minute === 7) {
