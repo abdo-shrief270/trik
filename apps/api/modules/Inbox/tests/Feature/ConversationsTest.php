@@ -203,9 +203,10 @@ it('updates conversations for a backlog of customers with a fixed number of quer
 });
 
 it('does not push anything when the batch rolls back', function (): void {
-    DB::beginTransaction();
+    $shard = shardOf($this->ws); // the batch's transaction is on the workspace's database
+    $shard->beginTransaction();
     deliver($this->n1, customerWrites());
-    DB::rollBack();
+    $shard->rollBack();
 
     expect($this->realtime->sent)->toBe([]);
 });

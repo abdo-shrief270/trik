@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Realtime\CentrifugoRealtime;
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardRouter;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -49,7 +52,7 @@ final class SystemHealth
     /** @return list<array<string, mixed>> */
     private function queues(): array
     {
-        $failed = DB::table('failed_jobs')->selectRaw('queue, count(*) as n')->groupBy('queue')->pluck('n', 'queue');
+        $failed = Catalog::table('failed_jobs')->selectRaw('queue, count(*) as n')->groupBy('queue')->pluck('n', 'queue');
 
         return array_map(function (string $name) use ($failed): array {
             $row = ['name' => $name, 'pending' => null, 'delayed' => null, 'reserved' => null, 'oldest_pending_at' => null, 'failed' => (int) ($failed[$name] ?? 0)];
@@ -71,7 +74,7 @@ final class SystemHealth
     /** @return list<array<string, mixed>> */
     private function scheduler(): array
     {
-        return array_values(DB::table('platform_schedule_runs')->orderBy('task')->get()->map(fn (stdClass $r): array => [
+        return array_values(Catalog::table('platform_schedule_runs')->orderBy('task')->get()->map(fn (stdClass $r): array => [
             'task' => (string) $r->task,
             'expression' => (string) $r->expression,
             'started_at' => self::iso($r->started_at),
@@ -86,7 +89,12 @@ final class SystemHealth
     /** @return array{totals: list<array<string, mixed>>, workspaces: list<array<string, mixed>>} */
     private function webhooks(): array
     {
-        $rows = DB::select('select b.*, w.name as workspace_name from admin_webhook_backlog() b left join workspaces w on w.id = b.workspace_id');
+        // each shard's backlog (ADR 0015); the names from the catalog
+        $rows = app(ShardRouter::class)->all(fn (Connection $db): array => $db->select('select * from admin_webhook_backlog()'));
+        $names = Catalog::table('workspaces')->whereIn('id', array_values(array_unique(array_map(fn (stdClass $r): string => (string) $r->workspace_id, $rows))))->pluck('name', 'id');
+        foreach ($rows as $r) {
+            $r->workspace_name = $names[(string) $r->workspace_id] ?? null;
+        }
         $totals = [];
         foreach ($rows as $r) {
             $key = "{$r->source}/{$r->provider}";

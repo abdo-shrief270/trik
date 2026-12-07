@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\QueueTenancy;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
@@ -27,7 +27,7 @@ final class FailedJobs
     public function list(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): CursorPaginator
     {
         /** @var CursorPaginator<int, stdClass> $page */
-        $page = DB::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
+        $page = Catalog::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
             ->when($job !== null, fn ($q) => $q->whereRaw("payload::jsonb->>'displayName' ilike ?", ['%'.addcslashes((string) $job, '%_\\').'%']))
             ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
             ->orderByDesc('failed_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
@@ -100,6 +100,6 @@ final class FailedJobs
      */
     private function existing(array $ids): array
     {
-        return array_values(DB::table('failed_jobs')->whereIn('uuid', $ids)->pluck('uuid')->map(fn ($id): string => (string) $id)->all());
+        return array_values(Catalog::table('failed_jobs')->whereIn('uuid', $ids)->pluck('uuid')->map(fn ($id): string => (string) $id)->all());
     }
 }

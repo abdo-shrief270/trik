@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Support\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Support\Application\SellerTickets;
 
@@ -33,7 +33,7 @@ final class SellerTicketsController
         $user = $this->user($request);
         // the workspace it's about: the one the app is in, only if the seller is a member of it
         $ws = $request->header('X-Workspace-Id');
-        $workspace = is_string($ws) && Str::isUuid($ws) && DB::table('workspaces_members')->where('workspace_id', $ws)->where('user_id', $user)->exists() ? $ws : null;
+        $workspace = is_string($ws) && Str::isUuid($ws) && Catalog::table('workspaces_members')->where('workspace_id', $ws)->where('user_id', $user)->exists() ? $ws : null;
         $context = array_filter([
             ...array_map(fn ($v) => is_string($v) ? $v : null, (array) ($in['context'] ?? [])),
             'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),

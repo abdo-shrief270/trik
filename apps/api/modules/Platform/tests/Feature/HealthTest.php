@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -41,7 +42,7 @@ function parkedDelivery(string $workspace, string $numberId, int $attempts = 5):
 function failedJob(string $display, ?string $workspace = null, string $exception = "RuntimeException: send to 201012345678 failed (mona@example.com)\n#0 /app/x.php(12)"): string
 {
     $uuid = (string) Str::uuid();
-    DB::table('failed_jobs')->insert([
+    Catalog::table('failed_jobs')->insert([
         'uuid' => $uuid, 'connection' => 'database', 'queue' => 'default',
         'payload' => json_encode(['uuid' => $uuid, 'displayName' => $display, 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call', 'attempts' => 3,
             'workspace_id' => $workspace, 'data' => ['command' => 'O:8:"stdClass":1:{s:4:"text";s:12:"secret token";}']]),
@@ -107,9 +108,9 @@ describe('system health (#425)', function (): void {
         paAs($this->engineer)->postJson('/v1/admin/failed-jobs/retry', ['ids' => [$a, (string) Str::uuid()], 'reason' => 'Meta outage over'])
             ->assertOk()->assertJsonPath('data.count', 1)->assertJsonPath('data.ids', [$a]);
         paAs($this->engineer)->postJson('/v1/admin/failed-jobs/forget', ['ids' => [$b], 'reason' => 'store deleted'])->assertOk()->assertJsonPath('data.count', 1);
-        expect(DB::table('failed_jobs')->count())->toBe(0);
+        expect(Catalog::table('failed_jobs')->count())->toBe(0);
 
-        expect(DB::table('platform_audit_events')->whereIn('action', ['failed_jobs.retry', 'failed_jobs.forget'])->orderBy('action')->pluck('reason')->all())
+        expect(Catalog::table('platform_audit_events')->whereIn('action', ['failed_jobs.retry', 'failed_jobs.forget'])->orderBy('action')->pluck('reason')->all())
             ->toBe(['store deleted', 'Meta outage over']);
     });
 
@@ -128,7 +129,7 @@ describe('system health (#425)', function (): void {
         expect($attempts($this->seller['workspace'], $parked))->toBe(0)
             ->and($attempts($this->seller['workspace'], $retrying))->toBe(2)
             ->and($attempts($other['workspace'], $otherParked))->toBe(5);
-        expect(json_decode((string) DB::table('platform_audit_events')->where('action', 'webhooks.replayed')->value('data'), true))
+        expect(json_decode((string) Catalog::table('platform_audit_events')->where('action', 'webhooks.replayed')->value('data'), true))
             ->toMatchArray(['source' => 'all', 'whatsapp' => 1, 'commerce' => 0]);
 
         paAs($this->engineer)->postJson('/v1/admin/workspaces/'.Str::uuid7().'/webhooks/replay', ['source' => 'all', 'reason' => 'x x x'])->assertNotFound();

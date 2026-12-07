@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Sharding\Shards;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -90,11 +91,21 @@ final class LabNumbers
 
     /**
      * Deliveries waiting to be processed in every **real** (non-sandbox) workspace: the load runs' guard rail.
-     * Cross-workspace system work: the owner connection, a count only.
+     * Cross-workspace system work: each shard's owner connection (ADR 0015), counts only.
      */
     public static function realBacklog(): int
     {
-        return (int) DB::connection('owner')->selectOne(<<<'SQL'
+        $n = 0;
+        foreach (app(Shards::class)->shardOwners() as $connection) {
+            $n += self::realBacklogOn($connection);
+        }
+
+        return $n;
+    }
+
+    private static function realBacklogOn(string $connection): int
+    {
+        return (int) DB::connection($connection)->selectOne(<<<'SQL'
             select (
                 select count(*) from whatsapp_webhook_events e
                 join workspaces w on w.id = e.workspace_id and not w.sandbox

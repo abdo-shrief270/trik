@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Identity\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Auth\Events\Registered;
-use Illuminate\Support\Facades\DB;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Workspaces\Application\CreateOrganization;
 use Modules\Workspaces\Application\CreateWorkspace;
@@ -37,7 +37,7 @@ final class RegisterUser
             throw Problem::invalid(['invitation' => ['This invitation is not valid for this email address, or it has expired.']]);
         }
 
-        [$user, $workspace] = DB::transaction(function () use ($name, $email, $password, $workspaceName, $invitation): array {
+        [$user, $workspace] = Catalog::transaction(function () use ($name, $email, $password, $workspaceName, $invitation): array {
             $user = User::query()->create(['name' => $name, 'email' => $email, 'password' => $password]);
 
             if ($invitation !== null) {

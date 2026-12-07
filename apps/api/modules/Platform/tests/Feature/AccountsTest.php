@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Features\Features;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ describe('feature flags in the database (#422)', function (): void {
             ->assertOk()->assertJsonFragment(['feature' => 'commerce', 'enabled' => false, 'source' => 'default']);
         asSeller($this->seller)->getJson('/v1/commerce/stores')->assertNotFound();
 
-        $audit = DB::table('platform_audit_events')->where('action', 'flags.changed')->orderBy('at')->get();
+        $audit = Catalog::table('platform_audit_events')->where('action', 'flags.changed')->orderBy('at')->get();
         expect($audit)->toHaveCount(3)
             ->and(json_decode($audit[0]->data, true))->toMatchArray(['feature' => 'commerce', 'before' => false, 'override' => true, 'after' => true])
             ->and($audit[0]->reason)->toBe('pilot week 1')
@@ -68,7 +69,7 @@ describe('feature flags in the database (#422)', function (): void {
         expect(Features::enabled('risk', $ws))->toBeFalse()
             ->and(Cache::has("features:{$ws}"))->toBeTrue();
 
-        DB::table('workspace_features')->insert(['workspace_id' => $ws, 'feature' => 'risk', 'enabled' => true, 'reason' => 'x']);
+        Catalog::table('workspace_features')->insert(['workspace_id' => $ws, 'feature' => 'risk', 'enabled' => true, 'reason' => 'x']);
         expect(Features::enabled('risk', $ws))->toBeFalse(); // cached: a direct write isn't seen…
         Features::forget($ws);
         expect(Features::enabled('risk', $ws))->toBeTrue(); // …until the cache is cleared, which every change does
@@ -252,7 +253,7 @@ describe('control (#423, #424)', function (): void {
 
         paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/reactivate", ['reason' => 'resolved with Meta'])->assertOk()->assertJsonPath('data.suspended_at', null);
         asSeller($this->seller)->getJson('/v1/inbox/conversations')->assertOk();
-        expect(DB::table('platform_audit_events')->whereIn('action', ['workspace.suspended', 'workspace.reactivated'])->pluck('reason')->sort()->values()->all())
+        expect(Catalog::table('platform_audit_events')->whereIn('action', ['workspace.suspended', 'workspace.reactivated'])->pluck('reason')->sort()->values()->all())
             ->toBe(['Meta spam complaints #2291', 'resolved with Meta']);
     });
 
@@ -298,7 +299,7 @@ describe('control (#423, #424)', function (): void {
         paAs($this->admin)->postJson("/v1/admin/users/{$user->id}/change-email", ['reason' => 'typo at sign-up', 'email' => 'Laila.Store@Example.com'])
             ->assertOk()->assertJsonPath('data.email', 'laila.store@example.com')->assertJsonPath('data.email_verified_at', null);
         Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $channels, object $notifiable) => $notifiable->routes['mail'] === $old);
-        expect(json_decode((string) DB::table('platform_audit_events')->where('action', 'user.email_changed')->value('data'), true))
+        expect(json_decode((string) Catalog::table('platform_audit_events')->where('action', 'user.email_changed')->value('data'), true))
             ->toMatchArray(['from' => $old, 'to' => 'laila.store@example.com']);
     });
 

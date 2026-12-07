@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Modules\Identity\Application\StaffCredentials;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\Models\Staff;
@@ -34,7 +34,7 @@ final class StaffDirectory
             throw new \DomainException('Staff must have two-step sign-in on. Ask them to turn it on in Settings → Account first.');
         }
 
-        return DB::transaction(function () use ($userId, $role, $grantedBy, $note, $email): Staff {
+        return Catalog::transaction(function () use ($userId, $role, $grantedBy, $note, $email): Staff {
             $current = Staff::query()->where('user_id', $userId)->whereNull('revoked_at')->lockForUpdate()->first();
             $current?->forceFill(['revoked_at' => now()])->save();
 
@@ -54,7 +54,7 @@ final class StaffDirectory
             return false;
         }
 
-        return DB::transaction(function () use ($userId, $revokedBy, $email): bool {
+        return Catalog::transaction(function () use ($userId, $revokedBy, $email): bool {
             $current = Staff::query()->where('user_id', $userId)->whereNull('revoked_at')->lockForUpdate()->first();
             if ($current === null) {
                 return false;

@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\ShardRouter;
 use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +22,11 @@ use stdClass;
  */
 final class WorkspaceDirectory
 {
-    public function __construct(private readonly WorkspaceFeatures $features) {}
+    public function __construct(
+        private readonly WorkspaceFeatures $features,
+        private readonly ShardDirectory $shards,
+        private readonly ShardRouter $router,
+    ) {}
 
     /**
      * Search by id, name or slug, a member's email, or the digits of a WhatsApp number. Newest first.
@@ -29,15 +37,15 @@ final class WorkspaceDirectory
     public function search(?string $q, bool $includeLab, int $perPage, mixed $cursor): CursorPaginator
     {
         $q = $q !== null ? trim($q) : '';
-        $query = DB::table('workspaces as w')
+        $query = Catalog::table('workspaces as w')
             ->leftJoin('workspaces_organizations as o', 'o.id', '=', 'w.organization_id')
             ->select('w.id', 'w.name', 'w.slug', 'w.sandbox', 'w.suspended_at', 'w.created_at', 'o.id as organization_id', 'o.name as organization_name')
             ->selectSub(
-                DB::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
+                Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
                     ->whereColumn('m.workspace_id', 'w.id')->where('m.role', 'owner')->orderBy('m.created_at')->limit(1)->select('u.email'),
                 'owner_email',
             )
-            ->selectSub(DB::table('workspaces_members as m')->whereColumn('m.workspace_id', 'w.id')->selectRaw('count(*)'), 'members')
+            ->selectSub(Catalog::table('workspaces_members as m')->whereColumn('m.workspace_id', 'w.id')->selectRaw('count(*)'), 'members')
             ->when(! $includeLab, fn (Builder $b) => $b->where('w.sandbox', false))
             ->when($q !== '', fn (Builder $b) => $b->where(function (Builder $w) use ($q): void {
                 if (Str::isUuid($q)) {
@@ -47,10 +55,14 @@ final class WorkspaceDirectory
                 }
                 $digits = preg_replace('/\D/', '', $q) ?? '';
                 if (str_contains($q, '@')) {
-                    $w->whereIn('w.id', DB::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
+                    $w->whereIn('w.id', Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
                         ->where('u.email', 'ilike', '%'.self::like($q).'%')->select('m.workspace_id'));
                 } elseif (strlen($digits) >= 4 && strlen($digits) >= strlen(preg_replace('/[\s+()-]/', '', $q) ?? '')) {
-                    $w->whereIn('w.id', DB::query()->fromRaw('admin_workspaces_by_number(?) as f', [$digits])->select('f.workspace_id'));
+                    // numbers live on the shards (ADR 0015): ask each, then filter the catalog's workspaces
+                    $w->whereIn('w.id', $this->router->all(fn (Connection $db): array => array_map(
+                        fn (stdClass $f): string => (string) $f->workspace_id,
+                        $db->select('select workspace_id from admin_workspaces_by_number(?)', [$digits]),
+                    )));
                 } else {
                     $w->where('w.name', 'ilike', '%'.self::like($q).'%')->orWhere('w.slug', 'ilike', '%'.self::like($q).'%');
                 }
@@ -74,8 +86,10 @@ final class WorkspaceDirectory
             return [];
         }
         $out = [];
-        foreach (DB::select('select * from admin_workspace_metrics(?::uuid[])', ['{'.implode(',', $ids).'}']) as $m) {
-            $out[(string) $m->workspace_id] = $m;
+        foreach ($this->shards->group($ids) as $connection => $onShard) { // each on its shard (ADR 0015)
+            foreach (DB::connection($connection)->select('select * from admin_workspace_metrics(?::uuid[])', ['{'.implode(',', $onShard).'}']) as $m) {
+                $out[(string) $m->workspace_id] = $m;
+            }
         }
 
         return $out;
@@ -109,19 +123,19 @@ final class WorkspaceDirectory
 
     public function exists(string $id): bool
     {
-        return DB::table('workspaces')->where('id', $id)->exists();
+        return Catalog::table('workspaces')->where('id', $id)->exists();
     }
 
     /** @return array<string, mixed>|null */
     public function find(string $id): ?array
     {
-        $w = DB::table('workspaces as w')->leftJoin('workspaces_organizations as o', 'o.id', '=', 'w.organization_id')
+        $w = Catalog::table('workspaces as w')->leftJoin('workspaces_organizations as o', 'o.id', '=', 'w.organization_id')
             ->where('w.id', $id)->first(['w.id', 'w.name', 'w.slug', 'w.sandbox', 'w.suspended_at', 'w.suspended_reason', 'w.created_at', 'o.id as organization_id', 'o.name as organization_name']);
         if ($w === null) {
             return null;
         }
 
-        $members = DB::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
+        $members = Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.workspace_id', $id)->orderBy('m.created_at')
             ->get(['u.id', 'u.name', 'u.email', 'u.email_verified_at', 'u.two_factor_confirmed_at', 'm.role', 'm.created_at'])
             ->map(fn (stdClass $m): array => [
@@ -135,7 +149,7 @@ final class WorkspaceDirectory
             ])->all();
 
         /** @var array<string, mixed> $ops */
-        $ops = json_decode((string) DB::selectOne('select admin_workspace_detail(?) as d', [$id])->d, true);
+        $ops = json_decode((string) $this->shards->connection($id)->selectOne('select admin_workspace_detail(?) as d', [$id])->d, true);
         $owner = null;
         foreach ($members as $member) {
             if ($member['role'] === 'owner') {
@@ -191,7 +205,7 @@ final class WorkspaceDirectory
     /** @return array{id: string, status: string, run_after: string|null, requested_by: string}|null the open deletion request (#427) */
     private static function deletion(string $workspaceId): ?array
     {
-        $d = DB::table('platform_workspace_deletions')->where('workspace_id', $workspaceId)->whereIn('status', ['requested', 'scheduled'])
+        $d = Catalog::table('platform_workspace_deletions')->where('workspace_id', $workspaceId)->whereIn('status', ['requested', 'scheduled'])
             ->first(['id', 'status', 'run_after', 'requested_by_email']);
 
         return $d === null ? null : [

@@ -15,6 +15,7 @@ use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\ShardRouter;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\QueueTenancy;
 use App\Support\Tenancy\TenantContext;
@@ -37,6 +38,7 @@ final class AppServiceProvider extends ServiceProvider
         Connection::resolverFor('pgsql', fn ($pdo, string $database, string $prefix, array $config) => new TrikPostgresConnection($pdo, $database, $prefix, $config));
         $this->app->singleton(Shards::class);
         $this->app->singleton(ShardDirectory::class);
+        $this->app->singleton(ShardRouter::class);
         $this->app->singleton(TenantContext::class);
         $this->app->singleton(QueueTenancy::class);
         $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);

@@ -72,6 +72,36 @@ final class ShardDirectory
         return $ids[0];
     }
 
+    /** The workspace's database: its shard's app connection (the catalog's, with one database). */
+    public function connection(string $workspaceId): Connection
+    {
+        return $this->db->connection($this->shards->app($this->of($workspaceId)));
+    }
+
+    /**
+     * Workspaces grouped by their shard's app connection, in one catalog query (HQ pages of many workspaces).
+     *
+     * @param  list<string>  $workspaceIds
+     * @return array<string, list<string>> app connection => its workspaces
+     */
+    public function group(array $workspaceIds): array
+    {
+        if ($this->shards->isSingle()) {
+            return $workspaceIds === [] ? [] : [$this->shards->app($this->shards->ids()[0]) => $workspaceIds];
+        }
+
+        $shards = $this->catalog()->table('workspaces')->whereIn('id', $workspaceIds)->pluck('shard', 'id');
+        $groups = [];
+        foreach ($workspaceIds as $id) {
+            $shard = (int) ($shards[$id] ?? $this->shards->ids()[0]);
+            if ($this->shards->exists($shard)) {
+                $groups[$this->shards->app($shard)][] = $id;
+            }
+        }
+
+        return $groups;
+    }
+
     /** After a workspace has moved (or in tests). */
     public function forget(?string $workspaceId = null): void
     {

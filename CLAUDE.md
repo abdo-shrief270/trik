@@ -52,11 +52,16 @@ ones, and expects security, load and edge cases checked before he merges.
   roles, HQ…) or the workspace's **shard** (contacts, orders, inbox, WhatsApp, commerce…). A new table must be listed
   there (`ShardHomesTest`).
   - Activating a workspace makes its shard the default connection. Catalog models `use OnCatalog`.
-  - Code that touches catalog tables through the query builder names the catalog: `DB::connection($shards->catalog())`,
-    and `$shards->catalogTransaction()` instead of `DB::transaction()`.
+  - Query-builder code on catalog tables uses `Catalog::table()`, `Catalog::transaction()`, `Catalog::afterCommit()`
+    (`DB::table()` follows the workspace to its shard; `ShardHomesTest` rejects `DB::table('<catalog table>')`).
   - Writes to `workspaces` / `workspaces_organizations` call `ShardMirror` (each shard keeps copies of its rows).
+  - Shard tables reference only shard tables and those copies: never `users` or another catalog table.
+  - Before a workspace is known (webhooks, privacy requests): `ShardRouter` asks each shard's definer function.
+  - System work across workspaces loops over `Shards::shardOwners()`; HQ functions run on the workspace's shard
+    (`ShardDirectory::connection()`) or on every shard, merged.
   - No transaction spans two databases. Migrations: `php artisan trik:migrate` (every database).
-  - `TwoShardsTest` and `useSecondShard()` (tests/Helpers.php) run code against a real second database.
+  - Tests: `useSecondShard()` / `shardOf($ws)` (tests/Helpers.php). CI's `shards` job runs everything with two shards;
+    locally: `make shards-test` (needs `make replica-up`).
 - **API conventions:**
   - Errors are RFC 9457 problem+json via `App\Support\Http\Problem` (stable `code`). 4xx problems are not logged.
   - Lists use cursor pagination (`CursorPage`, with validated cursors).

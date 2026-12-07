@@ -164,3 +164,76 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
           pip install --quiet requests
           python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
+
+  # ADR 0015: the whole suite and the probes with two shards. The catalog and shard 1 share trik_test, shard 2 is
+  # trik_test_shard2 on the same primary, and every new workspace goes to shard 2, so all tenant data is in another
+  # database than the catalog. Shard 2 reads from the synchronous replica too.
+  shards:
+    needs: detect
+    if: needs.detect.outputs.present == 'true'
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5442
+      DB_DATABASE: trik_test
+      DB_USERNAME: trik
+      DB_PASSWORD: trik
+      REDIS_HOST: 127.0.0.1
+      TRIK_SHARDS: "1,2"
+      DB_SHARD_2_DATABASE: trik_test_shard2
+      DB_SHARD_2_READ_HOST: 127.0.0.1
+      DB_SHARD_2_READ_PORT: 5443
+      TRIK_SHARD_PLACEMENT: 2
+
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, redis, intl, bcmath, swoole
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Shard 2's database
+        env: { PGPASSWORD: trik }
+        run: psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_test_shard2"
+      # includes TwoShardsTest and ShardHomesTest; every test's transaction spans both databases
+      - run: vendor/bin/pest
+
+      - name: Security probes under Octane, on two shards
+        env:
+          APP_ENV: staging
+          APP_DEBUG: "false"
+          DB_DATABASE: trik_probe
+          DB_SHARD_2_DATABASE: trik_probe_shard2
+          CACHE_STORE: redis
+          QUEUE_CONNECTION: redis
+          OCTANE_SERVER: swoole
+          MAIL_MAILER: log
+          PGPASSWORD: trik
+          FEATURE_COMMERCE: all
+          FEATURE_RISK: all
+          SHOPIFY_CLIENT_ID: probe-client
+          SHOPIFY_CLIENT_SECRET: probe-shopify-secret
+          CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
+        run: |
+          psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_probe" -c "create database trik_probe_shard2"
+          php artisan trik:migrate --force
+          php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
+          pip install --quiet requests
+          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 \
+            --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" \
+            --shard-db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe_shard2" \
+            || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }

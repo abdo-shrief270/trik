@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Analytics\Infrastructure\Console;
 
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +21,16 @@ final class PilotReportCommand extends Command
 
     protected $description = 'Before vs after Trik for every pilot seller, as one CSV';
 
-    public function handle(TenantContext $context, PilotReport $report): int
+    public function handle(TenantContext $context, PilotReport $report, Shards $shards): int
     {
-        $owner = DB::connection('owner');
-        $ids = $owner->table('analytics_pilots')->whereNotNull('live_at')->pluck('workspace_id')
-            ->merge($owner->table('confirmation_runs')->distinct()->pluck('workspace_id'))
-            ->map(fn (mixed $id): string => (string) $id)->unique()->values();
+        $ids = collect();
+        foreach ($shards->shardOwners() as $connection) { // each shard's database (ADR 0015)
+            $owner = DB::connection($connection);
+            $ids = $ids->merge($owner->table('analytics_pilots')->whereNotNull('live_at')->pluck('workspace_id'))
+                ->merge($owner->table('confirmation_runs')->distinct()->pluck('workspace_id'));
+        }
+        $ids = $ids->map(fn (mixed $id): string => (string) $id)->unique()->values();
+        $catalog = DB::connection($shards->catalogOwner());
 
         $path = (string) ($this->option('out') ?: storage_path('app/pilot-report-'.now()->format('Y-m-d').'.csv'));
         $out = fopen($path, 'w');
@@ -39,7 +44,7 @@ final class PilotReportCommand extends Command
             'confirmation_rate', 'cancellation_rate', 'refusal_rate', 'median_minutes_to_confirm'], escape: '');
 
         foreach ($ids as $id) {
-            $name = (string) $owner->table('workspaces')->where('id', $id)->value('name');
+            $name = (string) $catalog->table('workspaces')->where('id', $id)->value('name');
             $summary = $context->run($id, fn (): array => $report->summary(1));
             foreach (['baseline', 'after'] as $period) {
                 $p = $summary[$period] ?? null;

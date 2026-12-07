@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Platform\Domain\DeletionStatus;
 use Modules\Platform\Domain\PlatformRole;
@@ -52,7 +52,7 @@ final class WorkspaceDeletions
             throw Problem::make(409, 'deletion-open', 'This workspace already has a deletion request.');
         }
 
-        $deletion = DB::transaction(function () use ($workspaceId, $ws, $reason): WorkspaceDeletion {
+        $deletion = Catalog::transaction(function () use ($workspaceId, $ws, $reason): WorkspaceDeletion {
             $d = WorkspaceDeletion::query()->create([
                 'workspace_id' => $workspaceId, 'workspace_name' => $ws['name'], 'status' => DeletionStatus::Requested,
                 'reason' => mb_substr($reason, 0, 500), 'requested_by' => (string) $this->staff->userId(),
@@ -69,7 +69,7 @@ final class WorkspaceDeletions
 
     public function approve(string $id): WorkspaceDeletion
     {
-        return DB::transaction(function () use ($id): WorkspaceDeletion {
+        return Catalog::transaction(function () use ($id): WorkspaceDeletion {
             $d = $this->lock($id);
             if ($d->status !== DeletionStatus::Requested) {
                 throw Problem::make(409, 'deletion-not-pending', 'Only a request waiting for approval can be approved.');
@@ -98,7 +98,7 @@ final class WorkspaceDeletions
 
     public function cancel(string $id, string $reason): WorkspaceDeletion
     {
-        return DB::transaction(function () use ($id, $reason): WorkspaceDeletion {
+        return Catalog::transaction(function () use ($id, $reason): WorkspaceDeletion {
             $d = $this->lock($id);
             if (! $d->status->open()) {
                 throw Problem::make(409, 'deletion-not-pending', 'This deletion is no longer pending.');
@@ -133,7 +133,7 @@ final class WorkspaceDeletions
 
         $done = 0;
         foreach ($ids as $id) {
-            $done += (int) DB::transaction(function () use ($id): bool {
+            $done += (int) Catalog::transaction(function () use ($id): bool {
                 $d = WorkspaceDeletion::query()->whereKey($id)->lockForUpdate()->first();
                 if ($d === null || $d->status !== DeletionStatus::Scheduled || $d->run_after === null || $d->run_after->isFuture()) {
                     return false; // cancelled or taken by another runner meanwhile
@@ -188,7 +188,7 @@ final class WorkspaceDeletions
     /** @return list<string> the workspace's owners, read before it is gone */
     private function ownerEmails(string $workspaceId): array
     {
-        return array_values(DB::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
+        return array_values(Catalog::table('workspaces_members as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.workspace_id', $workspaceId)->where('m.role', 'owner')->pluck('u.email')->map(fn ($e): string => (string) $e)->all());
     }
 
@@ -210,7 +210,7 @@ final class WorkspaceDeletions
         $ids = Staff::query()->whereNull('revoked_at')->where('role', PlatformRole::Owner)->pluck('user_id')
             ->reject(fn ($id): bool => $id === $this->staff->userId())->all();
         $actor = $this->staff->email() ?? 'Trik';
-        foreach (DB::table('users')->whereIn('id', $ids)->pluck('email') as $email) {
+        foreach (Catalog::table('users')->whereIn('id', $ids)->pluck('email') as $email) {
             Notification::route('mail', (string) $email)->notify(new WorkspaceDeletionNotice(
                 $kind, $d->workspace_name, staff: true, runAfter: $d->run_after?->toIso8601String(), reason: $reason ?? $d->reason, actor: $actor,
             ));

@@ -6,6 +6,8 @@ namespace Modules\Inbox\Application;
 
 use App\Support\Inbox\WorkspaceBadges;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Workspaces\Application\WorkspaceDirectory;
@@ -79,11 +81,12 @@ final class BadgeCounts implements WorkspaceBadges
     }
 
     /**
-     * Rebuilds one workspace's counters from the conversations (run on the owner connection).
+     * Rebuilds one workspace's counters from the conversations, on the owner connection of its shard (or $connection).
      * Locks out conversation writes for the moment it takes, so it never races the triggers.
      */
-    public static function recount(string $workspaceId, string $connection = 'owner'): void
+    public static function recount(string $workspaceId, ?string $connection = null): void
     {
+        $connection ??= app(Shards::class)->owner(app(ShardDirectory::class)->of($workspaceId));
         DB::connection($connection)->transaction(function () use ($workspaceId, $connection): void {
             $db = DB::connection($connection);
             $db->statement('lock table inbox_conversations in share mode');

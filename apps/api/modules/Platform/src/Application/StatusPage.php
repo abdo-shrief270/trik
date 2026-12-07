@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardRouter;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use stdClass;
@@ -43,10 +45,28 @@ final class StatusPage
         return Cache::remember(self::CACHE_KEY, 30, fn (): array => $this->build());
     }
 
+    /**
+     * status_signals() over every shard (ADR 0015): counts add up, the oldest backlog wins.
+     *
+     * @return array<string, int>
+     */
+    private static function signals(): array
+    {
+        $s = [];
+        $all = app(ShardRouter::class)->all(fn (Connection $db): array => [(array) json_decode((string) $db->scalar('select status_signals()'), true)]);
+        foreach ($all as $one) {
+            foreach ($one as $key => $value) {
+                $s[$key] = str_ends_with((string) $key, '_seconds') ? max($s[$key] ?? 0, (int) $value) : ($s[$key] ?? 0) + (int) $value;
+            }
+        }
+
+        return $s;
+    }
+
     /** @return array<string, string> component → state, from the signals alone */
     public function computed(): array
     {
-        $s = (array) json_decode((string) DB::scalar('select status_signals()'), true);
+        $s = self::signals();
         $lag = $this->queueLag();
         $state = array_fill_keys(self::COMPONENTS, 'operational');
 
@@ -68,7 +88,7 @@ final class StatusPage
             (int) ($s['store_parked_1h'] ?? 0) > 20 ? 'degraded' : 'operational',
         );
         // email: queued mail that failed in the last hour
-        $mail = DB::table('failed_jobs')->where('failed_at', '>', now()->subHour())
+        $mail = Catalog::table('failed_jobs')->where('failed_at', '>', now()->subHour())
             ->whereRaw("payload::jsonb->'data'->>'commandName' = ?", ['Illuminate\\Notifications\\SendQueuedNotifications'])->count();
         $state['email'] = $mail >= 10 ? 'outage' : ($mail > 0 ? 'degraded' : 'operational');
         // real time: Centrifugo answers (when it is set up)
@@ -106,8 +126,8 @@ final class StatusPage
         }
 
         $id = (string) Str::uuid7();
-        DB::transaction(function () use ($id, $in, $start, $end, $maintenance): void {
-            DB::table('platform_status_incidents')->insert([
+        Catalog::transaction(function () use ($id, $in, $start, $end, $maintenance): void {
+            Catalog::table('platform_status_incidents')->insert([
                 'id' => $id, 'kind' => $in['kind'], 'status' => $in['status'], 'impact' => $in['impact'],
                 'components' => json_encode(array_values(array_unique($in['components']))), 'title_ar' => trim($in['title_ar']), 'title_en' => trim($in['title_en']),
                 'scheduled_start' => $maintenance ? $start : null, 'scheduled_end' => $end, 'started_at' => $start,
@@ -128,13 +148,13 @@ final class StatusPage
      */
     public function update(string $id, array $in): array
     {
-        $row = DB::table('platform_status_incidents')->where('id', $id)->first() ?? throw Problem::notFound();
+        $row = Catalog::table('platform_status_incidents')->where('id', $id)->first() ?? throw Problem::notFound();
         if ($row->resolved_at !== null) {
             throw Problem::make(409, 'incident-closed', 'This is already resolved or completed.');
         }
         $this->checkStatus((string) $row->kind, $in['status']);
-        DB::transaction(function () use ($id, $in): void {
-            DB::table('platform_status_incidents')->where('id', $id)->update(array_filter([
+        Catalog::transaction(function () use ($id, $in): void {
+            Catalog::table('platform_status_incidents')->where('id', $id)->update(array_filter([
                 'status' => $in['status'],
                 'impact' => $in['impact'] ?? null,
                 'components' => isset($in['components']) ? json_encode(array_values(array_unique($in['components']))) : null,
@@ -152,7 +172,7 @@ final class StatusPage
     /** @return list<array<string, mixed>> the incidents and maintenance of the last 90 days, newest first (staff) */
     public function recent(): array
     {
-        return $this->incidents(DB::table('platform_status_incidents')->where('started_at', '>', now()->subDays(90))
+        return $this->incidents(Catalog::table('platform_status_incidents')->where('started_at', '>', now()->subDays(90))
             ->orWhere('scheduled_start', '>', now())->orderByDesc('started_at')->limit(100)->get(), staff: true);
     }
 
@@ -160,7 +180,7 @@ final class StatusPage
     private function build(): array
     {
         $computed = $this->computed();
-        $rows = DB::table('platform_status_incidents')
+        $rows = Catalog::table('platform_status_incidents')
             ->where(fn ($q) => $q->whereNull('resolved_at')->orWhere('resolved_at', '>', now()->subDays(14)))
             ->orderByDesc('started_at')->limit(50)->get();
         $open = $rows->whereNull('resolved_at');
@@ -201,7 +221,7 @@ final class StatusPage
      */
     private function incidents(Collection $rows, bool $staff): array
     {
-        $updates = DB::table('platform_status_updates')->whereIn('incident_id', $rows->pluck('id'))->orderByDesc('created_at')->get()->groupBy('incident_id');
+        $updates = Catalog::table('platform_status_updates')->whereIn('incident_id', $rows->pluck('id'))->orderByDesc('created_at')->get()->groupBy('incident_id');
 
         return array_values($rows->map(fn (stdClass $r): array => [
             'id' => (string) $r->id, 'kind' => (string) $r->kind, 'status' => (string) $r->status, 'impact' => (string) $r->impact,
@@ -220,12 +240,12 @@ final class StatusPage
     /** @return array<string, mixed> */
     private function find(string $id): array
     {
-        return $this->incidents(DB::table('platform_status_incidents')->where('id', $id)->get(), staff: true)[0] ?? throw Problem::notFound();
+        return $this->incidents(Catalog::table('platform_status_incidents')->where('id', $id)->get(), staff: true)[0] ?? throw Problem::notFound();
     }
 
     private function addUpdate(string $id, string $status, string $ar, string $en): void
     {
-        DB::table('platform_status_updates')->insert([
+        Catalog::table('platform_status_updates')->insert([
             'id' => (string) Str::uuid7(), 'incident_id' => $id, 'status' => $status, 'body_ar' => trim($ar), 'body_en' => trim($en),
             'created_by' => (string) $this->staff->email(), 'created_at' => now(),
         ]);

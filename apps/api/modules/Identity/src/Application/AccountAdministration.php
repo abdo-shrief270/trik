@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Application;
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Notification;
 use InvalidArgumentException;
 use Modules\Identity\Infrastructure\Models\User;
@@ -19,8 +19,8 @@ final class AccountAdministration
     /** Signs the user out everywhere: every Sanctum token (admin ones too) and every web session. Returns how many. */
     public function revokeSessions(string $userId): int
     {
-        $tokens = DB::table('personal_access_tokens')->where('tokenable_id', $userId)->delete();
-        $sessions = DB::table('sessions')->where('user_id', $userId)->delete();
+        $tokens = Catalog::table('personal_access_tokens')->where('tokenable_id', $userId)->delete();
+        $sessions = Catalog::table('sessions')->where('user_id', $userId)->delete();
 
         return $tokens + $sessions;
     }
@@ -40,7 +40,7 @@ final class AccountAdministration
     /** Turns two-step sign-in off (after the runbook's identity checks), signs the user out, and emails them. */
     public function resetTwoFactor(string $userId): void
     {
-        DB::transaction(function () use ($userId): void {
+        Catalog::transaction(function () use ($userId): void {
             $user = $this->user($userId);
             $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null])->save();
             $this->revokeSessions($userId);
@@ -56,7 +56,7 @@ final class AccountAdministration
             throw new InvalidArgumentException('That email belongs to another account.');
         }
 
-        return DB::transaction(function () use ($userId, $newEmail): string {
+        return Catalog::transaction(function () use ($userId, $newEmail): string {
             $user = $this->user($userId);
             $old = $user->email;
             $user->forceFill(['email' => $newEmail, 'email_verified_at' => null])->save();
@@ -69,7 +69,7 @@ final class AccountAdministration
 
     public function suspend(string $userId, string $reason): void
     {
-        DB::transaction(function () use ($userId, $reason): void {
+        Catalog::transaction(function () use ($userId, $reason): void {
             $this->user($userId)->forceFill(['suspended_at' => now(), 'suspended_reason' => mb_substr($reason, 0, 500)])->save();
             $this->revokeSessions($userId);
         });

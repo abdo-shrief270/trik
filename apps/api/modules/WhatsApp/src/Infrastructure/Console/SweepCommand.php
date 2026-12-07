@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Console;
 
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -23,48 +24,53 @@ final class SweepCommand extends Command
 
     protected $description = 'Recover stranded webhook deliveries and surface messages that were never sent';
 
-    public function handle(TenantContext $context): int
+    public function handle(TenantContext $context, Shards $shards): int
     {
-        $owner = DB::connection('owner');
+        $woken = 0;
+        $lost = 0;
+        foreach ($shards->shardOwners() as $connection) { // each shard's database (ADR 0015)
+            $owner = DB::connection($connection);
 
-        $workspaces = $owner->table('whatsapp_webhook_events')
-            ->whereNull('processed_at')
-            ->where('attempts', '<', ProcessWebhookEvents::MAX_ATTEMPTS)
-            ->where('created_at', '<', now()->subMinute())
-            ->where('created_at', '>', now()->subDays(7))
-            ->distinct()
-            ->pluck('workspace_id');
+            $workspaces = $owner->table('whatsapp_webhook_events')
+                ->whereNull('processed_at')
+                ->where('attempts', '<', ProcessWebhookEvents::MAX_ATTEMPTS)
+                ->where('created_at', '<', now()->subMinute())
+                ->where('created_at', '>', now()->subDays(7))
+                ->distinct()
+                ->pluck('workspace_id');
+            $woken += count($workspaces);
 
-        foreach ($workspaces as $workspaceId) {
-            $context->run((string) $workspaceId, fn () => ProcessWebhookEvents::dispatch((string) $workspaceId));
+            foreach ($workspaces as $workspaceId) {
+                $context->run((string) $workspaceId, fn () => ProcessWebhookEvents::dispatch((string) $workspaceId));
+            }
+
+            $lost += $owner->table('whatsapp_messages')
+                ->where('direction', 'out')
+                ->where('status', 'queued')
+                ->where('created_at', '<', now()->subHours(2))
+                ->where('created_at', '>', now()->subDays(2))
+                ->update([
+                    'status' => 'failed',
+                    'failed_at' => now(),
+                    'error' => json_encode(['code' => 'dispatch-lost', 'message' => 'Not sent: the send job never ran. Resend if still needed.']),
+                    'updated_at' => now(),
+                ]);
+
+            // Broadcast chunks retry for up to 12 hours (SendBroadcastChunk::retryUntil); after that a
+            // still-queued send was never going to go out.
+            $lost += $owner->table('whatsapp_broadcast_sends')
+                ->where('status', 'queued')
+                ->where('created_at', '<', now()->subHours(13))
+                ->where('created_at', '>', now()->subDays(3))
+                ->update([
+                    'status' => 'failed',
+                    'failed_at' => now(),
+                    'error' => json_encode(['code' => 'dispatch-lost', 'message' => 'Not sent within the broadcast window.']),
+                    'updated_at' => now(),
+                ]);
         }
 
-        $lost = $owner->table('whatsapp_messages')
-            ->where('direction', 'out')
-            ->where('status', 'queued')
-            ->where('created_at', '<', now()->subHours(2))
-            ->where('created_at', '>', now()->subDays(2))
-            ->update([
-                'status' => 'failed',
-                'failed_at' => now(),
-                'error' => json_encode(['code' => 'dispatch-lost', 'message' => 'Not sent: the send job never ran. Resend if still needed.']),
-                'updated_at' => now(),
-            ]);
-
-        // Broadcast chunks retry for up to 12 hours (SendBroadcastChunk::retryUntil); after that a
-        // still-queued send was never going to go out.
-        $lost += $owner->table('whatsapp_broadcast_sends')
-            ->where('status', 'queued')
-            ->where('created_at', '<', now()->subHours(13))
-            ->where('created_at', '>', now()->subDays(3))
-            ->update([
-                'status' => 'failed',
-                'failed_at' => now(),
-                'error' => json_encode(['code' => 'dispatch-lost', 'message' => 'Not sent within the broadcast window.']),
-                'updated_at' => now(),
-            ]);
-
-        $this->info(count($workspaces).' workspaces woken, '.$lost.' messages marked failed');
+        $this->info($woken.' workspaces woken, '.$lost.' messages marked failed');
 
         return self::SUCCESS;
     }

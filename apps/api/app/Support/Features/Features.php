@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Features;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Which features a workspace has (#422). In order:
@@ -63,11 +63,11 @@ final class Features
         /** @var array{sandbox: bool, overrides: array<string, bool>} */
         return Cache::remember(self::key($workspaceId), self::TTL, function () use ($workspaceId): array {
             $overrides = [];
-            foreach (DB::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled']) as $row) {
+            foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled']) as $row) {
                 $overrides[(string) $row->feature] = (bool) $row->enabled;
             }
 
-            return ['sandbox' => (bool) DB::table('workspaces')->where('id', $workspaceId)->value('sandbox'), 'overrides' => $overrides];
+            return ['sandbox' => (bool) Catalog::table('workspaces')->where('id', $workspaceId)->value('sandbox'), 'overrides' => $overrides];
         });
     }
 

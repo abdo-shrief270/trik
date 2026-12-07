@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardMirror;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +72,8 @@ describe('the public status (#440)', function (): void {
     it('computes states from the signals of real workspaces only', function (): void {
         // a lab workspace's trouble never shows
         $lab = ownerWithWorkspace('Lab');
-        DB::table('workspaces')->where('id', $lab['workspace'])->update(['sandbox' => true]);
+        Catalog::table('workspaces')->where('id', $lab['workspace'])->update(['sandbox' => true]);
+        app(ShardMirror::class)->workspace($lab['workspace']); // as SandboxWorkspaces does
         $labNumber = app(TenantContext::class)->run($lab['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-LAB', ['api_key' => 'k']));
         waitingDelivery($lab['workspace'], $labNumber->id, 30);
         outgoing($lab['workspace'], $labNumber->id, 20, 20);
@@ -84,7 +87,7 @@ describe('the public status (#440)', function (): void {
         outgoing($this->seller['workspace'], $this->number->id, 20, 3); // 15% failing
         expect(stateOf(statusNow(), 'whatsapp_sending'))->toBe('degraded');
 
-        DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'exception' => 'Swift: 550 relay denied smtp.internal',
+        Catalog::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'exception' => 'Swift: 550 relay denied smtp.internal',
             'payload' => json_encode(['displayName' => 'X', 'data' => ['commandName' => 'Illuminate\\Notifications\\SendQueuedNotifications']]), 'failed_at' => now()]);
         expect(stateOf(statusNow(), 'email'))->toBe('degraded');
 
@@ -130,7 +133,7 @@ describe('the public status (#440)', function (): void {
         $this->travel(2)->hours();
         expect(stateOf(statusNow(), 'api'))->toBe('operational');
 
-        expect(DB::table('platform_audit_events')->where('action', 'like', 'status.%')->count())->toBe(4);
+        expect(Catalog::table('platform_audit_events')->where('action', 'like', 'status.%')->count())->toBe(4);
     });
 
     it('needs platform.maintenance.manage and a fresh code to publish', function (): void {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\EnsureFeatureEnabled;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -90,8 +91,8 @@ it('creates a lab environment: a sandbox workspace with a fenced number and stor
 
     $ws = $env['workspace_id'];
     expect(app(SandboxWorkspaces::class)->is($ws))->toBeTrue()
-        ->and(DB::table('workspaces_members')->where('workspace_id', $ws)->where('user_id', $this->staff['user']->id)->exists())->toBeTrue()
-        ->and(DB::table('workspaces_organizations')->where('id', DB::table('workspaces')->where('id', $ws)->value('organization_id'))->value('name'))->toBe('Trik Lab')
+        ->and(Catalog::table('workspaces_members')->where('workspace_id', $ws)->where('user_id', $this->staff['user']->id)->exists())->toBeTrue()
+        ->and(Catalog::table('workspaces_organizations')->where('id', Catalog::table('workspaces')->where('id', $ws)->value('organization_id'))->value('name'))->toBe('Trik Lab')
         ->and(EnsureFeatureEnabled::enabled('commerce', $ws))->toBeTrue()
         ->and(EnsureFeatureEnabled::enabled('risk', $ws))->toBeTrue()
         ->and(ShopDomain::fromShopify($env['shopify_domain'])->isLab())->toBeTrue()
@@ -100,8 +101,8 @@ it('creates a lab environment: a sandbox workspace with a fenced number and stor
 
     // a second environment of the same person lands in the same Trik Lab organization
     $second = labEnv($this->admin, 'Another');
-    expect(DB::table('workspaces')->where('id', $second['workspace_id'])->value('organization_id'))
-        ->toBe(DB::table('workspaces')->where('id', $ws)->value('organization_id'));
+    expect(Catalog::table('workspaces')->where('id', $second['workspace_id'])->value('organization_id'))
+        ->toBe(Catalog::table('workspaces')->where('id', $ws)->value('organization_id'));
 
     // secrets are never shown
     paAs($this->admin)->getJson('/v1/admin/lab/environments')->assertOk()
@@ -235,20 +236,20 @@ it('is for staff with the lab permission only, and deleting an environment needs
     paAs($this->admin)->postJson('/v1/admin/step-up', ['code' => paCode($this->staff['secret'])])->assertOk();
     paAs($this->admin)->deleteJson("/v1/admin/lab/environments/{$env['id']}")->assertNoContent();
 
-    expect(DB::table('workspaces')->where('id', $env['workspace_id'])->exists())->toBeFalse()
+    expect(Catalog::table('workspaces')->where('id', $env['workspace_id'])->exists())->toBeFalse()
         ->and(LabEnvironment::query()->count())->toBe(0)
         ->and(LabRun::query()->count())->toBe(0);
 
     // and it never deletes a real workspace
     expect(fn () => app(SandboxWorkspaces::class)->delete($seller['workspace']))->toThrow(InvalidArgumentException::class);
-    expect(DB::table('workspaces')->where('id', $seller['workspace'])->exists())->toBeTrue();
+    expect(Catalog::table('workspaces')->where('id', $seller['workspace'])->exists())->toBeTrue();
 });
 
 it('records every lab action in the platform audit log', function (): void {
     $env = labEnv($this->admin);
     labRun($this->admin, $env['id'], 'whatsapp.text_en');
 
-    expect(DB::table('platform_audit_events')->whereIn('action', ['lab.environment.created', 'lab.run'])->pluck('action')->sort()->values()->all())
+    expect(Catalog::table('platform_audit_events')->whereIn('action', ['lab.environment.created', 'lab.run'])->pluck('action')->sort()->values()->all())
         ->toBe(['lab.environment.created', 'lab.run']);
 });
 
@@ -315,7 +316,7 @@ describe('journeys and the full check (#438)', function (): void {
         $support = paSignIn(paUser(PlatformRole::Support));
         paAs($support)->postJson('/v1/admin/lab/checks', ['environment_id' => $env['id']])->assertForbidden();
         paAs($support)->getJson('/v1/admin/lab/checks')->assertForbidden();
-        expect(DB::table('platform_audit_events')->where('action', 'lab.check.started')->count())->toBe(1);
+        expect(Catalog::table('platform_audit_events')->where('action', 'lab.check.started')->count())->toBe(1);
     });
 
     it('moves the confirmation clock only in a lab workspace', function (): void {
@@ -407,6 +408,6 @@ describe('load runs (#439)', function (): void {
         $this->travel(11)->minutes(); // the sign-in step-up is stale
         LabLoad::query()->update(['status' => 'done']);
         paAs($this->admin)->postJson('/v1/admin/lab/loads', ['environment_id' => $env['id'], 'rate' => 10, 'seconds' => 10])->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
-        expect(DB::table('platform_audit_events')->where('action', 'lab.load.started')->count())->toBe(1);
+        expect(Catalog::table('platform_audit_events')->where('action', 'lab.load.started')->count())->toBe(1);
     });
 });

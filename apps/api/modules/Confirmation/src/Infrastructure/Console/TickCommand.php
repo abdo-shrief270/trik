@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Infrastructure\Console;
 
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -20,19 +21,23 @@ final class TickCommand extends Command
 
     protected $description = 'Queue due confirmation reminders and escalations';
 
-    public function handle(TenantContext $tenant): int
+    public function handle(TenantContext $tenant, Shards $shards): int
     {
-        $due = DB::connection('owner')->select(
-            // suspended workspaces (#423) are skipped: their runs wait, and resume when Trik reactivates them
-            "select r.id, r.workspace_id from confirmation_runs r join workspaces w on w.id = r.workspace_id and w.suspended_at is null where r.status in ('pending', 'sent') and r.next_action_at <= now() order by r.next_action_at limit ?",
-            [(int) $this->option('limit')],
-        );
+        $queued = 0;
+        foreach ($shards->shardOwners() as $connection) { // each shard's database (ADR 0015)
+            $due = DB::connection($connection)->select(
+                // suspended workspaces (#423) are skipped: their runs wait, and resume when Trik reactivates them
+                "select r.id, r.workspace_id from confirmation_runs r join workspaces w on w.id = r.workspace_id and w.suspended_at is null where r.status in ('pending', 'sent') and r.next_action_at <= now() order by r.next_action_at limit ?",
+                [(int) $this->option('limit')],
+            );
+            $queued += count($due);
 
-        foreach ($due as $row) {
-            $tenant->run((string) $row->workspace_id, fn () => AdvanceRun::dispatch((string) $row->id));
+            foreach ($due as $row) {
+                $tenant->run((string) $row->workspace_id, fn () => AdvanceRun::dispatch((string) $row->id));
+            }
         }
 
-        $this->info('Queued '.count($due).' run(s).');
+        $this->info("Queued {$queued} run(s).");
 
         return self::SUCCESS;
     }

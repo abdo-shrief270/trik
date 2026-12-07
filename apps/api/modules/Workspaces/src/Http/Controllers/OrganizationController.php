@@ -6,10 +6,10 @@ namespace Modules\Workspaces\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Identity\UserLookup;
+use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardMirror;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Modules\Workspaces\Application\ActiveOrganization;
 use Modules\Workspaces\Application\AuditLog;
 use Modules\Workspaces\Infrastructure\Models\Organization;
@@ -61,7 +61,7 @@ final class OrganizationController
 
     public function audit(Request $request, ActiveOrganization $active, UserLookup $users): JsonResponse
     {
-        $page = DB::table('workspaces_organization_audit_events')
+        $page = Catalog::table('workspaces_organization_audit_events')
             ->where('organization_id', $active->id())
             ->orderByDesc('created_at')
             ->orderByDesc('id')

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Infrastructure\Console;
 
 use App\Support\Database\MonthlyPartitions;
+use App\Support\Sharding\Shards;
 use Illuminate\Console\Command;
 use Modules\Platform\Infrastructure\AuditLockdown;
 
@@ -15,9 +16,9 @@ final class MaintainCommand extends Command
 
     protected $description = 'Create platform audit partitions ahead, lock them down, drop expired ones';
 
-    public function handle(): int
+    public function handle(Shards $shards): int
     {
-        $connection = 'owner';
+        $connection = $shards->catalogOwner(); // the HQ audit log lives in the catalog (ADR 0015)
 
         foreach (MonthlyPartitions::ensure('platform_audit_events', now(), 3, $connection) as $created) {
             $this->info("created {$created}");

@@ -6,11 +6,11 @@ namespace Modules\Platform\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Platform\Application\Lab\AdvanceLabCheck;
 use Modules\Platform\Application\Lab\DriveLabLoad;
@@ -106,7 +106,7 @@ final class LabController
 
         try {
             // its own transaction (a savepoint inside another): the unique index refuses a second running check
-            $check = DB::transaction(fn (): LabCheck => LabCheck::query()->create([
+            $check = Catalog::transaction(fn (): LabCheck => LabCheck::query()->create([
                 'environment_id' => $env->id, 'workspace_id' => $env->workspace_id, 'status' => LabCheck::QUEUED,
                 'trigger' => 'manual', 'started_by' => $this->staff->userId(), 'journeys' => $journeys,
             ]));
@@ -156,7 +156,7 @@ final class LabController
         $env = LabEnvironment::query()->where('id', $data['environment_id'])->first() ?? throw Problem::notFound('unknown-environment', 'Unknown lab environment.');
 
         try {
-            $load = DB::transaction(fn (): LabLoad => LabLoad::query()->create([
+            $load = Catalog::transaction(fn (): LabLoad => LabLoad::query()->create([
                 'environment_id' => $env->id, 'workspace_id' => $env->workspace_id, 'status' => 'queued', 'started_by' => $this->staff->userId(),
                 'params' => ['rate' => (int) $data['rate'], 'seconds' => (int) $data['seconds'], 'mix' => ['text' => $mix['text'], 'statuses' => $mix['statuses'], 'orders' => $mix['orders']]],
             ]));

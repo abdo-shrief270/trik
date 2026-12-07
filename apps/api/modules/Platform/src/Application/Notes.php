@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,7 +22,7 @@ final class Notes
     /** @return list<array<string, mixed>> newest first, at most 200 */
     public function list(string $type, string $id): array
     {
-        return array_values(DB::table('platform_notes')->where('subject_type', $type)->where('subject_id', $id)
+        return array_values(Catalog::table('platform_notes')->where('subject_type', $type)->where('subject_id', $id)
             ->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get()->map(fn (stdClass $n): array => [
                 'id' => (string) $n->id, 'body' => (string) $n->body, 'author' => (string) $n->author_email,
                 'created_at' => Carbon::parse((string) $n->created_at)->utc()->toIso8601String(),
@@ -36,7 +37,7 @@ final class Notes
             throw Problem::notFound();
         }
         $noteId = (string) Str::uuid7();
-        DB::table('platform_notes')->insert([
+        Catalog::table('platform_notes')->insert([
             'id' => $noteId, 'subject_type' => $type, 'subject_id' => $id, 'body' => trim($body),
             'author_id' => $this->staff->userId(), 'author_email' => (string) $this->staff->email(), 'created_at' => now(),
         ]);

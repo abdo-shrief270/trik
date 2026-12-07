@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -55,9 +56,9 @@ describe('deleting a workspace (#427)', function (): void {
 
         // not due yet
         Artisan::call('platform:run-deletions');
-        expect(DB::table('workspaces')->where('id', $ws)->exists())->toBeTrue();
+        expect(Catalog::table('workspaces')->where('id', $ws)->exists())->toBeTrue();
 
-        expect(DB::table('platform_audit_events')->where('target_id', $id)->orderBy('at')->pluck('action')->all())
+        expect(Catalog::table('platform_audit_events')->where('target_id', $id)->orderBy('at')->pluck('action')->all())
             ->toBe(['workspace.deletion_requested', 'workspace.deletion_approved']);
         expect(paAs($this->admin)->getJson('/v1/admin/deletions?status=open')->assertOk()->json('data.0.id'))->toBe($id);
     });
@@ -157,13 +158,13 @@ describe('running a due deletion (#427)', function (): void {
             ->and($o->table('workspaces_members')->where('workspace_id', $this->ids['ws'])->exists())->toBeFalse()
             ->and($o->table('users')->where('id', $this->ids['user'])->exists())->toBeTrue()
             ->and($o->table('workspaces')->where('id', $this->ids['later'])->exists())->toBeTrue();
-        expect(DB::table('platform_workspace_deletions')->where('id', $this->ids['d_ws'])->value('status'))->toBe('done')
-            ->and(DB::table('platform_workspace_deletions')->where('id', $this->ids['d_later'])->value('status'))->toBe('scheduled');
-        $audit = DB::table('platform_audit_events')->where('action', 'workspace.deleted')->where('workspace_id', $this->ids['ws'])->first();
+        expect(Catalog::table('platform_workspace_deletions')->where('id', $this->ids['d_ws'])->value('status'))->toBe('done')
+            ->and(Catalog::table('platform_workspace_deletions')->where('id', $this->ids['d_later'])->value('status'))->toBe('scheduled');
+        $audit = Catalog::table('platform_audit_events')->where('action', 'workspace.deleted')->where('workspace_id', $this->ids['ws'])->first();
         expect($audit?->actor)->toBe('system');
         Notification::assertSentOnDemand(WorkspaceDeletionNotice::class, fn (WorkspaceDeletionNotice $n, array $c, object $to) => ! $n->staff && $n->kind === 'deleted' && $to->routes['mail'] === $this->ids['user'].'@probe.test');
 
         expect(Artisan::call('platform:run-deletions'))->toBe(0); // nothing left to do
-        expect(DB::table('platform_audit_events')->where('action', 'workspace.deleted')->count())->toBe(1);
+        expect(Catalog::table('platform_audit_events')->where('action', 'workspace.deleted')->count())->toBe(1);
     });
 });

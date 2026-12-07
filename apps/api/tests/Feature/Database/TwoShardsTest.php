@@ -17,44 +17,54 @@ use Modules\Workspaces\Application\WorkspaceSuspensions;
 use Modules\Workspaces\Infrastructure\Models\Workspace;
 
 /*
- * Two real databases (ADR 0015): the test database is the catalog and shard 1, a second database on the same server is
- * shard 2. The catalog's writes stay in the test's transaction; shard 2's are committed, and removed afterwards.
+ * Two real databases (ADR 0015): the catalog and shard 1 share the test database, shard 2 is a second one. Standalone,
+ * useSecondShard() creates it and its writes are committed (removed afterwards); in the two-shard suite (CI) it is
+ * configured, and everything rolls back with the test. Reads on shard 2 go through its app connection, behind
+ * row-level security, as the app's do.
  */
 beforeEach(function (): void {
     $this->shard2 = useSecondShard();
     $this->ctx = app(TenantContext::class);
     $this->owner = User::factory()->create();
-    $this->created = [];
     $this->workspace = function (string $name, ?string $organizationId = null): string {
         $org = $organizationId ?? app(CreateOrganization::class)->handle($name, $this->owner->id)->id;
-        $id = app(CreateWorkspace::class)->handle($name, $this->owner->id, $org)->id;
-        $this->created[] = $id;
 
-        return $id;
+        return app(CreateWorkspace::class)->handle($name, $this->owner->id, $org)->id;
+    };
+    // runs $fn on shard 2 as those workspaces (the row-level security settings, for this transaction only)
+    $this->onShard2 = function (array $workspaceIds, callable $fn): mixed {
+        return $this->shard2->transaction(function () use ($workspaceIds, $fn): mixed {
+            $this->shard2->select("select set_config('app.workspace_id', ?, true), set_config('app.workspace_ids', ?, true)", [$workspaceIds[0], implode(',', $workspaceIds)]);
+
+            return $fn($this->shard2);
+        });
     };
 });
 
 afterEach(function (): void {
     $this->ctx->forget();
-    // shard 2 is a test-only database: its copies (and the data that cascades from them) all go
-    DB::connection('shard_2_owner')->statement('truncate workspaces, workspaces_organizations cascade');
+    if (! secondShardIsConfigured()) {
+        // the standalone shard 2 is a test-only database: its copies (and the data that cascades from them) all go
+        DB::connection('shard_2_owner')->statement('truncate workspaces, workspaces_organizations cascade');
+    }
     leaveSecondShard();
 });
 
 it('renames a stale copy holding the slug (left by a rolled-back catalog write) instead of failing or deleting it', function (): void {
     config(['shards.placement' => 2]);
-    $o = DB::connection('shard_2_owner');
     $orgId = (string) Str::uuid7();
     $staleId = (string) Str::uuid7();
-    $o->table('workspaces_organizations')->insert(['id' => $orgId, 'name' => 'Gone', 'created_at' => now(), 'updated_at' => now()]);
-    $o->table('workspaces')->insert(['id' => $staleId, 'organization_id' => $orgId, 'name' => 'Mona Store', 'slug' => 'mona-store', 'shard' => 2, 'created_at' => now(), 'updated_at' => now()]);
-    $o->table('contacts_contacts')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $staleId, 'phone' => '201044444444', 'created_at' => now(), 'updated_at' => now()]);
+    ($this->onShard2)([$staleId], function ($db) use ($orgId, $staleId): void {
+        $db->table('workspaces_organizations')->insert(['id' => $orgId, 'name' => 'Gone', 'created_at' => now(), 'updated_at' => now()]);
+        $db->table('workspaces')->insert(['id' => $staleId, 'organization_id' => $orgId, 'name' => 'Mona Store', 'slug' => 'mona-store', 'shard' => 2, 'created_at' => now(), 'updated_at' => now()]);
+        $db->table('contacts_contacts')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $staleId, 'phone' => '201044444444', 'created_at' => now(), 'updated_at' => now()]);
+    });
 
     $ws = ($this->workspace)('Mona Store');
 
-    expect($o->table('workspaces')->where('id', $ws)->value('slug'))->toBe('mona-store')
-        ->and($o->table('workspaces')->where('id', $staleId)->value('slug'))->toBe("mona-store~stale~{$staleId}")
-        ->and($o->table('contacts_contacts')->where('workspace_id', $staleId)->count())->toBe(1); // nothing deleted
+    expect($this->shard2->table('workspaces')->where('id', $ws)->value('slug'))->toBe('mona-store')
+        ->and($this->shard2->table('workspaces')->where('id', $staleId)->value('slug'))->toBe("mona-store~stale~{$staleId}")
+        ->and(($this->onShard2)([$staleId], fn ($db) => $db->table('contacts_contacts')->count()))->toBe(1); // nothing deleted
 });
 
 it('places a new organization on the configured shard, and its next workspaces with it', function (): void {
@@ -74,11 +84,11 @@ it('copies the workspace and its organization to its shard', function (): void {
     $ws = ($this->workspace)('Mona Store');
     $catalog = Workspace::query()->findOrFail($ws);
 
-    $copy = DB::connection('shard_2_owner')->table('workspaces')->where('id', $ws)->first();
+    $copy = $this->shard2->table('workspaces')->where('id', $ws)->first();
     expect($copy)->not->toBeNull()
         ->and($copy->name)->toBe('Mona Store')
         ->and((int) $copy->shard)->toBe(2)
-        ->and(DB::connection('shard_2_owner')->table('workspaces_organizations')->where('id', $catalog->organization_id)->exists())->toBeTrue();
+        ->and($this->shard2->table('workspaces_organizations')->where('id', $catalog->organization_id)->exists())->toBeTrue();
 });
 
 it('writes and reads a shard workspace\'s data on its shard only, behind row-level security', function (): void {
@@ -93,8 +103,8 @@ it('writes and reads a shard workspace\'s data on its shard only, behind row-lev
     $this->ctx->run($other, fn () => Contact::query()->create(['phone' => '201022222222']));
 
     // the rows are in shard 2's database, not the catalog's
-    expect(DB::connection('shard_2_owner')->table('contacts_contacts')->whereIn('workspace_id', [$ws, $other])->count())->toBe(2)
-        ->and(DB::table('contacts_contacts')->whereIn('workspace_id', [$ws, $other])->count())->toBe(0);
+    expect(($this->onShard2)([$ws, $other], fn ($db) => $db->table('contacts_contacts')->count()))->toBe(2)
+        ->and($this->ctx->runReadOnly([$ws, $other], fn () => DB::connection('pgsql')->table('contacts_contacts')->count()))->toBe(0);
 
     // each workspace sees only its own
     expect($this->ctx->run($ws, fn () => Contact::query()->pluck('phone')->all()))->toBe(['201011111111'])
@@ -107,7 +117,7 @@ it('writes and reads a shard workspace\'s data on its shard only, behind row-lev
 it('routes back to the catalog, and clears the shard\'s session, when the workspace is left', function (): void {
     config(['shards.placement' => 2]);
     $ws = ($this->workspace)('Shard 2');
-    $settings = fn (): string => (string) DB::connection('shard_2')->selectOne("select current_setting('app.workspace_ids', true) as ids")->ids;
+    $settings = fn (): string => (string) $this->shard2->selectOne("select current_setting('app.workspace_ids', true) as ids")->ids;
 
     $this->ctx->run($ws, function () use ($settings, $ws): void {
         expect($settings())->toBe($ws);
@@ -132,11 +142,11 @@ it('keeps the shard\'s copy in step: suspension, then deletion with all its data
     $this->ctx->run($ws, fn () => Contact::query()->create(['phone' => '201033333333']));
 
     app(WorkspaceSuspensions::class)->suspend($ws, 'unpaid');
-    expect(DB::connection('shard_2_owner')->table('workspaces')->where('id', $ws)->value('suspended_reason'))->toBe('unpaid');
+    expect($this->shard2->table('workspaces')->where('id', $ws)->value('suspended_reason'))->toBe('unpaid');
 
     app(DeleteWorkspace::class)->handle($ws);
-    expect(DB::connection('shard_2_owner')->table('workspaces')->where('id', $ws)->exists())->toBeFalse()
-        ->and(DB::connection('shard_2_owner')->table('contacts_contacts')->where('workspace_id', $ws)->exists())->toBeFalse();
+    expect($this->shard2->table('workspaces')->where('id', $ws)->exists())->toBeFalse()
+        ->and(($this->onShard2)([$ws], fn ($db) => $db->table('contacts_contacts')->count()))->toBe(0);
 });
 
 it('migrates every database with trik:migrate', function (): void {

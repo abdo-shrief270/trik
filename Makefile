@@ -40,6 +40,13 @@ replica-down: ## Stop them (their data goes with them)
 replica-test: ## Run the API tests with reads on the replica (make replica-test args="tests/Feature/Database")
 	cd $(API) && $(REPLICA_ENV) vendor/bin/pest $(args)
 
+shards-test: ## Run the API tests on two shards (shard 2 reads from the replica), as CI does; needs replica-up
+	PGPASSWORD=trik psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -tAc "select 1 from pg_database where datname = 'trik_test_shard2'" | grep -q 1 \
+		|| PGPASSWORD=trik psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_test_shard2"
+	cd $(API) && DB_HOST=127.0.0.1 DB_PORT=5442 DB_DATABASE=trik_test DB_USERNAME=trik DB_PASSWORD=trik \
+		TRIK_SHARDS=1,2 DB_SHARD_2_DATABASE=trik_test_shard2 DB_SHARD_2_READ_HOST=127.0.0.1 DB_SHARD_2_READ_PORT=5443 \
+		TRIK_SHARD_PLACEMENT=2 vendor/bin/pest $(args)
+
 # ---------------------------------------------------------------- first-time scaffolding
 scaffold-api: ## Create the Laravel app in apps/api
 	./scripts/scaffold-api.sh

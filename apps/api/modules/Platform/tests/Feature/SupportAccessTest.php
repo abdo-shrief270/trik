@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Platform\Domain\PlatformRole;
@@ -32,7 +32,7 @@ function grant(array $seller, array $body): TestResponse
 
 function workspaceAudit(string $ws): array
 {
-    return inWs($ws, fn () => DB::table('workspaces_audit_events')->where('workspace_id', $ws)->where('action', 'like', 'support_access.%')->orderBy('created_at')->pluck('action')->all());
+    return inWs($ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $ws)->where('action', 'like', 'support_access.%')->orderBy('created_at')->pluck('action')->all());
 }
 
 describe('support access grants (#428)', function (): void {
@@ -96,7 +96,7 @@ describe('support access grants (#428)', function (): void {
         $late = Str::after(paAs($this->support)->postJson("/v1/admin/workspaces/{$ws}/support-access/request", ['mode' => 'view', 'duration' => '1h', 'reason' => 'again'])->json('data.link'), 'support_request=');
         $this->travel(49)->hours();
         asMember($this->seller)->getJson("/v1/workspace/support-access/requests/{$late}")->assertStatus(410);
-        expect(DB::table('platform_audit_events')->where('action', 'support_access.requested')->count())->toBe(2);
+        expect(Catalog::table('platform_audit_events')->where('action', 'support_access.requested')->count())->toBe(2);
     });
 
     it('lets only support staff ask', function (): void {
@@ -120,8 +120,8 @@ describe('internal notes (#429)', function (): void {
         paAs($this->support)->postJson('/v1/admin/notes?'.http_build_query(['subject_type' => 'user', 'subject_id' => (string) Str::uuid7()]), ['body' => 'x x'])->assertNotFound();
         paAs($this->support)->getJson('/v1/admin/notes?subject_type=order&subject_id='.Str::uuid7())->assertUnprocessable();
 
-        expect(DB::table('platform_audit_events')->where('action', 'note.added')->count())->toBe(3)
-            ->and(DB::table('platform_audit_events')->where('action', 'note.added')->pluck('data')->implode(' '))->not->toContain('promised');
+        expect(Catalog::table('platform_audit_events')->where('action', 'note.added')->count())->toBe(3)
+            ->and(Catalog::table('platform_audit_events')->where('action', 'note.added')->pluck('data')->implode(' '))->not->toContain('promised');
         paAs(paSignIn(paUser(PlatformRole::Finance)))->getJson('/v1/admin/notes?'.http_build_query($ws))->assertForbidden();
         asMember($this->seller)->getJson('/v1/admin/notes?'.http_build_query($ws))->assertNotFound(); // sellers never reach them
     });

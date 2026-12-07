@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Modules\Platform\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Platform\Application\Notes;
@@ -54,7 +54,7 @@ final class SupportAccessController
     /** Trik HQ: a link asking the seller for access. */
     public function ask(Request $request, string $workspace, SupportAccess $access): JsonResponse
     {
-        if (! Str::isUuid($workspace) || ! DB::table('workspaces')->where('id', $workspace)->exists()) {
+        if (! Str::isUuid($workspace) || ! Catalog::table('workspaces')->where('id', $workspace)->exists()) {
             throw Problem::notFound();
         }
         $in = $request->validate([

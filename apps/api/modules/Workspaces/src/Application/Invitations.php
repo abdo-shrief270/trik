@@ -9,6 +9,8 @@ use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\Problem;
 use App\Support\Identity\EmailVerifier;
 use App\Support\Identity\UserLookup;
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -56,7 +58,7 @@ final class Invitations
         $email = mb_strtolower(trim($email));
         $token = self::newToken();
 
-        $invitation = DB::transaction(function () use ($workspaceId, $actorId, $email, $role, $customRoleId, $token): Invitation {
+        $invitation = Catalog::transaction(function () use ($workspaceId, $actorId, $email, $role, $customRoleId, $token): Invitation {
             $actor = WorkspaceMember::query()->where('workspace_id', $workspaceId)->where('user_id', $actorId)->first()
                 ?? throw Problem::forbidden('not-a-member', 'You are not a member of this workspace.');
 
@@ -105,7 +107,7 @@ final class Invitations
     /** Must run inside the workspace. */
     public function revoke(string $workspaceId, string $actorId, string $invitationId): void
     {
-        DB::transaction(function () use ($workspaceId, $actorId, $invitationId): void {
+        Catalog::transaction(function () use ($workspaceId, $actorId, $invitationId): void {
             $invitation = Invitation::query()->where('workspace_id', $workspaceId)->whereKey($invitationId)->lockForUpdate()->first()
                 ?? throw Problem::notFound('invitation-not-found', 'No such invitation.');
 
@@ -152,7 +154,7 @@ final class Invitations
         $email = mb_strtolower($this->users->find([$userId])[$userId]['email'] ?? '');
 
         $this->context->run($workspaceId, function () use ($workspaceId, $invitationId, $userId, $email): void {
-            DB::transaction(function () use ($workspaceId, $invitationId, $userId, $email): void {
+            Catalog::transaction(function () use ($workspaceId, $invitationId, $userId, $email): void {
                 $invitation = Invitation::query()->whereKey($invitationId)->lockForUpdate()->firstOrFail();
 
                 match ($invitation->status()) {
@@ -236,7 +238,7 @@ final class Invitations
             throw Problem::notFound('invitation-not-found', 'This invitation link is not valid.');
         }
 
-        $row = DB::selectOne('select workspace_id, invitation_id from workspaces_invitation_by_token(?)', [self::hash($token)]);
+        $row = DB::connection(app(Shards::class)->catalog())->selectOne('select workspace_id, invitation_id from workspaces_invitation_by_token(?)', [self::hash($token)]);
 
         if ($row === null) {
             throw Problem::notFound('invitation-not-found', 'This invitation link is not valid.');

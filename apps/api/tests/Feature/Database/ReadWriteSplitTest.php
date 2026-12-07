@@ -62,6 +62,9 @@ it('keeps every query of a transaction on the primary', function (): void {
 
 it('gives the read connection the active workspace, whenever it opens and whenever it changes', function (): void {
     DB::setDefaultConnection('split');
+    if (secondShardIsConfigured()) {
+        config(['shards.shards.1.app' => 'split']); // two shards: the active workspace's shard (1: unknown ids) carries the settings
+    }
     $ctx = app(TenantContext::class);
     [$a, $b, $c] = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
     $settings = fn (): array => (array) $this->split->selectOne("select current_setting('app.workspace_id', true) as id, current_setting('app.workspace_ids', true) as ids");
@@ -85,6 +88,9 @@ it('gives the read connection the active workspace, whenever it opens and whenev
 
 it('gives a reconnected read connection the active workspace', function (): void {
     DB::setDefaultConnection('split');
+    if (secondShardIsConfigured()) {
+        config(['shards.shards.1.app' => 'split']); // two shards: the active workspace's shard (1: unknown ids) carries the settings
+    }
     $ws = (string) Str::uuid7();
     app(TenantContext::class)->set($ws);
     $this->split->select('select 1'); // opens the read connection

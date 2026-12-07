@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Support\Application;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /** How tickets and their events are shown: to the seller (no internal notes, no staff emails) or to staff. */
@@ -30,7 +30,7 @@ final class TicketPresenter
      */
     public static function events(string $ticketId, bool $staff): array
     {
-        $rows = DB::table('support_ticket_events as e')->leftJoin('users as u', 'u.id', '=', 'e.author_id')
+        $rows = Catalog::table('support_ticket_events as e')->leftJoin('users as u', 'u.id', '=', 'e.author_id')
             ->where('e.ticket_id', $ticketId)->when(! $staff, fn ($q) => $q->where('e.kind', 'message'))
             ->orderBy('e.created_at')->orderBy('e.id')
             ->get(['e.id', 'e.kind', 'e.author_type', 'e.body', 'e.data', 'e.created_at', 'u.name', 'u.email']);

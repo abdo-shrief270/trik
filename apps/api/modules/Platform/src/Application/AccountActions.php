@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Identity\Application\AccountAdministration;
@@ -128,7 +128,7 @@ final class AccountActions
         if ($this->staffDirectory->roleOf($userId) !== null && $this->staff->role() !== PlatformRole::Owner) {
             throw Problem::forbidden('staff-account', 'Only the owner can do this to a staff member\'s account.');
         }
-        if (! DB::table('users')->where('id', $userId)->exists()) {
+        if (! Catalog::table('users')->where('id', $userId)->exists()) {
             throw Problem::notFound();
         }
     }

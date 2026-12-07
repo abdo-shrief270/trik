@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Workspaces;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Is a workspace suspended by Trik staff (#423)? Read on every workspace request and every send, so it's cached in the
@@ -18,7 +18,7 @@ final class WorkspaceStatus
 
     public static function suspended(string $workspaceId): bool
     {
-        return (bool) Cache::remember(self::key($workspaceId), self::TTL, fn (): bool => DB::table('workspaces')
+        return (bool) Cache::remember(self::key($workspaceId), self::TTL, fn (): bool => Catalog::table('workspaces')
             ->where('id', $workspaceId)->whereNotNull('suspended_at')->exists());
     }
 
