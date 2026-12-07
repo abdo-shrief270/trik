@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Infrastructure\Models;
 
+use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,7 @@ use Modules\Workspaces\Domain\WorkspaceRole;
 final class WorkspaceMember extends Model
 {
     use HasUuids;
+    use OnCatalog;
 
     protected $table = 'workspaces_members';
 

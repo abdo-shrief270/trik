@@ -48,6 +48,15 @@ ones, and expects security, load and edge cases checked before he merges.
   replica read never misses a committed write. `TrikPostgresConnection` keeps writes and locks on the primary even
   through `select()`, and the tenant settings reach the read connection (`ReadConnectionEstablished`). Never set up an
   asynchronous replica as a read host. Run `make replica-up` then `make replica-test` to test against a real one.
+- **Shards (ADR 0015):** every table has a home in `config/shards.php`: the **catalog** (users, workspaces, members,
+  roles, HQ…) or the workspace's **shard** (contacts, orders, inbox, WhatsApp, commerce…). A new table must be listed
+  there (`ShardHomesTest`).
+  - Activating a workspace makes its shard the default connection. Catalog models `use OnCatalog`.
+  - Code that touches catalog tables through the query builder names the catalog: `DB::connection($shards->catalog())`,
+    and `$shards->catalogTransaction()` instead of `DB::transaction()`.
+  - Writes to `workspaces` / `workspaces_organizations` call `ShardMirror` (each shard keeps copies of its rows).
+  - No transaction spans two databases. Migrations: `php artisan trik:migrate` (every database).
+  - `TwoShardsTest` and `useSecondShard()` (tests/Helpers.php) run code against a real second database.
 - **API conventions:**
   - Errors are RFC 9457 problem+json via `App\Support\Http\Problem` (stable `code`). 4xx problems are not logged.
   - Lists use cursor pagination (`CursorPage`, with validated cursors).

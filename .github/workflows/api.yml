@@ -91,7 +91,7 @@ jobs:
           CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
         run: |
           psql -h 127.0.0.1 -U trik -d trik_test -c "create database trik_probe"
-          php artisan migrate --database=owner --force
+          php artisan trik:migrate --force
           php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
           pip install --quiet requests
@@ -159,7 +159,7 @@ jobs:
           CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
         run: |
           psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_probe"
-          php artisan migrate --database=owner --force
+          php artisan trik:migrate --force
           php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
           pip install --quiet requests

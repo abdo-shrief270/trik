@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Workspaces\Application;
 
 use App\Support\Features\Features;
+use App\Support\Sharding\ShardMirror;
+use App\Support\Sharding\Shards;
 use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Support\Facades\DB;
 
@@ -17,10 +19,13 @@ use Illuminate\Support\Facades\DB;
  */
 final class DeleteWorkspace
 {
+    public function __construct(private readonly Shards $shards, private readonly ShardMirror $mirror) {}
+
     /** @return bool false when it was already gone */
     public function handle(string $workspaceId): bool
     {
-        $deleted = DB::connection('owner')->table('workspaces')->where('id', $workspaceId)->delete() === 1;
+        $deleted = DB::connection($this->shards->catalogOwner())->table('workspaces')->where('id', $workspaceId)->delete() === 1;
+        $this->mirror->remove($workspaceId); // and its shard's copy, which cascades to its data there (ADR 0015)
         WorkspaceStatus::forget($workspaceId);
         Features::forget($workspaceId);
 

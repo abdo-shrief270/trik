@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Infrastructure\Models;
 
+use App\Support\Sharding\OnCatalog;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,7 @@ final class Invitation extends Model
 {
     use BelongsToWorkspace;
     use HasUuids;
+    use OnCatalog;
 
     protected $table = 'workspaces_invitations';
 

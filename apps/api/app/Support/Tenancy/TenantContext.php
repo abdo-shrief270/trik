@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Tenancy;
 
+use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\Shards;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;
@@ -34,7 +36,23 @@ final class TenantContext
     /** @var list<string> */
     private array $readable = [];
 
-    public function __construct(private readonly DatabaseManager $db) {}
+    /** The shard of the active workspace(s) (ADR 0015), or null when none is active. */
+    private ?int $shard = null;
+
+    /** @var array<string, true> connections whose sessions may still hold a workspace (cleared when left) */
+    private array $carrying = [];
+
+    public function __construct(
+        private readonly DatabaseManager $db,
+        private readonly Shards $shards,
+        private readonly ShardDirectory $directory,
+    ) {}
+
+    /** The active workspace's shard (null when none is active). */
+    public function shard(): ?int
+    {
+        return $this->shard;
+    }
 
     public function id(): ?string
     {
@@ -74,8 +92,10 @@ final class TenantContext
             throw new InvalidArgumentException('Workspace id must be a UUID.');
         }
 
+        $shard = $this->directory->of($workspaceId);
         $this->workspaceId = $workspaceId;
         $this->readable = [$workspaceId];
+        $this->shard = $shard;
         $this->sync();
     }
 
@@ -83,6 +103,7 @@ final class TenantContext
     {
         $this->workspaceId = null;
         $this->readable = [];
+        $this->shard = null;
         $this->sync();
     }
 
@@ -96,7 +117,7 @@ final class TenantContext
      */
     public function run(string $workspaceId, callable $callback): mixed
     {
-        $previous = [$this->workspaceId, $this->readable];
+        $previous = [$this->workspaceId, $this->readable, $this->shard];
         $this->set($workspaceId);
 
         try {
@@ -127,9 +148,16 @@ final class TenantContext
             throw MissingWorkspaceContext::make();
         }
 
-        $previous = [$this->workspaceId, $this->readable];
+        // an organization's workspaces share a shard (ShardDirectory::place): one query reads them all
+        $shards = array_values(array_unique(array_map(fn (string $id): int => $this->directory->of($id), $workspaceIds)));
+        if (count($shards) > 1) {
+            throw new InvalidArgumentException('Workspaces read together must live on one shard, these are on '.implode(', ', $shards).'.');
+        }
+
+        $previous = [$this->workspaceId, $this->readable, $this->shard];
         $this->workspaceId = null;
         $this->readable = array_values(array_unique($workspaceIds));
+        $this->shard = $shards[0];
         $this->sync();
 
         try {
@@ -139,23 +167,59 @@ final class TenantContext
         }
     }
 
-    /** @param array{0: string|null, 1: list<string>} $state */
+    /** @param array{0: string|null, 1: list<string>, 2: int|null} $state */
     private function restore(array $state): void
     {
-        [$this->workspaceId, $this->readable] = $state;
+        [$this->workspaceId, $this->readable, $this->shard] = $state;
         $this->sync();
     }
 
-    /** Pushes the current value to the database session (only if a connection is open). */
+    /**
+     * Routes and pushes the current value (ADR 0015):
+     *  - with several databases, the default connection becomes the active workspace's shard (the catalog when none
+     *    is active), so tenant models and queries reach it without naming it;
+     *  - the settings row-level security reads go to every connection that carries them (the catalog's, for
+     *    membership and permissions, and the shard's), and are cleared from any connection left behind.
+     * Connections not open yet get them when they open (the ConnectionEstablished listeners).
+     */
     private function sync(): void
     {
-        $name = $this->db->getDefaultConnection();
-
-        if (! array_key_exists($name, $this->db->getConnections())) {
-            return; // nothing open yet; RlsConnectionListener applies it on connect
+        if (! $this->shards->isSingle()) {
+            $this->db->setDefaultConnection($this->shard !== null ? $this->shards->app($this->shard) : $this->shards->catalog());
         }
 
-        $this->apply($this->db->connection($name));
+        $open = $this->db->getConnections();
+        foreach (array_keys($this->carrying) as $name) {
+            if (! $this->carries($name) && isset($open[$name])) {
+                $this->applyBindings($open[$name], $this->bindingsFor(null, []));
+            }
+            unset($this->carrying[$name]);
+        }
+
+        foreach ($this->targets() as $name) {
+            if (isset($open[$name])) {
+                $this->apply($open[$name]);
+            }
+        }
+    }
+
+    /** True when this connection's sessions must hold the active workspace (the listeners ask on connect). */
+    public function carries(string $connection): bool
+    {
+        return in_array($connection, $this->targets(), true);
+    }
+
+    /** @return list<string> */
+    private function targets(): array
+    {
+        if ($this->shards->isSingle()) {
+            return array_values(array_unique([$this->db->getDefaultConnection(), $this->shards->catalog()]));
+        }
+
+        return array_values(array_unique([
+            $this->shards->catalog(),
+            ...($this->shard !== null ? [$this->shards->app($this->shard)] : []),
+        ]));
     }
 
     /**
@@ -164,15 +228,9 @@ final class TenantContext
      */
     public function apply(Connection $connection): void
     {
-        if ($connection->getDriverName() !== 'pgsql') {
-            return;
-        }
-
-        $connection->statement(self::SQL, $this->bindings());
-
-        $read = $connection->getRawReadPdo();
-        if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
-            $this->applyToPdo($read);
+        $this->applyBindings($connection, $this->bindings());
+        if ($this->isActive()) {
+            $this->carrying[(string) $connection->getName()] = true;
         }
     }
 
@@ -184,9 +242,33 @@ final class TenantContext
 
     private const string SQL = 'select set_config(?, ?, false), set_config(?, ?, false)';
 
+    /** @param list<string> $bindings */
+    private function applyBindings(Connection $connection, array $bindings): void
+    {
+        if ($connection->getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        $connection->statement(self::SQL, $bindings);
+
+        $read = $connection->getRawReadPdo();
+        if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
+            $read->prepare(self::SQL)->execute($bindings);
+        }
+    }
+
     /** @return list<string> */
     private function bindings(): array
     {
-        return [self::SETTING, $this->workspaceId ?? '', self::READ_SETTING, implode(',', $this->readable)];
+        return $this->bindingsFor($this->workspaceId, $this->readable);
+    }
+
+    /**
+     * @param  list<string>  $readable
+     * @return list<string>
+     */
+    private function bindingsFor(?string $workspaceId, array $readable): array
+    {
+        return [self::SETTING, $workspaceId ?? '', self::READ_SETTING, implode(',', $readable)];
     }
 }

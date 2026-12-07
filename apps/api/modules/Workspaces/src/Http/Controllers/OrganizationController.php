@@ -6,6 +6,7 @@ namespace Modules\Workspaces\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Identity\UserLookup;
+use App\Support\Sharding\ShardMirror;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,12 +32,13 @@ final class OrganizationController
         ]]);
     }
 
-    public function update(Request $request, ActiveOrganization $active, AuditLog $audit): JsonResponse
+    public function update(Request $request, ActiveOrganization $active, AuditLog $audit, ShardMirror $mirror): JsonResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
         $org = Organization::query()->findOrFail($active->id());
         $from = $org->name;
         $org->forceFill(['name' => $data['name']])->save();
+        $mirror->organization($org->id);
         $audit->organization($org->id, 'organization.renamed', (string) $request->user()?->getAuthIdentifier(), data: ['from' => $from, 'to' => $org->name]);
 
         return response()->json(['data' => ['id' => $org->id, 'name' => $org->name]]);

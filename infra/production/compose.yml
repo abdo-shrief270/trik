@@ -167,7 +167,7 @@ services:
   # One-off: `docker compose run --rm migrate` (deploy.sh does it before switching versions).
   migrate:
     <<: *app
-    command: ["php", "artisan", "migrate", "--database=owner", "--force", "--no-interaction"]
+    command: ["php", "artisan", "trik:migrate", "--force"]  # the catalog and every shard (ADR 0015)
     environment: *owner-env
     restart: "no"
     healthcheck: { disable: true }

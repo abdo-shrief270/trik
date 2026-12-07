@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Infrastructure\Models;
 
+use App\Support\Sharding\OnCatalog;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,13 +32,14 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
 final class User extends Authenticatable implements MustVerifyEmail
 {
     use HasApiTokens;
-
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
     use HasUuids;
+
     use \Illuminate\Auth\MustVerifyEmail;
     use Notifiable;
+    use OnCatalog;
 
     protected $fillable = ['name', 'email', 'password'];
 

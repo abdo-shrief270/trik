@@ -14,12 +14,13 @@ use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\QueueTenancy;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Connection;
-use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Http\Request;
@@ -34,6 +35,8 @@ final class AppServiceProvider extends ServiceProvider
     {
         // Every PostgreSQL connection: writes and locks never reach a replica, and a replica gets the tenant settings.
         Connection::resolverFor('pgsql', fn ($pdo, string $database, string $prefix, array $config) => new TrikPostgresConnection($pdo, $database, $prefix, $config));
+        $this->app->singleton(Shards::class);
+        $this->app->singleton(ShardDirectory::class);
         $this->app->singleton(TenantContext::class);
         $this->app->singleton(QueueTenancy::class);
         $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
@@ -74,17 +77,20 @@ final class AppServiceProvider extends ServiceProvider
      */
     private function bootDatabaseRole(): void
     {
+        // Which connections carry the workspace: the catalog's and the active shard's (ADR 0015), or the default one.
         Event::listen(function (ConnectionEstablished $event): void {
             $context = app(TenantContext::class);
 
-            if ($context->isActive() && $event->connection->getName() === app(DatabaseManager::class)->getDefaultConnection()) {
+            if ($context->isActive() && $context->carries((string) $event->connection->getName())) {
                 $context->apply($event->connection);
             }
         });
 
         Event::listen(function (ReadConnectionEstablished $event): void {
-            if ($event->connection->getName() === app(DatabaseManager::class)->getDefaultConnection()) {
-                app(TenantContext::class)->applyToPdo($event->pdo); // also when inactive: a reused session must start empty
+            $context = app(TenantContext::class);
+
+            if ($context->isActive() && $context->carries((string) $event->connection->getName())) {
+                $context->applyToPdo($event->pdo);
             }
         });
     }

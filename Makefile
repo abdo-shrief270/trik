@@ -54,7 +54,7 @@ scaffold-mobile: ## Create the Flutter app in apps/mobile
 	./scripts/scaffold-mobile.sh
 
 migrate: ## Run API migrations (as the table owner)
-	cd $(API) && php artisan migrate --database=owner
+	cd $(API) && php artisan trik:migrate
 
 module: ## Create a backend module: make module name=Orders
 	./scripts/new-module.sh $(name)
