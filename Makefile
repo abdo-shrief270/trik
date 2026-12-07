@@ -40,6 +40,20 @@ replica-down: ## Stop them (their data goes with them)
 replica-test: ## Run the API tests with reads on the replica (make replica-test args="tests/Feature/Database")
 	cd $(API) && $(REPLICA_ENV) vendor/bin/pest $(args)
 
+ha-up: ## Start the production database layout locally: Patroni (2 nodes), etcd, HAProxy (writes 5452, reads 5453)
+	docker compose -f infra/docker/ha/compose.yml up -d --build
+	sh infra/docker/ha/wait.sh
+
+ha-down: ## Stop it (its data goes with it)
+	docker compose -f infra/docker/ha/compose.yml down -v
+
+ha-test: ## Run the API tests through HAProxy (writes on the primary, reads on the synchronous replica); needs ha-up
+	cd $(API) && DB_HOST=127.0.0.1 DB_PORT=5452 DB_READ_HOST=127.0.0.1 DB_READ_PORT=5453 DB_DATABASE=trik_test \
+		DB_USERNAME=trik DB_PASSWORD=trik vendor/bin/pest $(args)
+
+ha-drill: ## Failover drill under load: kill the primary, kill the replica, freeze replay; 0 lost commits, 0 stale reads
+	sh infra/docker/ha/drill.sh
+
 shards-test: ## Run the API tests on two shards (shard 2 reads from the replica), as CI does; needs replica-up
 	PGPASSWORD=trik psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -tAc "select 1 from pg_database where datname = 'trik_test_shard2'" | grep -q 1 \
 		|| PGPASSWORD=trik psql -h 127.0.0.1 -p 5442 -U trik -d trik_test -c "create database trik_test_shard2"
