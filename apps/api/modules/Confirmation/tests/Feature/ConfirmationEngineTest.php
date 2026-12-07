@@ -213,5 +213,5 @@ it('lets only managers change the settings, and keeps runs inside their workspac
 });
 
 it('queues due runs from the minute scheduler', function (): void {
-    $this->artisan('confirmation:tick')->assertSuccessful();
+    $this->artisan('confirmation:tick')->assertSuccessful(); // the payload's workspace: TickTest
 });
