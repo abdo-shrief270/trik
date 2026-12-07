@@ -48,6 +48,8 @@ ones, and expects security, load and edge cases checked before he merges.
   replica read never misses a committed write. `TrikPostgresConnection` keeps writes and locks on the primary even
   through `select()`, and the tenant settings reach the read connection (`ReadConnectionEstablished`). Never set up an
   asynchronous replica as a read host. Run `make replica-up` then `make replica-test` to test against a real one.
+  The production layout (Patroni, etcd, HAProxy, our read check) is `infra/docker/ha`: `make ha-up`, `make ha-test`,
+  `make ha-drill` (0 lost commits, 0 stale reads; runbook `docs/runbooks/database-failover.md`).
 - **Shards (ADR 0015):** every table has a home in `config/shards.php`: the **catalog** (users, workspaces, members,
   roles, HQ…) or the workspace's **shard** (contacts, orders, inbox, WhatsApp, commerce…). A new table must be listed
   there (`ShardHomesTest`).

@@ -1,0 +1,60 @@
+# A Patroni cluster behind HAProxy (ADR 0015, step 4), for local runs and CI: the production database layout on one
+# machine. Local only: fixed passwords, no volumes (down = fresh start).
+#
+#   make ha-up          etcd, two PostgreSQL nodes (Patroni), HAProxy; waits until a synchronous replica is readable
+#   make ha-test        the API suite with writes on :5452 and reads on :5453 (through HAProxy)
+#   make ha-drill       a failover drill under load (kill the primary, kill the replica, freeze replay): lost commits, stale reads
+#   make ha-down
+#
+#   writes 127.0.0.1:5452 (HAProxy -> the primary), reads 127.0.0.1:5453 (HAProxy -> the synchronous replica)
+#   database trik_test (and trik_test_shard2), user trik / trik
+name: trik-ha
+
+x-node: &node
+  build: .
+  image: trik-patroni:local
+  init: true
+  environment: &node-env
+    PATRONI_ETCD3_HOSTS: etcd:2379
+    PATRONI_SUPERUSER_PASSWORD: postgres
+    PATRONI_REPLICATION_PASSWORD: replicator
+  depends_on: [etcd]
+  shm_size: 256mb
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.6.5
+    command:
+      - etcd
+      - --name=etcd
+      - --data-dir=/tmp/etcd
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd=http://etcd:2380
+
+  pg1:
+    <<: *node
+    environment:
+      <<: *node-env
+      PATRONI_NAME: pg1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg1:5432
+
+  pg2:
+    <<: *node
+    environment:
+      <<: *node-env
+      PATRONI_NAME: pg2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg2:5432
+
+  haproxy:
+    image: haproxy:3.2-alpine
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "127.0.0.1:${HA_WRITE_PORT:-5452}:5000"
+      - "127.0.0.1:${HA_READ_PORT:-5453}:5001"
+    depends_on: [pg1, pg2]
