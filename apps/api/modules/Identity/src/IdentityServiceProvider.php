@@ -12,7 +12,9 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\URL;
+use Laravel\Sanctum\Sanctum;
 use Modules\Identity\Infrastructure\EloquentUserLookup;
+use Modules\Identity\Infrastructure\Models\AccessToken;
 use Modules\Identity\Infrastructure\Models\User;
 
 final class IdentityServiceProvider extends ModuleServiceProvider
@@ -25,6 +27,9 @@ final class IdentityServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        // tokens stay in the catalog whatever workspace (shard) is active (ADR 0015)
+        Sanctum::usePersonalAccessTokenModel(AccessToken::class);
+
         $frontend = rtrim((string) config('app.frontend_url'), '/');
 
         // Reset links open the web app, which posts the token back to the API.

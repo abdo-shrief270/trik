@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\Workspaces\Application;
 
 use App\Support\Http\Problem;
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\ShardMirror;
+use App\Support\Sharding\Shards;
 use Illuminate\Support\Str;
 use Modules\Workspaces\Domain\OrganizationRole;
 use Modules\Workspaces\Domain\WorkspaceRole;
@@ -23,11 +25,14 @@ final class CreateWorkspace
     public function __construct(
         private readonly CreateOrganization $createOrganization,
         private readonly AuditLog $audit,
+        private readonly Shards $shards,
+        private readonly ShardDirectory $directory,
+        private readonly ShardMirror $mirror,
     ) {}
 
     public function handle(string $name, string $ownerId, string $organizationId): WorkspaceData
     {
-        return DB::transaction(function () use ($name, $ownerId, $organizationId): WorkspaceData {
+        return $this->shards->catalogTransaction(function () use ($name, $ownerId, $organizationId): WorkspaceData {
             $limit = (int) config('trik.max_workspaces_per_organization', 10);
 
             // lock the organization row: two creations at once can't both pass the limit
@@ -41,7 +46,9 @@ final class CreateWorkspace
                 'name' => $name,
                 'slug' => $this->uniqueSlug($name),
                 'organization_id' => $organizationId,
+                'shard' => $this->directory->place($organizationId), // its organization's shard (ADR 0015)
             ]);
+            $this->mirror->workspace($workspace->id);
 
             WorkspaceMember::query()->create([
                 'workspace_id' => $workspace->id,
@@ -84,7 +91,7 @@ final class CreateWorkspace
         }
 
         return match (count($manageable)) {
-            0 => DB::transaction(fn (): WorkspaceData => $this->handle($name, $userId, $this->createOrganization->handle($name, $userId)->id)),
+            0 => $this->shards->catalogTransaction(fn (): WorkspaceData => $this->handle($name, $userId, $this->createOrganization->handle($name, $userId)->id)),
             1 => $this->handle($name, $userId, (string) $manageable[0]),
             default => throw Problem::invalid(['organization_id' => ['You manage several organizations: say which one this workspace belongs to.']]),
         };

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Infrastructure\Models;
 
+use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,6 +20,7 @@ use Modules\Workspaces\Domain\OrganizationRole;
 final class OrganizationMember extends Model
 {
     use HasUuids;
+    use OnCatalog;
 
     protected $table = 'workspaces_organization_members';
 

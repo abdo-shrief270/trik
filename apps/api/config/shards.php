@@ -1,0 +1,53 @@
+<?php
+
+use App\Support\Sharding\ShardConnections;
+
+/*
+ * Sharding by workspace (ADR 0015). Every database has the same schema; each table has a home:
+ *  - the catalog: global data, and what is needed before a workspace's shard is known (sign-in, permissions,
+ *    invitations, webhook routing) or by staff across all workspaces;
+ *  - the shards: the data that grows with customers. A shard also keeps copies of its workspaces' rows (and their
+ *    organizations'), for its foreign keys.
+ * tests/Architecture/ShardHomesTest.php checks that every table is listed exactly once and that models agree.
+ */
+return [
+    // The catalog's connections: the app's (row-level security) and the owner's (migrations, system work).
+    'catalog' => 'pgsql',
+    'catalog_owner' => 'owner',
+
+    // shard id => ['app' => connection, 'owner' => connection]. Shard 1 is the catalog's database unless
+    // DB_SHARD_1_HOST / DB_SHARD_1_DATABASE say otherwise.
+    'shards' => ShardConnections::map(fn (string $key): mixed => env($key)),
+
+    // Where a new organization's first workspace goes: null = the shard with the fewest workspaces, or a shard id.
+    // An organization's later workspaces always join its shard (its views read them together).
+    'placement' => is_numeric(env('TRIK_SHARD_PLACEMENT')) ? (int) env('TRIK_SHARD_PLACEMENT') : null,
+
+    'catalog_tables' => [
+        // framework
+        'migrations', 'users', 'password_reset_tokens', 'sessions', 'personal_access_tokens', 'cache', 'cache_locks',
+        'jobs', 'job_batches', 'failed_jobs',
+        // workspaces, organizations, membership and permissions
+        'workspaces', 'workspaces_organizations', 'workspaces_organization_members', 'workspaces_organization_audit_events',
+        'workspaces_members', 'workspaces_roles', 'workspaces_invitations', 'workspaces_audit_events', 'workspace_features',
+        // Trik HQ and support
+        'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs',
+        'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
+        'platform_lab_environments', 'platform_lab_runs', 'platform_lab_checks', 'platform_lab_loads',
+        'support_tickets', 'support_ticket_events', 'support_access_grants', 'support_access_requests',
+    ],
+
+    'shard_tables' => [
+        'contacts_contacts',
+        'orders_orders', 'orders_items', 'orders_events',
+        'inbox_conversations', 'inbox_badge_counts',
+        'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends',
+        'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
+        'confirmation_settings', 'confirmation_runs',
+        'risk_settings', 'risk_assessments',
+        'analytics_pilots', 'compliance_requests',
+    ],
+
+    // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.
+    'mirrored_tables' => ['workspaces_organizations', 'workspaces'],
+];

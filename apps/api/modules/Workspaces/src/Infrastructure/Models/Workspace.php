@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Infrastructure\Models;
 
+use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ use Modules\Workspaces\Infrastructure\Factories\WorkspaceFactory;
  * @property string $name
  * @property string $slug
  * @property string $organization_id
+ * @property int $shard the shard holding its data (ADR 0015)
  * @property-read Organization $organization
  */
 final class Workspace extends Model
@@ -26,8 +28,9 @@ final class Workspace extends Model
     use HasFactory;
 
     use HasUuids;
+    use OnCatalog;
 
-    protected $fillable = ['name', 'slug', 'organization_id'];
+    protected $fillable = ['name', 'slug', 'organization_id', 'shard'];
 
     /** @return array<string, string> */
     protected function casts(): array

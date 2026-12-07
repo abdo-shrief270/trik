@@ -83,7 +83,7 @@ publish the final release.
 On the server, `deploy.sh <tag>`:
 
 1. pull the images;
-2. `migrate` as the owner role (a failure stops here; the running release is untouched);
+2. `trik:migrate` as the owner role, on the catalog and every shard (ADR 0015; a failure stops here, the running release is untouched);
 3. switch all services;
 4. wait for the API's health check, then `/readyz` (database, **running as `trik_app`**, cache);
 5. on failure, go back to the last release that passed (`.live_tag`).

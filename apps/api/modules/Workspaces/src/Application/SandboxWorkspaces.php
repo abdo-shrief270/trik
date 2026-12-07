@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Workspaces\Application;
 
 use App\Support\Features\Features;
+use App\Support\Sharding\ShardMirror;
+use App\Support\Sharding\Shards;
 use Illuminate\Support\Facades\DB;
 use Modules\Workspaces\Domain\OrganizationRole;
 use Modules\Workspaces\Infrastructure\Models\Organization;
@@ -25,6 +27,8 @@ final class SandboxWorkspaces
     public function __construct(
         private readonly CreateWorkspace $create,
         private readonly CreateOrganization $organizations,
+        private readonly Shards $shards,
+        private readonly ShardMirror $mirror,
     ) {}
 
     public function is(string $workspaceId): bool
@@ -45,10 +49,11 @@ final class SandboxWorkspaces
      */
     public function delete(string $workspaceId): void
     {
-        $deleted = DB::table('workspaces')->where('id', $workspaceId)->where('sandbox', true)->delete();
+        $deleted = DB::connection($this->shards->catalog())->table('workspaces')->where('id', $workspaceId)->where('sandbox', true)->delete();
         if ($deleted !== 1) {
             throw new \InvalidArgumentException('Not a sandbox workspace.');
         }
+        $this->mirror->remove($workspaceId); // its shard's copy goes too, and its data with it
         unset($this->known[$workspaceId]);
         Features::forget($workspaceId);
     }
@@ -56,7 +61,7 @@ final class SandboxWorkspaces
     /** A new lab workspace for a staff member, in their own "Trik Lab" organization (created on first use). */
     public function create(string $name, string $ownerId): WorkspaceData
     {
-        return DB::transaction(function () use ($name, $ownerId): WorkspaceData {
+        return $this->shards->catalogTransaction(function () use ($name, $ownerId): WorkspaceData {
             $orgId = Organization::query()
                 ->where('name', self::ORGANIZATION)
                 ->whereIn('id', OrganizationMember::query()->where('user_id', $ownerId)->where('role', OrganizationRole::Owner)->select('organization_id'))
@@ -64,6 +69,7 @@ final class SandboxWorkspaces
 
             $workspace = $this->create->handle($name, $ownerId, (string) $orgId);
             Workspace::query()->whereKey($workspace->id)->update(['sandbox' => true]);
+            $this->mirror->workspace($workspace->id);
             $this->known[$workspace->id] = true;
             Features::forget($workspace->id); // a sandbox workspace has every feature: drop any cached "not sandbox"
 

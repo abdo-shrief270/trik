@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Infrastructure\Models;
 
+use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -31,6 +32,7 @@ use Modules\Platform\Domain\LabScenario;
 final class LabRun extends Model
 {
     use HasUuids;
+    use OnCatalog;
 
     protected $table = 'platform_lab_runs';
 

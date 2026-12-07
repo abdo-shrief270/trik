@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Application;
 
+use App\Support\Sharding\ShardMirror;
+use App\Support\Sharding\Shards;
 use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,8 @@ use InvalidArgumentException;
  */
 final class WorkspaceSuspensions
 {
+    public function __construct(private readonly Shards $shards, private readonly ShardMirror $mirror) {}
+
     public function suspend(string $workspaceId, string $reason): void
     {
         $this->set($workspaceId, ['suspended_at' => now(), 'suspended_reason' => mb_substr($reason, 0, 500)]);
@@ -28,7 +32,7 @@ final class WorkspaceSuspensions
     /** @return array{suspended_at: string|null, suspended_reason: string|null} */
     public function state(string $workspaceId): array
     {
-        $row = DB::table('workspaces')->where('id', $workspaceId)->first(['suspended_at', 'suspended_reason']);
+        $row = DB::connection($this->shards->catalog())->table('workspaces')->where('id', $workspaceId)->first(['suspended_at', 'suspended_reason']);
         if ($row === null) {
             throw new InvalidArgumentException('No such workspace.');
         }
@@ -42,9 +46,10 @@ final class WorkspaceSuspensions
     /** @param array<string, mixed> $values */
     private function set(string $workspaceId, array $values): void
     {
-        if (DB::table('workspaces')->where('id', $workspaceId)->update($values) !== 1) {
+        if (DB::connection($this->shards->catalog())->table('workspaces')->where('id', $workspaceId)->update($values) !== 1) {
             throw new InvalidArgumentException('No such workspace.');
         }
+        $this->mirror->workspace($workspaceId); // the shard's jobs read suspended_at there (ADR 0015)
         WorkspaceStatus::forget($workspaceId);
         DB::afterCommit(fn () => WorkspaceStatus::forget($workspaceId));
     }

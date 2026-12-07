@@ -1,9 +1,10 @@
 <?php
 
+use App\Support\Sharding\ShardConnections;
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
-return [
+$config = [
 
     /*
     |--------------------------------------------------------------------------
@@ -215,3 +216,8 @@ return [
     ],
 
 ];
+
+// The shards' connections (ADR 0015), copied from the catalog's: none while shard 1 is the catalog's database.
+$config['connections'] += ShardConnections::make($config['connections']['pgsql'], $config['connections']['owner'], fn (string $key): mixed => env($key));
+
+return $config;

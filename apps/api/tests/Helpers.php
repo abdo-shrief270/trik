@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\ShardDirectory;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
@@ -117,4 +120,47 @@ function splitConnection(string $name, string $from = 'pgsql'): Connection
 function hasRealReplica(): bool
 {
     return config('database.connections.pgsql.read') !== null;
+}
+
+/**
+ * Turns on a second shard for the current test (ADR 0015): a second database on the test server (`<db>_shard2`),
+ * created and migrated once per run. Shard 1 stays the catalog's database. Its writes are committed: clean them up,
+ * and call leaveSecondShard() afterwards.
+ */
+function useSecondShard(): Connection
+{
+    static $ready = false;
+    $app = config('database.connections.pgsql');
+    $owner = config('database.connections.owner');
+    $database = $app['database'].'_shard2';
+
+    if (! $ready) {
+        if (! DB::connection('owner')->table('pg_database')->where('datname', $database)->exists()) {
+            DB::connection('owner')->statement('create database "'.$database.'"');
+        }
+    }
+    $single = array_diff_key($app, array_flip(['read', 'write', 'sticky', 'url']));
+    config([
+        'database.connections.shard_2' => [...$single, 'database' => $database],
+        'database.connections.shard_2_owner' => [...array_diff_key($owner, ['url' => true]), 'database' => $database],
+        'shards.shards' => [1 => ['app' => 'pgsql', 'owner' => 'owner'], 2 => ['app' => 'shard_2', 'owner' => 'shard_2_owner']],
+    ]);
+    DB::purge('shard_2');
+    DB::purge('shard_2_owner');
+    if (! $ready) {
+        Artisan::call('migrate:fresh', ['--database' => 'shard_2_owner', '--force' => true, '--drop-views' => true, '--drop-types' => true]);
+        $ready = true;
+    }
+    app(ShardDirectory::class)->forget();
+
+    return DB::connection('shard_2');
+}
+
+function leaveSecondShard(): void
+{
+    config(['shards.shards' => [1 => ['app' => 'pgsql', 'owner' => 'owner']]]);
+    DB::setDefaultConnection('pgsql');
+    DB::purge('shard_2');
+    DB::purge('shard_2_owner');
+    app(ShardDirectory::class)->forget();
 }
