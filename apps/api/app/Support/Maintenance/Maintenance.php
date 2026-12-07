@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support\Maintenance;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -26,7 +26,7 @@ final class Maintenance
         try {
             /** @var array{enabled: bool, message_ar: string|null, message_en: string|null, since: string|null} */
             return Cache::remember(self::KEY, self::TTL, function (): array {
-                $row = DB::table('platform_maintenance')->where('id', 1)->first();
+                $row = Catalog::table('platform_maintenance')->where('id', 1)->first();
 
                 return [
                     'enabled' => (bool) ($row->enabled ?? false),
@@ -50,6 +50,6 @@ final class Maintenance
     public static function forget(): void
     {
         Cache::forget(self::KEY);
-        DB::afterCommit(fn () => Cache::forget(self::KEY));
+        Catalog::afterCommit(fn () => Cache::forget(self::KEY));
     }
 }

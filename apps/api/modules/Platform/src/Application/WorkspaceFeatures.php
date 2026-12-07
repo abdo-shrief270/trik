@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Features\Features;
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use InvalidArgumentException;
 
 /**
@@ -19,7 +19,7 @@ final class WorkspaceFeatures
     /** @return list<array{feature: string, enabled: bool, source: string, default: bool, reason: string|null, updated_at: string|null}> */
     public function list(string $workspaceId): array
     {
-        $rows = DB::table('workspace_features')->where('workspace_id', $workspaceId)->get()->keyBy('feature');
+        $rows = Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get()->keyBy('feature');
         $sandbox = Features::state($workspaceId)['sandbox'];
 
         return array_map(function (string $feature) use ($rows, $sandbox, $workspaceId): array {
@@ -45,11 +45,11 @@ final class WorkspaceFeatures
         }
         $before = Features::enabled($feature, $workspaceId);
 
-        DB::transaction(function () use ($workspaceId, $feature, $enabled, $reason, $before): void {
+        Catalog::transaction(function () use ($workspaceId, $feature, $enabled, $reason, $before): void {
             if ($enabled === null) {
-                DB::table('workspace_features')->where('workspace_id', $workspaceId)->where('feature', $feature)->delete();
+                Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->where('feature', $feature)->delete();
             } else {
-                DB::table('workspace_features')->upsert(
+                Catalog::table('workspace_features')->upsert(
                     [['workspace_id' => $workspaceId, 'feature' => $feature, 'enabled' => $enabled, 'reason' => mb_substr($reason, 0, 500), 'updated_by' => $this->staff->userId(), 'updated_at' => now()]],
                     ['workspace_id', 'feature'],
                     ['enabled', 'reason', 'updated_by', 'updated_at'],
@@ -58,7 +58,7 @@ final class WorkspaceFeatures
             Features::forget($workspaceId);
             // "after" below refills the cache inside this transaction: forget it again once committed, so a rollback
             // can never leave a value in the cache that didn't happen
-            DB::afterCommit(fn () => Features::forget($workspaceId));
+            Catalog::afterCommit(fn () => Features::forget($workspaceId));
             $this->audit->record('flags.changed', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason, [
                 'feature' => $feature,
                 'before' => $before,

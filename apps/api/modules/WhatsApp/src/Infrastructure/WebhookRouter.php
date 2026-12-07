@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure;
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\ShardRouter;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Domain\Provider;
 
@@ -16,6 +17,8 @@ use Modules\WhatsApp\Domain\Provider;
  */
 final class WebhookRouter
 {
+    public function __construct(private readonly ShardRouter $router) {}
+
     /** @return array{workspace_id: string, provider: Provider}|null */
     public function byNumberId(string $numberId): ?array
     {
@@ -23,7 +26,7 @@ final class WebhookRouter
             return null;
         }
 
-        $row = DB::selectOne('select workspace_id, provider from whatsapp_webhook_route(?)', [$numberId]);
+        $row = $this->router->first("whatsapp.number:{$numberId}", fn (Connection $db): mixed => $db->selectOne('select workspace_id, provider from whatsapp_webhook_route(?)', [$numberId]));
 
         return $row === null ? null : ['workspace_id' => (string) $row->workspace_id, 'provider' => Provider::from((string) $row->provider)];
     }
@@ -31,7 +34,7 @@ final class WebhookRouter
     /** @return array{workspace_id: string, number_id: string}|null */
     public function byExternalId(Provider $provider, string $externalId): ?array
     {
-        $row = DB::selectOne('select workspace_id, number_id from whatsapp_webhook_route_external(?, ?)', [$provider->value, $externalId]);
+        $row = $this->router->first("whatsapp.external:{$provider->value}:{$externalId}", fn (Connection $db): mixed => $db->selectOne('select workspace_id, number_id from whatsapp_webhook_route_external(?, ?)', [$provider->value, $externalId]));
 
         return $row === null ? null : ['workspace_id' => (string) $row->workspace_id, 'number_id' => (string) $row->number_id];
     }

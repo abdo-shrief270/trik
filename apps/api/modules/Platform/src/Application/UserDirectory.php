@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use stdClass;
@@ -28,9 +28,9 @@ final class UserDirectory
         $q = $q !== null ? trim($q) : '';
 
         /** @var CursorPaginator<int, stdClass> */
-        return DB::table('users as u')
+        return Catalog::table('users as u')
             ->select('u.id', 'u.name', 'u.email', 'u.email_verified_at', 'u.two_factor_confirmed_at', 'u.suspended_at', 'u.created_at')
-            ->selectSub(DB::table('workspaces_members as m')->whereColumn('m.user_id', 'u.id')->selectRaw('count(*)'), 'workspaces')
+            ->selectSub(Catalog::table('workspaces_members as m')->whereColumn('m.user_id', 'u.id')->selectRaw('count(*)'), 'workspaces')
             ->when($q !== '', fn (Builder $b) => Str::isUuid($q)
                 ? $b->where('u.id', $q)
                 : $b->where(fn (Builder $w) => $w->where('u.email', 'ilike', '%'.addcslashes($q, '%_\\').'%')->orWhere('u.name', 'ilike', '%'.addcslashes($q, '%_\\').'%')))
@@ -56,22 +56,22 @@ final class UserDirectory
     /** @return array<string, mixed>|null */
     public function find(string $id): ?array
     {
-        $u = DB::table('users')->where('id', $id)->first(['id', 'name', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'suspended_at', 'suspended_reason', 'created_at']);
+        $u = Catalog::table('users')->where('id', $id)->first(['id', 'name', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'suspended_at', 'suspended_reason', 'created_at']);
         if ($u === null) {
             return null;
         }
         $utc = fn (mixed $v): ?string => $v === null ? null : Carbon::parse((string) $v, 'UTC')->toIso8601String();
 
-        $workspaces = DB::table('workspaces_members as m')->join('workspaces as w', 'w.id', '=', 'm.workspace_id')
+        $workspaces = Catalog::table('workspaces_members as m')->join('workspaces as w', 'w.id', '=', 'm.workspace_id')
             ->where('m.user_id', $id)->orderBy('m.created_at')
             ->get(['w.id', 'w.name', 'w.sandbox', 'm.role'])
             ->map(fn (stdClass $w): array => ['id' => (string) $w->id, 'name' => (string) $w->name, 'role' => (string) $w->role, 'lab' => (bool) $w->sandbox])->all();
 
-        $organizations = DB::table('workspaces_organization_members as m')->join('workspaces_organizations as o', 'o.id', '=', 'm.organization_id')
+        $organizations = Catalog::table('workspaces_organization_members as m')->join('workspaces_organizations as o', 'o.id', '=', 'm.organization_id')
             ->where('m.user_id', $id)->get(['o.id', 'o.name', 'm.role'])
             ->map(fn (stdClass $o): array => ['id' => (string) $o->id, 'name' => (string) $o->name, 'role' => (string) $o->role])->all();
 
-        $sessions = DB::table('sessions')->where('user_id', $id)->orderByDesc('last_activity')->limit(10)
+        $sessions = Catalog::table('sessions')->where('user_id', $id)->orderByDesc('last_activity')->limit(10)
             ->get(['ip_address', 'user_agent', 'last_activity'])
             ->map(fn (stdClass $s): array => [
                 'device' => self::device((string) $s->user_agent),
@@ -79,7 +79,7 @@ final class UserDirectory
                 'last_active_at' => Carbon::createFromTimestamp((int) $s->last_activity)->toIso8601String(),
             ])->all();
 
-        $tokens = DB::table('personal_access_tokens')->where('tokenable_id', $id)->orderByDesc('created_at')->limit(20)
+        $tokens = Catalog::table('personal_access_tokens')->where('tokenable_id', $id)->orderByDesc('created_at')->limit(20)
             ->get(['name', 'abilities', 'last_used_at', 'expires_at', 'created_at'])
             ->map(fn (stdClass $t): array => [
                 'name' => (string) $t->name,
@@ -89,7 +89,7 @@ final class UserDirectory
                 'created_at' => $utc($t->created_at),
             ])->all();
 
-        $staff = DB::table('platform_admins')->where('user_id', $id)->whereNull('revoked_at')->value('role');
+        $staff = Catalog::table('platform_admins')->where('user_id', $id)->whereNull('revoked_at')->value('role');
         $lockKey = 'login-account:'.sha1(Str::lower((string) $u->email));
 
         return [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Authorization\PermissionGate;
 use App\Support\Http\Idempotency;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -158,14 +159,14 @@ it('F-08: tokens expire and a password reset signs out browsers too', function (
     expect(config('sanctum.expiration'))->toBeGreaterThan(0);
 
     $user = User::factory()->create(['email' => 'reset@probe.test']);
-    DB::table('sessions')->insert(['id' => 's1', 'user_id' => $user->id, 'payload' => 'x', 'last_activity' => time()]);
+    Catalog::table('sessions')->insert(['id' => 's1', 'user_id' => $user->id, 'payload' => 'x', 'last_activity' => time()]);
     $token = app('auth.password.broker')->createToken($user);
 
     $this->postJson('/v1/auth/reset-password', [
         'token' => $token, 'email' => 'reset@probe.test', 'password' => 'brand-new-pass-1', 'password_confirmation' => 'brand-new-pass-1',
     ])->assertOk();
 
-    expect(DB::table('sessions')->where('user_id', $user->id)->count())->toBe(0);
+    expect(Catalog::table('sessions')->where('user_id', $user->id)->count())->toBe(0);
 });
 
 it('F-09: one account is locked after 20 failures from any mix of addresses', function (): void {

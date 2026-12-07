@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Risk\Infrastructure\Console;
 
 use App\Http\Middleware\EnsureFeatureEnabled;
+use App\Support\Sharding\Shards;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -20,11 +21,11 @@ final class RescoreCommand extends Command
 
     protected $description = 'Score the open orders of workspaces where refusal risk is on';
 
-    public function handle(): int
+    public function handle(Shards $shards): int
     {
         /** @var list<string> $given */
         $given = array_values(array_filter((array) $this->argument('workspace'), fn (mixed $id): bool => is_string($id) && Str::isUuid($id)));
-        $ids = $given !== [] ? $given : DB::connection('owner')->table('workspaces')->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
+        $ids = $given !== [] ? $given : DB::connection($shards->catalogOwner())->table('workspaces')->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
 
         $queued = 0;
         foreach ($ids as $id) {

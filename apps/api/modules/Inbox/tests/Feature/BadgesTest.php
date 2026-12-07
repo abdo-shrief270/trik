@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -72,7 +73,7 @@ it('counts unread and assigned conversations as they change', function (): void 
 });
 
 it('shows badges for each of the user\'s workspaces in /me, and only theirs', function (): void {
-    $orgId = DB::table('workspaces')->where('id', $this->ws)->value('organization_id');
+    $orgId = Catalog::table('workspaces')->where('id', $this->ws)->value('organization_id');
     $b = app(CreateWorkspace::class)->handle('Brand B', $this->owner['user']->id, (string) $orgId);
     $c = app(CreateWorkspace::class)->handle('Brand C', $this->owner['user']->id, (string) $orgId);
     WorkspaceMember::query()->create(['workspace_id' => $b->id, 'user_id' => $this->agent['user']->id, 'role' => WorkspaceRole::Agent]);
@@ -130,14 +131,14 @@ it('keeps the counters equal to a full recount through every kind of change', fu
 
     $maintained = badgeRows($this->ws);
     // the same rebuild the nightly command runs, on the test's connection (its data is not committed)
-    app(TenantContext::class)->run($this->ws, fn () => BadgeCounts::recount($this->ws, 'pgsql'));
+    app(TenantContext::class)->run($this->ws, fn () => BadgeCounts::recount($this->ws, shardOf($this->ws)->getName()));
 
     expect($maintained)->not->toBe([])->and($maintained)->toBe(badgeRows($this->ws));
 });
 
 it('answers /me quickly for someone in 20 workspaces', function (): void {
     $user = $this->owner['user'];
-    $orgId = (string) DB::table('workspaces')->where('id', $this->ws)->value('organization_id');
+    $orgId = (string) Catalog::table('workspaces')->where('id', $this->ws)->value('organization_id');
     config(['trik.max_workspaces_per_organization' => 50]);
     foreach (range(1, 19) as $i) {
         app(CreateWorkspace::class)->handle("Brand {$i}", $user->id, $orgId);

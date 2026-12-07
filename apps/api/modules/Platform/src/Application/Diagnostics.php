@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardDirectory;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * "What happened?" for one workspace (#421), from the metadata-only definer functions: a timeline of milestones,
@@ -14,10 +15,28 @@ use Illuminate\Support\Facades\DB;
  */
 final class Diagnostics
 {
+    /** Events from catalog tables (membership, team and staff audit logs); the rest come from the workspace's shard. */
+    private const array CATALOG_KINDS = ['workspace.created', 'owner.signed_up'];
+
+    public function __construct(private readonly ShardDirectory $shards) {}
+
     /** @return list<array{at: string, kind: string, detail: array<string, mixed>}> */
     public function timeline(string $workspaceId): array
     {
-        $rows = DB::select('select at, kind, detail from admin_workspace_timeline(?)', [$workspaceId]);
+        $sql = 'select at, kind, detail from admin_workspace_timeline(?)';
+        $shard = $this->shards->connection($workspaceId);
+        $rows = $shard->select($sql, [$workspaceId]);
+        $catalog = Catalog::connection();
+        if ($shard->getName() !== $catalog->getName()) { // two databases (ADR 0015): each event from the one that has it
+            $fromCatalog = fn (\stdClass $r): bool => in_array($r->kind, self::CATALOG_KINDS, true)
+                || str_starts_with((string) $r->kind, 'team.') || str_starts_with((string) $r->kind, 'staff.');
+            $rows = [
+                ...array_filter($rows, fn (\stdClass $r): bool => ! $fromCatalog($r)),
+                ...array_filter($catalog->select($sql, [$workspaceId]), $fromCatalog),
+            ];
+            usort($rows, fn (\stdClass $a, \stdClass $b): int => strcmp((string) $b->at, (string) $a->at));
+            $rows = array_slice($rows, 0, 300);
+        }
 
         return array_values(array_map(fn (\stdClass $r): array => [
             'at' => Carbon::parse((string) $r->at)->toIso8601String(),
@@ -29,9 +48,10 @@ final class Diagnostics
     /** @return array<string, mixed> */
     public function diagnostics(string $workspaceId): array
     {
+        $db = $this->shards->connection($workspaceId); // its shard's data (ADR 0015)
         /** @var array<string, mixed> $detail */
-        $detail = json_decode((string) DB::selectOne('select admin_workspace_detail(?) as d', [$workspaceId])->d, true);
-        $json = fn (string $sql, array $args): array => (array) json_decode((string) DB::selectOne($sql, $args)->j, true);
+        $detail = json_decode((string) $db->selectOne('select admin_workspace_detail(?) as d', [$workspaceId])->d, true);
+        $json = fn (string $sql, array $args): array => (array) json_decode((string) $db->selectOne($sql, $args)->j, true);
 
         $numbers = array_map(fn (array $n): array => [
             'id' => $n['id'],

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Workspaces\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
-use Illuminate\Support\Facades\DB;
 use Modules\Workspaces\Domain\OrganizationRole;
 use Modules\Workspaces\Domain\WorkspaceRole;
 use Modules\Workspaces\Infrastructure\Models\CustomRole;
@@ -33,7 +33,7 @@ final class OrganizationTeam
 
     public function changeRole(string $orgId, string $actorId, string $targetId, OrganizationRole $role): OrganizationMember
     {
-        return DB::transaction(function () use ($orgId, $actorId, $targetId, $role): OrganizationMember {
+        return Catalog::transaction(function () use ($orgId, $actorId, $targetId, $role): OrganizationMember {
             [$actor, $target] = $this->orgMembers($orgId, $actorId, $targetId);
 
             if ($actorId === $targetId) {
@@ -57,7 +57,7 @@ final class OrganizationTeam
     /** Removes someone from the organization and from all its workspaces. Anyone may leave. */
     public function remove(string $orgId, string $actorId, string $targetId): void
     {
-        DB::transaction(function () use ($orgId, $actorId, $targetId): void {
+        Catalog::transaction(function () use ($orgId, $actorId, $targetId): void {
             [$actor, $target] = $this->orgMembers($orgId, $actorId, $targetId);
 
             if ($actorId !== $targetId) {
@@ -92,7 +92,7 @@ final class OrganizationTeam
 
     public function addToWorkspace(string $orgId, string $actorId, string $workspaceId, string $targetId, WorkspaceRole $role, ?string $customRoleId): WorkspaceMember
     {
-        return DB::transaction(function () use ($orgId, $actorId, $workspaceId, $targetId, $role, $customRoleId): WorkspaceMember {
+        return Catalog::transaction(function () use ($orgId, $actorId, $workspaceId, $targetId, $role, $customRoleId): WorkspaceMember {
             $actor = $this->orgMember($orgId, $actorId);
             $this->workspaceIn($orgId, $workspaceId);
 
@@ -120,7 +120,7 @@ final class OrganizationTeam
 
     public function changeWorkspaceRole(string $orgId, string $actorId, string $workspaceId, string $targetId, WorkspaceRole $role, ?string $customRoleId): WorkspaceMember
     {
-        return DB::transaction(function () use ($orgId, $actorId, $workspaceId, $targetId, $role, $customRoleId): WorkspaceMember {
+        return Catalog::transaction(function () use ($orgId, $actorId, $workspaceId, $targetId, $role, $customRoleId): WorkspaceMember {
             $actor = $this->orgMember($orgId, $actorId);
             $this->workspaceIn($orgId, $workspaceId);
             $member = $this->workspaceMember($workspaceId, $targetId);
@@ -148,7 +148,7 @@ final class OrganizationTeam
 
     public function removeFromWorkspace(string $orgId, string $actorId, string $workspaceId, string $targetId): void
     {
-        DB::transaction(function () use ($orgId, $actorId, $workspaceId, $targetId): void {
+        Catalog::transaction(function () use ($orgId, $actorId, $workspaceId, $targetId): void {
             $actor = $this->orgMember($orgId, $actorId);
             $this->workspaceIn($orgId, $workspaceId);
             $member = $this->workspaceMember($workspaceId, $targetId);

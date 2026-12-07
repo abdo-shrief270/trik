@@ -6,10 +6,10 @@ namespace Modules\Platform\Http\Controllers;
 
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Commerce\Application\ReplayStoreWebhooks;
@@ -61,7 +61,7 @@ final class HealthController
 
     public function replay(Request $request, string $workspace, TenantContext $tenant, PlatformAudit $audit, StaffContext $staff): JsonResponse
     {
-        if (! Str::isUuid($workspace) || ! DB::table('workspaces')->where('id', $workspace)->exists()) {
+        if (! Str::isUuid($workspace) || ! Catalog::table('workspaces')->where('id', $workspace)->exists()) {
             throw Problem::notFound();
         }
         $in = $request->validate([

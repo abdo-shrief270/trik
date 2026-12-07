@@ -19,6 +19,7 @@ import requests
 ap = argparse.ArgumentParser()
 ap.add_argument("base")
 ap.add_argument("--db", required=True, help="libpq connection string for seeding members")
+ap.add_argument("--shard-db", help="the probe workspaces' shard, for their data (ADR 0015; default: --db)")
 ap.add_argument("--shopify-secret", default="probe-shopify-secret", help="SHOPIFY_CLIENT_SECRET of the app under test")
 args = ap.parse_args()
 BASE = args.base.rstrip("/")
@@ -30,8 +31,14 @@ def check(name, ok, evidence=""):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"\n     ↳ {evidence}"))
 
 
-def sql(q):
-    return subprocess.run(["psql", args.db, "-tAc", q], capture_output=True, text=True, check=True).stdout.strip()
+def sql(q, db=None):
+    return subprocess.run(["psql", db or args.db, "-tAc", q], capture_output=True, text=True, check=True).stdout.strip()
+
+
+
+def data_sql(q):
+    """Statements on the workspaces' own data: their shard's database (the catalog's with one database)."""
+    return sql(q, args.shard_db)
 
 
 def call(method, path, token=None, ws=None, body=None, headers=None, raw=None):
@@ -143,9 +150,9 @@ check("organization powers cannot go into a workspace role", r.status_code == 42
 
 # ---------------- inbox
 CA, CB, CON, OLD = (str(uuid.uuid4()) for _ in range(4))
-sql(f"insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values "
+data_sql(f"insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values "
     f"('{CA}', '{A['ws']}', '201000000001', 'probe', now(), now()), ('{CB}', '{A['ws']}', '201000000002', 'old', now(), now())")
-sql(f"insert into inbox_conversations (id, workspace_id, contact_id, number_id, unread_count, last_message_at, last_message_direction, last_message_type, last_inbound_at, created_at, updated_at) values "
+data_sql(f"insert into inbox_conversations (id, workspace_id, contact_id, number_id, unread_count, last_message_at, last_message_direction, last_message_type, last_inbound_at, created_at, updated_at) values "
     f"('{CON}', '{A['ws']}', '{CA}', '{NA}', 1, now(), 'in', 'text', now(), now(), now()), "
     f"('{OLD}', '{A['ws']}', '{CB}', '{NA}', 1, now() - interval '2 days', 'in', 'text', now() - interval '2 days', now(), now())")
 for method, path, body in [
@@ -294,7 +301,7 @@ r = requests.get(BASE + f"/webhooks/shopify/app?shop={SHOP}&timestamp={int(time.
 check("forged app launch is refused", "shopify_error=invalid-signature" in r.headers.get("Location", ""), f"{r.status_code} {r.headers.get('Location')}")
 
 store_id = str(uuid.uuid4())
-sql(f"insert into commerce_stores (id, workspace_id, platform, shop_domain, scopes, status, backfill, created_at, updated_at) "
+data_sql(f"insert into commerce_stores (id, workspace_id, platform, shop_domain, scopes, status, backfill, created_at, updated_at) "
     f"values ('{store_id}', '{A['ws']}', 'shopify', '{SHOP}', 'read_orders', 'active', '{{}}', now(), now())")
 
 r = call("GET", "/v1/commerce/stores", B["token"], B["ws"])
@@ -329,11 +336,11 @@ check("Shopify webhook with a forged shop header is refused", r.status_code == 4
 delivery = str(uuid.uuid4())
 r1 = shopify_hook("orders/create", order, delivery=delivery)
 r2 = shopify_hook("orders/create", order, delivery=delivery)
-stored = sql(f"select count(*) || ' ' || coalesce(string_agg(distinct workspace_id::text, ','), '') from commerce_webhook_events where store_id = '{store_id}'")
+stored = data_sql(f"select count(*) || ' ' || coalesce(string_agg(distinct workspace_id::text, ','), '') from commerce_webhook_events where store_id = '{store_id}'")
 check("a signed delivery is stored once, in the store's workspace, however often it is sent",
       r1.status_code == 200 and r2.status_code == 200 and stored == f"1 {A['ws']}", f"{r1.status_code} {r2.status_code} stored={stored}")
 time.sleep(3)
-landed = sql(f"select string_agg(distinct workspace_id::text, ',') from orders_orders where source = 'shopify' and external_id = '{order['id']}'")
+landed = data_sql(f"select string_agg(distinct workspace_id::text, ',') from orders_orders where source = 'shopify' and external_id = '{order['id']}'")
 # processed only where a queue worker runs: never in another workspace
 check("the order never lands in another workspace", landed in ("", A["ws"]), f"landed in {landed}")
 
@@ -348,7 +355,7 @@ r = call("POST", "/v1/commerce/easyorders/install", A["token"], A["ws"])
 eo_url = r.json().get("data", {}).get("install_url", "") if r.status_code == 200 else ""
 check("the EasyOrders install link only points at EasyOrders", eo_url.startswith("https://app.easy-orders.net/#/install-app?"), eo_url[:80])
 eo_store = str(uuid.uuid4())
-sql(f"insert into commerce_stores (id, workspace_id, platform, shop_domain, scopes, status, backfill, settings, created_at, updated_at) "
+data_sql(f"insert into commerce_stores (id, workspace_id, platform, shop_domain, scopes, status, backfill, settings, created_at, updated_at) "
     f"values ('{eo_store}', '{A['ws']}', 'easyorders', '{uuid.uuid4()}', 'orders:read', 'active', '{{}}', '{{}}', now(), now())")
 r = call("PATCH", f"/v1/commerce/stores/{eo_store}", A["token"], A["ws"], {"settings": {"cancel_in_store": True}})
 check("a setting of another platform is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
@@ -362,7 +369,7 @@ r = call("PUT", "/v1/risk/settings", A["token"], A["ws"], {"weights": {"first_or
 check("risk weights are bounded and unknown rules refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = call("PUT", "/v1/risk/settings", B["token"], A["ws"], {"threshold": 1})
 check("a non-member cannot change another workspace's risk settings", r.status_code in (403, 404), r.status_code)
-risk_order = sql(f"select id from orders_orders where workspace_id = '{A['ws']}' limit 1")
+risk_order = data_sql(f"select id from orders_orders where workspace_id = '{A['ws']}' limit 1")
 if risk_order:
     r = call("GET", f"/v1/orders/{risk_order}/risk", B["token"], B["ws"])
     check("another workspace cannot read an order's risk (IDOR)", r.status_code == 404, r.status_code)
@@ -389,7 +396,7 @@ check("privacy webhook with a wrong signature is refused", r.status_code == 401,
 r = call("POST", "/webhooks/shopify/compliance", raw=json.dumps({"shop_domain": SHOP}), headers={"X-Shopify-Topic": "shop/redact", "X-Shopify-Shop-Domain": SHOP})
 check("privacy webhook without a signature is refused", r.status_code == 401, r.status_code)
 r = privacy_hook("customers/data_request", {"customer": {"phone": "01012345678"}, "orders_requested": [order["id"]], "data_request": {"id": 1}})
-pr = sql(f"select string_agg(workspace_id::text || ':' || id::text, ',') from compliance_requests where origin_ref = '{SHOP}'")
+pr = data_sql(f"select string_agg(workspace_id::text || ':' || id::text, ',') from compliance_requests where origin_ref = '{SHOP}'")
 check("a signed privacy request lands in the store's workspace only", r.status_code == 200 and pr.count(",") == 0 and pr.startswith(A["ws"] + ":"), f"{r.status_code} {pr}")
 PR_ID = pr.split(":")[1] if ":" in pr else str(uuid.uuid4())
 r = call("GET", f"/v1/compliance/requests/{PR_ID}/export", B["token"], B["ws"])
@@ -490,7 +497,7 @@ r = call("DELETE", f"/v1/whatsapp/numbers/{NA}", B["token"], B["ws"])
 check("another workspace cannot disconnect a number (IDOR)", r.status_code == 404, r.status_code)
 r = call("DELETE", f"/v1/whatsapp/numbers/{NA}", AGENT["token"], A["ws"])
 check("an agent cannot disconnect a number", r.status_code == 403, r.status_code)
-r = call("POST", "/v1/whatsapp/numbers", B["token"], B["ws"], {"provider": "fake", "external_id": sql(f"select external_id from whatsapp_numbers where id = '{NA}'"), "credentials": {"api_key": "k"}})
+r = call("POST", "/v1/whatsapp/numbers", B["token"], B["ws"], {"provider": "fake", "external_id": data_sql(f"select external_id from whatsapp_numbers where id = '{NA}'"), "credentials": {"api_key": "k"}})
 check("connecting another workspace's number is a clean conflict, not a takeover", r.status_code == 409 and "workspace" not in r.text.lower().replace("trik workspace", ""), f"{r.status_code} {r.text[:120]}")
 # ---------------- real-time connection tokens (#98)
 r = call("POST", "/v1/realtime/token", B["token"], A["ws"])

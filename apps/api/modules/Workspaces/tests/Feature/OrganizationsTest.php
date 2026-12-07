@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Http\Problem;
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\MissingWorkspaceContext;
 use App\Support\Tenancy\RowLevelSecurity;
 use App\Support\Tenancy\TenantContext;
@@ -94,13 +95,15 @@ it('puts new workspaces in the right organization', function (): void {
 
 describe('read-only organization context', function (): void {
     beforeEach(function (): void {
-        Schema::connection('owner')->dropIfExists('org_probe');
-        Schema::connection('owner')->create('org_probe', function ($t): void {
-            $t->id();
-            $t->foreignUuid('workspace_id');
-            $t->string('label');
-        });
-        RowLevelSecurity::enable('org_probe', connection: 'owner');
+        foreach (app(Shards::class)->ownerConnections() as $owner) { // every database: the workspaces may be on a shard
+            Schema::connection($owner)->dropIfExists('org_probe');
+            Schema::connection($owner)->create('org_probe', function ($t): void {
+                $t->id();
+                $t->foreignUuid('workspace_id');
+                $t->string('label');
+            });
+            RowLevelSecurity::enable('org_probe', connection: $owner);
+        }
 
         $this->owner = User::factory()->create();
         $this->a = app(CreateWorkspace::class)->forUser('A', $this->owner->id);
@@ -114,9 +117,16 @@ describe('read-only organization context', function (): void {
 
     afterEach(function (): void {
         app(TenantContext::class)->forget();
-        DB::rollBack();
-        Schema::connection('owner')->dropIfExists('org_probe');
-        DB::beginTransaction();
+        $shards = app(Shards::class);
+        foreach ($shards->appConnections() as $c) {
+            DB::connection($c)->rollBack();
+        }
+        foreach ($shards->ownerConnections() as $owner) {
+            Schema::connection($owner)->dropIfExists('org_probe');
+        }
+        foreach ($shards->appConnections() as $c) {
+            DB::connection($c)->beginTransaction();
+        }
     });
 
     it('reads the viewer\'s workspaces of that organization, nothing else', function (): void {

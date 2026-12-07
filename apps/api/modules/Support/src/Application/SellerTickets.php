@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\Support\Application;
 
 use App\Support\Http\Problem;
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Str;
 use Modules\Support\Domain\TicketStatus;
 use stdClass;
@@ -23,8 +23,8 @@ final class SellerTickets
     public function open(string $userId, ?string $workspaceId, string $subject, string $body, array $context): array
     {
         $id = (string) Str::uuid7();
-        DB::transaction(function () use ($id, $userId, $workspaceId, $subject, $body, $context): void {
-            DB::table('support_tickets')->insert([
+        Catalog::transaction(function () use ($id, $userId, $workspaceId, $subject, $body, $context): void {
+            Catalog::table('support_tickets')->insert([
                 'id' => $id, 'requester_id' => $userId, 'workspace_id' => $workspaceId, 'channel' => 'app',
                 'subject' => trim($subject), 'context' => json_encode($context), 'last_seller_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -37,7 +37,7 @@ final class SellerTickets
     /** @return list<array<string, mixed>> newest first */
     public function mine(string $userId): array
     {
-        return array_values(DB::table('support_tickets')->where('requester_id', $userId)->orderByDesc('updated_at')->limit(50)->get()
+        return array_values(Catalog::table('support_tickets')->where('requester_id', $userId)->orderByDesc('updated_at')->limit(50)->get()
             ->map(fn (stdClass $t): array => TicketPresenter::ticket($t))->all());
     }
 
@@ -56,9 +56,9 @@ final class SellerTickets
         if ($t->status === TicketStatus::Closed->value) {
             throw Problem::make(409, 'ticket-closed', 'This request is closed. Open a new one.');
         }
-        DB::transaction(function () use ($t, $userId, $body): void {
+        Catalog::transaction(function () use ($t, $userId, $body): void {
             $this->event((string) $t->id, 'message', 'seller', $userId, $body);
-            DB::table('support_tickets')->where('id', $t->id)->update([
+            Catalog::table('support_tickets')->where('id', $t->id)->update([
                 'status' => $t->status === TicketStatus::New->value ? 'new' : 'open', 'last_seller_at' => now(), 'solved_at' => null, 'updated_at' => now(),
             ]);
         });
@@ -68,13 +68,13 @@ final class SellerTickets
 
     private function own(string $userId, string $id): stdClass
     {
-        return DB::table('support_tickets')->where('id', $id)->where('requester_id', $userId)->first() ?? throw Problem::notFound();
+        return Catalog::table('support_tickets')->where('id', $id)->where('requester_id', $userId)->first() ?? throw Problem::notFound();
     }
 
     /** @param array<string, mixed> $data */
     private function event(string $ticketId, string $kind, string $authorType, ?string $authorId, ?string $body, array $data = []): void
     {
-        DB::table('support_ticket_events')->insert([
+        Catalog::table('support_ticket_events')->insert([
             'id' => (string) Str::uuid7(), 'ticket_id' => $ticketId, 'kind' => $kind, 'author_type' => $authorType,
             'author_id' => $authorId, 'body' => $body !== null ? trim($body) : null, 'data' => json_encode($data), 'created_at' => now(),
         ]);

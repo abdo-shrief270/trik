@@ -6,10 +6,10 @@ namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Maintenance\Maintenance;
+use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
 
@@ -36,12 +36,12 @@ final class Announcements
             throw Problem::invalid(['ends_at' => ['The end must be after the start.']]);
         }
         $ids = isset($in['workspace_ids']) && $in['workspace_ids'] !== [] ? array_values(array_unique($in['workspace_ids'])) : null;
-        if ($ids !== null && DB::table('workspaces')->whereIn('id', $ids)->count() !== count($ids)) {
+        if ($ids !== null && Catalog::table('workspaces')->whereIn('id', $ids)->count() !== count($ids)) {
             throw Problem::invalid(['workspace_ids' => ['One of these workspaces does not exist.']]);
         }
 
         $id = (string) Str::uuid7();
-        DB::table('platform_announcements')->insert([
+        Catalog::table('platform_announcements')->insert([
             'id' => $id, 'tone' => $in['tone'], 'body_ar' => trim($in['body_ar']), 'body_en' => trim($in['body_en']),
             'workspace_ids' => $ids !== null ? json_encode($ids) : null, 'starts_at' => $starts, 'ends_at' => $ends,
             'created_by' => (string) $this->staff->email(),
@@ -55,7 +55,7 @@ final class Announcements
     /** @return array<string, mixed> Ends it now (or cancels one that hasn't started). */
     public function end(string $id, string $reason): array
     {
-        $a = DB::table('platform_announcements')->where('id', $id)->first() ?? throw Problem::notFound();
+        $a = Catalog::table('platform_announcements')->where('id', $id)->first() ?? throw Problem::notFound();
         if ($a->ends_at !== null && Carbon::parse((string) $a->ends_at)->isPast()) {
             throw Problem::make(409, 'announcement-ended', 'This announcement has already ended.');
         }
@@ -63,7 +63,7 @@ final class Announcements
         if (Carbon::parse((string) $a->starts_at)->isFuture()) {
             $values['starts_at'] = now()->subSecond(); // cancelled before it started: it never shows
         }
-        DB::table('platform_announcements')->where('id', $id)->update($values);
+        Catalog::table('platform_announcements')->where('id', $id)->update($values);
         $this->audit->record('announcement.ended', (string) $this->staff->email(), ['announcement', $id], null, null, $reason);
 
         return $this->find($id);
@@ -73,7 +73,7 @@ final class Announcements
     public function list(int $perPage, ?Cursor $cursor): CursorPaginator
     {
         /** @var CursorPaginator<int, stdClass> $page */
-        $page = DB::table('platform_announcements')->orderByDesc('starts_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
+        $page = Catalog::table('platform_announcements')->orderByDesc('starts_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
 
         return $page;
     }
@@ -98,8 +98,8 @@ final class Announcements
      */
     public function forUser(string $userId): array
     {
-        $mine = DB::table('workspaces_members')->where('user_id', $userId)->pluck('workspace_id')->map(fn ($id): string => (string) $id)->all();
-        $rows = DB::table('platform_announcements')->where('starts_at', '<=', now())
+        $mine = Catalog::table('workspaces_members')->where('user_id', $userId)->pluck('workspace_id')->map(fn ($id): string => (string) $id)->all();
+        $rows = Catalog::table('platform_announcements')->where('starts_at', '<=', now())
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
             ->where(function ($q) use ($mine): void {
                 $q->whereNull('workspace_ids');
@@ -128,7 +128,7 @@ final class Announcements
     /** @return array{enabled: bool, message_ar: string|null, message_en: string|null, since: string|null, changed_by: string|null} */
     public function maintenance(): array
     {
-        $row = DB::table('platform_maintenance')->where('id', 1)->first();
+        $row = Catalog::table('platform_maintenance')->where('id', 1)->first();
 
         return [...Maintenance::state(), 'changed_by' => isset($row->changed_by) ? (string) $row->changed_by : null];
     }
@@ -136,7 +136,7 @@ final class Announcements
     /** @return array{enabled: bool, message_ar: string|null, message_en: string|null, since: string|null, changed_by: string|null} */
     public function setMaintenance(bool $enabled, ?string $messageAr, ?string $messageEn, string $reason): array
     {
-        DB::table('platform_maintenance')->updateOrInsert(['id' => 1], [
+        Catalog::table('platform_maintenance')->updateOrInsert(['id' => 1], [
             'enabled' => $enabled, 'message_ar' => $enabled ? $messageAr : null, 'message_en' => $enabled ? $messageEn : null,
             'changed_by' => (string) $this->staff->email(), 'changed_at' => now(),
         ]);
@@ -149,7 +149,7 @@ final class Announcements
     /** @return array<string, mixed> */
     private function find(string $id): array
     {
-        return $this->present(DB::table('platform_announcements')->where('id', $id)->first() ?? throw Problem::notFound());
+        return $this->present(Catalog::table('platform_announcements')->where('id', $id)->first() ?? throw Problem::notFound());
     }
 
     private static function status(stdClass $a): string

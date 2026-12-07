@@ -96,6 +96,17 @@ final class Shards
     }
 
     /**
+     * The shards' owner connections, each database once: where system work across workspaces runs (sweeps, ticks,
+     * partitions). One database: ['owner'].
+     *
+     * @return list<string>
+     */
+    public function shardOwners(): array
+    {
+        return array_values(array_unique(array_map($this->owner(...), $this->ids())));
+    }
+
+    /**
      * Runs the callback on each shard's owner connection: system work across workspaces (ids only). Once per
      * database: shards that share one (a misconfiguration, or shard 1 and the catalog) are visited once.
      *

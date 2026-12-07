@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Modules\Identity\Application\TwoFactor;
 use Modules\Identity\Domain\Totp;
 use Modules\Identity\Infrastructure\Models\User;
@@ -53,7 +53,7 @@ it('sets up with the password, turns on only with a code, and keeps the secret e
     expect($codes)->toHaveCount(TwoFactor::RECOVERY_CODES)->each->toMatch('/^[a-z2-9]{5}-[a-z2-9]{5}$/');
     inboxAs($u['headers'])->getJson('/v1/auth/me')->assertOk()->assertJsonPath('user.two_factor', true)->assertJsonMissingPath('user.two_factor_secret');
 
-    $raw = DB::table('users')->where('id', $u['user']->id)->first(['two_factor_secret', 'two_factor_recovery_codes']);
+    $raw = Catalog::table('users')->where('id', $u['user']->id)->first(['two_factor_secret', 'two_factor_recovery_codes']);
     expect($raw->two_factor_secret)->not->toContain($secret)
         ->and((string) $raw->two_factor_recovery_codes)->not->toContain($codes[0]);
 });

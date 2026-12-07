@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
@@ -171,7 +172,7 @@ it('keeps audit logs append-only for the app', function (): void {
 });
 
 it('keeps workspace audit logs inside their workspace', function (): void {
-    $count = app(TenantContext::class)->run($this->b->id, fn () => DB::table('workspaces_audit_events')->where('workspace_id', $this->a->id)->count());
+    $count = app(TenantContext::class)->run($this->b->id, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->a->id)->count());
     expect($count)->toBe(0);
 });
 

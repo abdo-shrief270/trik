@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -44,7 +44,7 @@ describe('sellers contact support (D1)', function (): void {
         $t = openTicket($this->seller)->assertCreated()->json('data');
         expect($t)->toMatchArray(['status' => 'new', 'channel' => 'app', 'workspace_id' => $this->seller['workspace']])
             ->and($t['events'])->toHaveCount(1)->and($t['events'][0]['author_type'])->toBe('seller');
-        $ctx = json_decode((string) DB::table('support_tickets')->where('id', $t['id'])->value('context'), true);
+        $ctx = json_decode((string) Catalog::table('support_tickets')->where('id', $t['id'])->value('context'), true);
         expect($ctx)->toMatchArray(['route' => '/confirmations', 'problem_code' => 'send-failed', 'request_id' => '01J9ZK3Q7R'])->toHaveKey('user_agent');
 
         seller($this->seller)->getJson('/v1/support/tickets')->assertOk()->assertJsonPath('data.0.id', $t['id']);
@@ -90,7 +90,7 @@ describe('the desk (D1, D2)', function (): void {
         seller($this->seller)->postJson("/v1/support/tickets/{$id}/messages", ['body' => 'رجعت تاني'])->assertOk()->assertJsonPath('data.status', 'open');
         paAs($this->agent)->patchJson("/v1/admin/desk/tickets/{$id}", ['status' => 'closed'])->assertOk();
         seller($this->seller)->postJson("/v1/support/tickets/{$id}/messages", ['body' => 'again'])->assertStatus(409)->assertJsonPath('code', 'ticket-closed');
-        expect(DB::table('platform_audit_events')->where('action', 'ticket.updated')->count())->toBe(2);
+        expect(Catalog::table('platform_audit_events')->where('action', 'ticket.updated')->count())->toBe(2);
     });
 
     it('shows the seller panel with account metadata, and finds tickets by number or email', function (): void {

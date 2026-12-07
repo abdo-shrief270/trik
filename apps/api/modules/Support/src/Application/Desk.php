@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Support\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -39,7 +39,7 @@ final class Desk
     {
         $me = (string) $this->staff->userId();
         /** @var CursorPaginator<int, stdClass> $page */
-        $page = DB::table('support_tickets as t')->join('users as u', 'u.id', '=', 't.requester_id')->leftJoin('workspaces as w', 'w.id', '=', 't.workspace_id')
+        $page = Catalog::table('support_tickets as t')->join('users as u', 'u.id', '=', 't.requester_id')->leftJoin('workspaces as w', 'w.id', '=', 't.workspace_id')
             ->leftJoin('users as a', 'a.id', '=', 't.assignee_id')
             ->select('t.*', 'u.name as requester_name', 'u.email as requester_email', 'w.name as workspace_name', 'a.name as assignee_name')
             ->when($view === 'mine', fn ($w) => $w->where('t.assignee_id', $me)->whereIn('t.status', TicketStatus::activeValues()))
@@ -60,7 +60,7 @@ final class Desk
     /** @return array{mine: int, unassigned: int, open: int} for the navigation */
     public function counts(): array
     {
-        $active = DB::table('support_tickets')->whereIn('status', TicketStatus::activeValues());
+        $active = Catalog::table('support_tickets')->whereIn('status', TicketStatus::activeValues());
 
         return [
             'mine' => (clone $active)->where('assignee_id', $this->staff->userId())->count(),
@@ -104,16 +104,16 @@ final class Desk
         if ($t->status === TicketStatus::Closed->value && ! $internal) {
             throw Problem::make(409, 'ticket-closed', 'This ticket is closed.');
         }
-        DB::transaction(function () use ($t, $body, $internal): void {
+        Catalog::transaction(function () use ($t, $body, $internal): void {
             $this->event((string) $t->id, $internal ? 'note' : 'message', $body);
             if (! $internal) {
-                DB::table('support_tickets')->where('id', $t->id)->update([
+                Catalog::table('support_tickets')->where('id', $t->id)->update([
                     'status' => in_array($t->status, ['solved', 'closed'], true) ? $t->status : 'waiting',
                     'first_response_at' => $t->first_response_at ?? now(),
                     'assignee_id' => $t->assignee_id ?? $this->staff->userId(), // whoever answers first takes it
                     'updated_at' => now(),
                 ]);
-                Notification::route('mail', (string) DB::table('users')->where('id', $t->requester_id)->value('email'))
+                Notification::route('mail', (string) Catalog::table('users')->where('id', $t->requester_id)->value('email'))
                     ->notify(new TicketReplied((string) $t->id, (int) $t->number, (string) $t->subject));
             }
         });
@@ -140,7 +140,7 @@ final class Desk
                 throw Problem::invalid(['assignee_id' => ['Not a staff member who answers tickets.']]);
             }
         }
-        DB::transaction(function () use ($t, $in): void {
+        Catalog::transaction(function () use ($t, $in): void {
             $changes = ['updated_at' => now()];
             foreach (['status', 'priority', 'reason'] as $k) {
                 if (array_key_exists($k, $in) && $in[$k] !== $t->{$k}) {
@@ -155,7 +155,7 @@ final class Desk
             if (($changes['status'] ?? null) === 'solved') {
                 $changes['solved_at'] = now();
             }
-            DB::table('support_tickets')->where('id', $t->id)->update($changes);
+            Catalog::table('support_tickets')->where('id', $t->id)->update($changes);
         });
         $this->audit->record('ticket.updated', (string) $this->staff->email(), ['support_ticket', $id], $t->workspace_id !== null ? (string) $t->workspace_id : null, null, null, $in);
 
@@ -172,9 +172,9 @@ final class Desk
     /** @return array<string, mixed> account metadata next to the conversation (D2): never customers' data */
     private function seller(stdClass $t): array
     {
-        $u = DB::table('users')->where('id', $t->requester_id)->first(['id', 'name', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'suspended_at', 'created_at']);
-        $w = $t->workspace_id !== null ? DB::table('workspaces')->where('id', $t->workspace_id)->first(['id', 'name', 'sandbox', 'suspended_at']) : null;
-        $role = $w !== null ? DB::table('workspaces_members')->where('workspace_id', $w->id)->where('user_id', $t->requester_id)->value('role') : null;
+        $u = Catalog::table('users')->where('id', $t->requester_id)->first(['id', 'name', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'suspended_at', 'created_at']);
+        $w = $t->workspace_id !== null ? Catalog::table('workspaces')->where('id', $t->workspace_id)->first(['id', 'name', 'sandbox', 'suspended_at']) : null;
+        $role = $w !== null ? Catalog::table('workspaces_members')->where('workspace_id', $w->id)->where('user_id', $t->requester_id)->value('role') : null;
 
         return [
             'user' => $u === null ? null : [
@@ -187,13 +187,13 @@ final class Desk
                 'role' => $role !== null ? (string) $role : null,
                 'support_access' => $this->supportAccess->forStaff((string) $w->id)['active'],
             ],
-            'tickets' => DB::table('support_tickets')->where('requester_id', $t->requester_id)->count(),
+            'tickets' => Catalog::table('support_tickets')->where('requester_id', $t->requester_id)->count(),
         ];
     }
 
     private function ticket(string $id): stdClass
     {
-        $t = DB::table('support_tickets as t')->join('users as u', 'u.id', '=', 't.requester_id')->leftJoin('workspaces as w', 'w.id', '=', 't.workspace_id')
+        $t = Catalog::table('support_tickets as t')->join('users as u', 'u.id', '=', 't.requester_id')->leftJoin('workspaces as w', 'w.id', '=', 't.workspace_id')
             ->leftJoin('users as a', 'a.id', '=', 't.assignee_id')->where('t.id', $id)
             ->first(['t.*', 'u.name as requester_name', 'u.email as requester_email', 'w.name as workspace_name', 'a.name as assignee_name']);
 
@@ -203,7 +203,7 @@ final class Desk
     /** @param array<string, mixed> $data */
     private function event(string $ticketId, string $kind, ?string $body, array $data = []): void
     {
-        DB::table('support_ticket_events')->insert([
+        Catalog::table('support_ticket_events')->insert([
             'id' => (string) Str::uuid7(), 'ticket_id' => $ticketId, 'kind' => $kind, 'author_type' => 'staff',
             'author_id' => $this->staff->userId(), 'body' => $body !== null ? trim($body) : null, 'data' => json_encode($data), 'created_at' => now(),
         ]);

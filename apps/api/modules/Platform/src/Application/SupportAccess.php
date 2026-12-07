@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,7 @@ final class SupportAccess
     /** @return array{active: array<string, mixed>|null, history: list<array<string, mixed>>} Inside the workspace. */
     public function forSeller(string $workspaceId): array
     {
-        $rows = DB::table('support_access_grants as g')->leftJoin('users as u', 'u.id', '=', 'g.granted_by')
+        $rows = Catalog::table('support_access_grants as g')->leftJoin('users as u', 'u.id', '=', 'g.granted_by')
             ->where('g.workspace_id', $workspaceId)->orderByDesc('g.created_at')->orderByDesc('g.id')->limit(10)
             ->get(['g.id', 'g.mode', 'g.expires_at', 'g.revoked_at', 'g.created_at', 'u.name as granted_by_name']);
 
@@ -52,17 +53,17 @@ final class SupportAccess
      */
     public function grant(string $workspaceId, string $userId, string $mode, string $duration, ?string $token): array
     {
-        return DB::transaction(function () use ($workspaceId, $userId, $mode, $duration, $token): array {
+        return Catalog::transaction(function () use ($workspaceId, $userId, $mode, $duration, $token): array {
             $request = $token !== null ? $this->openRequest($workspaceId, $token) : null;
             $this->closeOpen($workspaceId, $userId);
             $id = (string) Str::uuid7();
             $expires = now()->addHours(self::DURATIONS[$duration]);
-            DB::table('support_access_grants')->insert([
+            Catalog::table('support_access_grants')->insert([
                 'id' => $id, 'workspace_id' => $workspaceId, 'mode' => $mode, 'granted_by' => $userId,
                 'request_id' => $request?->id, 'expires_at' => $expires, 'created_at' => now(),
             ]);
             if ($request !== null) {
-                DB::table('support_access_requests')->where('id', $request->id)->update(['used_at' => now()]);
+                Catalog::table('support_access_requests')->where('id', $request->id)->update(['used_at' => now()]);
             }
             $this->audit->workspace($workspaceId, 'support_access.granted', $userId, data: [
                 'mode' => $mode, 'duration' => $duration, 'expires_at' => $expires->toIso8601String(), 'request' => $request !== null,
@@ -75,7 +76,7 @@ final class SupportAccess
     /** @return array<string, mixed> */
     public function revoke(string $workspaceId, string $userId): array
     {
-        return DB::transaction(function () use ($workspaceId, $userId): array {
+        return Catalog::transaction(function () use ($workspaceId, $userId): array {
             if ($this->closeOpen($workspaceId, $userId, onlyActive: true) === 0) {
                 throw Problem::make(409, 'no-support-access', 'Trik support has no access to this workspace.');
             }
@@ -112,7 +113,7 @@ final class SupportAccess
         $expires = now()->addHours(self::REQUEST_HOURS);
         $name = $this->staffName();
         $this->tenant->run($workspaceId, function () use ($workspaceId, $token, $mode, $duration, $message, $expires, $name): void {
-            DB::table('support_access_requests')->insert([
+            Catalog::table('support_access_requests')->insert([
                 'id' => (string) Str::uuid7(), 'workspace_id' => $workspaceId, 'token_hash' => hash('sha256', $token), 'mode' => $mode,
                 'duration' => $duration, 'message' => $message !== null ? mb_substr(trim($message), 0, 300) : null,
                 'requested_by' => $this->staff->userId(), 'requested_by_name' => $name, 'expires_at' => $expires, 'created_at' => now(),
@@ -136,7 +137,7 @@ final class SupportAccess
     {
         return $this->tenant->run($workspaceId, function () use ($workspaceId): array {
             $active = $this->forSeller($workspaceId)['active'];
-            $pending = DB::table('support_access_requests')->where('workspace_id', $workspaceId)->whereNull('used_at')
+            $pending = Catalog::table('support_access_requests')->where('workspace_id', $workspaceId)->whereNull('used_at')
                 ->where('expires_at', '>', now())->orderByDesc('created_at')->orderByDesc('id')->first(['mode', 'duration', 'expires_at', 'requested_by_name']);
 
             return [
@@ -149,7 +150,7 @@ final class SupportAccess
 
     private function openRequest(string $workspaceId, string $token): stdClass
     {
-        $r = DB::table('support_access_requests')->where('workspace_id', $workspaceId)->where('token_hash', hash('sha256', $token))->first();
+        $r = Catalog::table('support_access_requests')->where('workspace_id', $workspaceId)->where('token_hash', hash('sha256', $token))->first();
         if ($r === null || $r->used_at !== null || Carbon::parse((string) $r->expires_at)->isPast()) {
             throw Problem::make(410, 'support-request-expired', 'This request has expired or was already answered. Ask Trik support for a new link.');
         }
@@ -160,7 +161,7 @@ final class SupportAccess
     /** Closes the open grant (an expired one at its expiry). Returns how many were still active. */
     private function closeOpen(string $workspaceId, string $userId, bool $onlyActive = false): int
     {
-        $q = DB::table('support_access_grants')->where('workspace_id', $workspaceId)->whereNull('revoked_at');
+        $q = Catalog::table('support_access_grants')->where('workspace_id', $workspaceId)->whereNull('revoked_at');
         $active = (clone $q)->where('expires_at', '>', now())->count();
         if (! $onlyActive || $active > 0) {
             $q->update(['revoked_at' => DB::raw('least(now(), expires_at)'), 'revoked_by' => $userId]);
@@ -171,7 +172,7 @@ final class SupportAccess
 
     private function staffName(): string
     {
-        $name = (string) (DB::table('users')->where('id', $this->staff->userId())->value('name') ?? '');
+        $name = (string) (Catalog::table('users')->where('id', $this->staff->userId())->value('name') ?? '');
         $first = trim(explode(' ', trim($name))[0] ?? '');
 
         return $first !== '' ? mb_substr($first, 0, 60) : 'Trik support';

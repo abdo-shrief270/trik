@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\ShardConnections;
 use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Artisan;
@@ -95,6 +97,14 @@ function teammate(string $workspace, WorkspaceRole $role): array
 }
 
 /** Runs the callback inside a workspace. */
+/** The workspace's database connection (its shard's app connection; the only one with one database). */
+function shardOf(string $ws): Connection
+{
+    $shards = app(Shards::class);
+
+    return DB::connection($shards->app(app(ShardDirectory::class)->of($ws)));
+}
+
 function inWs(string $ws, callable $fn): mixed
 {
     return app(TenantContext::class)->run($ws, $fn);
@@ -125,11 +135,15 @@ function hasRealReplica(): bool
 /**
  * Turns on a second shard for the current test (ADR 0015): a second database on the test server (`<db>_shard2`),
  * created and migrated once per run. Shard 1 stays the catalog's database. Its writes are committed: clean them up,
- * and call leaveSecondShard() afterwards.
+ * and call leaveSecondShard() afterwards. When the whole suite runs on two shards, returns the configured shard 2
+ * (its writes then roll back with the test).
  */
 function useSecondShard(): Connection
 {
     static $ready = false;
+    if (secondShardIsConfigured()) {
+        return DB::connection('shard_2'); // the two-shard suite: it is on already, inside the test's transaction
+    }
     $app = config('database.connections.pgsql');
     $owner = config('database.connections.owner');
     $database = $app['database'].'_shard2';
@@ -156,8 +170,17 @@ function useSecondShard(): Connection
     return DB::connection('shard_2');
 }
 
+/** True when the whole suite runs on two shards (TRIK_SHARDS=1,2 and DB_SHARD_2_DATABASE: the CI two-shard job). */
+function secondShardIsConfigured(): bool
+{
+    return (ShardConnections::map(fn (string $key): mixed => env($key))[2]['app'] ?? null) === 'shard_2';
+}
+
 function leaveSecondShard(): void
 {
+    if (secondShardIsConfigured()) {
+        return;
+    }
     config(['shards.shards' => [1 => ['app' => 'pgsql', 'owner' => 'owner']]]);
     DB::setDefaultConnection('pgsql');
     DB::purge('shard_2');

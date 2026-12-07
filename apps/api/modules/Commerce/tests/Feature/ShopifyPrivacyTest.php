@@ -32,7 +32,7 @@ function twoShopifyOrders(): void
 
 function auditActions(string $ws): array
 {
-    return inWs($ws, fn () => DB::table('workspaces_audit_events')->where('action', 'like', 'compliance.%')->orderBy('created_at')->pluck('action')->all());
+    return inWs($ws, fn () => DB::connection('pgsql')->table('workspaces_audit_events')->where('action', 'like', 'compliance.%')->orderBy('created_at')->pluck('action')->all());
 }
 
 beforeEach(function (): void {

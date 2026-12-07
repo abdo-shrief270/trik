@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Identity\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -58,7 +58,7 @@ final class TwoFactor
      */
     public function confirm(User $user, string $code): array
     {
-        return DB::transaction(function () use ($user, $code): array {
+        return Catalog::transaction(function () use ($user, $code): array {
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             if ($user->two_factor_confirmed_at !== null) {
@@ -159,7 +159,7 @@ final class TwoFactor
             return false;
         }
 
-        return DB::transaction(function () use ($user, $code): bool {
+        return Catalog::transaction(function () use ($user, $code): bool {
             $fresh = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             return $this->limited($fresh, function () use ($fresh, $code): bool {
@@ -177,7 +177,7 @@ final class TwoFactor
     /** A code from the app, or an unused recovery code (which is then spent). */
     private function verify(User $user, string $code): bool
     {
-        return DB::transaction(function () use ($user, $code): bool {
+        return Catalog::transaction(function () use ($user, $code): bool {
             $fresh = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             return $this->limited($fresh, function () use ($fresh, $code): bool {

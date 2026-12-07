@@ -71,8 +71,8 @@ workspaces.
 
 | Database | Holds | Why |
 |---|---|---|
-| **Catalog** (one cluster) | users, tokens, sessions; organizations and their members and audit; workspaces, **members, roles, invitations, features**; the **shard directory**; **routing indexes** (WhatsApp number → workspace, store → workspace); HQ and support (admins, notes, announcements, maintenance, status, tickets, access grants, deletions, the Lab); queue and cache tables | Needed before a workspace is known (sign-in, permissions, webhook routing), or by staff across all workspaces |
-| **Shards** (1…N clusters) | everything else with `workspace_id`: contacts, orders, inbox, WhatsApp messages and webhooks, broadcasts, commerce, confirmation, risk, analytics, compliance, the workspace audit log; plus a **local copy of each of its workspaces' rows** (id, organization, suspended, sandbox) | The data that grows with customers |
+| **Catalog** (one cluster) | users, tokens, sessions; organizations and their members and audit; workspaces, **members, roles, invitations, features**, the workspace and organization audit logs; the **shard directory**; HQ and support (admins, notes, announcements, maintenance, status, tickets, access grants, deletions, the Lab); queue and cache tables | Needed before a workspace is known (sign-in, permissions, webhook routing), or by staff across all workspaces |
+| **Shards** (1…N clusters) | everything else with `workspace_id`: contacts, orders, inbox, WhatsApp messages and webhooks, broadcasts, commerce, confirmation, risk, analytics, compliance; plus a **copy of each of its workspaces' rows and their organizations'** (the whole row) | The data that grows with customers |
 
 - **The shard directory** (`workspaces.shard` in the catalog, cached in Redis and per process) says where a workspace
   lives. **All workspaces of one organization live on the same shard**, so organization views (`runReadOnly`, ADR 0012)
@@ -83,20 +83,31 @@ workspaces.
 - **Rejected: Citus.** Its workers would not see our session-level tenant settings (it propagates only `SET LOCAL`
   inside transactions), and its support for new PostgreSQL majors lags. Rejected too: one database per workspace (too
   many connections and migrations to run).
+- **Webhooks find their shard by asking:** a WhatsApp number or a store is found through the same narrow `SECURITY
+  DEFINER` functions, asked of each shard in turn (`ShardRouter`); the shard that answered is remembered per process
+  (a number or store never changes shard), so a known key costs one query. An unknown key costs one indexed lookup per
+  shard, which is fine for a handful; with many shards, a routing index in the catalog replaces the scan.
 - **Single-database mode stays the default:** the catalog and shard 1 can be the same database (today's production). A
   new shard is a configuration entry; new workspaces are placed on the shard with the most room; moving a workspace is a
   copy, a check and a directory switch (a later tool).
 
 **Rules that keep sharding correct:**
-- **No transaction spans the catalog and a shard.** Where one operation writes both (creating a workspace, deleting
-  one), the steps are ordered so a failure leaves nothing visible and is retried: for example, the shard's copy of the
-  workspace is written first, the catalog row (which makes it reachable) last.
-- **Shard tables don't reference `users` by foreign key** (3 columns today, all `on delete set null`). Deleting a user
-  runs the same "set null" on every shard.
-- **Work across workspaces runs per shard:** the 13 `owner`-connection jobs and commands loop over shards (each shard has
-  its owner connection), and HQ's functions run on every shard and their results are merged in PHP.
-- **Architecture tests enforce** that no tenant code uses the catalog's tables directly, that no tenant table references
-  `users`, and that system work goes through the shard loop.
+- **No transaction spans the catalog and a shard.** Writes to `workspaces` and `workspaces_organizations` happen in the
+  catalog, and `ShardMirror` copies the row to the workspace's shard right after, inside the catalog's transaction: if
+  the copy fails, the catalog's write rolls back. If the catalog rolls back after the copy, an unreachable copy is left
+  on the shard, which nothing reads; its slug is renamed (never deleted) when a new workspace needs it. Deleting a
+  workspace deletes its copy, and its data on the shard with it (foreign keys cascade).
+- **Shard tables reference only shard tables and the copies** (`workspaces`, `workspaces_organizations`). The three
+  `users` foreign keys (`on delete set null`) are dropped; the columns keep the id. Nothing deletes users today; when
+  something does, it clears them on every shard.
+- **Catalog tables are reached through the catalog:** catalog models `use OnCatalog`, and query-builder code uses
+  `Catalog::table()` / `Catalog::transaction()`: `DB::table()` follows the active workspace to its shard.
+- **Work across workspaces runs per shard:** the sweeps, the confirmation tick, badge recounts, compliance pruning,
+  partitions and reports loop over `Shards::shardOwners()`; HQ's functions run on the workspace's shard, or on every
+  shard with their results merged in PHP (the overview, the status signals, the webhook backlog).
+- **Tests enforce it:** every table has exactly one home, models agree with their table's home, no foreign key leaves
+  its database, and no code reaches a catalog table through `DB::table()` (`ShardHomesTest`); `TwoShardsTest` runs
+  against a real second database; CI runs the whole suite and the probes with two shards.
 
 ### 3. Many API servers behind load balancers
 

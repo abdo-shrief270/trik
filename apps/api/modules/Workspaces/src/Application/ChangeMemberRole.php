@@ -7,7 +7,7 @@ namespace Modules\Workspaces\Application;
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\Problem;
-use Illuminate\Support\Facades\DB;
+use App\Support\Sharding\Catalog;
 use Modules\Workspaces\Domain\WorkspaceRole;
 use Modules\Workspaces\Infrastructure\Models\CustomRole;
 use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
@@ -30,7 +30,7 @@ final class ChangeMemberRole
 
     public function handle(string $workspaceId, string $actorId, string $targetId, WorkspaceRole $role, ?string $customRoleId = null): WorkspaceMember
     {
-        return DB::transaction(function () use ($workspaceId, $actorId, $targetId, $role, $customRoleId): WorkspaceMember {
+        return Catalog::transaction(function () use ($workspaceId, $actorId, $targetId, $role, $customRoleId): WorkspaceMember {
             [$actor, $target] = $this->members($workspaceId, $actorId, $targetId);
 
             if ($actorId === $targetId) {
@@ -78,7 +78,7 @@ final class ChangeMemberRole
 
     public function remove(string $workspaceId, string $actorId, string $targetId): void
     {
-        DB::transaction(function () use ($workspaceId, $actorId, $targetId): void {
+        Catalog::transaction(function () use ($workspaceId, $actorId, $targetId): void {
             [$actor, $target] = $this->members($workspaceId, $actorId, $targetId);
 
             if ($target->role === WorkspaceRole::Owner && $actorId !== $targetId && $actor->role !== WorkspaceRole::Owner) {

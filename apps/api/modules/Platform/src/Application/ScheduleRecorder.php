@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\Event;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -50,7 +50,7 @@ final class ScheduleRecorder
     private function write(Event $task, array $values): void
     {
         try {
-            DB::table('platform_schedule_runs')->upsert([[
+            Catalog::table('platform_schedule_runs')->upsert([[
                 'task' => self::name($task), 'expression' => $task->expression,
                 'next_due_at' => $task->nextRunDate()->toDateTimeString(), 'updated_at' => now(), ...$values,
             ]], ['task'], ['expression', 'next_due_at', 'updated_at', ...array_keys($values)]);

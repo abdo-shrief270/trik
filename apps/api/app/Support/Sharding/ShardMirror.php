@@ -17,6 +17,9 @@ use Illuminate\Database\DatabaseManager;
  * unreachable copy is left on the shard, which nothing reads. Deleting a workspace's copy deletes its data on the
  * shard (foreign keys cascade).
  *
+ * Writes through the shard's app connection: neither table has row-level security, and cascades run as the tables'
+ * owner. So in tests the copies are part of the test's transaction on that shard, and roll back with it.
+ *
  * One database (every shard is the catalog's): nothing to copy.
  */
 final class ShardMirror
@@ -42,13 +45,13 @@ final class ShardMirror
             return;
         }
 
-        $owner = $this->db->connection($this->shards->owner($shard));
-        $this->copyOrganization((string) $row->organization_id, $owner);
+        $shardDb = $this->db->connection($this->shards->app($shard));
+        $this->copyOrganization((string) $row->organization_id, $shardDb);
         // Slugs are unique in the catalog, so another copy holding this slug is stale: left by a catalog transaction
         // that rolled back after copying. Rename it rather than delete it (deleting would cascade to any data on it).
-        $owner->table('workspaces')->where('slug', $row->slug)->where('id', '!=', $row->id)
-            ->update(['slug' => $owner->raw("left(slug, 60) || '~stale~' || id")]);
-        $this->upsert($owner, 'workspaces', (array) $row);
+        $shardDb->table('workspaces')->where('slug', $row->slug)->where('id', '!=', $row->id)
+            ->update(['slug' => $shardDb->raw("left(slug, 60) || '~stale~' || id")]);
+        $this->upsert($shardDb, 'workspaces', (array) $row);
     }
 
     /**
@@ -72,23 +75,23 @@ final class ShardMirror
         $shards = $this->catalog()->table('workspaces')->where('organization_id', $organizationId)->distinct()->pluck('shard');
         foreach ($shards as $shard) {
             if (! $this->shards->isCatalog((int) $shard)) {
-                $this->copyOrganization($organizationId, $this->db->connection($this->shards->owner((int) $shard)));
+                $this->copyOrganization($organizationId, $this->db->connection($this->shards->app((int) $shard)));
             }
         }
     }
 
-    private function copyOrganization(string $organizationId, Connection $owner): void
+    private function copyOrganization(string $organizationId, Connection $shardDb): void
     {
         $row = $this->catalog()->table('workspaces_organizations')->where('id', $organizationId)->first();
         if ($row !== null) {
-            $this->upsert($owner, 'workspaces_organizations', (array) $row);
+            $this->upsert($shardDb, 'workspaces_organizations', (array) $row);
         }
     }
 
     /** @param array<string, mixed> $row */
-    private function upsert(Connection $owner, string $table, array $row): void
+    private function upsert(Connection $shardDb, string $table, array $row): void
     {
-        $owner->table($table)->upsert([$row], ['id'], array_values(array_diff(array_keys($row), ['id'])));
+        $shardDb->table($table)->upsert([$row], ['id'], array_values(array_diff(array_keys($row), ['id'])));
     }
 
     /** @param callable(Connection): mixed $callback */
@@ -96,7 +99,7 @@ final class ShardMirror
     {
         foreach ($this->shards->ids() as $id) {
             if (! $this->shards->isCatalog($id)) {
-                $callback($this->db->connection($this->shards->owner($id)));
+                $callback($this->db->connection($this->shards->app($id)));
             }
         }
     }
