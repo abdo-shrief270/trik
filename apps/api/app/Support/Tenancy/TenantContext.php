@@ -8,6 +8,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use PDO;
 
 /**
  * Holds the active workspace for this request or job.
@@ -157,15 +158,35 @@ final class TenantContext
         $this->apply($this->db->connection($name));
     }
 
+    /**
+     * Writes the settings into the connection's sessions: the primary's, and the read replica's when it has one and it
+     * is open (one that opens later gets them from applyToPdo(), on ReadConnectionEstablished).
+     */
     public function apply(Connection $connection): void
     {
         if ($connection->getDriverName() !== 'pgsql') {
             return;
         }
 
-        $connection->statement('select set_config(?, ?, false), set_config(?, ?, false)', [
-            self::SETTING, $this->workspaceId ?? '',
-            self::READ_SETTING, implode(',', $this->readable),
-        ]);
+        $connection->statement(self::SQL, $this->bindings());
+
+        $read = $connection->getRawReadPdo();
+        if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
+            $this->applyToPdo($read);
+        }
+    }
+
+    /** For a replica connection that just opened (it is not the primary's PDO, so statement() can't reach it). */
+    public function applyToPdo(PDO $pdo): void
+    {
+        $pdo->prepare(self::SQL)->execute($this->bindings());
+    }
+
+    private const string SQL = 'select set_config(?, ?, false), set_config(?, ?, false)';
+
+    /** @return list<string> */
+    private function bindings(): array
+    {
+        return [self::SETTING, $this->workspaceId ?? '', self::READ_SETTING, implode(',', $this->readable)];
     }
 }

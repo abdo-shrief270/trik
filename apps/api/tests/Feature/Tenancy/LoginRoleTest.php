@@ -14,7 +14,9 @@ it('leaves a NOINHERIT login with no access once it drops the app role', functio
     $owner->statement("do $$ begin if not exists (select 1 from pg_roles where rolname = 'trik_probe_login') then create role trik_probe_login login password 'probe' noinherit nobypassrls; end if; end $$");
     $owner->statement('grant trik_app to trik_probe_login');
 
-    config(['database.connections.probe' => [...config('database.connections.pgsql'), 'username' => 'trik_probe_login', 'password' => 'probe']]);
+    // one session (no read replica): the role changes below and the reads that check them must share it
+    $single = array_diff_key(config('database.connections.pgsql'), array_flip(['read', 'write', 'sticky']));
+    config(['database.connections.probe' => [...$single, 'username' => 'trik_probe_login', 'password' => 'probe']]);
     $probe = DB::connection('probe');
 
     expect($probe->scalar('select current_user'))->toBe('trik_app')

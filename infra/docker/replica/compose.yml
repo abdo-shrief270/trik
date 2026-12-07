@@ -1,0 +1,46 @@
+# A primary and a synchronous read replica (ADR 0015), for the replica test job in CI and for local runs.
+# Not for production (Patroni + HAProxy there). Local only: fixed passwords, no volumes (down = fresh start).
+#
+#   docker compose -f infra/docker/replica/compose.yml up -d --wait     (make replica-up)
+#   primary 127.0.0.1:5442, replica 127.0.0.1:5443, database trik_test, user trik / trik
+#
+# The primary commits with synchronous_commit = remote_apply and waits for the replica named trik_replica: a commit
+# returns only once the replica has applied it, so the replica can't serve a stale read. Without the replica running,
+# commits on the primary wait, by design.
+name: trik-replica
+
+services:
+  primary:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: trik_test
+      POSTGRES_USER: trik
+      POSTGRES_PASSWORD: trik
+    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
+    ports: ["127.0.0.1:${REPLICA_PRIMARY_PORT:-5442}:5432"]
+    volumes:
+      - ./primary-init.sh:/docker-entrypoint-initdb.d/10-replication.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trik -d trik_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  replica:
+    image: postgres:19-alpine
+    user: postgres
+    environment:
+      PGDATA: /var/lib/postgresql/replica
+      PGPASSWORD: trik
+    entrypoint: ["/bin/sh", "/replica-start.sh"]
+    ports: ["127.0.0.1:${REPLICA_PORT:-5443}:5432"]
+    volumes:
+      - ./replica-start.sh:/replica-start.sh:ro
+    depends_on:
+      primary: { condition: service_healthy }
+    healthcheck:
+      # healthy = a hot standby that the primary counts as synchronous (so commits are flowing)
+      test: ["CMD-SHELL", "psql -h primary -U trik -d trik_test -Atc \"select 1 from pg_stat_replication where application_name = 'trik_replica' and sync_state in ('sync', 'quorum')\" | grep -q 1 && psql -U trik -d trik_test -Atc 'select pg_is_in_recovery()' | grep -q t"]
+      interval: 2s
+      timeout: 3s
+      retries: 60

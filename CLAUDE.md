@@ -44,6 +44,10 @@ ones, and expects security, load and edge cases checked before he merges.
   - Jobs carry the workspace (`QueueTenancy`). Cross-workspace system work uses the `owner` connection (ids only),
     then runs each item inside its workspace.
   - Webhook routing uses narrow `SECURITY DEFINER` functions.
+- **Read replicas (ADR 0015):** `DB_READ_HOST` sends plain selects to synchronous (`remote_apply`) replicas, so a
+  replica read never misses a committed write. `TrikPostgresConnection` keeps writes and locks on the primary even
+  through `select()`, and the tenant settings reach the read connection (`ReadConnectionEstablished`). Never set up an
+  asynchronous replica as a read host. Run `make replica-up` then `make replica-test` to test against a real one.
 - **API conventions:**
   - Errors are RFC 9457 problem+json via `App\Support\Http\Problem` (stable `code`). 4xx problems are not logged.
   - Lists use cursor pagination (`CursorPage`, with validated cursors).
