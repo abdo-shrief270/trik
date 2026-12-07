@@ -29,7 +29,11 @@ final class TickCommand extends Command
         );
 
         foreach ($due as $row) {
-            $tenant->run((string) $row->workspace_id, fn () => AdvanceRun::dispatch((string) $row->id));
+            // A statement, not `fn () => X::dispatch()`: PendingDispatch queues the job when it is destroyed, and the
+            // arrow function hands it back out of run(), so it was queued after the workspace was cleared.
+            $tenant->run((string) $row->workspace_id, function () use ($row): void {
+                AdvanceRun::dispatch((string) $row->id);
+            });
         }
 
         $this->info('Queued '.count($due).' run(s).');

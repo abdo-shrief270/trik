@@ -34,7 +34,10 @@ final class SweepCommand extends Command
             ->pluck('workspace_id');
 
         foreach ($workspaces as $workspaceId) {
-            $context->run((string) $workspaceId, fn () => ProcessStoreWebhooks::dispatch((string) $workspaceId));
+            // A statement: PendingDispatch queues on destruction, which must happen inside the workspace.
+            $context->run((string) $workspaceId, function () use ($workspaceId): void {
+                ProcessStoreWebhooks::dispatch((string) $workspaceId);
+            });
         }
 
         $pruned = 0;
