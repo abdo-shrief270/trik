@@ -16,5 +16,6 @@
 | [0012](0012-organizations.md) | Organizations above workspaces | Accepted |
 | [0013](0013-platform-administration.md) | Platform administration: viewing, control, support, impersonation, maintenance | Accepted |
 | [0014](0014-system-lab-and-status-page.md) | System Lab (synthetic webhooks, end-to-end checks, load) and the public status page | Accepted |
+| [0015](0015-read-replicas-and-sharding.md) | Zero-lag read replicas and sharding by workspace | Proposed |
 
 New ADR: copy `template.md`, take the next number, open a pull request.
