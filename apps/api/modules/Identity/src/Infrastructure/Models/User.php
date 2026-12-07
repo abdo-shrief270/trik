@@ -32,11 +32,11 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
 final class User extends Authenticatable implements MustVerifyEmail
 {
     use HasApiTokens;
+
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
     use HasUuids;
-
     use \Illuminate\Auth\MustVerifyEmail;
     use Notifiable;
     use OnCatalog;
