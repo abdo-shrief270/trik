@@ -62,6 +62,9 @@ final class Invitations
         $maxOpen = $this->limits->value(Limit::MaxOpenInvitations, $workspaceId);
 
         $invitation = Catalog::transaction(function () use ($workspaceId, $actorId, $email, $role, $customRoleId, $token, $maxOpen): Invitation {
+            // one invitation at a time per workspace past this point: two at once can't both pass the open limit
+            Catalog::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['invitations:'.$workspaceId]);
+
             $actor = WorkspaceMember::query()->where('workspace_id', $workspaceId)->where('user_id', $actorId)->first()
                 ?? throw Problem::forbidden('not-a-member', 'You are not a member of this workspace.');
 

@@ -274,6 +274,21 @@ describe('who may change what', function (): void {
     });
 });
 
+describe('the open invitations limit', function (): void {
+    it('counts open invitations under a per-workspace lock, so two at once can\'t both pass the limit', function (): void {
+        $statements = [];
+        DB::listen(function ($query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+        limitsInvite($this->seller, 'one@example.com')->assertCreated();
+
+        $lock = collect($statements)->search(fn (string $s): bool => $s === 'select pg_advisory_xact_lock(hashtextextended(?, 0))');
+        $count = collect($statements)->search(fn (string $s): bool => str_contains($s, 'count(*)') && str_contains($s, '"workspaces_invitations"'));
+        $insert = collect($statements)->search(fn (string $s): bool => str_starts_with($s, 'insert into "workspaces_invitations"'));
+        expect($lock)->toBeInt()->and($count)->toBeGreaterThan($lock)->and($insert)->toBeGreaterThan($count);
+    });
+});
+
 describe('the broadcast daily cap', function (): void {
     beforeEach(function (): void {
         $this->number = app(TenantContext::class)->run($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-CAP', ['api_key' => 'k']));
