@@ -228,7 +228,7 @@ default to `none`: turn them on per pilot workspace.
 **Still open:**
 - support sessions and impersonation (A4), after a penetration test;
 - the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);
-- limit overrides (#424);
+- per-account limit overrides, the last part of HQ account actions (#424; the other actions are built);
 - the legal review of privacy and terms 1.1 (#430).
 
 **Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ
