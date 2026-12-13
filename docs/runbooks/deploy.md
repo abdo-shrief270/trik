@@ -201,6 +201,11 @@ Redis: stop the consumers, `docker compose stop -t 60 redis-queue`, run Ansible 
 
 ### Alerts (Trik HQ → Health shows each instance)
 
+Health lists both instances (queue first): memory used/peak/max, policy, AOF, last AOF write, evicted keys, and for the
+queue instance the pending jobs and the oldest one. The queue instance turns `degraded` without AOF, after a failed AOF
+write, with another policy than noeviction, with evicted keys or at 90% of maxmemory, and `down` when unreadable; the
+cache instance is at worst `degraded` (unreadable, or 95%). The 80% below is an earlier warning than Health's 90%.
+
 | Signal (`INFO`) | Alert when | What to do |
 |---|---|---|
 | queue `used_memory` / `maxmemory` | > 80% | A backlog (workers down or slow, failed jobs piling up) or real growth: find it in Health's queues; raise `redis_queue_maxmemory` and the container limit. At 100% every job dispatch fails. |
