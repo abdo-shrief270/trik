@@ -93,6 +93,7 @@
   vars:
     redis_role: "{{ item.role }}"
     app_password_sha256: "{{ item.password | hash('sha256') }}"
+    app_flushdb_rule: "{{ '+flushdb' if item.role == 'cache' else '-flushdb' }}"
     admin_password_sha256: "{{ redis_admin_password | hash('sha256') }}"
   loop:
     - { role: queue, password: "{{ redis_password }}" }

@@ -1,11 +1,12 @@
 #!/bin/sh
 # Redis roles drill (make redis-drill, #361): production's redis-queue and redis-cache (pair.sh), with no workers.
-#   1. settings and users: the policies production asks for; the app can't FLUSHALL/FLUSHDB/CONFIG/DEBUG/ACL
+#   1. settings and users: the policies production asks for; the app can't FLUSHALL/CONFIG/DEBUG/ACL, nor FLUSHDB
+#      on the queue instance
 #   2. 1,000 queued jobs (+ delayed jobs, a session, a lock, a rate limit, an idempotency response) survive a clean
 #      restart, a SIGKILL one second after the last write, and an AOF rewrite followed by a restart
 #   3. a full queue instance refuses writes (noeviction) and drops nothing
-#   4. the cache instance filled past its maxmemory evicts and keeps accepting writes; restarted, it comes back empty;
-#      the queue instance doesn't notice either
+#   4. the app may flush the cache instance; filled past its maxmemory it evicts and keeps accepting writes; restarted,
+#      it comes back empty; the queue instance notices none of it
 # Fails (exit 1) on the first broken expectation. Starts and removes its own pair (project trik-redis-drill).
 set -eu
 cd "$(dirname "$0")"
@@ -73,12 +74,13 @@ for s in queue cache; do
   $P compose exec -T "redis-$s" redis-cli ping | grep -q NOAUTH && ok "$s: no password, no access" || fail "$s answers without a password"
   $P compose exec -T "redis-$s" redis-cli --user health --pass x --no-auth-warning get k | grep -q NOPERM \
     && ok "$s: the health user can only PING" || fail "$s: the health user can do more than PING"
-  for cmd in flushall flushdb "config get maxmemory" "acl setuser default +@all" "debug object x" bgsave shutdown "replicaof 10.0.0.1 6379"; do
+  denied="flushall"; [ "$s" = queue ] && denied="flushall flushdb"
+  for cmd in $denied "config get maxmemory" "acl setuser default +@all" "debug object x" bgsave shutdown "replicaof 10.0.0.1 6379"; do
     # shellcheck disable=SC2086
     out=$($P "$(echo $s | cut -c1)" $cmd 2>&1 | head -1)
     case "$out" in *NOPERM*|*"not allowed"*) ;; *) fail "$s: the app may run '$cmd' ($out)" ;; esac
   done
-  ok "$s: the app can't FLUSHALL, FLUSHDB, CONFIG, ACL, DEBUG, BGSAVE, SHUTDOWN, REPLICAOF"
+  ok "$s: the app can't $(echo "$denied" | tr a-z A-Z | sed 's/ /, /'), CONFIG, ACL, DEBUG, BGSAVE, SHUTDOWN, REPLICAOF"
 done
 # the cache password doesn't open the queue instance, and the other way round
 $P compose exec -T -e REDISCLI_AUTH="${REDIS_CACHE_PASSWORD:-test-cache-secret}" redis-queue redis-cli --no-auth-warning ping 2>&1 \
@@ -126,7 +128,10 @@ expect "everything still there" "jobs=2000 delayed=100 session=1 lock=1 limiter=
 $P qa config set maxmemory 768mb >/dev/null
 $P q eval "for i = 1, 40 do redis.call('del', KEYS[1] .. i) end return 1" 1 "${PREFIX}filler:" >/dev/null
 
-echo "== 4. the cache instance: fill past maxmemory, then restart"
+echo "== 4. the cache instance: flush, fill past maxmemory, then restart"
+$P c set trik-cache-flushme 1 >/dev/null
+expect "the app may empty the cache (Cache::flush)" OK "$($P c flushdb | tr -d '\r')"
+expect "queue instance after the cache flush" "jobs=2000 delayed=100 session=1 lock=1 limiter=1 idempotency=1" "$(snapshot)"
 errors=0
 for batch in $(seq 1 50); do   # 50 × 10 MB = 500 MB into a 384 MB instance
   out=$($P c eval "for i = 1, 10 do redis.call('set', 'trik-cache-fill:' .. ARGV[1] .. ':' .. i, string.rep('x', 1048576)) end return 1" 0 "$batch" 2>&1)

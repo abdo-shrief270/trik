@@ -21,7 +21,9 @@ C="docker compose -p $PROJECT --project-directory $WORK --env-file $WORK/.env -f
 
 sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 render() { # $1: role, $2: the app's password
+  flushdb=-flushdb; [ "$1" = cache ] && flushdb=+flushdb   # as in infra/ansible/tasks/app.yml
   sed -e "s/{{ redis_role }}/$1/g" \
+      -e "s/{{ app_flushdb_rule }}/$flushdb/g" \
       -e "s/{{ app_password_sha256 }}/$(sha256 "$2")/g" \
       -e "s/{{ admin_password_sha256 }}/$(sha256 "$ADMIN_PASSWORD")/g" \
       "$ROOT/infra/ansible/templates/redis-users.conf.j2" > "$WORK/redis/$1-users.conf"

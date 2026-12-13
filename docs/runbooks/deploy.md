@@ -138,7 +138,8 @@ Two Redis containers (`infra/production/compose.yml`), each with its own passwor
 
 Users (`templates/redis-users.conf.j2`, rendered by Ansible into `redis/<role>-users.conf`, hashes only; no password on a
 command line or in `docker inspect`): `default` is the app (no admin commands: CONFIG, DEBUG, ACL, SHUTDOWN, BGSAVE,
-CLIENT LIST…, and no FLUSHALL/FLUSHDB), `health` may only PING (the healthcheck), `admin` is yours:
+CLIENT LIST…, no FLUSHALL, and FLUSHDB only on the cache instance), `health` may only PING (the healthcheck), `admin`
+is yours:
 
 ```bash
 docker compose exec redis-queue redis-cli --user admin --askpass INFO memory    # asks for redis_admin_password
@@ -147,8 +148,8 @@ docker compose exec redis-cache redis-cli --user admin --askpass INFO stats
 
 - **A password changes** (vault, then Ansible `--tags app`) only when the instance restarts:
   `docker compose stop -t 120 worker lab-worker scheduler && docker compose restart redis-queue && docker compose up -d`.
-  The cache instance can restart any time (it comes back empty: that is also how to clear the cache; `cache:clear`
-  is refused, FLUSHDB being an admin command).
+  The cache instance can restart any time (it comes back empty). `php artisan cache:clear` works once the cache is
+  split; before that (cache on the queue instance) it is refused, because FLUSHDB there could empty the queues.
 - **Locally:** `make up` runs both roles without passwords (queue 6379, cache 6380); `make redis-drill` runs production's
   pair with its users and checks it (CI runs it too, and the API suite and probes run against that pair).
 

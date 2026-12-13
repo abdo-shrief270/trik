@@ -114,8 +114,8 @@ services:
   # Two Redis instances with different jobs (#361, docs/runbooks/deploy.md "Redis roles"). Neither publishes a port.
   # Passwords never appear on a command line or in the environment (docker inspect shows both): each instance reads
   # its users from a file Ansible writes (templates/redis-users.conf.j2, SHA-256 hashes only). Users: `default` is the
-  # app (no admin commands, no FLUSHALL/FLUSHDB), `health` may only PING, `admin` is for operators
-  # (`docker compose exec redis-queue redis-cli --user admin --askpass`).
+  # app (no admin commands, no FLUSHALL; FLUSHDB on the cache instance only), `health` may only PING, `admin` is for
+  # operators (`docker compose exec redis-queue redis-cli --user admin --askpass`).
   #
   # The queue instance: queues, sessions, locks, rate limits, idempotency responses. Nothing here may be lost or
   # evicted: AOF fsynced every second (a crash loses at most ~1 s; a clean stop loses nothing), noeviction (a full
