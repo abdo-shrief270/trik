@@ -42,6 +42,10 @@ swap_size_mb: 4096
 # Features rolled out per workspace: 'all', 'none', or comma-separated workspace ids (pilot sellers first).
 feature_commerce: none
 feature_risk: none
+
+# Redis roles (#361, docs/runbooks/deploy.md "Redis roles cutover"). false: the app's cache stays on the queue
+# instance (database 1, as with the single Redis); true: the cache moves to redis-cache. Rolling back = false again.
+redis_cache_split: false
 app_dir: /srv/trik
 
 # Cloudflare's ranges are fetched live on every run (the same list as infra/edge/cloudflare-ips.caddy).

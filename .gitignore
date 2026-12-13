@@ -61,6 +61,8 @@ infra/production/certs/
 infra/production/status/
 # other apps' sites and the edge's extra networks: written on the server by Ansible (shared_sites)
 infra/production/sites/
+# Redis users, written by Ansible (password hashes)
+infra/production/redis/
 infra/production/compose.override.yml
 
 # Python bytecode (infra scripts)

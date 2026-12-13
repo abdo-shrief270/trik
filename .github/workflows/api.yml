@@ -2,7 +2,16 @@ name: API
 
 on:
   pull_request:
-    paths: ["apps/api/**", "tests/security/**", "packages/contracts/**", "infra/docker/replica/**", ".github/workflows/api.yml"]
+    paths:
+      - "apps/api/**"
+      - "tests/security/**"
+      - "packages/contracts/**"
+      - "infra/docker/replica/**"
+      # the check and shards jobs run production's Redis pair from these
+      - "infra/docker/redis/**"
+      - "infra/production/compose.yml"
+      - "infra/ansible/templates/redis-users.conf.j2"
+      - ".github/workflows/api.yml"
   push:
     branches: [main]
     paths: ["apps/api/**"]
@@ -41,12 +50,20 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U trik" --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:8-alpine
-        ports: ["6379:6379"]
+
+    # Production's two Redis instances (#361), with its settings and users (passwords, no admin commands for the
+    # app): the queue instance on 6379 (REDIS_*), the cache instance on 6380 (REDIS_CACHE_*).
+    env:
+      REDIS_PASSWORD: test-queue-secret
+      REDIS_CACHE_HOST: 127.0.0.1
+      REDIS_CACHE_PORT: "6380"
+      REDIS_CACHE_PASSWORD: test-cache-secret
 
     steps:
       - uses: actions/checkout@v7
+      - name: Redis, split as in production
+        run: sh ../../infra/docker/redis/pair.sh up
+        env: { REDIS_PAIR_PROJECT: trik-redis-ci, REDIS_QUEUE_PORT: "6379" }
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
@@ -107,6 +124,7 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
+    # One Redis, no REDIS_CACHE_* (removed from .env below): the single-host fallback stays tested (#361).
     services:
       redis:
         image: redis:8-alpine
@@ -132,7 +150,7 @@ jobs:
           extensions: pdo_pgsql, redis, intl, bcmath, swoole
           coverage: none
       - run: composer install --no-interaction --prefer-dist
-      - run: cp .env.example .env && php artisan key:generate
+      - run: cp .env.example .env && sed -i '/^REDIS_CACHE_/d' .env && php artisan key:generate
       - name: The replica is synchronous (remote_apply) and streaming
         env: { PGPASSWORD: trik }
         run: |
@@ -176,11 +194,6 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
-    services:
-      redis:
-        image: redis:8-alpine
-        ports: ["6379:6379"]
-
     env:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
@@ -189,6 +202,11 @@ jobs:
       DB_USERNAME: trik
       DB_PASSWORD: trik
       REDIS_HOST: 127.0.0.1
+      # production's Redis pair, as in the check job
+      REDIS_PASSWORD: test-queue-secret
+      REDIS_CACHE_HOST: 127.0.0.1
+      REDIS_CACHE_PORT: "6380"
+      REDIS_CACHE_PASSWORD: test-cache-secret
       TRIK_SHARDS: "1,2"
       DB_SHARD_2_DATABASE: trik_test_shard2
       DB_SHARD_2_READ_HOST: 127.0.0.1
@@ -198,6 +216,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
+      - name: Redis, split as in production
+        run: sh ../../infra/docker/redis/pair.sh up
+        env: { REDIS_PAIR_PROJECT: trik-redis-ci, REDIS_QUEUE_PORT: "6379" }
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"

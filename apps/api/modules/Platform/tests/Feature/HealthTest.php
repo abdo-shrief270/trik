@@ -92,13 +92,14 @@ describe('system health (#425)', function (): void {
     });
 
     it('shows both Redis roles: the queue instance with its backlog, the cache instance beside it (#361)', function (): void {
-        config(['queue.default' => 'database']);
+        // one Redis (REDIS_CACHE_* unset): the cache is database 1 of the queue instance
+        config(['queue.default' => 'database', 'database.redis.cache' => [...config('database.redis.default'), 'database' => '1']]);
+        Redis::purge('cache');
         Queue::connection('database')->push(new ProcessWebhookEvents($this->seller['workspace']));
 
         $h = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data');
         [$queue, $cache] = $h['redis_instances'];
 
-        // one Redis today (REDIS_CACHE_* unset): both roles on the same server
         expect($queue)->toMatchArray(['role' => 'queue', 'reachable' => true, 'shared' => true, 'pending' => 1])
             ->and($queue['oldest_pending_at'])->not->toBeNull()
             ->and($queue['used_bytes'])->toBeGreaterThan(0)->and($queue['policy'])->toBeString()->and($queue['aof_enabled'])->toBeBool()
@@ -119,7 +120,9 @@ describe('system health (#425)', function (): void {
     });
 
     it('shows the queue instance down, and keeps the cache instance readable', function (): void {
-        config(['database.redis.broken' => [...config('database.redis.default'), 'port' => 1, 'max_retries' => 0], 'queue.connections.redis.connection' => 'broken']);
+        config(['database.redis.broken' => [...config('database.redis.default'), 'port' => 1, 'max_retries' => 0], 'queue.connections.redis.connection' => 'broken',
+            'database.redis.cache' => [...config('database.redis.default'), 'database' => '1']]);
+        Redis::purge('cache');
 
         $h = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data');
         expect($h['redis_instances'][0])->toMatchArray(['role' => 'queue', 'reachable' => false, 'state' => 'down'])

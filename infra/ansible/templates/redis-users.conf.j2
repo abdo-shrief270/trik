@@ -1,0 +1,12 @@
+# Managed by Ansible (infra/ansible/templates/redis-users.conf.j2): the users of redis-{{ redis_role }}.
+# Only SHA-256 hashes of the passwords are here. The app's password is in app.env, the admin password only in the vault.
+# infra/docker/redis/pair.sh renders this file with sed for the drill and CI: use only these three variables.
+#
+# default  the app. Laravel authenticates with the password alone (no username), which means this user. Every command
+#          except the admin ones (CONFIG, DEBUG, ACL, SHUTDOWN, REPLICAOF, MODULE, MONITOR, SAVE/BGSAVE, CLIENT LIST…)
+#          and the two that empty a database. INFO stays allowed (Trik HQ → Health reads it).
+# health   the container healthcheck: PING, nothing else, so it needs no password.
+# admin    operators only: docker compose exec redis-{{ redis_role }} redis-cli --user admin --askpass
+user default on #{{ app_password_sha256 }} ~* &* +@all -@admin -flushall -flushdb
+user health on nopass -@all +ping
+user admin on #{{ admin_password_sha256 }} ~* &* +@all
