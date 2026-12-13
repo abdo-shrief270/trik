@@ -58,6 +58,18 @@ fail() {
 }
 
 log "deploying ${tag} (live: ${live:-none})"
+
+# Redis roles (#361): this compose.yml replaced the single `redis` with redis-queue (on the same volume) and
+# redis-cache. Two Redis servers must never run on one volume: while the old container exists, the cutover in
+# docs/runbooks/deploy.md hasn't been done, and nothing ships.
+if [[ -n "$(docker ps -aq --filter label=com.docker.compose.project=trik --filter label=com.docker.compose.service=redis)" ]]; then
+  log "the single redis container still exists: do the Redis roles cutover first (docs/runbooks/deploy.md); nothing changed"
+  exit 1
+fi
+for role in queue cache; do
+  [[ -s "redis/${role}-users.conf" ]] || { log "redis/${role}-users.conf is missing: run Ansible (--tags app) first; nothing changed"; exit 1; }
+done
+
 set_tag "$tag"
 
 if ! docker compose pull --quiet --ignore-buildable; then
@@ -67,7 +79,7 @@ if ! docker compose pull --quiet --ignore-buildable; then
   exit 1
 fi
 
-docker compose up -d postgres redis
+docker compose up -d postgres redis-queue redis-cache
 if ! docker compose run --rm -T migrate 2>&1 | tee "$migrations_log"; then
   set_tag "${live:-$tag}"
   log "migration failed; the running release was not touched"
