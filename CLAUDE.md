@@ -203,7 +203,12 @@ default to `none`: turn them on per pilot workspace.
 **Trik HQ** (trikhq.cloud, behind Cloudflare Access; ADR 0013, epic #414) is on `main`:
 - **Accounts:** viewing and diagnostics; suspend and reactivate; account actions; workspace deletion (two staff, 24 h).
 - **Operations:** the Health page (queues, scheduler, webhook backlog, failed jobs, replay); the Operations page
-  (backups and releases, from `infra/production/status/*.json`); announcements and read-only maintenance mode.
+  (backups and releases, from `infra/production/status/*.json`, which the server's scripts write: the folder isn't in
+  the repo); announcements and read-only maintenance mode.
+- **Observability today:** HQ Health and Overview *show* queue depth, overdue scheduled tasks and failed-job counts
+  (`Platform\Application\SystemHealth`, `Overview`, `FailedJobs`); `/v1/status` derives public component states from queue
+  lag and recent failures (`StatusPage`). Nothing *alerts* staff yet except backup failures (`BACKUP_ALERT_URL`) and
+  deletion notices.
 - **Support:** support access grants (the seller's consent, A3); internal notes; the help desk (`Support` module:
   in-app tickets, the desk queue and the seller panel).
 - **Testing:** the System Lab (ADR 0014): synthetic webhooks into sandbox workspaces (`workspaces.sandbox`). Lab numbers

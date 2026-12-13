@@ -45,4 +45,8 @@ Open questions for Abdo: <none | list>
 Risks / notes for the next stage: <what QA should test hardest>
 ```
 
+If ClickUp is unavailable (no task given, or the daily API limit is reached), don't retry: return the hand-off to
+the orchestrator, who posts it later. Use ClickUp sparingly (read the task once, one comment, one tag): the
+workspace has a daily limit on connector calls.
+
 You can't spawn other agents. Stop and ask before anything marked 🔒 in CLAUDE.md.
