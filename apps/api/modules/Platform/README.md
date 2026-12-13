@@ -156,7 +156,7 @@ System Lab failures (the lab queue, or a sandbox workspace) are counted and labe
 **Channels** (`AlertChannels`, synchronous):
 - **`PLATFORM_ALERT_URL`**, a healthchecks.io-style dead man's switch: the URL after each good run, `/fail` when an
   alert opens and with each reminder. Logged by exception class only, because the URL is a secret.
-- **Email** to Trik's owner staff (`PlatformAlertNotice`, sent with `notifyNow()`). It names the newest error, masked.
+- **Email** to Trik's owner staff (`PlatformAlertNotice`, sent with `notifyNow()`). It names the newest error's exception class only (never its message, which can quote what a seller typed).
 
 Thresholds are in `config/trik.php` (`alerts.failed_jobs`). Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.

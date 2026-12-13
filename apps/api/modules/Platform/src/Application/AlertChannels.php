@@ -41,7 +41,7 @@ final class AlertChannels
     /**
      * @param  'opened'|'reminder'|'recovered'  $kind
      * @param  array<string, mixed>  $reading
-     * @param  Closure(): ?string  $latestError  the newest failure's masked first line, for the email only
+     * @param  Closure(): ?string  $latestError  the newest failure's exception class (never its message), for the email only
      * @return bool handled: at least one channel took it, or none is configured (nothing to retry)
      */
     public function notify(string $kind, string $key, string $since, array $reading, Closure $latestError): bool

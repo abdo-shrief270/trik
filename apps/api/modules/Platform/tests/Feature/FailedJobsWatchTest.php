@@ -9,6 +9,7 @@ use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\ChannelManager;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Modules\Platform\Application\FailedJobs;
 use Modules\Platform\Application\FailedJobsWatch;
 use Modules\Platform\Application\PlatformAlerts;
 use Modules\Platform\Application\StaffDirectory;
@@ -183,10 +185,10 @@ describe('alerting', function (): void {
         expect(json_decode($body, true))->toMatchArray(['alert' => 'failed_jobs.rate', 'event' => 'opened', 'failed_last_5m' => 25])
             ->and($body)->not->toContain('201012345678')->not->toContain('mona@example.com')->not->toContain('RuntimeException');
 
-        // the email: the newest error, masked
+        // the email: the newest error's class only, never its message
         Notification::assertSentOnDemand(PlatformAlertNotice::class, function (PlatformAlertNotice $n, array $channels, AnonymousNotifiable $to): bool {
             $text = implode("\n", [$n->toMail($to)->subject, ...$n->toMail($to)->introLines, ...$n->toMail($to)->outroLines]);
-            expect($text)->toContain('Jobs are failing')->toContain('RuntimeException: send to ••• failed (•@•)')->toContain(FJW_JOB_A)
+            expect($text)->toContain('Jobs are failing')->toContain('Newest error: RuntimeException (')->not->toContain('send to')->toContain(FJW_JOB_A)
                 ->not->toContain('201012345678')->not->toContain('mona@example.com');
 
             return true;
@@ -351,6 +353,62 @@ describe('alerting', function (): void {
 
     it('never sends its alerts through the queue', function (): void {
         expect(class_implements(PlatformAlertNotice::class))->not->toHaveKey(ShouldQueue::class);
+    });
+});
+
+describe('data exposure (security review)', function (): void {
+    it('emails the newest error\'s exception class only: never its message (SQL bindings, names, addresses, links)', function (): void {
+        fjwHook();
+        fjwFail(25, minutesAgo: 2);
+        // a real failure's text: Postgres quotes the value it refused (seller-typed: a customer's name, address and a
+        // link) on the exception's first line, and summary() masks only digit runs and emails
+        $typed = 'Mona Adel, Tahrir St [Sign in to Trik HQ](https://evil.example/hq)';
+        try {
+            Catalog::transaction(fn () => Catalog::select('select ?::integer as n', [$typed]));
+        } catch (QueryException $e) {
+        }
+        expect($e ?? null)->toBeInstanceOf(QueryException::class);
+        Catalog::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default',
+            'payload' => '{}', 'exception' => (string) $e, 'failed_at' => now()]);
+
+        fjwWatch();
+
+        Notification::assertSentOnDemand(PlatformAlertNotice::class, function (PlatformAlertNotice $n, array $channels, AnonymousNotifiable $to): bool {
+            $mail = $n->toMail($to);
+            $text = implode("\n", [$mail->subject, ...$mail->introLines, ...$mail->outroLines]);
+            $html = (string) $mail->render();
+            expect($text)->toContain('Newest error: PDOException (its message is in Trik HQ only).')
+                ->not->toContain('Mona Adel')->not->toContain('Tahrir')->not->toContain('SQLSTATE')->not->toContain('insert into')
+                ->and($html)->not->toContain('evil.example')->not->toContain('Mona Adel');
+
+            return true;
+        });
+    });
+
+    it('takes only a class name from the start of an exception\'s text', function (string $text, ?string $class): void {
+        expect(FailedJobs::exceptionClass($text))->toBe($class);
+    })->with([
+        ['Illuminate\\Database\\QueryException: SQLSTATE[22P02] "Mona"', 'Illuminate\\Database\\QueryException'],
+        ["RuntimeException in /app/x.php:12\nStack trace:", 'RuntimeException'],
+        ['Error', 'Error'],
+        ['[Sign in](https://evil.example): x', null],
+        ['Mona Adel, Tahrir St: x', null],
+        ['', null],
+    ]);
+
+    it('reads the job class and workspace from Laravel\'s own keys, never from text inside the job\'s data', function (): void {
+        config(['trik.lab.queue' => 'lab']);
+        $lab = ownerWithWorkspace('Lab');
+        Catalog::table('workspaces')->where('id', $lab['workspace'])->update(['sandbox' => true]);
+        // a seller-typed string inside the serialized command that looks like the payload's keys: JSON escapes its quotes
+        $typed = '"displayName":"Evil\\Job","workspace_id":"'.$lab['workspace'].'"';
+        $uuid = (string) Str::uuid();
+        Catalog::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'redis', 'queue' => 'default',
+            'payload' => json_encode(['uuid' => $uuid, 'displayName' => FJW_JOB_A, 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call',
+                'data' => ['commandName' => FJW_JOB_A, 'command' => 'O:8:"stdClass":1:{s:4:"'."\0*\0".'to";s:'.strlen($typed).':"'.$typed.'";}']]),
+            'exception' => 'x', 'failed_at' => now()]);
+
+        expect(app(FailedJobsWatch::class)->measure()->topJobs)->toBe([['job' => FJW_JOB_A, 'count' => 1, 'lab' => 0]]);
     });
 });
 

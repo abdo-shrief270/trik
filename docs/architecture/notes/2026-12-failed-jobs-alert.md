@@ -72,8 +72,9 @@ Status: implemented on `feat/failed-jobs-alert` (Platform module). Owner decisio
      Errors are logged by **exception class only**: a Guzzle message contains the URL, which is a secret.
    - **Email** to active owner staff (`StaffDirectory::ownerEmails()`, also used now by workspace deletions):
      `PlatformAlertNotice`, which is **not** `ShouldQueue`, sent with `notifyNow()`, one email each. It carries the
-     counts, top jobs, since when, and the newest failure's first line, masked by `FailedJobs::summary()`. That line goes
-     in the email only, never the webhook or the API. SMTP now has a 10 s timeout (`MAIL_TIMEOUT`).
+     counts, top jobs, since when, and the newest failure's **exception class** (`FailedJobs::exceptionClass()`), never its
+     message: a message can quote what a seller or their customer typed (a refused value, a phone, a markdown link that
+     the email would render as a link), and `summary()` masks only digit runs and emails. Security review, PR #500. SMTP now has a 10 s timeout (`MAIL_TIMEOUT`).
 8. **HQ reads, never measures.** `GET /v1/admin/health` returns `failed_jobs_watch`, the stored rows merged. It is null
    before the first run, and `stale` when `checked_at` is older than 3 minutes (the scheduler's 2-minute grace + 1).
    `queues[].failed` is now "failed in the last 24 hours, counted up to 100,000". `/v1/status`'s email signal counts

@@ -87,12 +87,15 @@ final class FailedJobsWatch
         return FailedJobsReading::from($byQueue, $sample, $labQueue !== 'default' && $labQueue !== '' ? $labQueue : null, $labWorkspaces, $limit, $size['rows'], $size['bytes']);
     }
 
-    /** The newest failure's first line, masked: for the email only. */
+    /**
+     * The newest failure's exception class, for the email only: never its message, which can quote what a seller or
+     * their customer typed, and the email leaves Trik HQ (HQ's failed-jobs list shows the masked first line).
+     */
     private function latestError(): ?string
     {
         $from = now()->utc()->subDay()->format('Y-m-d H:i:s');
-        $row = Catalog::selectOne('select left(exception, 2000) as e from failed_jobs where failed_at >= ? order by failed_at desc limit 1', [$from]);
+        $row = Catalog::selectOne('select left(exception, 300) as e from failed_jobs where failed_at >= ? order by failed_at desc limit 1', [$from]);
 
-        return $row instanceof stdClass ? FailedJobs::summary((string) $row->e) : null;
+        return $row instanceof stdClass ? FailedJobs::exceptionClass((string) $row->e) : null;
     }
 }

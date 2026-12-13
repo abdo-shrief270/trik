@@ -109,6 +109,16 @@ final class FailedJobs
     }
 
     /**
+     * The exception's class only (the text before its message), for anything that leaves Trik HQ, such as an alert
+     * email: the message can quote data a seller or their customer typed (a refused value, a phone number, a markdown
+     * link), which summary()'s masking doesn't catch. Null when the text doesn't start with a class name.
+     */
+    public static function exceptionClass(string $exception): ?string
+    {
+        return preg_match('/^\s*([A-Za-z_\\\\][A-Za-z0-9_\\\\]{0,199})(?=:|\s+in\s|\s*$)/', $exception, $m) === 1 ? $m[1] : null;
+    }
+
+    /**
      * @param  list<string>  $ids
      * @return list<string>
      */
