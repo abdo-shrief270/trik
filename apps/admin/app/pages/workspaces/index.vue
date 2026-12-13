@@ -65,7 +65,7 @@ const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '�
               <UiBadge v-if="w.suspended" class="ms-2" tone="danger">{{ t('actions.suspended') }}</UiBadge>
               <div class="text-xs text-muted">{{ w.organization?.name }} · {{ t('workspaces.members', { n: w.members }) }}</div>
             </td>
-            <td class="px-4 py-3" dir="ltr">{{ w.owner_email ?? '–' }}</td>
+            <td class="px-4 py-3"><span dir="ltr">{{ w.owner_email ?? '–' }}</span></td>
             <td class="px-4 py-3">{{ t('workspaces.numbersStores', { n: w.numbers_active, s: w.stores_active }) }}</td>
             <td class="px-4 py-3">{{ w.orders_30d }}</td>
             <td class="px-4 py-3 text-muted">{{ ago(w.last_message_at ?? w.last_order_at) }}</td>

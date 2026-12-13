@@ -10,8 +10,6 @@ use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Facades\Notification;
 use Modules\Platform\Domain\DeletionStatus;
-use Modules\Platform\Domain\PlatformRole;
-use Modules\Platform\Infrastructure\Models\Staff;
 use Modules\Platform\Infrastructure\Models\WorkspaceDeletion;
 use Modules\Platform\Infrastructure\Notifications\WorkspaceDeletionNotice;
 use Modules\Workspaces\Application\DeleteWorkspace;
@@ -40,6 +38,7 @@ final class WorkspaceDeletions
         private readonly WorkspaceDirectory $workspaces,
         private readonly WorkspaceSuspensions $suspensions,
         private readonly DeleteWorkspace $delete,
+        private readonly StaffDirectory $staffDirectory,
     ) {}
 
     public function request(string $workspaceId, string $reason, string $confirmName): WorkspaceDeletion
@@ -207,11 +206,9 @@ final class WorkspaceDeletions
      */
     private function tellOwners(string $kind, WorkspaceDeletion $d, ?string $reason = null): void
     {
-        $ids = Staff::query()->whereNull('revoked_at')->where('role', PlatformRole::Owner)->pluck('user_id')
-            ->reject(fn ($id): bool => $id === $this->staff->userId())->all();
         $actor = $this->staff->email() ?? 'Trik';
-        foreach (Catalog::table('users')->whereIn('id', $ids)->pluck('email') as $email) {
-            Notification::route('mail', (string) $email)->notify(new WorkspaceDeletionNotice(
+        foreach ($this->staffDirectory->ownerEmails($this->staff->userId()) as $email) {
+            Notification::route('mail', $email)->notify(new WorkspaceDeletionNotice(
                 $kind, $d->workspace_name, staff: true, runAfter: $d->run_after?->toIso8601String(), reason: $reason ?? $d->reason, actor: $actor,
             ));
         }

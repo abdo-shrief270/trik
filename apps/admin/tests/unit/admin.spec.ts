@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, timelineDetail, timelineTone, toProblem } from '../../app/utils/admin'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { auditSummary, clockTime, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -57,7 +60,8 @@ describe('accounts screens', () => {
     expect(relativeTime('2026-11-29T11:48:00Z', 'en', now)).toBe('12 minutes ago')
     expect(relativeTime('2026-11-26T12:00:00Z', 'en', now)).toBe('3 days ago')
     expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
-    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('٣')
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('3') // Western digits in Arabic too (brand book)
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).not.toMatch(/[\u0660-\u0669]/)
   })
 })
 
@@ -70,6 +74,110 @@ describe('timeline', () => {
     expect(timelineDetail('messages.failed', { count: 12, code: '131026' })).toBe('×12 · 131026')
     expect(timelineDetail('staff.flags.changed', { actor: 'abdo@trik', reason: 'pilot week 1' })).toBe('“pilot week 1” · abdo@trik')
     expect(timelineDetail('team.member.invited', { actor_id: 'u1', subject_user_id: 'u2' })).toBe('')
+  })
+})
+
+describe('failed-jobs watch', () => {
+  const quiet: FailedJobsWatch = {
+    state: 'ok', since: '2026-12-13T09:00:00Z', checked_at: '2026-12-13T10:00:00Z', stale: false, notified_at: null,
+    failed_last_5m: 0, by_queue: [], top_jobs: [], sampled: false, total_state: 'ok', total_estimate: 1200, total_bytes: 4e6, held: false, closes_after: null, total_held: false, total_closes_after: null,
+  }
+  const failing = (over: Partial<FailedJobsWatch>): FailedJobsWatch => ({
+    ...quiet,
+    since: '2026-12-13T09:50:00Z',
+    failed_last_5m: 40,
+    by_queue: [{ queue: 'default', count: 31, lab: false }, { queue: 'lab', count: 9, lab: true }, { queue: 'whatsapp', count: 0, lab: false }],
+    top_jobs: [
+      { job: 'Modules\\Inbox\\Application\\Jobs\\SendReply', count: 25, lab: 0 },
+      { job: 'Modules\\Lab\\Jobs\\RunScenario', count: 9, lab: 9 },
+      { job: 'unknown', count: 6, lab: 0 },
+    ],
+    ...over,
+  })
+
+  it('says quietly that the watch has not run yet', () => {
+    expect(watchLines(null)).toEqual([{ kind: 'never' }])
+    expect(watchLines(undefined)).toEqual([{ kind: 'never' }])
+  })
+
+  it('stays quiet when all is well: only when it last checked', () => {
+    expect(watchLines(quiet)).toEqual([{ kind: 'ok', checkedAt: '2026-12-13T10:00:00Z' }])
+  })
+
+  it('warns in amber, with the count, the top jobs and the queues that failed', () => {
+    const [line, ...rest] = watchLines(failing({ state: 'warn', failed_last_5m: 3 }))
+    expect(rest).toEqual([])
+    expect(line).toMatchObject({ kind: 'rate', tone: 'warning', state: 'warn', count: 3, sampled: false })
+    if (line?.kind !== 'rate') throw new Error('rate line expected')
+    expect(line.queues.map((q) => q.queue)).toEqual(['default', 'lab']) // empty queues left out
+  })
+
+  it('alerts in red, with since when, short job names, the lab share and whether the owners were told', () => {
+    const [line] = watchLines(failing({ state: 'alert', sampled: true, notified_at: '2026-12-13T09:51:00Z' }))
+    expect(line).toMatchObject({ kind: 'rate', tone: 'danger', state: 'alert', count: 40, since: '2026-12-13T09:50:00Z', notifiedAt: '2026-12-13T09:51:00Z', sampled: true })
+    if (line?.kind !== 'rate') throw new Error('rate line expected')
+    expect(line.jobs.map((j) => [j.short, j.count, j.lab])).toEqual([['SendReply', 25, 0], ['RunScenario', 9, 9], ['unknown', 6, 0]])
+    expect(line.jobs[0]!.job).toBe('Modules\\Inbox\\Application\\Jobs\\SendReply') // the full name, for the tooltip
+    expect(line.queues.find((q) => q.queue === 'lab')?.lab).toBe(true)
+  })
+
+  it('says calmly that failures dropped while the alert is held open, and until when', () => {
+    const [line] = watchLines(failing({ state: 'alert', failed_last_5m: 0, notified_at: '2026-12-13T09:51:00Z', held: true, closes_after: '2026-12-13T10:51:00Z' }))
+    expect(line).toMatchObject({ kind: 'rate', tone: 'warning', state: 'alert', count: 0, held: true, closesAfter: '2026-12-13T10:51:00Z' })
+    expect(watchAnnouncement(line ? [line] : [])).toEqual(['held'])
+    // an alert that is not held stays red, and a closing time only means something while held
+    expect(watchLines(failing({ state: 'alert', closes_after: '2026-12-13T10:51:00Z' }))[0]).toMatchObject({ tone: 'danger', held: false, closesAfter: null })
+    expect(watchLines(failing({ state: 'warn', held: true }))[0]).toMatchObject({ tone: 'warning', held: false })
+    expect(clockTime('2026-12-13T10:51:00Z', 'en')).toBe('12:51') // Cairo time
+    expect(clockTime('2026-12-13T10:51:00Z', 'ar')).toBe('12:51')
+  })
+
+  it('says calmly that the rows kept are back under the line while that alert is held open', () => {
+    const lines = watchLines({ ...quiet, total_state: 'alert', total_estimate: 0, total_bytes: 9e4, total_held: true, total_closes_after: '2026-12-13T10:51:00Z' })
+    expect(lines).toEqual([{ kind: 'total', tone: 'warning', estimate: 0, bytes: 9e4, held: true, closesAfter: '2026-12-13T10:51:00Z' }])
+    expect(watchAnnouncement(lines)).toEqual(['totalHeld'])
+    expect(watchLines({ ...quiet, total_state: 'alert', total_closes_after: '2026-12-13T10:51:00Z' })[0]).toMatchObject({ tone: 'danger', held: false, closesAfter: null })
+  })
+
+  it('says first that the watch stopped, then what it last saw', () => {
+    expect(watchLines({ ...quiet, stale: true })).toEqual([{ kind: 'stale', tone: 'danger', checkedAt: '2026-12-13T10:00:00Z' }])
+    expect(watchLines(failing({ state: 'alert', stale: true })).map((l) => l.kind)).toEqual(['stale', 'rate'])
+  })
+
+  it('alerts when too many failed jobs are kept, with or without an estimate', () => {
+    expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: 4_800_000, total_bytes: 9e9 })).toEqual([{ kind: 'total', tone: 'danger', estimate: 4_800_000, bytes: 9e9, held: false, closesAfter: null }])
+    expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: null })[0]).toMatchObject({ kind: 'total', estimate: null })
+    expect(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => l.kind)).toEqual(['stale', 'rate', 'total'])
+  })
+
+  it('announces only the states, never a count or a time, so a poll that moves them stays silent', () => {
+    expect(watchAnnouncement(watchLines(null))).toEqual([])
+    expect(watchAnnouncement(watchLines(quiet))).toEqual(['ok']) // an alert closing is heard; the page speaks it only after a warning
+    expect(watchAnnouncement(watchLines(failing({ state: 'warn', failed_last_5m: 3 })))).toEqual(['warn'])
+    const before = watchAnnouncement(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })))
+    const later = watchAnnouncement(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert', failed_last_5m: 900, checked_at: '2026-12-13T10:30:00Z', notified_at: '2026-12-13T10:01:00Z' })))
+    expect(before).toEqual(['stale', 'alert', 'total'])
+    expect(later).toEqual(before)
+    for (const key of [...before, 'ok' as const]) expect([en.health.watch.say[key], ar.health.watch.say[key]].join(' ')).not.toMatch(/[\d\u0660-\u0669{]/)
+  })
+
+  it('never uses lime', () => {
+    const tones = watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => ('tone' in l ? l.tone : null))
+    expect(tones.every((tone) => tone === 'danger' || tone === 'warning')).toBe(true)
+  })
+
+  it('shortens job classes and formats counts in the UI language', () => {
+    expect(shortJob('Modules\\Inbox\\Jobs\\SendReply')).toBe('SendReply')
+    expect(shortJob('unknown')).toBe('unknown')
+    expect(shortJob('')).toBe('')
+    expect(formatCount(4_800_000, 'en')).toBe('4,800,000')
+    expect(formatCount(1000, 'ar')).toBe('1,000') // Western digits in Arabic too (brand book)
+    expect(formatCount(4_800_000, 'ar')).toBe('4,800,000')
+  })
+
+  it('marks the 24-hour counts as lower bounds once they reach the cap', () => {
+    expect(failed24hCapped([{ failed: 60_000 }, { failed: 40_000 }])).toBe(false)
+    expect(failed24hCapped([{ failed: 60_000 }, { failed: 40_001 }])).toBe(true)
   })
 })
 
@@ -90,5 +198,47 @@ describe('locale files', () => {
   it('has the same keys in both languages', () => {
     const keys = (l: unknown) => messages(l).map(([k]) => k).sort()
     expect(keys(ar)).toEqual(keys(en))
+  })
+})
+
+describe('Western digits (brand book)', () => {
+  const indic = /[\u0660-\u0669\u06F0-\u06F9]/ // Arabic-Indic and Eastern Arabic-Indic digits
+  const strings = (o: unknown, path = ''): [string, string][] =>
+    typeof o === 'string' ? [[path, o]] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => strings(v, path ? `${path}.${k}` : k)) : []
+
+  it('uses no Arabic-Indic digit in any Arabic string', () => {
+    expect(strings(ar).filter(([, s]) => indic.test(s)).map(([k]) => k)).toEqual([])
+  })
+
+  it('formats numbers, dates and relative times with Western digits in Arabic', () => {
+    const at = new Date('2026-12-13T09:05:00Z')
+    expect(intlLocale('ar')).toBe('ar-EG-u-nu-latn')
+    expect(new Intl.DateTimeFormat(intlLocale('ar'), { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Africa/Cairo' }).format(at)).not.toMatch(indic)
+    expect(new Intl.NumberFormat(intlLocale('ar')).format(1234567)).toBe('1,234,567')
+  })
+
+  // every Intl formatter in HQ goes through intlLocale(): a plain 'ar-EG' prints Arabic-Indic digits
+  function sources(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      return statSync(path).isDirectory() ? (name === 'types' ? [] : sources(path)) : /\.(vue|ts)$/.test(path) ? [path] : []
+    })
+  }
+  it.each(sources(join(__dirname, '../../app')))('%s names no Arabic locale without Western digits', (file) => {
+    expect(readFileSync(file, 'utf8').match(/['"`]ar-EG['"`]|Intl\.\w+\(\s*['"`]ar/g) ?? []).toEqual([])
+  })
+})
+
+describe('failed-jobs list problems', () => {
+  it('maps the filter timeout to its inline message, in both languages', () => {
+    const key = failedJobsProblemKey(new ApiError(toProblem(503, { code: 'failed-jobs-filter-timeout' })))
+    expect(key).toBe('health.jobs.filterTimeout')
+    expect(en.health.jobs.filterTimeout).toBeTruthy()
+    expect(ar.health.jobs.filterTimeout).toBeTruthy()
+  })
+  it('leaves every other failure to the generic handling', () => {
+    expect(failedJobsProblemKey(new ApiError(toProblem(503, { code: 'maintenance' })))).toBeNull()
+    expect(failedJobsProblemKey(new ApiError(toProblem(500, null)))).toBeNull()
+    expect(failedJobsProblemKey(new Error('x'))).toBeNull()
   })
 })

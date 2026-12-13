@@ -14,6 +14,7 @@ const failed = ref(false)
 const jobs = ref<FailedJob[]>([])
 const next = ref<string | null>(null)
 const jobFilter = ref('')
+const jobsProblem = ref<string | null>(null)
 const selected = ref<string[]>([])
 const notice = ref<string | null>(null)
 type Dialog = { title: string; description: string; danger?: boolean; run: (input: { reason: string }) => Promise<void> }
@@ -27,8 +28,21 @@ async function loadHealth() {
     failed.value = true
   }
 }
+function fetchJobs(cursor?: string) {
+  return adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(jobFilter.value.trim() ? { job: jobFilter.value.trim() } : {}), ...(cursor ? { cursor } : {}) } } }))
+}
 async function loadJobs(cursor?: string) {
-  const res = await adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(jobFilter.value.trim() ? { job: jobFilter.value.trim() } : {}), ...(cursor ? { cursor } : {}) } } }))
+  let res: Awaited<ReturnType<typeof fetchJobs>>
+  try {
+    res = await fetchJobs(cursor)
+  } catch (e) {
+    const key = failedJobsProblemKey(e)
+    if (!key) throw e
+    jobsProblem.value = key
+    if (!cursor) { jobs.value = []; next.value = null; selected.value = [] }
+    return
+  }
+  jobsProblem.value = null
   jobs.value = cursor ? [...jobs.value, ...res.data] : res.data
   next.value = res.meta?.next_cursor ?? null
   selected.value = selected.value.filter((id) => jobs.value.some((j) => j.id === id))
@@ -42,12 +56,32 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
-const bytes = (n?: number | null) => (n == null ? '–' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.round(n / 1e3)} KB`)
+// isolated left to right (U+2066…U+2069), so "9.4 GB" keeps its order inside an Arabic sentence
+const bytes = (n?: number | null) => (n == null ? '–' : `\u2066${n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.round(n / 1e3)} KB`}\u2069`)
 const allSelected = computed(() => jobs.value.length > 0 && selected.value.length === jobs.value.length)
 function toggleAll() {
   selected.value = allSelected.value ? [] : jobs.value.map((j) => j.id)
 }
-const short = (job: string) => job.split('\\').pop() ?? job
+const num = (n: number) => formatCount(n, locale.value)
+const short = shortJob
+const sampleMax = computed(() => num(WATCH_SAMPLE))
+const failedCap = computed(() => num(FAILED_24H_CAP))
+
+// the failed-jobs watch (platform:watch): HQ reads its last stored reading, never measures
+const watch = computed(() => (health.value ? watchLines(health.value.failed_jobs_watch) : []))
+// the live region: a stable sentence per state, so a poll that only moves a count or a time announces nothing
+const announceKeys = computed(() => watchAnnouncement(watch.value))
+const announced = ref(false) // 'all clear' is spoken only after a warning was, never on a plain page load
+watchEffect(() => {
+  if (announceKeys.value.some((k) => k !== 'ok')) announced.value = true
+})
+const announcement = computed(() => {
+  const keys = announceKeys.value
+  if (!announced.value && keys.every((k) => k === 'ok')) return ''
+  return keys.map((k) => t(`health.watch.say.${k}`)).join(' ')
+})
+const tones = { warning: 'border-warning/20 bg-warning-bg text-warning', danger: 'border-danger/20 bg-danger-bg text-danger' } as const
+const failedCapped = computed(() => (health.value ? failed24hCapped(health.value.queues) : false))
 
 function act(action: 'retry' | 'forget') {
   const ids = [...selected.value]
@@ -75,11 +109,60 @@ function act(action: 'retry' | 'forget') {
       <UiButton class="ms-auto" size="sm" variant="secondary" @click="loadHealth">{{ t('health.refresh') }}</UiButton>
     </div>
     <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
+    <!-- present before the first reading, so the first state is announced too; the banners below are not live regions -->
+    <p role="status" class="sr-only" data-test="failed-jobs-announce">{{ announcement }}</p>
     <UiSpinner v-if="!health && !failed" class="mt-8" />
 
     <template v-if="health">
+      <!-- failed-jobs watch: loudest first; quiet when all is well -->
+      <div class="mt-6 space-y-3" data-test="failed-jobs-watch">
+        <template v-for="(line, i) in watch" :key="i">
+          <p v-if="line.kind === 'never'" class="text-sm text-muted">{{ t('health.watch.never') }}</p>
+          <p v-else-if="line.kind === 'ok'" class="text-sm text-muted">{{ t('health.watch.ok', { when: ago(line.checkedAt) }) }}</p>
+          <div v-else class="flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px]" :class="tones[line.tone]">
+            <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+            <div class="min-w-0 flex-1">
+              <p v-if="line.kind === 'stale'" class="font-semibold">{{ t('health.watch.stale', { when: ago(line.checkedAt) }) }}</p>
+              <template v-else-if="line.kind === 'rate'">
+                <p v-if="line.held" class="font-semibold">{{ line.closesAfter ? t('health.watch.held', { n: num(line.count), time: clockTime(line.closesAfter, locale), since: ago(line.since) }) : t('health.watch.heldNoTime', { n: num(line.count), since: ago(line.since) }) }}</p>
+                <p v-else class="font-semibold">{{ t(`health.watch.${line.state}`, { n: num(line.count), since: ago(line.since) }) }}</p>
+                <div v-if="line.jobs.length" class="mt-2 text-sm">
+                  <p>{{ line.sampled ? t('health.watch.topSampled', { max: sampleMax }) : t('health.watch.top') }}</p>
+                  <ul class="mt-1 space-y-0.5">
+                    <li v-for="j in line.jobs" :key="j.job" class="flex flex-wrap items-baseline gap-x-2">
+                      <span class="font-mono break-all" dir="ltr" :title="j.job">{{ j.short }}</span>
+                      <bdi class="tabular-nums">×{{ num(j.count) }}</bdi>
+                      <span v-if="j.lab" class="opacity-80">{{ t('health.watch.lab', { n: num(j.lab) }) }}</span>
+                    </li>
+                  </ul>
+                </div>
+                <p v-if="line.queues.length" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span>{{ t('health.watch.byQueue') }}</span>
+                  <span v-for="q in line.queues" :key="q.queue" class="inline-flex items-center gap-1.5">
+                    <span class="font-mono" dir="ltr">{{ q.queue }}</span>
+                    <bdi class="tabular-nums">{{ num(q.count) }}</bdi>
+                    <UiBadge v-if="q.lab" tone="neutral">{{ t('nav.lab') }}</UiBadge>
+                  </span>
+                </p>
+                <p v-if="line.state === 'alert'" class="mt-2 text-sm">{{ line.notifiedAt ? t('health.watch.notified', { when: ago(line.notifiedAt) }) : t('health.watch.notNotified') }}</p>
+              </template>
+              <template v-else-if="line.kind === 'total'">
+                <template v-if="line.held">
+                  <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalHeldUnknown', { size: bytes(line.bytes) }) : t('health.watch.totalHeld', { n: num(line.estimate), size: bytes(line.bytes) }) }}</p>
+                  <p class="mt-1 text-sm">{{ line.closesAfter ? t('health.watch.totalHeldUntil', { time: clockTime(line.closesAfter, locale) }) : t('health.watch.totalHeldNoTime') }}</p>
+                </template>
+                <template v-else>
+                  <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalUnknown', { size: bytes(line.bytes) }) : t('health.watch.total', { n: num(line.estimate), size: bytes(line.bytes) }) }}</p>
+                  <p class="mt-1 text-sm">{{ t('health.watch.totalHint') }}</p>
+                </template>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+
       <!-- infrastructure -->
-      <dl class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="rounded-2xl border border-line bg-white p-4">
           <dt class="text-xs text-muted">Postgres</dt>
           <dd v-if="health.postgres" class="mt-1 font-medium">{{ t('health.pg', { n: health.postgres.connections, max: health.postgres.max_connections, size: bytes(health.postgres.size_bytes) }) }}</dd>
@@ -108,13 +191,13 @@ function act(action: 'retry' | 'forget') {
         <section class="rounded-2xl border border-line bg-white p-5">
           <h2 class="font-display text-lg font-bold">{{ t('health.queues') }}</h2>
           <table class="mt-3 w-full text-sm">
-            <thead class="text-muted"><tr><th class="text-start font-semibold">{{ t('health.queue') }}</th><th class="text-start font-semibold">{{ t('health.pending') }}</th><th class="text-start font-semibold">{{ t('health.oldest') }}</th><th class="text-start font-semibold">{{ t('health.failedN') }}</th></tr></thead>
+            <thead class="text-muted"><tr><th class="text-start font-semibold">{{ t('health.queue') }}</th><th class="text-start font-semibold">{{ t('health.pending') }}</th><th class="text-start font-semibold">{{ t('health.oldest') }}</th><th class="text-start font-semibold" :title="t('health.failedHint', { max: failedCap })">{{ t('health.failedN') }}</th></tr></thead>
             <tbody class="divide-y divide-line">
               <tr v-for="q in health.queues" :key="q.name">
-                <td class="py-2 font-mono" dir="ltr">{{ q.name }}</td>
-                <td>{{ q.pending ?? '–' }}<span v-if="q.delayed" class="text-muted"> +{{ q.delayed }}</span></td>
+                <td class="py-2 font-mono"><span dir="ltr">{{ q.name }}</span></td>
+                <td class="tabular-nums">{{ q.pending === null ? '–' : num(q.pending) }}<span v-if="q.delayed" class="text-muted"> +{{ num(q.delayed) }}</span></td>
                 <td :class="q.oldest_pending_at && Date.now() - Date.parse(q.oldest_pending_at) > 300_000 ? 'text-danger' : 'text-muted'">{{ ago(q.oldest_pending_at) }}</td>
-                <td :class="q.failed ? 'text-danger' : ''">{{ q.failed }}</td>
+                <td class="tabular-nums" :class="q.failed ? 'text-danger' : ''">{{ num(q.failed) }}<template v-if="failedCapped && q.failed">+</template></td>
               </tr>
             </tbody>
           </table>
@@ -127,7 +210,7 @@ function act(action: 'retry' | 'forget') {
               <span class="font-mono" dir="ltr">{{ s.task }}</span>
               <UiBadge v-if="s.failed" tone="danger">{{ t('health.taskFailed') }}</UiBadge>
               <UiBadge v-else-if="s.overdue" tone="warning">{{ t('health.overdue') }}</UiBadge>
-              <span class="ms-auto text-muted">{{ ago(s.finished_at ?? s.started_at) }}<template v-if="s.runtime_ms !== null"> · {{ s.runtime_ms }} ms</template></span>
+              <span class="ms-auto text-muted">{{ ago(s.finished_at ?? s.started_at) }}<template v-if="s.runtime_ms !== null"> · <span dir="ltr">{{ s.runtime_ms }} ms</span></template></span>
             </li>
             <li v-if="!health.scheduler.length" class="py-2 text-muted">{{ t('health.noRuns') }}</li>
           </ul>
@@ -165,7 +248,7 @@ function act(action: 'retry' | 'forget') {
     <section class="mt-8">
       <h2 class="font-display text-2xl font-bold">{{ t('health.jobs.title') }}</h2>
       <form class="mt-3 flex flex-wrap items-end gap-3" role="search" @submit.prevent="loadJobs()">
-        <div class="w-80"><UiInput v-model="jobFilter" :label="t('health.jobs.filter')" /></div>
+        <div class="w-80"><UiInput v-model="jobFilter" :label="t('health.jobs.filter')" :hint="t('health.jobs.filterHint')" /></div>
         <UiButton type="submit" variant="secondary">{{ t('workspaces.find') }}</UiButton>
         <span class="ms-auto flex gap-2">
           <UiButton size="sm" variant="secondary" :disabled="!selected.length" @click="act('retry')">{{ t('health.jobs.retry', { n: selected.length }) }}</UiButton>
@@ -187,14 +270,15 @@ function act(action: 'retry' | 'forget') {
             <tr v-for="j in jobs" :key="j.id">
               <td class="px-4 py-3"><input v-model="selected" type="checkbox" :value="j.id" :aria-label="short(j.job)"></td>
               <td class="px-4 py-3">
-                <span class="font-mono" dir="ltr">{{ short(j.job) }}</span>
+                <span class="font-mono" dir="ltr" :title="j.job">{{ short(j.job) }}</span>
                 <div class="text-xs text-muted" dir="ltr">{{ j.queue }}<template v-if="j.attempts"> · ×{{ j.attempts }}</template></div>
                 <NuxtLink v-if="j.workspace_id" :to="`/workspaces/${j.workspace_id}`" class="text-xs text-indigo-strong hover:underline">{{ t('health.jobs.workspace') }}</NuxtLink>
               </td>
-              <td class="px-4 py-3 font-mono text-xs" dir="ltr">{{ j.error }}</td>
+              <td class="px-4 py-3 font-mono text-xs"><span dir="ltr">{{ j.error }}</span></td>
               <td class="px-4 py-3 text-muted">{{ ago(j.failed_at) }}</td>
             </tr>
-            <tr v-if="!jobs.length"><td colspan="4" class="px-4 py-8 text-center text-muted">{{ t('health.jobs.none') }}</td></tr>
+            <tr v-if="jobsProblem"><td colspan="4" role="alert" class="px-4 py-8 text-center text-danger" data-test="failed-jobs-problem">{{ t(jobsProblem) }}</td></tr>
+            <tr v-else-if="!jobs.length"><td colspan="4" class="px-4 py-8 text-center text-muted">{{ t('health.jobs.none') }}</td></tr>
           </tbody>
         </table>
       </div>

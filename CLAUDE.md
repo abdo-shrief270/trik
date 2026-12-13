@@ -139,6 +139,11 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
 - **Generated columns** (e.g. `orders_orders.stage`) are stale on a saved model: compute in PHP with the same rule
   (`BoardStage::of`) and keep a test that both agree.
 - **Mail and other slow I/O never run inside a request:** notifications are queued (`afterCommit`).
+- **Operational alerts never use the queue:** `platform:watch` sends them synchronously from the scheduler, and
+  `PLATFORM_ALERT_URL` is an external dead man's switch (the one exception to "notifications are queued").
+- `failed_jobs` (on the catalog) can hold millions of rows: never `count(*)` or scan it without a `failed_at` bound, and
+  never cast its payload to `jsonb`/`json` (a serialized private property is `\u0000`, which Postgres refuses; read
+  fields from the text, `FailedJobs::JOB_SQL`).
 - `migrate:fresh` does not drop functions: use `create or replace function` in migrations.
 - Laravel test client keeps the first authenticated user: call `app('auth')->forgetGuards()` before switching
   users (`inboxAs()` in `tests/Helpers.php` does this). Shared test helpers live in `tests/Helpers.php`.

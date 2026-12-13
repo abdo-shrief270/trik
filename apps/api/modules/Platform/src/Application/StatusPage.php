@@ -87,9 +87,13 @@ final class StatusPage
             self::threshold((int) ($s['store_backlog_seconds'] ?? 0), 300, 1800),
             (int) ($s['store_parked_1h'] ?? 0) > 20 ? 'degraded' : 'operational',
         );
-        // email: queued mail that failed in the last hour
-        $mail = Catalog::table('failed_jobs')->where('failed_at', '>', now()->subHour())
-            ->whereRaw("payload::jsonb->'data'->>'commandName' = ?", ['Illuminate\\Notifications\\SendQueuedNotifications'])->count();
+        // email: queued mail that failed in the last hour, counted up to 10 (all that changes the state). Read through
+        // the partial index on mail failures only (failed_jobs can hold millions), so a flood of other failures can't
+        // hide them and the read stays under a millisecond.
+        $mail = (int) (Catalog::selectOne(
+            'select count(*) as n from (select 1 from failed_jobs where failed_at > ? and '.FailedJobs::MAIL_SQL.' limit 10) r',
+            [now()->utc()->subHour()->format('Y-m-d H:i:s')],
+        )->n ?? 0);
         $state['email'] = $mail >= 10 ? 'outage' : ($mail > 0 ? 'degraded' : 'operational');
         // real time: Centrifugo answers (when it is set up)
         if ((string) config('services.centrifugo.url') !== '') {
