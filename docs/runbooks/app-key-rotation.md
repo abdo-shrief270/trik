@@ -61,9 +61,10 @@ read -rs KEY && printf '%s' "$KEY" | sha256sum | cut -c1-12; unset KEY
 
 ## Before a rotation
 
-1. **The code is live.** The release running in production has `trik:keys:reencrypt` and explicit lab secrets.
-2. **Pin the lab secrets.** `shopify_lab_secret` and `lab_webhook_secret` must be set in the vault. Empty, they are
-   derived from `APP_KEY` and change with it, so lab runs would fail after the switch. Generate each with
+1. **The code is live.** The release running in production has `trik:keys:reencrypt` (release with #362).
+2. **Pin the lab secret.** `shopify_lab_secret` must be set in the vault. Empty, it is derived from `APP_KEY` and
+   changes with it (the one derived from a previous key is still accepted, but only while that key is listed). Lab
+   numbers' webhook secrets are random and stored with the number: the re-encryption covers them. Generate it with
    `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40`. Apply (Ansible, `--tags app`, then recreate the services, see
    steps 4 and 5 below) and run one System Lab check in Trik HQ. It must pass.
 3. **Backup.** On the server: `./backup.sh full`. Check Trik HQ → Operations: a full backup from the last hour, in both
@@ -111,11 +112,13 @@ Commands with `ansible-playbook` run on your machine, in `infra/ansible`. The ot
    ```bash
    docker compose run --rm -T migrate php artisan trik:keys:reencrypt --dry-run
    ```
-   It lists, per shard and table, the rows to rewrite. Write the numbers down. It must report **0 undecryptable rows**;
-   if not, stop (see "Undecryptable rows").
-8. **Re-encrypt for real, one shard at a time:**
+   It prints one line per database (owner connection: `owner` is the catalog and shard 1, `shard_<id>_owner` the
+   others) and table: values, already current, would re-encrypt, unreadable. Write the numbers down. It must report
+   **0 unreadable**; if not, stop (see "Undecryptable rows").
+8. **Re-encrypt for real, the catalog then one shard at a time:**
    ```bash
-   docker compose run --rm -T migrate php artisan trik:keys:reencrypt --shard=<shard>
+   docker compose run --rm -T migrate php artisan trik:keys:reencrypt --shard=catalog
+   docker compose run --rm -T migrate php artisan trik:keys:reencrypt --shard=<id>     # each shard id (1, 2, …)
    ```
    It works in batches (`--batch`) and can be stopped and run again: it skips rows already on the new key.
    Each run must exit with code 0.
@@ -144,7 +147,8 @@ Swap the keys; never drop one. Whatever was encrypted in between needs the key y
 
 ### Undecryptable rows
 
-The command exits non-zero and lists them (table, id, shard). Don't remove any key. Find which key the row needs: try
+The command exits with code 1 and lists them, one per line: `<connection> <table>.<column> <id>` (the connection
+names the database: `owner` for the catalog and shard 1, `shard_<id>_owner` for the others). It never prints a value. Don't remove any key. Find which key the row needs: try
 each retired key from escrow, as a previous key, in a local or staging copy. If no key opens it, the secret is lost:
 the seller reconnects that number or store, or sets up two-step sign-in again.
 
@@ -162,7 +166,7 @@ a previous key, anyone holding it can still forge cookies and signed links.
    - **Stores:** a new Shopify access token per store (the seller reinstalls the app); EasyOrders tokens and webhook
      secrets (the seller reconnects the store).
    - **Two-step sign-in:** reset it for every user who has it; they set it up again.
-   - **System Lab:** new `shopify_lab_secret` and `lab_webhook_secret`.
+   - **System Lab:** a new `shopify_lab_secret`; lab environments can be deleted and created again.
 4. If `app.env` or the vault leaked (not only the key), assume every secret in it leaked. What the vault holds today:
    - Database: `postgres_superuser_password`, `db_owner_password`, `db_api_password`.
    - Redis: `redis_password`. Centrifugo: `centrifugo_api_key`, `centrifugo_token_hmac_secret`.
@@ -184,7 +188,7 @@ the release you will run. Never with a production key.
 
 - [ ] Start with key A. Create encrypted data on both shards: a connected number, a Shopify and an EasyOrders store,
       a user with two-step sign-in, a privacy request, a lab environment.
-- [ ] Set the lab secrets explicitly. A System Lab check passes.
+- [ ] Set the lab secret explicitly. A System Lab check passes.
 - [ ] Rotate to key B with `APP_PREVIOUS_KEYS` = A. Restart. Sign in (with two-step), open the inbox, run a lab check.
 - [ ] `trik:keys:reencrypt --dry-run`: counts match the data you created. 0 undecryptable.
 - [ ] Real run with a small `--batch`; stop it half way (Ctrl-C), run it again: it finishes, nothing is done twice.

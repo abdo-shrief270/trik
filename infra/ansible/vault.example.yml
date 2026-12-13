@@ -49,10 +49,10 @@ shopify_client_id: ""
 shopify_client_secret: ""
 shopify_previous_client_secret: ""
 
-# System Lab (ADR 0014): the secrets that sign synthetic webhooks for lab shops and lab numbers. Set them before rotating
-# APP_KEY (otherwise they are derived from it and change with it). Generate with the openssl line at the top.
+# System Lab (ADR 0014): the secret that signs synthetic Shopify webhooks for lab shops. Set it before rotating APP_KEY
+# (otherwise it is derived from it and changes with it). Generate with the openssl line at the top. Lab numbers' webhook
+# secrets are random and stored encrypted with the number: the rotation re-encrypts them.
 shopify_lab_secret: ""
-lab_webhook_secret: ""
 
 # Cloudflare Origin Certificate for trik.chat and *.trik.chat (Cloudflare → SSL/TLS → Origin Server).
 origin_cert_pem: |
