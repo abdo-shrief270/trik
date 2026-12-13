@@ -76,16 +76,30 @@ function configUnder(string $file, array $env): array
 }
 
 /**
- * Empties the cache store the way an eviction or a flush would. Not with FLUSHDB: the app's Redis user may not run it
- * (the production ACL, CI's pair). Deletes every key of the cache store on the cache connection instead.
+ * Deletes the keys matching a pattern (without the connection's prefix) with SCAN: the app's Redis user may run neither
+ * KEYS nor FLUSHDB on the queue instance (the production ACL, CI's pair).
  */
+function deleteRedisKeys(string $connection, string $pattern): void
+{
+    $redis = Redis::connection($connection);
+    $prefix = (string) config('database.redis.options.prefix');
+    $cursor = null;
+    do {
+        $page = $redis->scan($cursor, ['match' => $prefix.$pattern, 'count' => 1000]);
+        if ($page === false) {
+            break;
+        }
+        [$cursor, $keys] = $page;
+        foreach ((array) $keys as $key) {
+            $redis->del(Str::after((string) $key, $prefix));
+        }
+    } while ((int) $cursor !== 0);
+}
+
+/** Empties the cache store the way an eviction or a flush would: deletes every key of the cache store, not with FLUSHDB. */
 function evictTheCache(): void
 {
-    $redis = Redis::connection('cache');
-    $prefix = (string) config('database.redis.options.prefix');
-    foreach ((array) $redis->keys(config('cache.prefix').'*') as $key) {
-        $redis->del(Str::after((string) $key, $prefix));
-    }
+    deleteRedisKeys('cache', config('cache.prefix').'*');
 }
 
 describe('configuration', function (): void {
@@ -166,11 +180,7 @@ describe('with two instances', function (): void {
 
     afterEach(function (): void {
         foreach (['default', 'durable', 'cache'] as $c) {
-            $keys = Redis::connection($c)->keys("*{$this->tag}*");
-            $prefix = (string) config('database.redis.options.prefix');
-            foreach ((array) $keys as $k) {
-                Redis::connection($c)->del(Str::after((string) $k, $prefix));
-            }
+            deleteRedisKeys($c, "*{$this->tag}*");
         }
         app('cache')->forgetDriver(['redis', 'redis-durable']);
         app()->instance(CacheRateLimiter::class, $this->limiter);

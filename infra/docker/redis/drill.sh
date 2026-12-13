@@ -1,7 +1,7 @@
 #!/bin/sh
 # Redis roles drill (make redis-drill, #361): production's redis-queue and redis-cache (pair.sh), with no workers.
-#   1. settings and users: the policies production asks for; the app can't FLUSHALL/CONFIG/DEBUG/ACL, nor FLUSHDB
-#      on the queue instance
+#   1. settings and users: the policies production asks for; the app can't FLUSHALL/CONFIG/DEBUG/ACL/KEYS/SWAPDB/MIGRATE/
+#      RESTORE, nor FLUSHDB on the queue instance; it may run INFO
 #   2. 1,000 queued jobs (+ delayed jobs, a session, a lock, a rate limit, an idempotency response) survive a clean
 #      restart, a SIGKILL one second after the last write, and an AOF rewrite followed by a restart
 #   3. a full queue instance refuses writes (noeviction) and drops nothing
@@ -75,12 +75,15 @@ for s in queue cache; do
   $P compose exec -T "redis-$s" redis-cli --user health --pass x --no-auth-warning get k | grep -q NOPERM \
     && ok "$s: the health user can only PING" || fail "$s: the health user can do more than PING"
   denied="flushall"; [ "$s" = queue ] && denied="flushall flushdb"
-  for cmd in $denied "config get maxmemory" "acl setuser default +@all" "debug object x" bgsave shutdown "replicaof 10.0.0.1 6379"; do
+  # the dangerous commands the app never sends (no glob characters: $cmd is split by the shell)
+  for cmd in $denied "config get maxmemory" "acl setuser default +@all" "debug object x" bgsave shutdown "replicaof 10.0.0.1 6379" \
+    "keys k" "swapdb 0 1" "migrate 127.0.0.1 1 k 0 1" "restore k 0 x" "sort k"; do
     # shellcheck disable=SC2086
     out=$($P "$(echo $s | cut -c1)" $cmd 2>&1 | head -1)
     case "$out" in *NOPERM*|*"not allowed"*) ;; *) fail "$s: the app may run '$cmd' ($out)" ;; esac
   done
-  ok "$s: the app can't $(echo "$denied" | tr a-z A-Z | sed 's/ /, /'), CONFIG, ACL, DEBUG, BGSAVE, SHUTDOWN, REPLICAOF"
+  ok "$s: the app can't $(echo "$denied" | tr a-z A-Z | sed 's/ /, /'), CONFIG, ACL, DEBUG, BGSAVE, SHUTDOWN, REPLICAOF, KEYS, SWAPDB, MIGRATE, RESTORE, SORT"
+  $P "$(echo $s | cut -c1)" info server | grep -q '^redis_version:' && ok "$s: the app may run INFO (Trik HQ → Health)" || fail "$s: the app can't run INFO"
 done
 # the cache password doesn't open the queue instance, and the other way round
 $P compose exec -T -e REDISCLI_AUTH="${REDIS_CACHE_PASSWORD:-test-cache-secret}" redis-queue redis-cli --no-auth-warning ping 2>&1 \

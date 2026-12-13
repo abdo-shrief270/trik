@@ -138,7 +138,8 @@ Two Redis containers (`infra/production/compose.yml`), each with its own passwor
 
 Users (`templates/redis-users.conf.j2`, rendered by Ansible into `redis/<role>-users.conf`, hashes only; no password on a
 command line or in `docker inspect`): `default` is the app (no admin commands: CONFIG, DEBUG, ACL, SHUTDOWN, BGSAVE,
-CLIENT LIST…, no FLUSHALL, and FLUSHDB only on the cache instance), `health` may only PING (the healthcheck), `admin`
+CLIENT LIST…, none of the other dangerous ones the app never sends: FLUSHALL, KEYS, SWAPDB, MIGRATE, RESTORE, SORT; FLUSHDB
+only on the cache instance), `health` may only PING (the healthcheck), `admin`
 is yours:
 
 ```bash
@@ -198,6 +199,9 @@ the cache moves, and it moves in a separate, reversible step.
 the old cache (stale values otherwise), Ansible `--tags app`, `docker compose up -d`. After step 6, back to the single
 Redis: stop the consumers, `docker compose stop -t 60 redis-queue`, run Ansible from the commit before #361 (`--tags app`),
 `docker compose up -d --remove-orphans`: the old `redis` starts on the same volume (same Redis version and format).
+Rolling back the app (Actions → Deploy) to a release from before #361 while the cache is split is safe: that release
+reads `REDIS_CACHE_DB` (1) on `REDIS_HOST`, so its cache lands in database 1 of the queue instance, as before #361, never
+in database 0 with the queues, sessions and locks. Flush that database first if the old cache is still there.
 
 ### Alerts (Trik HQ → Health shows each instance)
 
