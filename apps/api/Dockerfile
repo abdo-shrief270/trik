@@ -6,6 +6,8 @@
 # installed on the same base the app runs on (with its extensions, so platform checks are real).
 FROM dunglas/frankenphp:1-php8.5 AS base
 RUN install-php-extensions pdo_pgsql redis intl bcmath pcntl opcache zip
+# Don't announce the PHP version on every response (X-Powered-By: PHP/8.5.x).
+RUN printf 'expose_php = Off\n' > "$PHP_INI_DIR/conf.d/zz-trik.ini"
 
 FROM base AS vendor
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import type { components } from '~/types/api'
+import type { ApiProblem } from '~/utils/problem'
 
 type User = components['schemas']['User']
 type Workspace = components['schemas']['WorkspaceWithBadges']
@@ -17,6 +18,8 @@ export const useSessionStore = defineStore('session', {
     loaded: false,
     /** Trik suspended the current workspace (#423): the API answers 423 `workspace-suspended`. */
     suspended: false,
+    /** /auth/me failed with something other than 401 (see load): who is signed in is unknown. */
+    unavailable: null as ApiProblem | null,
   }),
 
   getters: {
@@ -26,16 +29,25 @@ export const useSessionStore = defineStore('session', {
   },
 
   actions: {
+    /**
+     * Only a 401 means "signed out". Anything else (rate limited, no network, the API down) is retried briefly, then
+     * left in `unavailable` and thrown: app.vue shows a "can't reach Trik" panel instead of the sign-in page.
+     */
     async load(): Promise<void> {
       try {
-        const me = await call(useApi().GET('/auth/me'), { quiet401: true })
+        const me = await withRetry(() => call(useApi().GET('/auth/me'), { quiet401: true }))
         this.user = me.user ?? null
         this.workspaces = me.workspaces ?? []
         this.organizations = me.organizations ?? []
+        this.unavailable = null
         this.pickWorkspace()
       } catch (e) {
-        if (!(e instanceof ApiError) || e.status !== 401) throw e
+        if (!(e instanceof ApiError) || e.status !== 401) {
+          this.unavailable = e instanceof ApiError ? e.problem : toProblem(0, null)
+          throw e
+        }
         this.reset()
+        this.unavailable = null
       } finally {
         this.loaded = true
       }

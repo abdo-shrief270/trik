@@ -9,12 +9,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
     try {
       await session.load()
     } catch {
-      // The API is unreachable: let the page render; it shows the error itself.
+      // The API is unreachable or rate limited (session.unavailable): app.vue shows that instead of the page.
     }
   }
 
   const mode = to.meta.auth ?? 'required'
   if (mode === 'public') return
+  // Who is signed in is unknown: never send a signed-in user to sign-in because of a 429 or a network blip.
+  if (session.unavailable) return
   if (mode === 'guest') return session.user ? navigateTo(safeNext(to.query.next)) : undefined
   if (!session.user) return navigateTo({ path: '/sign-in', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
 })

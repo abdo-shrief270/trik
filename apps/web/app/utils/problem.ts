@@ -99,3 +99,25 @@ export function maintenanceMessage(status: number, body: unknown): { ar?: string
   const m = (body as { message?: unknown }).message
   return m && typeof m === 'object' ? (m as { ar?: string | null; en?: string | null }) : {}
 }
+
+/** A failure worth trying again by itself: no network, rate limited, or a gateway/proxy hiccup (not a 500: that is a bug). */
+export function isTransient(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 0 || e.status === 429 || (e.status >= 502 && e.status <= 504))
+}
+
+/** Runs `fn`, trying again after each delay while it fails transiently (isTransient). Other errors are thrown at once. */
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  delays: number[] = [1500, 4000],
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn()
+    } catch (e) {
+      const delay = delays[attempt]
+      if (delay === undefined || !isTransient(e)) throw e
+      await sleep(delay)
+    }
+  }
+}

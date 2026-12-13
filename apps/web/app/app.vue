@@ -9,10 +9,16 @@ useHead({
     dir: computed(() => current.value?.dir ?? 'rtl'),
   },
 })
+
+// /auth/me failed with something other than 401: show that, not a page that needs (or redirects) a user.
+const session = useSessionStore()
+const route = useRoute()
+const unavailable = computed(() => (session.unavailable && !session.user && route.meta.auth !== 'public' ? session.unavailable : null))
 </script>
 
 <template>
-  <NuxtLayout>
+  <SessionUnavailable v-if="unavailable" :problem="unavailable" />
+  <NuxtLayout v-else>
     <NuxtPage />
   </NuxtLayout>
 </template>

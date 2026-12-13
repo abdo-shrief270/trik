@@ -19,7 +19,7 @@ const { data: order, status, error } = useAsyncData(
   async () => (await call(useApi().GET('/orders/{order}', { params: { ...inWorkspace(), path: { order: id.value } } }))).data ?? null,
   { watch: [id, () => session.workspaceId] },
 )
-useHead({ title: () => `${order.value ? `#${order.value.number}` : t('nav.orders')} · ${t('brand.name')}` })
+useHead({ title: () => `${order.value ? `#${orderNo(order.value.number)}` : t('nav.orders')} · ${t('brand.name')}` })
 
 const { data: members } = useAsyncData(
   () => `members:${session.workspaceId}`,
@@ -139,7 +139,7 @@ async function act(action: 'confirm' | 'cancel') {
       : await call(useApi().POST('/orders/{order}/cancel', { params: p, body: { ...(reason.value.trim() ? { reason: reason.value.trim() } : {}), ...(reasonCode.value ? { reason_code: reasonCode.value } : {}) } }))
     if ((res as { data?: Order }).data) order.value = (res as { data: Order }).data
     activityKey.value++
-    toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: order.value.number }))
+    toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: orderNo(order.value.number) }))
   } catch (e) {
     toast.error(explain(e))
   } finally {
@@ -162,7 +162,7 @@ async function act(action: 'confirm' | 'cancel') {
     <template v-else>
       <!-- Header -->
       <header class="mt-4 flex flex-wrap items-center gap-3">
-        <h1 class="font-display text-4xl font-bold tracking-[-0.03em]" dir="ltr">#{{ order.number }}</h1>
+        <h1 class="font-display text-4xl font-bold tracking-[-0.03em]" dir="ltr">#{{ orderNo(order.number) }}</h1>
         <UiBadge :tone="orderTone(order.status)"><BrandMark v-if="order.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${order.status}`) }}</UiBadge>
         <span class="text-muted">{{ t(`board.source.${order.source ?? 'chat'}`) }} · {{ placedAt }}</span>
         <span class="flex-1" />
@@ -273,7 +273,7 @@ async function act(action: 'confirm' | 'cancel') {
         </div>
       </div>
 
-      <UiModal v-model="cancelOpen" size="sm" :title="t('order.cancelTitle', { n: order.number })">
+      <UiModal v-model="cancelOpen" size="sm" :title="t('order.cancelTitle', { n: orderNo(order.number) })">
         <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
         <div class="mt-4"><CancelReasonSelect v-model="reasonCode" /></div>
         <div class="mt-3"><UiInput v-model="reason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>

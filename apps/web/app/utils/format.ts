@@ -36,3 +36,11 @@ export function dayLabel(day: string, locale: string, labels: { today: string; y
   if (diff === 1) return labels.yesterday
   return new Intl.DateTimeFormat(loc(locale), { weekday: 'long', day: 'numeric', month: 'long' }).format(date)
 }
+
+/**
+ * An order number without its leading "#": stores send "#1001" (Shopify's `name`, EasyOrders' short id) while
+ * manual orders have none, and every screen and message adds its own "#".
+ */
+export function orderNo(n: string | number | null | undefined): string {
+  return n == null ? '' : String(n).replace(/^#+/, '').trim()
+}

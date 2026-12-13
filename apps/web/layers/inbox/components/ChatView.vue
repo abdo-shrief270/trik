@@ -124,7 +124,7 @@ defineExpose({ focusComposer: () => composer.value?.focus() })
     <div v-if="openOrder" class="flex flex-wrap items-center gap-3 border-b border-indigo/15 bg-indigo-soft/60 px-5 py-3">
       <BrandMark :size="30" />
       <div class="min-w-0 flex-1">
-        <p class="font-semibold"><span dir="ltr">#{{ openOrder.number }}</span> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></p>
+        <p class="font-semibold"><span dir="ltr">#{{ orderNo(openOrder.number) }}</span> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></p>
         <p class="text-sm" :class="openOrder.next_action === 'fix_address' ? 'text-warning' : 'text-muted'">
           {{ openOrder.next_action ? t(`order.next.${openOrder.next_action}`) : t(`order.status.${openOrder.status}`) }}
         </p>

@@ -66,7 +66,7 @@ async function submit() {
         ...(hasAddress ? { address: a } : {}),
       },
     }))
-    toast.success(t('create.done', { n: res.data?.number ?? '' }))
+    toast.success(t('create.done', { n: orderNo(res.data?.number) }))
     await router.push(res.data ? `/orders/${res.data.id}` : '/orders')
   } catch (e) {
     if (e instanceof ApiError) {
