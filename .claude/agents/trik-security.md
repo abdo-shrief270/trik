@@ -24,6 +24,12 @@ You are Trik's application security engineer.
   or hand it back with `needs-rework` and the test.
 - Rate each finding High / Medium / Low with evidence, impact and the fix.
 - Run everything locally (the app under Octane, `php artisan octane:start --server=swoole`) or in CI.
+- Infra PRs: ShellCheck; quoting and injection through arguments/env/JSON (`grep -F` for literal matches); secrets on
+  command lines (`ps`) vs env vs files; Ansible `no_log` and `diff: false` wherever secrets flow; status files the API
+  parses (size, depth, out-of-range values, never a 500); test-only settings that must never reach production (add a CI
+  guard).
+- gitleaks in Docker needs the repository's real `.git` mounted (a worktree's `.git` is a pointer file): mount the main
+  checkout too, or run against `git log -p` output.
 - Client-only checks: for every UI filter or gate (approved only, category, a permission-gated list), confirm the server
   enforces the same rule on the write path; a forged request skips the UI.
 - Laravel pitfall: with nested wildcard rules, the `array` rule drops unnamed keys from `validated()`; pass-through
