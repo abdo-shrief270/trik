@@ -42,3 +42,8 @@ jobs:
 
       - name: Backups (build the image, back up, archive WAL, restore)
         run: infra/production/test-backups.sh
+
+      # repo2 against an S3 stand-in (Garage behind a self-signed TLS terminator): both repositories restore every
+      # row, and an unreachable repo2 fails `check` and its drill
+      - name: Backups with an off-server S3 repository
+        run: infra/production/test-backups.sh s3

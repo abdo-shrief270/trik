@@ -7,4 +7,11 @@ for v in $(env | sed -n 's/^\(PGBACKREST_[A-Z0-9_]*\)=$/\1/p'); do unset "$v"; d
 if [ -z "${PGBACKREST_REPO2_S3_BUCKET:-}" ]; then
   for v in $(env | sed -n 's/^\(PGBACKREST_REPO2_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 fi
+# A restore drill of one repository (backup.sh drill N) sees only that one, so the restore and every WAL segment
+# it replays come from it: otherwise archive-get would quietly take WAL from repo1 during a repo2 drill.
+if [ -n "${TRIK_PGBACKREST_ONLY_REPO:-}" ]; then
+  for v in $(env | sed -n 's/^\(PGBACKREST_REPO[0-9]*_[A-Z0-9_]*\)=.*/\1/p' | grep -v "^PGBACKREST_REPO${TRIK_PGBACKREST_ONLY_REPO}_"); do
+    unset "$v"
+  done
+fi
 exec pgbackrest "$@"

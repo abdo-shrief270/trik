@@ -15,34 +15,118 @@ repositories:
 - **Encryption:** every file in both repositories is encrypted (AES-256) with `backup_cipher_pass` from the vault.
   **Keep a copy of that passphrase outside the server** (a password manager): without it, no backup can be read.
 - **Trik HQ → Operations** shows what `check` (every 5 minutes) and `drill` (monthly cron, 1st at 04:15) last
-  wrote to `status/backups.json` and `status/drill.json`: last full and differential backup per repository, WAL
-  archiving, and the last drill with its time. A check older than 15 minutes shows as stale (#426).
-- **Restore drill:** `./backup.sh drill` restores into a throwaway container and checks it. On the test stack it
-  took 6–13 s. Run it after every change to the image, and once a quarter.
+  wrote to `status/backups.json` and `status/drill.json`: per repository, its state, last full and differential
+  backup, and its last drill with the time it took; and WAL archiving. A check older than 15 minutes shows as stale
+  (#426).
+- **Restore drill:** `./backup.sh drill` restores each repository in turn into its own throwaway container and opens
+  it. That container sees only the repository being drilled, so the backup and every WAL segment it replays come
+  from that repository: a repo2 drill proves the bucket alone is enough. Cron runs it on the 1st of every month,
+  which covers #352's quarterly drill three times over (HQ marks a drill as due after 35 days). On the test stack
+  one repository took between 6 and 90 s. Also run it after every change to the image. A failed drill pings `/fail`.
+
+## Recovery objectives
+
+#352's targets are RPO ≤ 5 minutes and RTO ≤ 1 hour.
+
+| What happened | Restore from | Data lost (RPO) | Back up in (RTO) |
+|---|---|---|---|
+| A bad migration, a deleted table, a bad release | repo1, to a point in time | whatever came after the chosen moment (by design) | minutes: the restore takes about as long as a drill, plus checking |
+| The database volume is lost or corrupt, the server is fine | repo1, to the latest change | about the last minute (`archive_timeout=60`, async push) | minutes |
+| The server is lost | repo2 (the bucket) | about the last 1–2 minutes, which never left the server | about an hour: a new server with Ansible, a restore from the bucket, a deploy. Practise it before you need it |
+| The server and the bucket are both lost or wiped | nothing | everything | — |
+
+Getting the "server is lost" RTO down to minutes needs a streaming replica on a second server: #503.
 
 Everything is on the server in `/srv/trik/infra/production`, run as `deploy`:
 
 ```bash
 ./backup.sh info            # what each repository holds, oldest and newest
-./backup.sh check           # archiving lag and backup age (what cron runs)
+./backup.sh check           # archiving lag, and each repository reachable and fresh (what cron runs)
 ./backup.sh diff            # a differential backup now (full: a full one)
-./backup.sh drill [1|2]     # restore repo1 or repo2 into a throwaway container; prints counts and the time
+./backup.sh drill           # restore each repository in turn into a throwaway container; prints counts and times
+./backup.sh drill 2         # only repo2
 journalctl -t trik-backup   # what cron's runs printed
 ```
 
 ## Add the off-server copy (Cloudflare R2)
 
-1. Cloudflare → **R2** → *Create bucket* `trik-backups` (location hint: Eastern Europe). R2's free tier covers
-   10 GB.
-2. R2 → *Manage API tokens* → *Create API token*: **Object Read & Write**, only on `trik-backups`. Note the access
-   key, the secret, and the S3 endpoint `https://<account-id>.r2.cloudflarestorage.com`.
+Abdo does steps 1–3: they need the Cloudflare account and the vault.
+
+1. Cloudflare → **R2** → *Create bucket* `trik-backups` (location hint: Eastern Europe). Leave it private, with no
+   public access or custom domain.
+2. R2 → *Manage API tokens* → *Create API token*: **Object Read & Write**, *apply to specific buckets only*:
+   `trik-backups`. No TTL (rotate it instead, below). Note the access key ID, the secret, and the S3 endpoint
+   `https://<account-id>.r2.cloudflarestorage.com`.
 3. In the vault (`ansible-vault edit vault.yml`): `backup_s3_bucket: trik-backups`,
    `backup_s3_endpoint: <account-id>.r2.cloudflarestorage.com` (no `https://`), `backup_s3_region: auto`,
-   `backup_s3_key`, `backup_s3_key_secret`.
-4. Run Ansible. It restarts PostgreSQL once (a few seconds), creates the stanza in the bucket and makes its first
-   full backup there. Then `./backup.sh drill 2`.
+   `backup_s3_key`, `backup_s3_key_secret`. All five, or Ansible refuses to run: a half-filled set would quietly
+   keep backups on the server only. `backup_cipher_pass` must already be set (below).
+4. `ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags app,backups`. This writes `.env`, restarts
+   PostgreSQL once (a few seconds, so the API answers 503 briefly), creates the stanza in the bucket (repo1's
+   already exists and is skipped), and makes the bucket's first full backup.
+5. `./backup.sh check` (it must list repo2 as `offsite` and pass), then `./backup.sh drill 2`. HQ → Operations
+   shows repo2 at the next check.
 
-Any S3-compatible storage works the same way (AWS S3 in an EU region, Backblaze B2, Wasabi…).
+**The first stanza-create.** pgBackRest does not create the bucket; it must exist and the `/trik` path in it must be
+empty. Until `init` has created the stanza there, every WAL push fails, for repo1 too: pgBackRest reports a
+failure when any repository fails, and PostgreSQL keeps the WAL and retries. Ansible runs `init` right after the
+restart, so this lasts seconds. If `init` fails (a wrong key, endpoint or bucket name), archiving stays down and
+`check` alerts within 5 minutes. Fix the settings, or empty `backup_s3_bucket`, and run Ansible again before the
+4 GiB WAL queue fills (see below).
+
+Any S3-compatible storage works the same way (AWS S3 in an EU region, Backblaze B2, Wasabi…). CI tests repo2
+against Garage, an S3-compatible server behind a self-signed TLS terminator
+(`infra/production/test-backups.sh s3`). Only that test turns TLS verification off.
+
+### The token can delete backups
+
+pgBackRest has to list, read and delete in the bucket: `info`, `check` and restores read it, and retention deletes
+expired backups and their WAL. R2 has only two object permissions, *Read* and *Read & Write*, so a write-only token
+is not possible: a token that can write can also delete. Someone who takes over the server can therefore wipe the
+off-server copy too. What limits that today:
+
+- the token reaches only `trik-backups`, nothing else in the account;
+- the vault and the passphrase are kept off the server.
+
+Not done (an open question for Abdo): a second copy the server cannot touch. That could be an R2 *bucket lock*
+rule on the WAL prefix shorter than the retention period, or a periodic copy made from somewhere else with its own
+credentials.
+
+### Lifecycle and retention
+
+pgBackRest manages retention: repo2 keeps 4 full backups (about four weeks) and the differentials and WAL they need,
+and `expire` deletes the rest after each backup. **Add no R2 lifecycle rule that deletes objects by age.** It would
+delete WAL or files that a retained backup still needs, and the backup would only fail when you restore it. Keep R2's
+default rule that aborts incomplete multipart uploads after 7 days.
+
+### The passphrase
+
+`backup_cipher_pass` (32+ characters, Ansible refuses less) encrypts both repositories with AES-256. Cloudflare
+only ever sees ciphertext. Without the passphrase, repo2 is useless after losing the server, so keep a copy in a
+password manager, away from the server and the vault file. It can't be changed in place: a new passphrase needs a
+new, empty repository path and a new full backup.
+
+### Rotating the token
+
+Do this once a year, and at once if the token may have leaked.
+
+1. R2 → *Manage API tokens* → create a new token with the same scope (Object Read & Write, `trik-backups` only).
+2. Put the new key and secret in the vault (`backup_s3_key`, `backup_s3_key_secret`).
+3. `ansible-playbook … --tags app,backups`: this restarts PostgreSQL with the new token (a few seconds).
+4. `./backup.sh check`, then `./backup.sh drill 2`. Both must pass.
+5. Delete the old token in Cloudflare. Until then, both tokens work.
+
+### Cost
+
+R2 pricing at the time of writing (check Cloudflare's page): storage $0.015 per GB-month, Class A requests (writes,
+lists) $4.50 per million, Class B requests (reads) $0.36 per million, no egress fees. The free tier each month covers
+10 GB-month, 1 million Class A and 10 million Class B requests.
+
+- **Requests:** at most one WAL segment a minute (`archive_timeout=60`, about 44,000 a month) plus about 1,300 files
+  per backup: under 100,000 Class A requests a month, well inside the free tier. Restores and drills are Class B.
+- **Storage:** zstd-compressed. Four full backups, the differentials and four weeks of WAL come to about 2–3 times
+  the compressed database. It stays free until that passes 10 GB, roughly a 10–15 GB database. After that it is about
+  $0.015 per GB: a 50 GB bucket costs about $0.60 a month.
 
 ## Get told when something is wrong
 
@@ -51,7 +135,12 @@ with *period 5 minutes, grace 15 minutes*. Every good check pings it, a bad one 
 when a backup or archiving fails and when the checks stop (the server is down). A check fails when:
 
 - the oldest WAL segment waiting to be archived is more than 5 minutes old, or the last attempt failed;
-- a repository's last backup is more than 26 hours old.
+- a repository can't be reached or read, e.g. `repo2: unreachable or unreadable (HostConnectError)`. Only the error
+  class is shown, never the endpoint;
+- a repository has no backup yet, or its last backup is more than 26 hours old.
+
+Each problem names its repository, in syslog, in the `/fail` ping and in HQ → Operations. A failed restore drill
+also pings `/fail` (`restore drill failed: repo2`). The next good check pings again and clears it.
 
 If archiving stays down, PostgreSQL keeps WAL up to 4 GiB (`archive-push-queue-max`) and then drops it rather than
 filling the disk. The backups then have a gap until the next full backup, so fix it and run `./backup.sh full`.
@@ -91,4 +180,5 @@ Use `--repo=2` when the server's own repository is gone. Use no `--type` to repl
 because Alpine's stable package (2.58) rejects PostgreSQL 19.0. A major PostgreSQL upgrade needs a dump and restore
 or `pg_upgrade`, plus `stanza-upgrade`: plan it, and run a drill afterwards.
 
-Not done yet: a streaming replica on a second server (#352), for minutes instead of an hour of RTO.
+Not done yet: a streaming replica on a second server (#503, split out of #352), for minutes instead of an hour of
+RTO.
