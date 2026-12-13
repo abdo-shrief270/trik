@@ -1,0 +1,69 @@
+name: Database HA
+
+# The production database layout (ADR 0015): Patroni (two PostgreSQL nodes, synchronous remote_apply), etcd, HAProxy.
+# 1. failover drill under load: kill the primary, kill the replica, freeze replay; 0 lost commits, 0 stale reads
+# 2. the API suite with writes through HAProxy's write port and reads through its read port
+on:
+  pull_request:
+    paths:
+      - "infra/docker/ha/**"
+      - "apps/api/app/Support/Database/**"
+      - "apps/api/config/database.php"
+      - ".github/workflows/db-ha.yml"
+  schedule:
+    - cron: "17 3 * * 1" # weekly: new PostgreSQL, Patroni and HAProxy patch images
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-ha-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the cluster
+        run: |
+          docker compose -f infra/docker/ha/compose.yml up -d --build
+          sh infra/docker/ha/wait.sh
+
+      - name: Failover drill
+        run: sh infra/docker/ha/drill.sh
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, redis, intl, bcmath, swoole
+          coverage: none
+
+      - name: API suite through HAProxy
+        working-directory: apps/api
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5452
+          DB_READ_HOST: 127.0.0.1
+          DB_READ_PORT: 5453
+          DB_DATABASE: trik_test
+          DB_USERNAME: trik
+          DB_PASSWORD: trik
+          REDIS_HOST: 127.0.0.1
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env && php artisan key:generate
+          vendor/bin/pest
+
+      - name: Cluster logs
+        if: failure()
+        run: docker compose -f infra/docker/ha/compose.yml logs --tail 200

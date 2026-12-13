@@ -53,8 +53,22 @@ What the code looks like today (measured 2026-12-07):
 **Tooling: self-managed PostgreSQL with Patroni (consensus through etcd), and HAProxy in front.**
 - Patroni runs in `synchronous_mode` with `synchronous_node_count` equal to the number of replicas, and handles failover
   (a replica is promoted automatically, without losing a committed transaction).
-- HAProxy exposes two ports per cluster: **write** (health check `/primary`) and **read** (health check `/sync`, so only
-  replicas currently in the synchronous set receive reads). Laravel's `write` host and `read` host point at them.
+- HAProxy exposes two ports per cluster: **write** (health check `/primary`) and **read**. Laravel's `write` host and
+  `read` host point at them.
+- The read port's health check is Trik's own (`infra/docker/ha/readcheck.py`), not Patroni's `/sync` alone: Patroni's
+  view of the synchronous set can be up to a loop (seconds) old, so a cut-off replica could still be listed. A replica
+  is readable only when it is the synchronous standby **and** has applied the primary's heartbeat (a commit every
+  second) within the last 4 s. The primary drops a silent replica from the synchronous set only after
+  `wal_sender_timeout` (6 s), so the replica has always left the read pool (HAProxy closes its connections) before a
+  commit can return without it. With no readable replica, reads go to the primary.
+- A replica that stays connected but stops applying (stuck replay) would hold every commit forever. A guard on the
+  primary (same sidecar) suspends synchronous mode after 10 s without replay progress, and restores it once a replica
+  has caught up.
+- `synchronous_mode_strict` is off: with the replica gone, the primary keeps taking writes alone (until the replica is
+  back, a lost primary would lose those commits; pgBackRest's archive still has them up to about a minute).
+- Measured (the drill in CI, `make ha-drill`): 0 lost commits and 0 stale reads when killing the primary, killing the
+  replica, or freezing its replay; about 25 s without writes when the primary's server is lost. Runbook:
+  `docs/runbooks/database-failover.md`.
 - **Rejected: managed replicas** (RDS read replicas, Aurora). Their replicas are asynchronous (typically 10–20 ms or more
   behind), which breaks requirement 1. Managed databases stay possible for the catalog's backups and the like, not for
   readable replicas.
@@ -124,7 +138,7 @@ run several:
 | 1 | Read/write split with a synchronous replica, in local, CI and code | Now |
 | 2 | Shard routing, catalog/shard split of the schema, per-shard system work | Now |
 | 3 | **Two shards running** (each with a synchronous replica) in CI and locally: the full test suite and the security probes | Now |
-| 4 | Production: Patroni + HAProxy for the existing database (a replica on a second server in the same datacenter) | When the server is added |
+| 4 | Production: Patroni + HAProxy for the existing database (a replica on a second server in the same datacenter). Built and drilled locally and in CI (`infra/docker/ha`) | When the server is added |
 | 5 | Production: a second shard | Measured need (size, write load), or a large customer that should be isolated |
 
 Production stays a single database until step 4: every change before it is tested in both single-database and
