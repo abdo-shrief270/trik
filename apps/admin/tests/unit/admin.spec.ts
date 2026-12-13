@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, timelineDetail, timelineTone, toProblem } from '../../app/utils/admin'
+import { auditSummary, drillDuration, drillResult, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, timelineDetail, timelineTone, toProblem } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -57,7 +57,26 @@ describe('accounts screens', () => {
     expect(relativeTime('2026-11-29T11:48:00Z', 'en', now)).toBe('12 minutes ago')
     expect(relativeTime('2026-11-26T12:00:00Z', 'en', now)).toBe('3 days ago')
     expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
-    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('٣')
+    // Western digits in Arabic too (the brand book)
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('3')
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).not.toMatch(/[٠-٩]/)
+  })
+})
+
+describe('restore drills (#352)', () => {
+  it('says whether each repository restored, failed or was never drilled', () => {
+    expect(drillResult({ at: '2026-12-01T02:00:00+00:00', ok: true })).toEqual({ key: 'drillPassed', tone: 'success' })
+    expect(drillResult({ at: '2026-12-01T02:00:00+00:00', ok: false })).toEqual({ key: 'drillFailed', tone: 'danger' })
+    expect(drillResult({ at: null, ok: null })).toEqual({ key: 'drillNever', tone: 'neutral' })
+    for (const r of [drillResult({ at: null, ok: null }), drillResult({ at: 'x', ok: true })]) expect(en.ops[r.key]).toBeTruthy()
+  })
+
+  it('shows a short drill in seconds and a long one in minutes', () => {
+    expect(drillDuration(12.34)).toEqual({ key: 'took', m: 0, s: 12.3 })
+    expect(drillDuration(119.96)).toEqual({ key: 'took', m: 0, s: 120 })
+    expect(drillDuration(301.1)).toEqual({ key: 'tookMin', m: 5, s: 1 })
+    expect(drillDuration(3600)).toEqual({ key: 'tookMin', m: 60, s: 0 })
+    expect([drillDuration(null), drillDuration(-1), drillDuration(Number.NaN)]).toEqual([null, null, null])
   })
 })
 

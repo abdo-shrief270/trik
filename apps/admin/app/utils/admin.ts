@@ -83,11 +83,11 @@ export function navActive(path: string, to: string): boolean {
   return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
 }
 
-/** "12 min ago", "3 days ago", "in 2 hours", in the UI language. */
+/** "12 min ago", "3 days ago", "in 2 hours", in the UI language, with Western digits in both (the brand book). */
 export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
   const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { numeric: 'auto' })
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
   }
@@ -111,4 +111,18 @@ export function timelineDetail(kind: string, d: Record<string, unknown>): string
   if (kind.startsWith('staff.') && typeof d.reason === 'string' && d.reason !== '') parts.push(`“${d.reason}”`)
   if (kind.startsWith('staff.') && typeof d.actor === 'string') parts.push(d.actor)
   return parts.join(' · ')
+}
+
+/** A repository's last restore drill (#352): its result badge (an `ops.*` key) and tone. Never lime: that is only for a confirmed order. */
+export function drillResult(d: { at: string | null; ok: boolean | null }): { key: 'drillPassed' | 'drillFailed' | 'drillNever'; tone: 'success' | 'danger' | 'neutral' } {
+  if (d.at === null || d.ok === null) return { key: 'drillNever', tone: 'neutral' }
+  return d.ok ? { key: 'drillPassed', tone: 'success' } : { key: 'drillFailed', tone: 'danger' }
+}
+
+/** How long a drill took, for `ops.took` ("12.3 s") or, from two minutes on, `ops.tookMin` ("5 min 1 s"). */
+export function drillDuration(seconds: number | null): { key: 'took' | 'tookMin'; m: number; s: number } | null {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return null
+  if (seconds < 120) return { key: 'took', m: 0, s: Math.round(seconds * 10) / 10 }
+  const whole = Math.round(seconds)
+  return { key: 'tookMin', m: Math.floor(whole / 60), s: whole % 60 }
 }

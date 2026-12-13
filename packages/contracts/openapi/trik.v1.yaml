@@ -5983,7 +5983,7 @@ paths:
       x-permission: platform.maintenance.manage
       operationId: adminOperations
       summary: Backups and releases
-      description: 'Last full and differential backup per repository, WAL archiving, the last restore drill, the live and previous release and the deploy history with its migrations. #426.'
+      description: 'Last full and differential backup per repository, WAL archiving, the last restore drill per repository (and whether one is due), the live and previous release and the deploy history with its migrations. #426.'
       responses:
         '200':
           description: The status
@@ -11356,14 +11356,54 @@ components:
               type: boolean
             due:
               type: boolean
-              description: Older than 35 days
+              description: No drill of that repository within the cadence (monthly plus grace, `trik.ops.drill_every_days` + `drill_grace_days`)
           required:
           - at
           - repo
           - seconds
           - ok
           - due
-          description: The last restore drill (`backup.sh drill`); null before the first
+          description: 'Deprecated (use `drills`): the most recent restore drill of any repository; null before the first. Kept while an older Trik HQ build may still read it.'
+          deprecated: true
+        drills:
+          type: array
+          description: The last restore drill per repository (`backup.sh drill N`), one row per repository that `backup.sh check` lists (or, before its first check, per repository drilled), sorted by repository. A repository never drilled has `at`, `seconds` and `ok` null and is due. Empty when neither file exists yet.
+          items:
+            type: object
+            properties:
+              repo:
+                type: integer
+              kind:
+                type: string
+                enum:
+                - local
+                - offsite
+              at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: When the last drill of this repository ended; null if never drilled
+              seconds:
+                type:
+                - number
+                - 'null'
+                description: How long the restore took, to 0.1 s
+              ok:
+                type:
+                - boolean
+                - 'null'
+                description: Whether it restored and opened; null if never drilled
+              due:
+                type: boolean
+                description: No drill within the cadence (`trik.ops.drill_every_days` plus `drill_grace_days`, monthly plus 5 days by default), or never drilled
+            required:
+            - repo
+            - kind
+            - at
+            - seconds
+            - ok
+            - due
         release:
           type: object
           properties:
@@ -11432,6 +11472,7 @@ components:
       required:
       - backups
       - drill
+      - drills
       - release
       description: Backups and releases (#426), from the status files the server's scripts write. No secrets.
     AdminAnnouncement:

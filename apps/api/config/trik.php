@@ -45,6 +45,9 @@ return [
     'ops' => [
         'release' => env('APP_RELEASE'),
         'status_dir' => env('OPS_STATUS_DIR', '/var/trik/status'),
+        // restore drills run monthly per repository (backup.sh drill N); one is due when the last is older than both
+        'drill_every_days' => (int) env('OPS_DRILL_EVERY_DAYS', 30),
+        'drill_grace_days' => (int) env('OPS_DRILL_GRACE_DAYS', 5),
     ],
 
     'lab' => [

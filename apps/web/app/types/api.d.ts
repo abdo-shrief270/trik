@@ -2270,7 +2270,7 @@ export interface paths {
         };
         /**
          * Backups and releases
-         * @description Last full and differential backup per repository, WAL archiving, the last restore drill, the live and previous release and the deploy history with its migrations. #426.
+         * @description Last full and differential backup per repository, WAL archiving, the last restore drill per repository (and whether one is due), the live and previous release and the deploy history with its migrations. #426.
          */
         get: operations["adminOperations"];
         put?: never;
@@ -4210,16 +4210,36 @@ export interface components {
                     } | null;
                 }[];
             } | null;
-            /** @description The last restore drill (`backup.sh drill`); null before the first */
+            /**
+             * @deprecated
+             * @description Deprecated (use `drills`): the most recent restore drill of any repository; null before the first. Kept while an older Trik HQ build may still read it.
+             */
             drill: {
                 /** Format: date-time */
                 at: string | null;
                 repo: number;
                 seconds: number | null;
                 ok: boolean;
-                /** @description Older than 35 days */
+                /** @description No drill of that repository within the cadence (monthly plus grace, `trik.ops.drill_every_days` + `drill_grace_days`) */
                 due: boolean;
             } | null;
+            /** @description The last restore drill per repository (`backup.sh drill N`), one row per repository that `backup.sh check` lists (or, before its first check, per repository drilled), sorted by repository. A repository never drilled has `at`, `seconds` and `ok` null and is due. Empty when neither file exists yet. */
+            drills: {
+                repo: number;
+                /** @enum {string} */
+                kind: "local" | "offsite";
+                /**
+                 * Format: date-time
+                 * @description When the last drill of this repository ended; null if never drilled
+                 */
+                at: string | null;
+                /** @description How long the restore took, to 0.1 s */
+                seconds: number | null;
+                /** @description Whether it restored and opened; null if never drilled */
+                ok: boolean | null;
+                /** @description No drill within the cadence (`trik.ops.drill_every_days` plus `drill_grace_days`, monthly plus 5 days by default), or never drilled */
+                due: boolean;
+            }[];
             release: {
                 /** @description The release this API container runs (APP_RELEASE) */
                 running: string | null;
