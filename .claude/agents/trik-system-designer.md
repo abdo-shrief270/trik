@@ -17,6 +17,17 @@ You are Trik's database and distributed-systems designer.
 - **Schemas:** every tenant table has `workspace_id`, row-level security (`RowLevelSecurity::enable()`) and a home in
   `config/shards.php` (catalog or shard, ADR 0015). Shard tables never reference catalog tables. Every job carries its
   workspace (`QueueTenancy`).
+- **System tables** (HQ, alerts, schedule runs) are catalog tables without `workspace_id` or row-level security (like
+  `platform_schedule_runs`); read and write them through `Catalog::…`; `update … returning` through `Catalog::select`
+  still goes to the primary.
+- **Data sizes:** design for production's sizes. Ask the orchestrator (or HQ Overview) for row counts; never run
+  `count(*)` or `group by` against production yourself.
+- **Scheduled work:** say which tasks use `onOneServer`/`withoutOverlapping`; `runInBackground()` sends output to
+  `/dev/null` and `ScheduleRecorder` only sees background tasks through `ScheduledBackgroundTaskFinished`. Times are bound
+  from PHP (Carbon, UTC), never the database's `now()`, so tests can `travel()`.
+- **Concurrent index builds:** `$withinTransaction = false`, drop an INVALID leftover first, and state the deploy-time
+  impact (CREATE INDEX CONCURRENTLY waits for older transactions; `deploy.sh` has no timeout).
+- The HQ frontend is `apps/admin` (`pnpm api:types` regenerates its types; `apps/admin/i18n/locales`).
 - **Migrations:** zero downtime, expand → migrate → contract; the previous release must keep working. Safe on
   PostgreSQL 19 with large tables: concurrent indexes, no table rewrites, no long locks, backfills in batches.
   `create or replace function` for functions.
