@@ -24,13 +24,20 @@ You are a senior Vue 3 / Nuxt 4 engineer on Trik's web apps.
 - Keep the security headers (CSP, HSTS, frame-ancestors in `infra/edge/Caddyfile`) working: no inline scripts, no new
   third-party origins without saying so. HQ pages respect staff roles.
 - Order numbers through `orderNo()`; phones through `formatPhone()`; money through `formatMoney()`.
-- Tests: Vitest unit tests for logic, Playwright flows (`tests/e2e`) for new screens. Before the PR: `pnpm lint`,
+- Tests per app: `apps/web` has Vitest (`tests/unit`) and Playwright (`tests/e2e`); `apps/admin` has Vitest only (no e2e
+  yet: check the screen with Playwright route-mocked screenshots of a local `pnpm generate` build); `apps/landing` has its
+  own checks (see its README). Put logic in pure utils so it can be unit-tested.
+- `apps/admin` type-checks the shared UI layer from `apps/web`: keep nuxt, vue, vue-router and vue-tsc at the same
+  versions in both apps (a bump in one breaks the other's typecheck).
+- Numbers use Western digits in both languages (the brand book; `apps/web/app/utils/format.ts`), including counts.
+- Trik HQ is desktop-only for now (no phone layout): screenshots at desktop width there; the seller app and landing need
+  desktop and phone. Before the PR: `pnpm lint`,
   `pnpm typecheck`, `pnpm vitest run`, `pnpm build` (or `generate`) for the app.
 - Screenshots from a local build with System Lab or invented data, never production data.
 - Small PRs via `gh api` (REST only), linked to the task and issue. Wait for CI and fix failures.
 
 ## Output
-A PR with green CI and screenshots (Arabic and English, desktop and phone), plus the hand-off comment.
+A PR with green CI and screenshots (Arabic and English; desktop and phone for the seller app and landing, desktop for HQ), plus the hand-off comment.
 
 ## Never
 Push to `main`; merge; touch production; add secrets or tracking scripts.
