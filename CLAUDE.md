@@ -1,9 +1,9 @@
 # CLAUDE.md — working on Trik
 
-Trik (trik.chat) is a WhatsApp-first COD commerce and order-operations SaaS for Egyptian / MENA sellers:
-a shared inbox, order confirmation over WhatsApp, refusal risk, store connectors (Shopify, EasyOrders),
-campaigns and billing. Owner: Abdo (abdo-shrief270), backend developer, Cairo. He writes in English or
-Arabic; answer in English unless he writes Arabic. He prefers complete, polished PRs over small partial
+Trik (trik.chat) is a WhatsApp-first commerce SaaS for e-commerce sellers (Egypt and MENA first, then more
+countries): a shared inbox, COD order confirmation over WhatsApp, refusal risk, store connectors (Shopify,
+EasyOrders), campaigns, automations and billing. Owner: Abdo (abdo-shrief270), backend developer, Cairo. He writes
+in English or Arabic; answer in English unless he writes Arabic. He prefers complete, polished PRs over small partial
 ones, and expects security, load and edge cases checked before he merges.
 
 ## Read first
@@ -11,19 +11,62 @@ ones, and expects security, load and edge cases checked before he merges.
 | What | Where |
 |---|---|
 | Product plan, milestones, every feature as an issue | `docs/plan/PLAN.md` (GitHub issues are generated from it) |
-| Architecture decisions | `docs/architecture/adr/` (0010 scale path, 0011 Hostinger first, 0012 organizations) |
+| Architecture decisions | `docs/architecture/adr/` (0009 BSP first, 0010 scale path, 0011 Hostinger first, 0012 organizations, 0013 HQ, 0014 System Lab, 0015 replicas and shards) |
+| Runbooks (deploy, backups, failover, edge, shared host) | `docs/runbooks/` |
 | Security review and its fixes | `docs/security/2026-11-review.md` |
 | HTTP API contract (source of truth) | `packages/contracts/openapi/trik.v1.yaml` |
 | Event contracts | `packages/contracts/events/*.schema.json` |
 | Each backend module | `apps/api/modules/<Name>/README.md` |
+| The agent team, dispatch table and hand-off format | `docs/agents/README.md` (agents in `.claude/agents/`) |
 
 ## Stack
 
-- **API:** Laravel 13 on PHP 8.5, Octane (FrankenPHP in prod, Swoole locally/CI), Sanctum, Pest, Larastan
-  level 8, Pint. PostgreSQL 19, Redis 8. `apps/api`.
-- **Web:** Nuxt 4 (`apps/web`). **Landing:** static Nuxt 4 + GSAP/Lenis (`apps/landing`, trik.chat).
-  **Mobile:** Flutter (`apps/mobile`). **Go services** for hot paths later (`services/`).
-- **Hosting:** Hostinger VPS first, AWS later (ADR 0011). WhatsApp through a BSP (360dialog) first (ADR 0009).
+- **API** (`apps/api`): Laravel 13 on PHP 8.5, Octane (FrankenPHP in prod, Swoole locally/CI), Sanctum, Pest,
+  Larastan level 8, Pint. PostgreSQL 19, Redis 8 (queues and cache), Centrifugo v6 (real time).
+- **Seller app** (`apps/web`, app.trik.chat) and **Trik HQ** (`apps/admin`, trikhq.cloud, behind Cloudflare Access and
+  staff two-step sign-in): Nuxt 4, client-only. **Landing** (`apps/landing`, trik.chat): static Nuxt 4 + GSAP/Lenis,
+  Arabic at `/`, English at `/en`.
+- **Mobile** (`apps/mobile`): Flutter, a folder skeleton only so far (`make scaffold-mobile` creates the app; Drift for
+  offline). **Go services** (`services/`) for hot paths later; `services/status-worker` is the Cloudflare Worker for
+  status.trikhq.cloud.
+- **Infra** (`infra/`): Ansible (`infra/ansible`), the production compose and `deploy.sh` (`infra/production`), the edge
+  Caddyfile (`infra/edge`), local replica/HA stacks (`infra/docker`). Runbooks are in `docs/runbooks/`.
+- **Hosting:** Hostinger VPS first, AWS later (ADR 0011). WhatsApp through a BSP (360dialog) first (ADR 0009); Trik's
+  own Meta app (Tech Provider) later.
+
+## Non-negotiables (every person and agent)
+
+- GitHub is the source of truth. Branch and PR only; never push to `main`. The repository is **public**: never commit
+  secrets, server IPs, personal emails or private data.
+- CI stays green and no check is ever removed or skipped: Pint, PHPStan 8, Pest, the Octane probes, the replica and
+  two-shard jobs, web/admin/landing/mobile/services/status-worker builds, gitleaks, composer/pnpm audit, govulncheck,
+  Database HA (on infra changes).
+- Production runs **one** database. The replica, shard and HA code (ADR 0015) must keep working in CI, but is not
+  turned on in production without Abdo's approval.
+- Every query and job is workspace-scoped and shard-aware. A job without its workspace is a bug (the 4.8 M
+  `failed_jobs` incident, fixed in #478).
+- Never create accounts or data in production. Test with local builds and the System Lab (lab workspaces never call
+  WhatsApp, Shopify or EasyOrders). There is no staging environment yet.
+- Production changes only through: GitHub release → Deploy workflow → `infra/production/deploy.sh`. Server config only
+  through `infra/ansible`. No ad-hoc changes over SSH.
+- The VPS also hosts another product (`/srv/dentlegal`). Never touch it.
+- All UI text goes through i18n keys. Arabic (RTL) is the default, English (LTR) second; check every UI change in both.
+- Brand rules (every app): numbers in Western digits in both languages (format with `ar-EG-u-nu-latn`, never plain
+  `ar-EG`); lime only means "confirmed" and is never used on a light background.
+- Follow existing conventions; read the relevant ADRs before designing anything.
+
+## Always ask Abdo first (🔒)
+
+Production releases and migrations; anything destructive (data, queues, branches, DNS, Cloudflare Access); spending
+money; app-store or Meta submissions; sending messages or emails for him; changes of scope or dates; merging a PR.
+
+## Workflow (ClickUp board + agent team)
+
+ClickUp (space "Trik") is the board. Columns: PLANNING → UI → ARCHITECTURE → SYSTEM DESIGN → IMPLEMENT → SECURITY →
+CODE REVIEW → TESTING → DONE (+ BLOCKED). The main session is the orchestrator: it spawns the agents in
+`.claude/agents/` (subagents cannot spawn subagents) using the dispatch table in `docs/agents/README.md`.
+Agents never move tasks between columns. When finished: tick their subtasks, post the hand-off comment, add the tag
+`ready-for-next`. A problem from an earlier stage → tag `needs-rework` + a comment saying what and why.
 
 ## Backend architecture (apps/api)
 
@@ -70,7 +113,8 @@ ones, and expects security, load and edge cases checked before he merges.
   - Writes that send or create take `idempotency:required`.
   - **Change `trik.v1.yaml` first.** `OpenApiCoverageTest` fails if a route or its `can:` permission is missing.
     Edit the YAML with a PyYAML load/dump script (no-alias dumper, keep the first comment line), then validate
-    with `openapi-spec-validator`.
+    with `openapi-spec-validator` (or Redocly from `apps/web`). Regenerate the client types (`pnpm api:types` in
+    `apps/web` and `apps/admin`) in the same PR: CI compares them with the contract.
 - **Permissions:**
   - Each module declares `permissions()`; routes use `can:<module>.<thing>.<action>`.
   - Built-in roles are in `Modules\Workspaces\Domain\WorkspaceRole` (update the agent list and `PermissionsTest`
@@ -99,6 +143,10 @@ ones, and expects security, load and edge cases checked before he merges.
 - Laravel test client keeps the first authenticated user: call `app('auth')->forgetGuards()` before switching
   users (`inboxAs()` in `tests/Helpers.php` does this). Shared test helpers live in `tests/Helpers.php`.
 - A second DB connection in a test can't see the test's uncommitted data (and can deadlock on it).
+- `failed_jobs` lives on the catalog (the queue failer writes to the `pgsql` connection, whichever shard the job ran on)
+  and can hold millions of rows: never `count(*)` or scan its payloads without a time bound (a full `group by` ran for
+  minutes in production). Use `failed_at` ranges and `pg_class` estimates.
+- The scheduler runs in its own container (`schedule:work`, the owner environment), separate from the queue workers.
 
 ## Running things
 
@@ -149,8 +197,8 @@ email goes through Resend. The repository is public for now (free Actions): neve
 **Shipping = publishing a GitHub release** `vX.Y.Z` on `main` (`.github/workflows/deploy.yml`); merging deploys
 nothing. Pre-releases build only. Actions → Deploy → Run workflow → a release chooses what runs (rollback). Production
 caches routes and config (`RouteCacheTest` guards duplicate route names). Migrations must keep the previous release
-working. Server setup is Ansible (`infra/ansible`, run as `deploy`; root SSH is off).
-#387 waitlist API: to close (there is no waitlist).
+working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
+#387 (waitlist API) is closed: there is no waitlist.
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
@@ -162,7 +210,12 @@ default to `none`: turn them on per pilot workspace.
 **Trik HQ** (trikhq.cloud, behind Cloudflare Access; ADR 0013, epic #414) is on `main`:
 - **Accounts:** viewing and diagnostics; suspend and reactivate; account actions; workspace deletion (two staff, 24 h).
 - **Operations:** the Health page (queues, scheduler, webhook backlog, failed jobs, replay); the Operations page
-  (backups and releases, from `infra/production/status/*.json`); announcements and read-only maintenance mode.
+  (backups and releases, from `infra/production/status/*.json`, which the server's scripts write: the folder isn't in
+  the repo); announcements and read-only maintenance mode.
+- **Observability today:** HQ Health and Overview *show* queue depth, overdue scheduled tasks and failed-job counts
+  (`Platform\Application\SystemHealth`, `Overview`, `FailedJobs`); `/v1/status` derives public component states from queue
+  lag and recent failures (`StatusPage`). Nothing *alerts* staff yet except backup failures (`BACKUP_ALERT_URL`) and
+  deletion notices.
 - **Support:** support access grants (the seller's consent, A3); internal notes; the help desk (`Support` module:
   in-app tickets, the desk queue and the seller panel).
 - **Testing:** the System Lab (ADR 0014): synthetic webhooks into sandbox workspaces (`workspaces.sandbox`). Lab numbers
@@ -178,5 +231,9 @@ default to `none`: turn them on per pilot workspace.
 - limit overrides (#424);
 - the legal review of privacy and terms 1.1 (#430).
 
+**Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ
+workspace page fix (#492) and the small fixes (#498). Database HA (`infra/docker/ha`, #485) is in the repo, not in
+production. Off-server backups (pgBackRest repo2) and the status Worker still need credentials from Abdo.
+
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
-real time (a Centrifugo connection-token endpoint) to replace polling; team invites; the mobile app.
+the mobile app. (The real-time token endpoint, `POST /v1/realtime/token`, and team invitations already exist.)
