@@ -606,11 +606,16 @@ def redis_del_step_up(token):
         sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
         return sock.recv(65536).decode(errors="replace")
 
+    removed = 0
     with socket.create_connection((host, int(port)), timeout=5) as sock:
-        keys = [line for line in cmd(sock, "KEYS", f"*platform:step-up:{token_id}").split("\r\n") if "platform:step-up:" in line]
-        for key in keys:
-            cmd(sock, "DEL", key)
-    return len(keys)
+        for db in range(16):  # the cache's database (REDIS_CACHE_DB, 1 by default) and its prefixes vary: look in each
+            if not cmd(sock, "SELECT", str(db)).startswith("+OK"):
+                break
+            keys = [line for line in cmd(sock, "KEYS", f"*platform:step-up:{token_id}").split("\r\n") if "platform:step-up:" in line]
+            for key in keys:
+                cmd(sock, "DEL", key)
+            removed += len(keys)
+    return removed
 
 
 HQ_ADMIN, HQ_SUPPORT, HQ_OWNER = staff("admin"), staff("support"), staff("owner")
