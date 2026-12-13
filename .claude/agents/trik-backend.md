@@ -46,6 +46,11 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
   staff sessions expire after about an hour of `travel()`; `Catalog` has no `statement()` (use
   `Catalog::connection()->statement()`).
 - `pnpm api:types` runs `pnpm install` (and `nuxt prepare`) first: it changes `node_modules` in the worktree you run it in.
+- Sharing a branch with another agent: `git ls-remote origin <branch>` first; rebase onto `origin/<branch>`, never onto
+  `origin/main` (merge main into the branch instead when needed).
+- Parallel agents on one machine: give PHPStan its own cache (`--configuration` with a neon that sets `tmpDir` to a
+  per-agent path; the shared `/tmp/phpstan` cache gets corrupted); never `pkill -f` a pattern that also matches your own
+  shell command — stop processes by PID.
 - After pushing, check the PR's `mergeable_state`: GitHub runs no PR workflows on a conflicting (`dirty`) PR, so CI never
   starts. Merge `origin/main` into the branch (no force push), resolve, push, then wait for CI.
 - The full Pest suite takes about 35 minutes on this small machine and prints its summary only at the end: start it in the
