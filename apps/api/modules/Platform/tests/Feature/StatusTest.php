@@ -99,6 +99,20 @@ describe('the public status (#440)', function (): void {
         expect(json_encode($s))->not->toContain('smtp')->not->toContain('centrifugo:8000')->not->toContain('Laila')->not->toContain('201012345678');
     });
 
+    it('reads email trouble from the last hour\'s newest failures only, and from any payload', function (): void {
+        $mail = fn (int $minutesAgo, string $command = 'Illuminate\\Notifications\\SendQueuedNotifications') => Catalog::table('failed_jobs')->insert([
+            'uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'exception' => 'x', 'failed_at' => now()->subMinutes($minutesAgo),
+            // a serialized protected property (\u0000*\u0000), which a jsonb cast refuses
+            'payload' => json_encode(['displayName' => 'X', 'data' => ['commandName' => $command, 'command' => 'O:1:"A":1:{s:4:"'."\0*\0".'n";i:1;}']]),
+        ]);
+        $mail(120); // two hours ago
+        $mail(5, 'Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage'); // not mail
+        expect(stateOf(statusNow(), 'email'))->toBe('operational');
+
+        $mail(5);
+        expect(stateOf(statusNow(), 'email'))->toBe('degraded');
+    });
+
     it('shows incidents and maintenance staff publish, in both languages, and only ever makes states worse', function (): void {
         $id = paAs($this->engineer)->postJson('/v1/admin/status/incidents', [
             'kind' => 'incident', 'status' => 'investigating', 'impact' => 'major', 'components' => ['whatsapp_sending'],

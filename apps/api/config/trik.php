@@ -47,6 +47,22 @@ return [
         'status_dir' => env('OPS_STATUS_DIR', '/var/trik/status'),
     ],
 
+    // Operational alerts (platform:watch, every minute, synchronously from the scheduler: never the queue).
+    // PLATFORM_ALERT_URL is an external dead man's switch (a healthchecks.io check, period 1 min, grace 10 min): pinged
+    // after each good run, `/fail` while an alert is open. Trik's owner staff are emailed too.
+    'alerts' => [
+        'webhook_url' => env('PLATFORM_ALERT_URL'),
+        'failed_jobs' => [
+            'rate_5m' => 25,            // failures in the last 5 minutes that open the alert (1 or more: warn)
+            'recover_5m' => 10,         // an open alert stays open down to this many
+            'total' => 100_000,         // failed_jobs rows kept (an estimate from pg_class)
+            'total_recover' => 80_000,
+            'reminder_minutes' => 60,
+            'total_reminder_hours' => 24,
+            'sample' => 1000,           // newest failures read for the top jobs
+        ],
+    ],
+
     'lab' => [
         'target' => env('LAB_TARGET'),
         'timeout' => (int) env('LAB_TIMEOUT', 10),

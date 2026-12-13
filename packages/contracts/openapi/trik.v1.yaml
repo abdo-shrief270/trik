@@ -5714,7 +5714,7 @@ paths:
       x-permission: platform.maintenance.manage
       operationId: adminHealth
       summary: System health
-      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo. #425.'
+      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch''s last reading. #425.'
       responses:
         '200':
           description: The snapshot
@@ -10959,7 +10959,7 @@ components:
                 format: date-time
               failed:
                 type: integer
-                description: Failed jobs kept for this queue
+                description: Failed in the last 24 hours, counted up to 100,000 (the total kept is failed_jobs_watch.total_estimate)
             required:
             - name
             - pending
@@ -11178,6 +11178,11 @@ components:
           - nodes
           - clients
           description: null when real time is not configured or did not answer in 2 s
+        failed_jobs_watch:
+          description: The failed-jobs watch's last reading (platform:watch, every minute); null before its first run
+          oneOf:
+          - $ref: '#/components/schemas/AdminFailedJobsWatch'
+          - type: 'null'
       required:
       - at
       - queues
@@ -11187,6 +11192,7 @@ components:
       - redis
       - disk
       - centrifugo
+      - failed_jobs_watch
       description: System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest.
     AdminFailedJob:
       type: object
@@ -12552,3 +12558,98 @@ components:
       - events
       - seller
       description: A ticket with its conversation, internal notes and the seller panel.
+    AdminFailedJobsWatch:
+      type: object
+      description: 'Failed queue jobs, as the watch last saw them: counts, queue names and job class names only, never a payload or an error text.'
+      properties:
+        state:
+          type: string
+          enum:
+          - ok
+          - warn
+          - alert
+          description: 'Failures in the last 5 minutes: some = warn, 25 or more = alert (an open alert closes under 10)'
+        since:
+          type: string
+          format: date-time
+          description: When the state last changed
+        checked_at:
+          type: string
+          format: date-time
+          description: When the watch last ran
+        stale:
+          type: boolean
+          description: 'The watch has not run for 3 minutes: the scheduler or the watch stopped'
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When staff were last told about the open alert (email, alert URL)
+        failed_last_5m:
+          type: integer
+        by_queue:
+          type: array
+          items:
+            type: object
+            properties:
+              queue:
+                type: string
+              count:
+                type: integer
+              lab:
+                type: boolean
+                description: The System Lab's own queue
+            required:
+            - queue
+            - count
+            - lab
+        top_jobs:
+          type: array
+          maxItems: 3
+          description: The jobs that failed most among the newest 1,000 failures of the window
+          items:
+            type: object
+            properties:
+              job:
+                type: string
+                description: The job's class, or unknown
+              count:
+                type: integer
+              lab:
+                type: integer
+                description: How many of them came from the System Lab (its queue or a sandbox workspace)
+            required:
+            - job
+            - count
+            - lab
+        sampled:
+          type: boolean
+          description: 'The window held more than 1,000 failures: top_jobs counts the newest 1,000'
+        total_state:
+          type: string
+          enum:
+          - ok
+          - alert
+          description: 'Rows kept: 100,000 or more = alert (closes under 80,000)'
+        total_estimate:
+          type:
+          - integer
+          - 'null'
+          description: Rows kept, from Postgres' statistics; null until the table is analysed
+        total_bytes:
+          type: integer
+          description: The table on disk, with its indexes
+      required:
+      - state
+      - since
+      - checked_at
+      - stale
+      - notified_at
+      - failed_last_5m
+      - by_queue
+      - top_jobs
+      - sampled
+      - total_state
+      - total_estimate
+      - total_bytes

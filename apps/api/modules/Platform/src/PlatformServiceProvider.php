@@ -6,6 +6,7 @@ namespace Modules\Platform;
 
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -26,6 +27,7 @@ use Modules\Platform\Http\Middleware\RequireStepUp;
 use Modules\Platform\Infrastructure\Console\MaintainCommand;
 use Modules\Platform\Infrastructure\Console\RunDeletionsCommand;
 use Modules\Platform\Infrastructure\Console\StaffCommand;
+use Modules\Platform\Infrastructure\Console\WatchCommand;
 use Modules\Platform\Infrastructure\PlatformGate;
 
 /**
@@ -34,10 +36,14 @@ use Modules\Platform\Infrastructure\PlatformGate;
  */
 final class PlatformServiceProvider extends ModuleServiceProvider
 {
+    /** The container's stdout (docker logs), writable from a background task's shell */
+    private const string CONTAINER_LOG = '/proc/1/fd/1';
+
     protected function registerModule(): void
     {
         $this->app->scoped(StaffContext::class);
         $this->app->bind(Application\Lab\LabTransport::class, Infrastructure\Lab\HttpLabTransport::class);
+        $this->app->bind(Application\TableStats::class, Infrastructure\Database\PostgresTableStats::class);
     }
 
     protected function bootModule(): void
@@ -58,16 +64,21 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         );
 
         if ($this->app->runningInConsole()) {
-            $this->commands([StaffCommand::class, MaintainCommand::class, RunDeletionsCommand::class]);
+            $this->commands([StaffCommand::class, MaintainCommand::class, RunDeletionsCommand::class, WatchCommand::class]);
         }
         // the scheduler's last run per task, for Trik HQ's health page (#425)
         Event::listen(ScheduledTaskStarting::class, [ScheduleRecorder::class, 'starting']);
         Event::listen(ScheduledTaskFinished::class, [ScheduleRecorder::class, 'finished']);
         Event::listen(ScheduledTaskFailed::class, [ScheduleRecorder::class, 'failed']);
+        Event::listen(ScheduledBackgroundTaskFinished::class, [ScheduleRecorder::class, 'backgroundFinished']);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('platform:maintain')->dailyAt('02:20')->onOneServer()->withoutOverlapping();
             $schedule->command('platform:run-deletions')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            // operational alerts: in the background (its HTTP and SMTP calls never hold up the other tasks), its output
+            // to the container's log (PID 1 is `schedule:work`, the same user; elsewhere, nowhere)
+            $schedule->command('platform:watch')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground()
+                ->appendOutputTo(is_writable(self::CONTAINER_LOG) ? self::CONTAINER_LOG : '/dev/null');
         });
     }
 }

@@ -8,6 +8,7 @@ use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardRouter;
 use Illuminate\Database\Connection;
+use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -87,9 +88,12 @@ final class StatusPage
             self::threshold((int) ($s['store_backlog_seconds'] ?? 0), 300, 1800),
             (int) ($s['store_parked_1h'] ?? 0) > 20 ? 'degraded' : 'operational',
         );
-        // email: queued mail that failed in the last hour
-        $mail = Catalog::table('failed_jobs')->where('failed_at', '>', now()->subHour())
-            ->whereRaw("payload::jsonb->'data'->>'commandName' = ?", ['Illuminate\\Notifications\\SendQueuedNotifications'])->count();
+        // email: queued mail among the newest 1,000 failures of the last hour (bounded: failed_jobs can hold millions).
+        // Matched in the payload's text: a payload with \u0000 (a serialized private property) can't be cast to jsonb.
+        $mail = (int) (Catalog::selectOne(
+            'select count(*) as n from (select payload from failed_jobs where failed_at > ? order by failed_at desc limit 1000) r where strpos(r.payload, ?) > 0',
+            [now()->utc()->subHour()->format('Y-m-d H:i:s'), '"commandName":'.json_encode(SendQueuedNotifications::class)],
+        )->n ?? 0);
         $state['email'] = $mail >= 10 ? 'outage' : ($mail > 0 ? 'degraded' : 'operational');
         // real time: Centrifugo answers (when it is set up)
         if ((string) config('services.centrifugo.url') !== '') {

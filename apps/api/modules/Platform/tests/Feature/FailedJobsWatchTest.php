@@ -1,0 +1,437 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Sharding\Catalog;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Http\Client\Request;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Notifications\ChannelManager;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+use Modules\Platform\Application\FailedJobsWatch;
+use Modules\Platform\Application\PlatformAlerts;
+use Modules\Platform\Application\StaffDirectory;
+use Modules\Platform\Application\TableStats;
+use Modules\Platform\Domain\PlatformRole;
+use Modules\Platform\Infrastructure\Database\PostgresTableStats;
+use Modules\Platform\Infrastructure\Notifications\PlatformAlertNotice;
+
+require_once __DIR__.'/../PlatformHelpers.php';
+
+const FJW_URL = 'https://hc-ping.test/ping/7f3e9c-secret-check';
+const FJW_JOB_A = 'Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage';
+const FJW_JOB_B = 'Modules\\Commerce\\Application\\Jobs\\RefreshShopifyOrder';
+
+/**
+ * $n failed jobs, $minutesAgo old. The payload is a real queue payload's shape: a serialized command with a protected
+ * property (`\u0000*\u0000`, which `::jsonb` refuses) holding a phone number; the exception names a phone and an email.
+ */
+function fjwFail(int $n = 1, int $minutesAgo = 1, string $job = FJW_JOB_A, string $queue = 'default', ?string $workspace = null): void
+{
+    $rows = [];
+    for ($i = 0; $i < $n; $i++) {
+        $uuid = (string) Str::uuid();
+        $rows[] = [
+            'uuid' => $uuid, 'connection' => 'redis', 'queue' => $queue,
+            'payload' => json_encode(['uuid' => $uuid, 'displayName' => $job, 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call', 'attempts' => 3,
+                'data' => ['commandName' => $job, 'command' => 'O:8:"stdClass":1:{s:4:"'."\0*\0".'to";s:12:"201012345678";}'],
+                'workspace_id' => $workspace], JSON_UNESCAPED_UNICODE),
+            'exception' => "RuntimeException: send to 201012345678 failed (mona@example.com)\n#0 /app/x.php(12)",
+            'failed_at' => now()->subMinutes($minutesAgo),
+        ];
+    }
+    foreach (array_chunk($rows, 500) as $chunk) {
+        Catalog::table('failed_jobs')->insert($chunk);
+    }
+}
+
+function fjwWatch(): void
+{
+    expect(Artisan::call('platform:watch'))->toBe(0);
+}
+
+function fjwAlert(string $key = PlatformAlerts::RATE): ?stdClass
+{
+    $row = Catalog::table('platform_alerts')->where('key', $key)->first();
+
+    return $row instanceof stdClass ? $row : null;
+}
+
+/** The alert URL answers OK (or each response in turn, then OK). */
+function fjwHook(int ...$statuses): void
+{
+    $seq = Http::sequence();
+    foreach ($statuses as $s) {
+        $seq->push('', $s);
+    }
+    Http::fake(['hc-ping.test/*' => $seq->whenEmpty(Http::response('OK'))]);
+}
+
+/** @return list<string> the alert URL's requests, `ok` or `fail` */
+function fjwPings(): array
+{
+    return array_values(array_map(fn (array $pair): string => str_ends_with($pair[0]->url(), '/fail') ? 'fail' : 'ok',
+        Http::recorded(fn (Request $r): bool => str_starts_with($r->url(), FJW_URL))->all()));
+}
+
+/** @return list<array{kind: string, to: string}> */
+function fjwMails(): array
+{
+    $sent = [];
+    foreach (Notification::sentNotifications()[AnonymousNotifiable::class] ?? [] as $byClass) {
+        foreach ($byClass[PlatformAlertNotice::class] ?? [] as $n) {
+            $sent[] = ['kind' => $n['notification']->kind, 'to' => (string) ($n['notifiable']->routes['mail'] ?? '')];
+        }
+    }
+
+    return $sent;
+}
+
+function fjwStats(?int $rows, int $bytes = 123_456_789): void
+{
+    app()->instance(TableStats::class, new class($rows, $bytes) implements TableStats
+    {
+        public function __construct(private readonly ?int $rows, private readonly int $bytes) {}
+
+        public function size(string $table): array
+        {
+            return ['rows' => $this->rows, 'bytes' => $this->bytes];
+        }
+    });
+}
+
+beforeEach(function (): void {
+    Notification::fake();
+    Sleep::fake();
+    config(['trik.alerts.webhook_url' => FJW_URL]);
+    $this->owner = paUser(PlatformRole::Owner);
+});
+
+describe('measuring (bounded, catalog only)', function (): void {
+    it('counts the last 5 minutes only, by queue, with the top jobs and the System Lab\'s share labelled', function (): void {
+        config(['trik.lab.queue' => 'lab']);
+        $lab = ownerWithWorkspace('Lab');
+        Catalog::table('workspaces')->where('id', $lab['workspace'])->update(['sandbox' => true]);
+        fjwFail(3, minutesAgo: 6);
+        fjwFail(2, minutesAgo: 1);
+        fjwFail(1, minutesAgo: 1, job: FJW_JOB_B, queue: 'lab');
+        fjwFail(1, minutesAgo: 4, job: FJW_JOB_B, workspace: $lab['workspace']);
+        Catalog::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'payload' => 'not json', 'exception' => 'x', 'failed_at' => now()]);
+
+        $r = app(FailedJobsWatch::class)->measure();
+
+        expect($r->lastFiveMinutes)->toBe(5)
+            ->and($r->byQueue)->toBe([['queue' => 'default', 'count' => 4, 'lab' => false], ['queue' => 'lab', 'count' => 1, 'lab' => true]])
+            ->and($r->topJobs)->toBe([
+                ['job' => FJW_JOB_B, 'count' => 2, 'lab' => 2], // ties: by name
+                ['job' => FJW_JOB_A, 'count' => 2, 'lab' => 0],
+                ['job' => 'unknown', 'count' => 1, 'lab' => 0],
+            ])
+            ->and($r->sampled)->toBeFalse();
+    });
+
+    it('says the top jobs are a sample when the window holds more than it reads', function (): void {
+        config(['trik.alerts.failed_jobs.sample' => 10]);
+        fjwFail(12);
+
+        $r = app(FailedJobsWatch::class)->measure();
+
+        expect($r->lastFiveMinutes)->toBe(12)->and($r->sampled)->toBeTrue()->and($r->topJobs)->toBe([['job' => FJW_JOB_A, 'count' => 10, 'lab' => 0]]);
+    });
+
+    it('reads the table size from Postgres\' statistics, never by counting', function (): void {
+        $size = app(PostgresTableStats::class)->size('failed_jobs');
+
+        expect($size['rows'] ?? 0)->toBe(0) // unknown (or empty) until analysed
+            ->and($size['bytes'])->toBeGreaterThan(0)
+            ->and(app(PostgresTableStats::class)->size('no_such_table'))->toBe(['rows' => null, 'bytes' => 0]);
+    });
+});
+
+describe('alerting', function (): void {
+    it('opens the alert once: one /fail and one email to each owner, never engineers, support or revoked staff', function (): void {
+        fjwHook();
+        $second = paUser(PlatformRole::Owner);
+        paUser(PlatformRole::Engineer);
+        paUser(PlatformRole::Support);
+        $gone = paUser(PlatformRole::Owner);
+        expect(Artisan::call('trik:staff', ['action' => 'revoke', 'email' => $gone['user']->email, '--by' => 'test']))->toBe(0);
+        fjwFail(25);
+
+        fjwWatch();
+
+        expect(fjwPings())->toBe(['fail'])
+            ->and(collect(fjwMails())->sortBy('to')->values()->all())->toBe(collect([
+                ['kind' => 'opened', 'to' => $this->owner['user']->email], ['kind' => 'opened', 'to' => $second['user']->email],
+            ])->sortBy('to')->values()->all());
+        $row = fjwAlert();
+        expect($row->state)->toBe('alert')->and($row->notified_at)->not->toBeNull();
+
+        // the body: counts and names only
+        $body = Http::recorded()->first()[0]->body();
+        expect(json_decode($body, true))->toMatchArray(['alert' => 'failed_jobs.rate', 'event' => 'opened', 'failed_last_5m' => 25])
+            ->and($body)->not->toContain('201012345678')->not->toContain('mona@example.com')->not->toContain('RuntimeException');
+
+        // the email: the newest error, masked
+        Notification::assertSentOnDemand(PlatformAlertNotice::class, function (PlatformAlertNotice $n, array $channels, AnonymousNotifiable $to): bool {
+            $text = implode("\n", [$n->toMail($to)->subject, ...$n->toMail($to)->introLines, ...$n->toMail($to)->outroLines]);
+            expect($text)->toContain('Jobs are failing')->toContain('RuntimeException: send to ••• failed (•@•)')->toContain(FJW_JOB_A)
+                ->not->toContain('201012345678')->not->toContain('mona@example.com');
+
+            return true;
+        });
+
+        // a minute later, still open: nothing more (no reminder yet, and no "all good" ping)
+        $this->travel(1)->minutes();
+        fjwWatch();
+        expect(fjwPings())->toBe(['fail'])->and(fjwMails())->toHaveCount(2);
+    });
+
+    it('reminds once an hour while it stays open', function (): void {
+        fjwHook();
+        fjwFail(25);
+        fjwWatch();
+
+        $this->travel(30)->minutes();
+        fjwFail(25);
+        fjwWatch();
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+
+        $this->travel(31)->minutes();
+        fjwFail(25);
+        fjwWatch();
+        $this->travel(1)->minutes();
+        fjwWatch();
+
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder'])->and(fjwPings())->toBe(['fail', 'fail']);
+    });
+
+    it('keeps an alert open down to 10 failures, then says it recovered, once', function (): void {
+        fjwHook();
+        fjwFail(25);
+        fjwWatch();
+
+        $this->travel(6)->minutes();
+        fjwFail(12);
+        fjwWatch();
+        expect(fjwAlert()->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+
+        $this->travel(6)->minutes();
+        fjwFail(5);
+        fjwWatch();
+        expect(fjwAlert()->state)->toBe('warn')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])
+            ->and(fjwPings())->toBe(['fail', 'ok']); // a good run again
+
+        $this->travel(6)->minutes();
+        fjwWatch();
+        expect(fjwAlert()->state)->toBe('ok')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])
+            ->and(fjwPings())->toBe(['fail', 'ok', 'ok']);
+    });
+
+    it('sends no "recovered" for an alert nobody was told about', function (): void {
+        fjwHook();
+        $at = now()->subMinutes(10);
+        Catalog::table('platform_alerts')->insert(['key' => PlatformAlerts::RATE, 'state' => 'alert', 'since' => $at, 'notified_at' => null, 'checked_at' => $at, 'updated_at' => $at]);
+
+        fjwWatch();
+
+        expect(fjwAlert()->state)->toBe('ok')->and(fjwMails())->toBe([])->and(fjwPings())->toBe(['ok']);
+    });
+
+    it('warns without telling anyone, and still pings the dead man\'s switch', function (): void {
+        fjwHook();
+        fjwFail(3);
+
+        fjwWatch();
+
+        expect(fjwAlert()->state)->toBe('warn')->and(fjwMails())->toBe([])->and(fjwPings())->toBe(['ok']);
+    });
+
+    it('tries again next minute when every channel failed', function (): void {
+        fjwHook(500, 500); // one run's tries
+        Notification::swap(new ChannelManager(app())); // real mail, to an SMTP server that isn't there
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 9, 'mail.mailers.smtp.timeout' => 2]);
+        app('mail.manager')->forgetMailers();
+        fjwFail(25);
+
+        fjwWatch();
+        expect(fjwAlert()->notified_at)->toBeNull();
+
+        Notification::fake();
+        $this->travel(1)->minutes();
+        fjwWatch();
+
+        expect(fjwAlert()->notified_at)->not->toBeNull()->and(array_column(fjwMails(), 'kind'))->toBe(['opened'])
+            ->and(fjwPings())->toBe(['fail', 'fail', 'fail']); // two tries, then one that worked
+    });
+
+    it('treats an alert with nowhere to go as handled (no retry every minute)', function (): void {
+        config(['trik.alerts.webhook_url' => null]);
+        expect(Artisan::call('trik:staff', ['action' => 'revoke', 'email' => $this->owner['user']->email, '--by' => 'test']))->toBe(0);
+        Http::fake();
+        fjwFail(25);
+
+        fjwWatch();
+
+        expect(fjwAlert()->notified_at)->not->toBeNull();
+        Http::assertNothingSent();
+    });
+
+    it('makes no HTTP call without an alert URL, and still emails', function (): void {
+        config(['trik.alerts.webhook_url' => '']);
+        Http::fake();
+        fjwFail(25);
+
+        fjwWatch();
+
+        Http::assertNothingSent();
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+    });
+
+    it('never logs or reports the alert URL (a secret) when it can\'t be reached', function (): void {
+        Http::fake(['hc-ping.test/*' => Http::failedConnection()]);
+        Exceptions::fake();
+        Log::spy();
+        fjwFail(25);
+
+        fjwWatch();
+
+        Exceptions::assertNothingReported();
+        Log::shouldHaveReceived('warning')->withArgs(function (string $message, array $context): bool {
+            expect($message.json_encode($context))->not->toContain('secret')->not->toContain('hc-ping');
+
+            return true;
+        });
+        expect(fjwAlert()->notified_at)->not->toBeNull(); // the email went
+    });
+
+    it('alerts on the rows kept (an estimate), reminding once a day', function (): void {
+        fjwHook();
+        fjwStats(150_000);
+
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')->and(fjwAlert()->state)->toBe('ok')
+            ->and(fjwPings())->toBe(['fail'])->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+        Notification::assertSentOnDemand(PlatformAlertNotice::class, fn (PlatformAlertNotice $n): bool => $n->key === PlatformAlerts::TOTAL
+            && str_contains(implode("\n", $n->toMail(new AnonymousNotifiable)->introLines), 'about 150,000'));
+
+        $this->travel(23)->hours();
+        fjwWatch();
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+
+        $this->travel(61)->minutes();
+        fjwWatch();
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder']);
+
+        fjwStats(85_000); // above the recovery line: still open
+        $this->travel(1)->minutes();
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert');
+
+        fjwStats(null); // unknown: no change
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert');
+
+        fjwStats(70_000);
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('ok')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder', 'recovered'])
+            ->and(fjwPings())->toBe(['fail', 'fail', 'ok']);
+    });
+
+    it('never sends its alerts through the queue', function (): void {
+        expect(class_implements(PlatformAlertNotice::class))->not->toHaveKey(ShouldQueue::class);
+    });
+});
+
+describe('the schedule', function (): void {
+    it('runs every minute, in the background, on one server, without overlapping, logging to the container', function (): void {
+        $events = collect(app(Schedule::class)->events())->filter(fn (Event $e): bool => str_contains((string) $e->command, 'platform:watch'));
+
+        expect($events)->toHaveCount(1);
+        $e = $events->first();
+        expect($e->expression)->toBe('* * * * *')
+            ->and($e->runInBackground)->toBeTrue()
+            ->and($e->withoutOverlapping)->toBeTrue()
+            ->and($e->expiresAt)->toBe(5)
+            ->and($e->onOneServer)->toBeTrue()
+            ->and($e->shouldAppendOutput)->toBeTrue()
+            ->and($e->output)->toBeIn(['/proc/1/fd/1', '/dev/null']);
+    });
+
+    it('records a background task when it ends, with its exit code', function (): void {
+        $task = app(Schedule::class)->command('platform:watch')->everyMinute()->runInBackground();
+        event(new ScheduledTaskStarting($task));
+        event(new ScheduledTaskFinished($task, 0.001)); // only started it
+        $row = fn (): stdClass => Catalog::table('platform_schedule_runs')->where('task', 'platform:watch')->first();
+        expect($row()->finished_at)->toBeNull();
+
+        $this->travel(2)->seconds();
+        $task->exitCode = 1;
+        event(new ScheduledBackgroundTaskFinished($task));
+
+        expect($row()->finished_at)->not->toBeNull()->and($row()->failed)->toBeTrue()->and($row()->runtime_ms)->toBeGreaterThanOrEqual(2000);
+    });
+});
+
+describe('owner staff for alerts', function (): void {
+    it('lists active owners only, and leaves out the one who acted', function (): void {
+        $second = paUser(PlatformRole::Owner);
+        paUser(PlatformRole::Admin);
+        $gone = paUser(PlatformRole::Owner);
+        Artisan::call('trik:staff', ['action' => 'revoke', 'email' => $gone['user']->email, '--by' => 'test']);
+        $directory = app(StaffDirectory::class);
+
+        expect($directory->ownerEmails())->toEqualCanonicalizing([$this->owner['user']->email, $second['user']->email])
+            ->and($directory->ownerEmails($this->owner['user']->id))->toBe([$second['user']->email]);
+    });
+});
+
+describe('Trik HQ health (bounded reads)', function (): void {
+    beforeEach(function (): void {
+        $this->engineer = paSignIn(paUser(PlatformRole::Engineer));
+    });
+
+    it('shows the watch\'s stored reading, null before its first run, stale when it stops', function (): void {
+        fjwHook();
+        expect(paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data.failed_jobs_watch'))->toBeNull();
+
+        fjwFail(30);
+        fjwWatch();
+        $res = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk();
+        $w = $res->json('data.failed_jobs_watch');
+        expect($w)->toMatchArray([
+            'state' => 'alert', 'stale' => false, 'failed_last_5m' => 30, 'sampled' => false, 'total_state' => 'ok',
+            'by_queue' => [['queue' => 'default', 'count' => 30, 'lab' => false]],
+            'top_jobs' => [['job' => FJW_JOB_A, 'count' => 30, 'lab' => 0]],
+        ])->and($w['notified_at'])->not->toBeNull()->and($w['total_bytes'])->toBeGreaterThan(0)
+            ->and(array_keys($w))->toEqualCanonicalizing(['state', 'since', 'checked_at', 'stale', 'notified_at', 'failed_last_5m', 'by_queue', 'top_jobs', 'sampled', 'total_state', 'total_estimate', 'total_bytes']);
+        expect($res->getContent())->not->toContain('201012345678')->not->toContain('mona@example.com')->not->toContain('RuntimeException');
+
+        // reading it never measures: more failures don't show until the next run
+        fjwFail(5);
+        expect(paAs($this->engineer)->getJson('/v1/admin/health')->json('data.failed_jobs_watch.failed_last_5m'))->toBe(30);
+
+        $this->travel(4)->minutes();
+        expect(paAs($this->engineer)->getJson('/v1/admin/health')->json('data.failed_jobs_watch.stale'))->toBeTrue();
+    });
+
+    it('counts the last 24 hours\' failures per queue, not every row kept', function (): void {
+        fjwFail(3, minutesAgo: 25 * 60);
+        fjwFail(2, minutesAgo: 60);
+
+        $queues = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data.queues');
+
+        expect(collect($queues)->firstWhere('name', 'default')['failed'])->toBe(2);
+    });
+});

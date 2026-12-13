@@ -23,12 +23,26 @@ final class FailedJobs
 {
     public const int MAX_IDS = 100;
 
+    /**
+     * The job's class (`displayName`) read from the payload's text, without parsing it: a payload with `\u0000` (any
+     * job with a private or protected property, serialized) makes `::json` and `::jsonb` fail, and one such row would
+     * fail the whole query. Null when the payload isn't Laravel's JSON.
+     */
+    public const string JOB_SQL = <<<'SQL'
+        replace(substring(payload from '"displayName":"((?:[^"\\]|\\.)*)"'), chr(92) || chr(92), chr(92))
+        SQL;
+
+    /** The workspace the job ran for (QueueTenancy's payload key), the same way. */
+    public const string WORKSPACE_SQL = <<<'SQL'
+        substring(payload from '"workspace_id":"([0-9a-fA-F-]{36})"')
+        SQL;
+
     /** @return CursorPaginator<int, stdClass> */
     public function list(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): CursorPaginator
     {
         /** @var CursorPaginator<int, stdClass> $page */
         $page = Catalog::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
-            ->when($job !== null, fn ($q) => $q->whereRaw("payload::jsonb->>'displayName' ilike ?", ['%'.addcslashes((string) $job, '%_\\').'%']))
+            ->when($job !== null, fn ($q) => $q->whereRaw(self::JOB_SQL.' ilike ?', ['%'.addcslashes((string) $job, '%_\\').'%']))
             ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
             ->orderByDesc('failed_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
 

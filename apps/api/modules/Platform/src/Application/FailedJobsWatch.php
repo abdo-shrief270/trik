@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Platform\Application;
+
+use App\Support\Sharding\Catalog;
+use Modules\Platform\Domain\AlertLevel;
+use Modules\Platform\Domain\FailedJobsReading;
+use Modules\Workspaces\Application\SandboxWorkspaces;
+use stdClass;
+
+/**
+ * Alerts when failed jobs keep growing (the 4.8 M-row flood went unnoticed for days). Run every minute by
+ * `platform:watch`, from the scheduler (docs/architecture/notes/2026-12-failed-jobs-alert.md).
+ *
+ * Two signals, each a row in platform_alerts:
+ * - `failed_jobs.rate`: failures in the last 5 minutes. 1 → warn, 25 → alert, an open alert closes under 10.
+ * - `failed_jobs.total`: the rows kept (a pg_class estimate). 100,000 → alert, closes under 80,000.
+ *
+ * Every read is bounded: failed_jobs is on the catalog and can hold millions of rows, so nothing here counts or scans
+ * the whole table. The window is bound from PHP in UTC (failed_at is `timestamp without time zone`, written in UTC),
+ * never the database's now().
+ */
+final class FailedJobsWatch
+{
+    public const int WINDOW_MINUTES = 5;
+
+    public function __construct(
+        private readonly PlatformAlerts $alerts,
+        private readonly AlertChannels $channels,
+        private readonly TableStats $tables,
+        private readonly SandboxWorkspaces $sandboxes,
+    ) {}
+
+    /** @return array{rate: AlertLevel, total: AlertLevel, reading: FailedJobsReading} */
+    public function run(): array
+    {
+        $reading = $this->measure();
+        $c = (array) config('trik.alerts.failed_jobs');
+        $data = $reading->toArray();
+        $latest = fn (): ?string => $this->latestError();
+
+        $rate = $this->alerts->check(PlatformAlerts::RATE,
+            fn (AlertLevel $now): AlertLevel => AlertLevel::forRate($now, $reading->lastFiveMinutes, (int) ($c['rate_5m'] ?? 25), (int) ($c['recover_5m'] ?? 10)),
+            $data, (int) ($c['reminder_minutes'] ?? 60) * 60, $latest);
+        $total = $this->alerts->check(PlatformAlerts::TOTAL,
+            fn (AlertLevel $now): AlertLevel => AlertLevel::forTotal($now, $reading->totalEstimate, (int) ($c['total'] ?? 100_000), (int) ($c['total_recover'] ?? 80_000)),
+            $data, (int) ($c['total_reminder_hours'] ?? 24) * 3600, $latest);
+
+        if ($rate !== AlertLevel::Alert && $total !== AlertLevel::Alert) {
+            $this->channels->healthy(['state' => $rate->value, 'total_state' => $total->value, ...$data]);
+        }
+
+        return ['rate' => $rate, 'total' => $total, 'reading' => $reading];
+    }
+
+    public function measure(): FailedJobsReading
+    {
+        $from = now()->utc()->subMinutes(self::WINDOW_MINUTES)->format('Y-m-d H:i:s');
+        $limit = max(1, (int) config('trik.alerts.failed_jobs.sample', 1000));
+
+        $byQueue = [];
+        foreach (Catalog::select('select queue, count(*) as n from failed_jobs where failed_at >= ? group by queue', [$from]) as $r) {
+            /** @var stdClass $r */
+            $byQueue[(string) $r->queue] = (int) $r->n;
+        }
+
+        $sample = [];
+        $labWorkspaces = [];
+        if ($byQueue !== []) {
+            $rows = Catalog::select(
+                'select queue, '.FailedJobs::JOB_SQL.' as job, '.FailedJobs::WORKSPACE_SQL.' as workspace_id
+                 from failed_jobs where failed_at >= ? order by failed_at desc limit ?',
+                [$from, $limit],
+            );
+            foreach ($rows as $r) {
+                /** @var stdClass $r */
+                $sample[] = ['queue' => (string) $r->queue, 'job' => $r->job !== null ? (string) $r->job : null, 'workspace_id' => $r->workspace_id !== null ? (string) $r->workspace_id : null];
+            }
+            $labWorkspaces = $this->sandboxes->ids();
+        }
+
+        $labQueue = (string) config('trik.lab.queue', 'default');
+        $size = $this->tables->size('failed_jobs');
+
+        return FailedJobsReading::from($byQueue, $sample, $labQueue !== 'default' && $labQueue !== '' ? $labQueue : null, $labWorkspaces, $limit, $size['rows'], $size['bytes']);
+    }
+
+    /** The newest failure's first line, masked: for the email only. */
+    private function latestError(): ?string
+    {
+        $from = now()->utc()->subDay()->format('Y-m-d H:i:s');
+        $row = Catalog::selectOne('select left(exception, 2000) as e from failed_jobs where failed_at >= ? order by failed_at desc limit 1', [$from]);
+
+        return $row instanceof stdClass ? FailedJobs::summary((string) $row->e) : null;
+    }
+}
