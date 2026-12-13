@@ -4619,7 +4619,7 @@ export interface components {
         /** @description Failed queue jobs, as the watch last saw them: counts, queue names and job class names only, never a payload or an error text. */
         AdminFailedJobsWatch: {
             /**
-             * @description Failures in the last 5 minutes: some = warn, 25 or more = alert (an open alert closes under 10)
+             * @description Failures in the last 5 minutes: some = warn, 25 or more = alert. An open alert closes under 10, but not within an hour of its last notice (opened or reminder), so a flapping count emails each owner at most twice an hour
              * @enum {string}
              */
             state: "ok" | "warn" | "alert";
@@ -4658,7 +4658,7 @@ export interface components {
             /** @description The window held more than 1,000 failures: top_jobs counts the newest 1,000 */
             sampled: boolean;
             /**
-             * @description Rows kept: 100,000 or more = alert (closes under 80,000)
+             * @description Rows kept: 100,000 or more = alert. It closes under 80,000, but not within an hour of its last notice
              * @enum {string}
              */
             total_state: "ok" | "alert";

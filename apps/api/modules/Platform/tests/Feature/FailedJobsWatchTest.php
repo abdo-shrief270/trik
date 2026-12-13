@@ -219,26 +219,64 @@ describe('alerting', function (): void {
         expect(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder'])->and(fjwPings())->toBe(['fail', 'fail']);
     });
 
-    it('keeps an alert open down to 10 failures, then says it recovered, once', function (): void {
+    it('keeps an alert open down to 10 failures, and for an hour after its last notice, then says it recovered, once', function (): void {
         fjwHook();
         fjwFail(25);
         fjwWatch();
 
+        // under 10 within the hour after "opened": held, silent
         $this->travel(6)->minutes();
+        fjwFail(5);
+        fjwWatch();
+        expect(fjwAlert()->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened'])->and(fjwPings())->toBe(['fail']);
+
+        // the hour is up, still 10 or more: open (hysteresis), and the reminder holds it another hour
+        $this->travel(54)->minutes();
         fjwFail(12);
         fjwWatch();
-        expect(fjwAlert()->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+        expect(fjwAlert()->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder']);
 
         $this->travel(6)->minutes();
         fjwFail(5);
         fjwWatch();
-        expect(fjwAlert()->state)->toBe('warn')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])
-            ->and(fjwPings())->toBe(['fail', 'ok']); // a good run again
+        expect(fjwAlert()->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder']);
+
+        // an hour after the reminder, still under 10: closed, once
+        $this->travel(54)->minutes();
+        fjwFail(5);
+        fjwWatch();
+        expect(fjwAlert()->state)->toBe('warn')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder', 'recovered'])
+            ->and(fjwPings())->toBe(['fail', 'fail', 'ok']); // a good run again
 
         $this->travel(6)->minutes();
         fjwWatch();
-        expect(fjwAlert()->state)->toBe('ok')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])
-            ->and(fjwPings())->toBe(['fail', 'ok', 'ok']);
+        expect(fjwAlert()->state)->toBe('ok')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder', 'recovered'])
+            ->and(fjwPings())->toBe(['fail', 'fail', 'ok', 'ok']);
+    });
+
+    it('a flapping failure rate emails each owner at most twice an hour', function (): void {
+        // security review, PR #500: a burst over 25 every 6 minutes sent "opened" and "recovered" each cycle (20 an hour)
+        fjwHook();
+        $second = paUser(PlatformRole::Owner);
+        for ($minute = 0; $minute < 60; $minute += 6) {
+            fjwFail(25, minutesAgo: 0);
+            fjwWatch();
+            $this->travel(6)->minutes();
+            fjwWatch();
+        }
+
+        $mails = fjwMails();
+        foreach ([$this->owner['user']->email, $second['user']->email] as $owner) {
+            $mine = array_values(array_filter($mails, fn (array $m): bool => $m['to'] === $owner));
+            expect(count($mine))->toBeLessThanOrEqual(2)
+                ->and(array_column($mine, 'kind'))->toBe(['opened', 'recovered']); // the re-crosses were the same alert
+        }
+        expect(fjwAlert()->state)->toBe('ok')->and(fjwPings())->toBe(['fail', 'ok']);
+
+        // after it closed, a new burst is a new alert
+        fjwFail(25, minutesAgo: 0);
+        fjwWatch();
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened', 'opened', 'recovered', 'recovered', 'opened', 'opened']);
     });
 
     it('sends no "recovered" for an alert nobody was told about', function (): void {
@@ -345,7 +383,11 @@ describe('alerting', function (): void {
         fjwWatch();
         expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert');
 
-        fjwStats(70_000);
+        fjwStats(70_000); // under the line, but within the hour after the reminder: held, silent
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder']);
+
+        $this->travel(59)->minutes();
         fjwWatch();
         expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('ok')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder', 'recovered'])
             ->and(fjwPings())->toBe(['fail', 'fail', 'ok']);

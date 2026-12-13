@@ -57,7 +57,7 @@ return [
             'recover_5m' => 10,         // an open alert stays open down to this many
             'total' => 100_000,         // failed_jobs rows kept (an estimate from pg_class)
             'total_recover' => 80_000,
-            'reminder_minutes' => 60,
+            'reminder_minutes' => 60,   // also the hold: a notified alert (either one) stays open this long after its last notice
             'total_reminder_hours' => 24,
             'sample' => 1000,           // newest failures read for the top jobs
         ],

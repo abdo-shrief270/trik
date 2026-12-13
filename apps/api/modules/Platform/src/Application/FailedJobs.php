@@ -32,6 +32,14 @@ final class FailedJobs
         replace(substring(payload from '"displayName":"((?:[^"\\]|\\.)*)"'), chr(92) || chr(92), chr(92))
         SQL;
 
+    /**
+     * Queued mail (Laravel's SendQueuedNotifications), matched in the payload's text the same way. The partial index
+     * `failed_jobs_mail_failed_at_index` has exactly this predicate: change both together.
+     */
+    public const string MAIL_SQL = <<<'SQL'
+        strpos(payload, '"commandName":"Illuminate\\Notifications\\SendQueuedNotifications"') > 0
+        SQL;
+
     /** The workspace the job ran for (QueueTenancy's payload key), the same way. */
     public const string WORKSPACE_SQL = <<<'SQL'
         substring(payload from '"workspace_id":"([0-9a-fA-F-]{36})"')

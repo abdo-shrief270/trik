@@ -64,6 +64,18 @@ Status: implemented on `feat/failed-jobs-alert` (Platform module). Owner decisio
    - **Reminder:** while the alert stays open, every 60 minutes for the rate, every 24 hours for the total.
    - **Recovered:** when a key leaves `alert` (to warn or ok), only if an "opened" notice had gone out.
    - **Warn** never notifies anyone.
+   - **The hold** (security review, PR #500: a rate crossing 25 in a burst every 6 minutes sent "opened" and
+     "recovered" each cycle, about 20 emails per owner an hour). An alert someone was told about stays open for at
+     least `reminder_minutes` (60) after its **last** notice (`notified_at`: the opening or the latest reminder). A
+     reading under the recovery line during the hold changes nothing and sends nothing; a re-cross is the same alert.
+     After the hold, a reading still under the line closes it with one "recovered". Every notice is followed by at least
+     an hour before the next, except "recovered" → "opened", so each owner gets at most 2 emails in any hour. The cost: a
+     "recovered" (and HQ's state, and the alert URL's next plain ping) can come up to an hour after the failures stopped;
+     HQ shows `failed_last_5m` meanwhile. An alert nobody was told about (every channel failed) closes at once, silently.
+     The **total** uses the same hour, not its 24-hour reminder: measured from the last notice, a day-long hold would
+     keep it open, and the alert URL failing, for up to a day after `failed_jobs` was cleaned up; and the total moves by
+     20,000-row swings of a statistics estimate, which can't flap within an hour. Default implemented; the owner may
+     change it (a separate hold setting, or a hold from the opening only).
 7. **Channels, synchronous.**
    - **Webhook** (`PLATFORM_ALERT_URL`, a healthchecks.io check: period 1 min, grace 10 min). After each good run (no
      key in alert), the plain URL. When an alert opens and with each reminder, `URL/fail`. While an alert stays open,
@@ -78,7 +90,13 @@ Status: implemented on `feat/failed-jobs-alert` (Platform module). Owner decisio
 8. **HQ reads, never measures.** `GET /v1/admin/health` returns `failed_jobs_watch`, the stored rows merged. It is null
    before the first run, and `stale` when `checked_at` is older than 3 minutes (the scheduler's 2-minute grace + 1).
    `queues[].failed` is now "failed in the last 24 hours, counted up to 100,000". `/v1/status`'s email signal counts
-   mail among the newest 1,000 failures of the last hour, matched in the payload's text.
+   mail failures of the last hour, up to 10 (all that changes the state), through a **partial index on mail failures
+   only**: `failed_jobs_mail_failed_at_index on failed_jobs (failed_at) where FailedJobs::MAIL_SQL` (the payload's
+   text, `strpos`, never `::jsonb`). A flood of other failures can't hide them, and the read never touches the others
+   (security review, PR #500: it used to look among the newest 1,000 failures only). Measured on 2 M rows with 200,000
+   non-mail failures (2.6 KB TOASTed payloads) in the last hour: filtering every payload of the hour on the `failed_at`
+   index took 13–17 s (a plain seq scan was chosen without `order by`: 11–16 s); the partial index answers in 0.2 ms,
+   generic plan included. Built concurrently like the other index (32 s on those 2 M rows on a 1-CPU box).
 9. **The scheduler's record of background tasks.** `ScheduleRecorder` now listens to `ScheduledBackgroundTaskFinished`.
    A background task is recorded when it ends, with its runtime and its exit code, not when it was started.
 
@@ -100,7 +118,9 @@ Status: implemented on `feat/failed-jobs-alert` (Platform module). Owner decisio
 
 - Lab failures are counted and labelled, not left out (default implemented).
 - Thresholds: 25 in 5 minutes (closes under 10), and 100,000 rows kept (closes under 80,000) (defaults implemented).
+- The hold: an hour after the last notice, for both keys (default implemented; see Decisions 6).
 - `PLATFORM_ALERT_URL` as a healthchecks.io check (period 1 min, grace 10 min): it needs creating and putting in the
   vault (`platform_alert_url`).
-- 🔒 Clear production `failed_jobs` (about 4.8 M rows) before releasing this, so the concurrent index build is quick.
+- 🔒 Clear production `failed_jobs` (about 4.8 M rows) before releasing this, so the two concurrent index builds are
+  quick (the mail index reads every payload once).
   Owner only.

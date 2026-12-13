@@ -136,13 +136,15 @@ in it.
 
 | Key | Measures | warn | alert | closes |
 |---|---|---|---|---|
-| `failed_jobs.rate` | failures in the last 5 minutes | 1 | 25 | under 10 |
-| `failed_jobs.total` | rows kept (a `pg_class` estimate, `TableStats`) | — | 100,000 | under 80,000 |
+| `failed_jobs.rate` | failures in the last 5 minutes | 1 | 25 | under 10, an hour after the last notice at the earliest |
+| `failed_jobs.total` | rows kept (a `pg_class` estimate, `TableStats`) | — | 100,000 | under 80,000, same hold |
 
 **Bounded reads.** Every read of `failed_jobs` is bounded, on `failed_jobs_failed_at_index`:
 - the window's count per queue;
 - the job class and workspace of its newest 1,000 failures, read from the payload's text, because a payload holding
-  `\u0000` can't be cast to jsonb.
+  `\u0000` can't be cast to jsonb;
+- `/v1/status`'s email signal: mail failures of the last hour, up to 10, through the partial index
+  `failed_jobs_mail_failed_at_index` (its predicate is `FailedJobs::MAIL_SQL`), so other failures can't hide them.
 
 System Lab failures (the lab queue, or a sandbox workspace) are counted and labelled.
 
@@ -150,6 +152,14 @@ System Lab failures (the lab queue, or a sandbox workspace) are counted and labe
 - **opened:** when a key enters alert;
 - **reminder:** every hour for the rate, every day for the total;
 - **recovered:** when an alert that someone was told about closes.
+
+**The hold (no flapping emails).** An alert someone was told about stays open for at least `reminder_minutes` (60)
+after its last notice, for both keys. Under the recovery line during the hold: nothing closes and nothing is sent; a
+re-cross is the same alert (no second "opened"). After the hold, still under the line: it closes with one "recovered".
+So a rate that crosses and drops every few minutes emails each owner at most twice an hour (it was 20). The total uses
+the same hour, not its daily reminder, so it doesn't stay open (and the alert URL failing) for a day after a clean-up.
+An alert nobody was told about closes at once. The alert URL keeps its rhythm: `/fail` with each notice, the plain URL
+after each run with no key in alert (so none during a hold).
 
 `warn` tells nobody. A notice that no channel took is tried again the next minute.
 

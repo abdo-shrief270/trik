@@ -20,6 +20,12 @@ use stdClass;
  *    when it closes (to warn or ok) if anyone had been told it opened. `notified_at` records the last notice that at
  *    least one channel took; when every channel failed it stays as it was, and the next run tries again.
  *
+ * The hold (no flapping emails): an alert someone was told about stays open for at least `$holdSeconds` after the
+ * last notice. A reading under the recovery line during the hold changes nothing and sends nothing; a re-cross is the
+ * same alert (no second "opened"). After the hold, a reading still under the line closes it with one "recovered".
+ * Every notice is followed by at least a hold before the next one, except "recovered" → "opened", so a signal that
+ * flaps sends each owner at most 2 emails in any hold-long window. An alert nobody was told about closes at once.
+ *
  * `warn` never notifies. The scheduler runs the watch on one server without overlapping; the compare-and-set claims
  * keep two runs from sending the same notice anyway.
  */
@@ -37,10 +43,11 @@ final class PlatformAlerts
     /**
      * @param  Closure(AlertLevel): AlertLevel  $rule  the next state from the current one
      * @param  array<string, mixed>  $reading  counts and names only
+     * @param  int  $holdSeconds  how long an alert stays open after its last notice, whatever the readings
      * @param  Closure(): ?string  $latestError  for the email, read only when one is sent
      * @return AlertLevel the state after this run
      */
-    public function check(string $key, Closure $rule, array $reading, int $remindAfterSeconds, Closure $latestError): AlertLevel
+    public function check(string $key, Closure $rule, array $reading, int $remindAfterSeconds, int $holdSeconds, Closure $latestError): AlertLevel
     {
         $now = self::stamp(now());
         $json = (string) json_encode($reading, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -54,6 +61,11 @@ final class PlatformAlerts
         $since = (string) $row->since;
         $notifiedAt = $row->notified_at !== null ? (string) $row->notified_at : null;
         $next = $rule($current);
+        $held = $current === AlertLevel::Alert && $next !== AlertLevel::Alert && $notifiedAt !== null
+            && Carbon::parse($notifiedAt)->addSeconds($holdSeconds)->greaterThan(now());
+        if ($held) {
+            $next = AlertLevel::Alert; // still in the hold: no close, no notice
+        }
 
         if ($next !== $current) {
             $moved = Catalog::select(
@@ -76,7 +88,7 @@ final class PlatformAlerts
         if ($current === AlertLevel::Alert) {
             if ($notifiedAt === null) {
                 $this->tell('opened', $key, $since, null, $reading, $latestError); // nobody was told yet: try again
-            } elseif (Carbon::parse($notifiedAt)->addSeconds($remindAfterSeconds)->lessThanOrEqualTo(now())) {
+            } elseif (! $held && Carbon::parse($notifiedAt)->addSeconds($remindAfterSeconds)->lessThanOrEqualTo(now())) {
                 $this->tell('reminder', $key, $since, $notifiedAt, $reading, $latestError);
             }
         }

@@ -18,6 +18,11 @@ use stdClass;
  * - `failed_jobs.rate`: failures in the last 5 minutes. 1 → warn, 25 → alert, an open alert closes under 10.
  * - `failed_jobs.total`: the rows kept (a pg_class estimate). 100,000 → alert, closes under 80,000.
  *
+ * Either alert, once someone was told, stays open at least `reminder_minutes` (60) after its last notice (the hold in
+ * PlatformAlerts), so a rate that crosses and drops every few minutes emails each owner at most twice an hour. The
+ * total uses the same hour rather than its daily reminder: a day-long hold would keep it open, and the dead man's
+ * switch failing, for up to a day after the table was cleaned up.
+ *
  * Every read is bounded: failed_jobs is on the catalog and can hold millions of rows, so nothing here counts or scans
  * the whole table. The window is bound from PHP in UTC (failed_at is `timestamp without time zone`, written in UTC),
  * never the database's now().
@@ -40,13 +45,14 @@ final class FailedJobsWatch
         $c = (array) config('trik.alerts.failed_jobs');
         $data = $reading->toArray();
         $latest = fn (): ?string => $this->latestError();
+        $hold = (int) ($c['reminder_minutes'] ?? 60) * 60;
 
         $rate = $this->alerts->check(PlatformAlerts::RATE,
             fn (AlertLevel $now): AlertLevel => AlertLevel::forRate($now, $reading->lastFiveMinutes, (int) ($c['rate_5m'] ?? 25), (int) ($c['recover_5m'] ?? 10)),
-            $data, (int) ($c['reminder_minutes'] ?? 60) * 60, $latest);
+            $data, (int) ($c['reminder_minutes'] ?? 60) * 60, $hold, $latest);
         $total = $this->alerts->check(PlatformAlerts::TOTAL,
             fn (AlertLevel $now): AlertLevel => AlertLevel::forTotal($now, $reading->totalEstimate, (int) ($c['total'] ?? 100_000), (int) ($c['total_recover'] ?? 80_000)),
-            $data, (int) ($c['total_reminder_hours'] ?? 24) * 3600, $latest);
+            $data, (int) ($c['total_reminder_hours'] ?? 24) * 3600, $hold, $latest);
 
         if ($rate !== AlertLevel::Alert && $total !== AlertLevel::Alert) {
             $this->channels->healthy(['state' => $rate->value, 'total_state' => $total->value, ...$data]);
