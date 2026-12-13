@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Sharding\Catalog;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -25,6 +26,7 @@ use Modules\Platform\Application\FailedJobsWatch;
 use Modules\Platform\Application\PlatformAlerts;
 use Modules\Platform\Application\StaffDirectory;
 use Modules\Platform\Application\TableStats;
+use Modules\Platform\Domain\AlertLevel;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\Database\PostgresTableStats;
 use Modules\Platform\Infrastructure\Notifications\PlatformAlertNotice;
@@ -100,17 +102,37 @@ function fjwMails(): array
     return $sent;
 }
 
-function fjwStats(?int $rows, int $bytes = 123_456_789): void
+function fjwStats(int $rows, int $bytes = 123_456_789): void
 {
     app()->instance(TableStats::class, new class($rows, $bytes) implements TableStats
     {
-        public function __construct(private readonly ?int $rows, private readonly int $bytes) {}
+        public function __construct(private readonly int $rows, private readonly int $bytes) {}
 
-        public function size(string $table): array
+        public function size(string $table, int $countUpTo): array
         {
             return ['rows' => $this->rows, 'bytes' => $this->bytes];
         }
     });
+}
+
+/** Postgres' own statistics again (after fjwStats). */
+function fjwRealStats(): void
+{
+    app()->instance(TableStats::class, app(PostgresTableStats::class));
+}
+
+/**
+ * TRUNCATE failed_jobs, as the owner would to clear a flood: the statistics become unknown (reltuples -1, relpages 0).
+ * The app role can't truncate, so this switches to the login role for the statement (inside the test's transaction).
+ */
+function fjwTruncate(): void
+{
+    $login = (string) Catalog::selectOne('select session_user as u')->u;
+    Catalog::connection()->statement('set local role "'.str_replace('"', '""', $login).'"');
+    Catalog::connection()->statement('truncate failed_jobs');
+    Catalog::connection()->statement('set local role "'.str_replace('"', '""', (string) config('database.connections.pgsql.role')).'"');
+    $stats = Catalog::selectOne("select reltuples, relpages from pg_class where oid = 'public.failed_jobs'::regclass");
+    expect((float) $stats->reltuples)->toBe(-1.0)->and((int) $stats->relpages)->toBe(0);
 }
 
 beforeEach(function (): void {
@@ -152,12 +174,19 @@ describe('measuring (bounded, catalog only)', function (): void {
         expect($r->lastFiveMinutes)->toBe(12)->and($r->sampled)->toBeTrue()->and($r->topJobs)->toBe([['job' => FJW_JOB_A, 'count' => 10, 'lab' => 0]]);
     });
 
-    it('reads the table size from Postgres\' statistics, never by counting', function (): void {
-        $size = app(PostgresTableStats::class)->size('failed_jobs');
+    it('reads the table size from Postgres\' statistics, and while they are unknown counts no further than asked', function (): void {
+        $stats = app(PostgresTableStats::class);
+        fjwTruncate();
 
-        expect($size['rows'] ?? 0)->toBe(0) // unknown (or empty) until analysed
-            ->and($size['bytes'])->toBeGreaterThan(0)
-            ->and(app(PostgresTableStats::class)->size('no_such_table'))->toBe(['rows' => null, 'bytes' => 0]);
+        expect($stats->size('failed_jobs', 100))->toMatchArray(['rows' => 0]) // an empty heap: 0, whatever the statistics say
+            ->and($stats->size('failed_jobs', 100)['bytes'])->toBeGreaterThan(0) // its indexes
+            ->and($stats->size('no_such_table', 100))->toBe(['rows' => 0, 'bytes' => 0]);
+
+        fjwFail(30, minutesAgo: 60);
+        expect($stats->size('failed_jobs', 100)['rows'])->toBe(30) // unknown statistics: counted
+            ->and($stats->size('failed_jobs', 20)['rows'])->toBe(20); // never past the line it was given
+
+        expect(fn () => $stats->size('failed_jobs; drop table users', 1))->toThrow(InvalidArgumentException::class);
     });
 });
 
@@ -379,10 +408,6 @@ describe('alerting', function (): void {
         fjwWatch();
         expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert');
 
-        fjwStats(null); // unknown: no change
-        fjwWatch();
-        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert');
-
         fjwStats(70_000); // under the line, but within the hour after the reminder: held, silent
         fjwWatch();
         expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder']);
@@ -391,6 +416,95 @@ describe('alerting', function (): void {
         fjwWatch();
         expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('ok')->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'reminder', 'recovered'])
             ->and(fjwPings())->toBe(['fail', 'fail', 'ok']);
+    });
+
+    it('closes the rows-kept alert after TRUNCATE failed_jobs (unknown statistics), once, and pings again', function (): void {
+        // code review, PR #500: after a truncate reltuples is -1 and relpages 0, the estimate was null, and the alert
+        // stayed open (daily emails, HQ red, no good-run ping) until autoanalyze, which needs ~50 new failures
+        fjwHook();
+        fjwStats(150_000);
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+
+        fjwRealStats();
+        fjwTruncate();
+        $this->travel(10)->minutes();
+        fjwWatch(); // empty, but within the hour after "opened": held, silent
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')->and(array_column(fjwMails(), 'kind'))->toBe(['opened'])
+            ->and(fjwPings())->toBe(['fail']);
+
+        $this->travel(51)->minutes();
+        fjwFail(3, minutesAgo: 30); // a few new failures: the heap isn't empty, the statistics still unknown
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('ok')
+            ->and(json_decode((string) fjwAlert(PlatformAlerts::TOTAL)->last_reading, true)['total_estimate'])->toBe(3)
+            ->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])
+            ->and(fjwPings())->toBe(['fail', 'ok']); // the good-run ping again: the dead man's switch can see the scheduler
+
+        $this->travel(1)->minutes();
+        fjwWatch();
+        expect(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])->and(fjwPings())->toBe(['fail', 'ok', 'ok']);
+    });
+
+    it('measures the rows kept with a count that stops at the alert line while the statistics are unknown (DELETE, no analyse)', function (): void {
+        config(['trik.alerts.failed_jobs.total' => 100, 'trik.alerts.failed_jobs.total_recover' => 80]);
+        fjwHook();
+        fjwRealStats();
+        fjwTruncate();
+        fjwFail(120, minutesAgo: 60);
+
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('alert')
+            ->and(json_decode((string) fjwAlert(PlatformAlerts::TOTAL)->last_reading, true)['total_estimate'])->toBe(100) // bounded: not 120
+            ->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+
+        Catalog::table('failed_jobs')->whereIn('id', Catalog::table('failed_jobs')->orderBy('id')->limit(100)->pluck('id'))->delete();
+        $this->travel(61)->minutes();
+        fjwWatch();
+        expect(fjwAlert(PlatformAlerts::TOTAL)->state)->toBe('ok')
+            ->and(json_decode((string) fjwAlert(PlatformAlerts::TOTAL)->last_reading, true)['total_estimate'])->toBe(20)
+            ->and(array_column(fjwMails(), 'kind'))->toBe(['opened', 'recovered'])->and(fjwPings())->toBe(['fail', 'ok']);
+    });
+
+    it('sends nothing when another run moved the state first (the compare-and-set lost)', function (): void {
+        // code review, PR #500: force the race without threads: $rule runs between check()'s read and its compare-and-set
+        fjwHook();
+        $alerts = app(PlatformAlerts::class);
+        $alerts->check(PlatformAlerts::RATE, fn (): AlertLevel => AlertLevel::Ok, [], 3600, 3600, fn (): ?string => null);
+        $raced = function (): AlertLevel {
+            Catalog::table('platform_alerts')->where('key', PlatformAlerts::RATE)->update(['since' => now()->subSecond()]); // the other run
+
+            return AlertLevel::Alert;
+        };
+
+        expect($alerts->check(PlatformAlerts::RATE, $raced, ['failed_last_5m' => 30], 3600, 3600, fn (): ?string => null))->toBe(AlertLevel::Alert);
+
+        expect(fjwAlert()->state)->toBe('ok')->and(fjwPings())->toBe([])->and(fjwMails())->toBe([]);
+
+        // the control: without the other run, the same call opens the alert and tells
+        $alerts->check(PlatformAlerts::RATE, fn (): AlertLevel => AlertLevel::Alert, ['failed_last_5m' => 30], 3600, 3600, fn (): ?string => null);
+        expect(fjwAlert()->state)->toBe('alert')->and(fjwPings())->toBe(['fail'])->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
+    });
+
+    it('sends nothing when another run claimed the notice first (the claim on notified_at lost)', function (): void {
+        fjwHook();
+        $at = now()->subMinutes(2);
+        Catalog::table('platform_alerts')->insert(['key' => PlatformAlerts::RATE, 'state' => 'alert', 'since' => $at, 'notified_at' => null, 'checked_at' => $at, 'updated_at' => $at]);
+        $alerts = app(PlatformAlerts::class);
+        $claimed = function (): AlertLevel {
+            Catalog::table('platform_alerts')->where('key', PlatformAlerts::RATE)->update(['notified_at' => now()]); // the other run told
+
+            return AlertLevel::Alert;
+        };
+
+        $alerts->check(PlatformAlerts::RATE, $claimed, ['failed_last_5m' => 30], 3600, 3600, fn (): ?string => null);
+
+        expect(fjwAlert()->notified_at)->not->toBeNull()->and(fjwPings())->toBe([])->and(fjwMails())->toBe([]);
+
+        // the control: nobody told yet, so this run claims it and tells, once
+        Catalog::table('platform_alerts')->where('key', PlatformAlerts::RATE)->update(['notified_at' => null]);
+        $alerts->check(PlatformAlerts::RATE, fn (): AlertLevel => AlertLevel::Alert, ['failed_last_5m' => 30], 3600, 3600, fn (): ?string => null);
+        expect(fjwPings())->toBe(['fail'])->and(array_column(fjwMails(), 'kind'))->toBe(['opened']);
     });
 
     it('never sends its alerts through the queue', function (): void {
@@ -515,7 +629,8 @@ describe('Trik HQ health (bounded reads)', function (): void {
             'by_queue' => [['queue' => 'default', 'count' => 30, 'lab' => false]],
             'top_jobs' => [['job' => FJW_JOB_A, 'count' => 30, 'lab' => 0]],
         ])->and($w['notified_at'])->not->toBeNull()->and($w['total_bytes'])->toBeGreaterThan(0)
-            ->and(array_keys($w))->toEqualCanonicalizing(['state', 'since', 'checked_at', 'stale', 'notified_at', 'failed_last_5m', 'by_queue', 'top_jobs', 'sampled', 'total_state', 'total_estimate', 'total_bytes']);
+            ->and(array_keys($w))->toEqualCanonicalizing(['state', 'since', 'checked_at', 'stale', 'notified_at', 'held', 'closes_after', 'failed_last_5m', 'by_queue', 'top_jobs', 'sampled', 'total_state', 'total_estimate', 'total_bytes', 'total_held', 'total_closes_after']);
+        expect($w)->toMatchArray(['held' => false, 'closes_after' => null, 'total_held' => false, 'total_closes_after' => null]); // still over the line
         expect($res->getContent())->not->toContain('201012345678')->not->toContain('mona@example.com')->not->toContain('RuntimeException');
 
         // reading it never measures: more failures don't show until the next run
@@ -524,6 +639,34 @@ describe('Trik HQ health (bounded reads)', function (): void {
 
         $this->travel(4)->minutes();
         expect(paAs($this->engineer)->getJson('/v1/admin/health')->json('data.failed_jobs_watch.stale'))->toBeTrue();
+    });
+
+    it('says when an alert is open only because of its hold, and from when it may close', function (): void {
+        // code review, PR #500: during the hold HQ said "failing fast: 0 in the last 5 minutes"
+        fjwHook();
+        fjwStats(150_000);
+        fjwFail(30);
+        fjwWatch();
+        $opened = CarbonImmutable::parse((string) fjwAlert()->notified_at);
+
+        $this->travel(10)->minutes(); // failures stopped, rows cleared: both held
+        fjwStats(1_000);
+        fjwWatch();
+        $w = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data.failed_jobs_watch');
+        expect($w)->toMatchArray(['state' => 'alert', 'failed_last_5m' => 0, 'held' => true, 'total_state' => 'alert', 'total_held' => true])
+            ->and($w['closes_after'])->toBe($opened->addHour()->utc()->toIso8601String())
+            ->and($w['total_closes_after'])->not->toBeNull();
+
+        $this->travel(1)->minutes(); // failing again: open on its own merit, not held
+        fjwFail(12);
+        fjwWatch();
+        expect(paAs($this->engineer)->getJson('/v1/admin/health')->json('data.failed_jobs_watch'))
+            ->toMatchArray(['state' => 'alert', 'held' => false, 'closes_after' => null, 'total_held' => true]);
+
+        $this->travel(50)->minutes(); // the hour is up: both close
+        fjwWatch();
+        expect(app(PlatformAlerts::class)->failedJobsSnapshot()) // (the staff session has expired by now)
+            ->toMatchArray(['state' => 'ok', 'held' => false, 'closes_after' => null, 'total_state' => 'ok', 'total_held' => false, 'total_closes_after' => null]);
     });
 
     it('counts the last 24 hours\' failures per queue, not every row kept', function (): void {

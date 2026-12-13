@@ -27,15 +27,9 @@ enum AlertLevel: string
         return $count > 0 ? self::Warn : self::Ok;
     }
 
-    /**
-     * Rows kept (an estimate): $alertAt or more → alert, open until it is under $recoverBelow. Only ok or alert. An
-     * unknown estimate (never analysed) changes nothing.
-     */
-    public static function forTotal(self $current, ?int $estimate, int $alertAt, int $recoverBelow): self
+    /** Rows kept (an estimate): $alertAt or more → alert, open until it is under $recoverBelow. Only ok or alert. */
+    public static function forTotal(self $current, int $estimate, int $alertAt, int $recoverBelow): self
     {
-        if ($estimate === null) {
-            return $current;
-        }
         if ($estimate >= $alertAt) {
             return self::Alert;
         }

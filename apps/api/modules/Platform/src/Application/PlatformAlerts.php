@@ -112,6 +112,8 @@ final class PlatformAlerts
         $r = self::decode($rate->last_reading);
         $t = $total instanceof stdClass ? self::decode($total->last_reading) : [];
         $checkedAt = Carbon::parse((string) $rate->checked_at);
+        $rateCloses = self::heldUntil($rate, self::RATE, $r);
+        $totalCloses = $total instanceof stdClass ? self::heldUntil($total, self::TOTAL, $t) : null;
 
         return [
             'state' => (string) $rate->state,
@@ -119,6 +121,8 @@ final class PlatformAlerts
             'checked_at' => $checkedAt->utc()->toIso8601String(),
             'stale' => $checkedAt->lt(now()->subSeconds(self::STALE_SECONDS)),
             'notified_at' => $rate->notified_at !== null ? self::iso($rate->notified_at) : null,
+            'held' => $rateCloses !== null,
+            'closes_after' => $rateCloses?->toIso8601String(),
             'failed_last_5m' => (int) ($r['failed_last_5m'] ?? 0),
             'by_queue' => array_map(fn (array $q): array => [
                 'queue' => (string) ($q['queue'] ?? ''), 'count' => (int) ($q['count'] ?? 0), 'lab' => (bool) ($q['lab'] ?? false),
@@ -130,7 +134,27 @@ final class PlatformAlerts
             'total_state' => $total instanceof stdClass && $total->state === AlertLevel::Alert->value ? 'alert' : 'ok',
             'total_estimate' => isset($t['total_estimate']) ? (int) $t['total_estimate'] : null,
             'total_bytes' => (int) ($t['total_bytes'] ?? 0),
+            'total_held' => $totalCloses !== null,
+            'total_closes_after' => $totalCloses?->toIso8601String(),
         ];
+    }
+
+    /**
+     * When an alert is open only because of the hold, the earliest time it may close: the last notice plus the hold.
+     * Null otherwise. "Held" is what check() decided at the last run: open, someone was told, the reading already under
+     * the recovery line, and the hold not over yet. The next run after that time closes it if the reading stays under.
+     *
+     * @param  array<string, mixed>  $reading
+     */
+    private static function heldUntil(stdClass $row, string $key, array $reading): ?Carbon
+    {
+        if ($row->state !== AlertLevel::Alert->value || $row->notified_at === null
+            || FailedJobsWatch::next($key, AlertLevel::Alert, $reading) === AlertLevel::Alert) {
+            return null;
+        }
+        $until = Carbon::parse((string) $row->notified_at)->addSeconds(FailedJobsWatch::holdSeconds())->utc();
+
+        return $until->greaterThan(Carbon::parse((string) $row->checked_at)) ? $until : null;
     }
 
     /**

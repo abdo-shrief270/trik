@@ -36,18 +36,18 @@ it('keeps the 3 jobs that failed most, with the lab\'s share, and names a payloa
         ->and($r->totalEstimate)->toBe(12_345)
         ->and($r->totalBytes)->toBe(8192);
 
-    $unknown = FailedJobsReading::from(['default' => 2], [['queue' => 'default', 'job' => null, 'workspace_id' => null]], null, [], 1000, null, 0);
+    $unknown = FailedJobsReading::from(['default' => 2], [['queue' => 'default', 'job' => null, 'workspace_id' => null]], null, [], 1000, 0, 0);
     expect($unknown->topJobs)->toBe([['job' => 'unknown', 'count' => 1, 'lab' => 0]]);
 });
 
 it('says when the top jobs come from a sample (more failures than it reads)', function (): void {
-    $r = FailedJobsReading::from(['default' => 1500, 'lab' => 10], fjrRows(1000, 'App\\Jobs\\A'), 'lab', [], 1000, null, 0);
+    $r = FailedJobsReading::from(['default' => 1500, 'lab' => 10], fjrRows(1000, 'App\\Jobs\\A'), 'lab', [], 1000, 0, 0);
 
     expect($r->sampled)->toBeTrue()->and($r->lastFiveMinutes)->toBe(1510)->and($r->topJobs[0]['count'])->toBe(1000);
 });
 
 it('labels nothing by queue when the lab shares the default queue', function (): void {
-    $r = FailedJobsReading::from(['default' => 3], fjrRows(3, 'App\\Jobs\\A'), null, [], 1000, null, 0);
+    $r = FailedJobsReading::from(['default' => 3], fjrRows(3, 'App\\Jobs\\A'), null, [], 1000, 0, 0);
 
     expect($r->byQueue)->toBe([['queue' => 'default', 'count' => 3, 'lab' => false]])->and($r->topJobs[0]['lab'])->toBe(0);
 });

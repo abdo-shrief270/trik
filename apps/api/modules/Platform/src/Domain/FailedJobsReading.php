@@ -12,7 +12,8 @@ namespace Modules\Platform\Domain;
  * - `topJobs`: the 3 jobs that failed most among the newest `sample` failures of the window (`sampled` when the window
  *   held more). `lab` counts the System Lab's share (its queue, or a sandbox workspace): counted and labelled, not
  *   left out.
- * - `totalEstimate`: the rows kept, from Postgres' statistics (null until the table is analysed); `totalBytes` its size.
+ * - `totalEstimate`: the rows kept, from Postgres' statistics (counted up to the alert line while they're unknown, see
+ *   TableStats); `totalBytes` its size.
  */
 final readonly class FailedJobsReading
 {
@@ -25,7 +26,7 @@ final readonly class FailedJobsReading
         public array $byQueue,
         public array $topJobs,
         public bool $sampled,
-        public ?int $totalEstimate,
+        public int $totalEstimate,
         public int $totalBytes,
     ) {}
 
@@ -35,7 +36,7 @@ final readonly class FailedJobsReading
      * @param  string|null  $labQueue  the System Lab's own queue (null when it shares one with real work)
      * @param  list<string>  $labWorkspaces  sandbox workspace ids
      */
-    public static function from(array $byQueue, array $sample, ?string $labQueue, array $labWorkspaces, int $sampleLimit, ?int $totalEstimate, int $totalBytes): self
+    public static function from(array $byQueue, array $sample, ?string $labQueue, array $labWorkspaces, int $sampleLimit, int $totalEstimate, int $totalBytes): self
     {
         $lab = array_flip($labWorkspaces);
         /** @var array<string, array{job: string, count: int, lab: int}> $jobs */

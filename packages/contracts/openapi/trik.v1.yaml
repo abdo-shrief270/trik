@@ -5749,7 +5749,7 @@ paths:
         schema:
           type: string
           maxLength: 200
-        description: Part of the job class
+        description: Part of the job class (case-insensitive). Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503)
       - in: query
         name: queue
         schema:
@@ -5782,6 +5782,8 @@ paths:
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`failed-jobs-filter-timeout`: the filter took more than 5 seconds (millions of failed jobs). Narrow it (a queue, a longer part of the class) or try again later'
   /admin/failed-jobs/retry:
     post:
       tags:
@@ -12586,6 +12588,15 @@ components:
           - 'null'
           format: date-time
           description: When staff were last told about the open alert (email, alert URL)
+        held:
+          type: boolean
+          description: 'The rate alert is open only because of its hold: staff were told, failures are already under the recovery line (10), and the hour after the last notice is not over. It closes at the first run after closes_after if they stay under. False otherwise (also while failures are still over the line)'
+        closes_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'While held: the earliest time the alert may close (the last notice plus the hold, an hour). Null when not held'
         failed_last_5m:
           type: integer
         by_queue:
@@ -12636,16 +12647,27 @@ components:
           type:
           - integer
           - 'null'
-          description: Rows kept, from Postgres' statistics; null until the table is analysed
+          description: Rows kept, from Postgres' statistics; while they are unknown (never analysed, or truncated since) an empty table is 0 and anything else is counted up to the alert line (100,000). Null only in a reading stored by an older release
         total_bytes:
           type: integer
           description: The table on disk, with its indexes
+        total_held:
+          type: boolean
+          description: The same as held, for the rows-kept alert (under 80,000 already, still inside its hold)
+        total_closes_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'While total_held: the earliest time the rows-kept alert may close. Null when not held'
       required:
       - state
       - since
       - checked_at
       - stale
       - notified_at
+      - held
+      - closes_after
       - failed_last_5m
       - by_queue
       - top_jobs
@@ -12653,3 +12675,5 @@ components:
       - total_state
       - total_estimate
       - total_bytes
+      - total_held
+      - total_closes_after

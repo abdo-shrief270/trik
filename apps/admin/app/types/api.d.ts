@@ -4640,6 +4640,13 @@ export interface components {
              * @description When staff were last told about the open alert (email, alert URL)
              */
             notified_at: string | null;
+            /** @description The rate alert is open only because of its hold: staff were told, failures are already under the recovery line (10), and the hour after the last notice is not over. It closes at the first run after closes_after if they stay under. False otherwise (also while failures are still over the line) */
+            held: boolean;
+            /**
+             * Format: date-time
+             * @description While held: the earliest time the alert may close (the last notice plus the hold, an hour). Null when not held
+             */
+            closes_after: string | null;
             failed_last_5m: number;
             by_queue: {
                 queue: string;
@@ -4662,10 +4669,17 @@ export interface components {
              * @enum {string}
              */
             total_state: "ok" | "alert";
-            /** @description Rows kept, from Postgres' statistics; null until the table is analysed */
+            /** @description Rows kept, from Postgres' statistics; while they are unknown (never analysed, or truncated since) an empty table is 0 and anything else is counted up to the alert line (100,000). Null only in a reading stored by an older release */
             total_estimate: number | null;
             /** @description The table on disk, with its indexes */
             total_bytes: number;
+            /** @description The same as held, for the rows-kept alert (under 80,000 already, still inside its hold) */
+            total_held: boolean;
+            /**
+             * Format: date-time
+             * @description While total_held: the earliest time the rows-kept alert may close. Null when not held
+             */
+            total_closes_after: string | null;
         };
     };
     responses: {
@@ -9899,7 +9913,7 @@ export interface operations {
     adminFailedJobs: {
         parameters: {
             query?: {
-                /** @description Part of the job class */
+                /** @description Part of the job class (case-insensitive). Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503) */
                 job?: string;
                 queue?: string;
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
@@ -9946,6 +9960,13 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationFailed"];
+            /** @description `failed-jobs-filter-timeout`: the filter took more than 5 seconds (millions of failed jobs). Narrow it (a queue, a longer part of the class) or try again later */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     adminFailedJobsRetry: {

@@ -22,9 +22,9 @@ final class WatchCommand extends Command
     {
         $run = $watch->run();
         $r = $run['reading'];
-        $this->line(sprintf('platform:watch failed_jobs rate=%s (%d in %d min) total=%s (~%s rows, %d bytes)',
+        $this->line(sprintf('platform:watch failed_jobs rate=%s (%d in %d min) total=%s (~%d rows, %d bytes)',
             $run['rate']->value, $r->lastFiveMinutes, FailedJobsWatch::WINDOW_MINUTES, $run['total']->value,
-            $r->totalEstimate ?? 'unknown', $r->totalBytes));
+            $r->totalEstimate, $r->totalBytes));
 
         return self::SUCCESS;
     }
