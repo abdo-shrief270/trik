@@ -50,7 +50,7 @@ journalctl -t trik-backup   # what cron's runs printed
 
 ## Add the off-server copy (Cloudflare R2)
 
-Abdo does steps 1–3: they need the Cloudflare account and the vault.
+Abdo does steps 1–4: they need the Cloudflare account, the vault and a release.
 
 1. Cloudflare → **R2** → *Create bucket* `trik-backups` (location hint: Eastern Europe). Leave it private, with no
    public access or custom domain.
@@ -63,10 +63,17 @@ Abdo does steps 1–3: they need the Cloudflare account and the vault.
    `backup_s3_endpoint: <account-id>.r2.cloudflarestorage.com` (no `https://`), `backup_s3_region: auto`,
    `backup_s3_key`, `backup_s3_key_secret`. All five, or Ansible refuses to run: a half-filled set would quietly
    keep backups on the server only. `backup_cipher_pass` must already be set (below).
-4. `ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags app,backups`. This writes `.env`, restarts
-   PostgreSQL once (a few seconds, so the API answers 503 briefly), creates the stanza in the bucket (repo1's
-   already exists and is skipped), and makes the bucket's first full backup.
-5. `./backup.sh check` (it must list repo2 as `offsite` and pass), then `./backup.sh drill 2`. HQ → Operations
+4. **The release first.** Publish the release that contains PR #505 (per-repository drill status) and let it
+   deploy before you run Ansible with this `backup.sh`; this holds for any Ansible run after that merge, with or
+   without a bucket. A release ships only the API: `backup.sh` reaches the server through Ansible (`tasks/app.yml`
+   copies it). The new `backup.sh` writes `status/drill.json` as `{"drills": […]}`; the new API reads that and the
+   old flat shape, the old API only the flat one. Run in the other order, HQ shows **"repository 1 FAILED to
+   restore"** after the next drill (step 6, or the monthly cron).
+5. `ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags app,backups`. This writes `.env`, rebuilds
+   the postgres image (`trik-pgbackrest` changed) and restarts PostgreSQL once (a few seconds, so the API answers
+   503 briefly), creates the stanza in the bucket (repo1's already exists and is skipped), and makes the bucket's
+   first full backup.
+6. `./backup.sh check` (it must list repo2 as `offsite` and pass), then `./backup.sh drill 2`. HQ → Operations
    shows repo2 at the next check.
 
 **The first stanza-create.** pgBackRest does not create the bucket; it must exist and the `/trik` path in it must be
@@ -128,8 +135,16 @@ R2 pricing at the time of writing (check Cloudflare's page): storage $0.015 per 
 lists) $4.50 per million, Class B requests (reads) $0.36 per million, no egress fees. The free tier each month covers
 10 GB-month, 1 million Class A and 10 million Class B requests.
 
-- **Requests:** at most one WAL segment a minute (`archive_timeout=60`, about 44,000 a month) plus about 1,300 files
-  per backup: under 100,000 Class A requests a month, well inside the free tier. Restores and drills are Class B.
+- **Requests** (R2 counts lists and writes as Class A, reads and `HEAD` as Class B), a month:
+  - WAL: at most one segment a minute (`archive_timeout=60`): about 44,000 uploads (A), and about as many existence
+    checks (B).
+  - Backups: about 1,300 files per full backup, fewer per differential, plus `expire`'s lists: about 10,000–15,000 (A).
+  - `check` every 5 minutes runs `info --repo=2`: 8,640 runs. Each one reads `backup.info` and `archive.info` (B) and
+    lists the WAL directories to find the oldest and newest segment (A). At up to 5 of each, that is up to about
+    45,000 A and 45,000 B.
+  - The monthly drill reads one full backup, its differential and its WAL: about 10,000 (B).
+  - Total: up to about 105,000 Class A (a tenth of the free million) and about 100,000 Class B (1 % of the free
+    10 million). Still free, with plenty of room. Checking every minute instead would still fit.
 - **Storage:** zstd-compressed. Four full backups, the differentials and four weeks of WAL come to about 2–3 times
   the compressed database. It stays free until that passes 10 GB, roughly a 10–15 GB database. After that it is about
   $0.015 per GB: a 50 GB bucket costs about $0.60 a month.

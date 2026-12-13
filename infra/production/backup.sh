@@ -31,11 +31,16 @@ repos() {
   return 0
 }
 
-# Writes stdin to status/<name>.json atomically, readable by the API container (mounted read-only there).
+# Writes stdin to status/<name>.json atomically, readable by the API container (mounted read-only there). Empty
+# input (whatever produced it failed) leaves the previous file in place and returns 1.
 status_file() {
   mkdir -p status && chmod 755 status
   local tmp; tmp="$(mktemp "status/.$1.XXXXXX")"
-  cat > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "status/$1.json"
+  if cat > "$tmp" && [ -s "$tmp" ] && chmod 644 "$tmp" && mv -f "$tmp" "status/$1.json"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  return 1
 }
 
 # status/backups.json from what `check` found: WAL archiving, and each repository's state, last full and differential
@@ -84,22 +89,36 @@ print(json.dumps({"checked_at": now, "ok": not problems, "problems": problems,
 PY
 }
 
+# The URL reaches curl on stdin, as a config file, never as an argument: the check's token in it would show in `ps`.
 ping_alert() {
   local url; url="$(env_value BACKUP_ALERT_URL)"
   [ -n "$url" ] || return 0
-  curl -fsS -m 10 --retry 3 -o /dev/null "$url$1" --data-raw "${2:-}" || log "could not reach the alert URL"
+  url="$url$1"
+  url="${url//\\/\\\\}"
+  printf 'url = "%s"\n' "${url//\"/\\\"}" | curl -K - -fsS -m 10 --retry 3 -o /dev/null --data-raw "${2:-}" \
+    || log "could not reach the alert URL"
 }
 
-# Restores repository $1 into a throwaway container and opens it; prints the counts. Never the live server: no
-# network, no archiving (it must never push WAL into the repositories), and only repository $1 is visible to it, so
-# the restore and every WAL segment it replays come from that repository.
+# Restores repository $1 into a throwaway container and opens it; prints the counts. Never the live server: its own
+# volume, no listening socket and no archiving (it must never push WAL into the repositories). It is still on the
+# backend network (a repo2 drill needs the bucket). Only repository $1 is visible to it, so the restore and every WAL
+# segment it replays come from that repository.
 drill_repo() {
   local repo=$1 rc=0
+  # Secrets the drill doesn't need, blanked: the roles' passwords (only a first start's init scripts read them) and
+  # the other repository's keys (trik-pgbackrest drops those too; a blank bucket turns repo2 off altogether).
+  local blank=(-e POSTGRES_PASSWORD= -e TRIK_OWNER_PASSWORD= -e TRIK_API_PASSWORD=)
+  if [ "$repo" = 1 ]; then
+    blank+=(-e PGBACKREST_REPO2_S3_BUCKET= -e PGBACKREST_REPO2_S3_KEY= -e PGBACKREST_REPO2_S3_KEY_SECRET=
+            -e PGBACKREST_REPO2_CIPHER_PASS=)
+  else
+    blank+=(-e PGBACKREST_REPO1_CIPHER_PASS=)
+  fi
   vol="trik-drill-$repo-$(date +%s)"
   docker volume create "$vol" >/dev/null || return 1
   log "restoring repo$repo into a throwaway container"
   docker compose run --rm --no-deps -T -u postgres -v "$vol:/var/lib/postgresql" -e TRIK_PGBACKREST_ONLY_REPO="$repo" \
-    --entrypoint sh postgres -ec '
+    "${blank[@]}" --entrypoint sh postgres -ec '
       trik-pgbackrest restore --repo='"$repo"' --type=default --archive-mode=off --log-level-console=warn
       # Recovery refuses to start with fewer max_connections than the live server.
       postgres -D "$PGDATA" -c archive_mode=off -c listen_addresses= -c shared_buffers=256MB -c max_connections=300 \
@@ -125,7 +144,8 @@ drill_repo() {
 # drill of each configured repository. Arguments: <repo>:<start epoch>:<end epoch>:<1 ok|0 failed> for the drills
 # just run; the other repositories keep their previous entry. Reads the flat shape older versions wrote too.
 write_drills() {
-  python3 - "$(repos | tr '\n' ' ')" "$@" <<'PY' | status_file drill
+  local out
+  out="$(python3 - "$(repos | tr '\n' ' ')" "$@" <<'PY'
 import json, sys, time
 iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 configured, entries = {int(r) for r in sys.argv[1].split()}, {}
@@ -145,6 +165,8 @@ for item in sys.argv[2:]:
                        "ok": ok == "1"}
 print(json.dumps({"drills": [entries[r] for r in sorted(entries) if r in configured]}))
 PY
+)" || return 1
+  printf '%s\n' "$out" | status_file drill
 }
 
 backup() {
@@ -201,8 +223,11 @@ case "${1:-}" in
 
   drill)
     if [ -n "${2:-}" ]; then
-      # literally (-F): the number reaches a shell inside the drill container
-      grep -qxF -- "$2" <<< "$(repos)" || { log "repo$2 is not configured"; exit 2; }
+      # The number reaches a shell inside the drill container: digits only (grep would read a newline as a second
+      # pattern), and a configured repository.
+      if ! [[ $2 =~ ^[0-9]{1,3}$ ]] || ! grep -qxF -- "$2" <<< "$(repos)"; then
+        log "repo$2 is not configured"; exit 2
+      fi
       targets=("$2")
     else
       mapfile -t targets < <(repos)

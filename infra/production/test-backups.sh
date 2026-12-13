@@ -74,11 +74,35 @@ mkdir -p "$work/bin"
 printf '#!/bin/sh\necho "$*" >> "%s/docker-calls"\nexit 1\n' "$work" > "$work/bin/docker"
 printf '#!/bin/sh\nenv | sed -n "s/^\\(PGBACKREST_[A-Z0-9_]*\\)=.*/\\1/p" | sort\n' > "$work/bin/pgbackrest"
 chmod +x "$work/bin/docker" "$work/bin/pgbackrest"
-# The repository number reaches a shell inside the drill container: only a configured number, matched literally.
-for arg in . '[0-9]' '1\|x; id #' 12; do
+# The repository number reaches a shell inside the drill container: only a configured number, digits only (grep
+# reads a newline as a second pattern, so `2<newline>1` once got past a literal match on `1`).
+for arg in . '[0-9]' '1\|x; id #' 12 01 -1 ' 1' '1 ' $'1\nx' $'2\n1' $'1\n' $'x\n1'; do
   rc=0; PATH="$work/bin:$PATH" ./backup.sh drill "$arg" >/dev/null 2>&1 || rc=$?
-  [ "$rc" = 2 ] && [ ! -e "$work/docker-calls" ] || fail "drill accepted the repository '$arg'"
+  [ "$rc" = 2 ] && [ ! -e "$work/docker-calls" ] || fail "drill accepted the repository '${arg//$'\n'/\\n}'"
 done
+mkdir -p status
+good='{"drills": [{"repo": 1, "at": "2026-12-01T04:15:00Z", "seconds": 9.0, "ok": true}]}'
+echo "$good" > status/drill.json
+# A failed drill.json write (python dies) keeps the previous file whole: it once left it empty.
+mkdir -p "$work/nopy" && printf '#!/bin/sh\nexit 1\n' > "$work/nopy/python3" && chmod +x "$work/nopy/python3"
+rc=0; PATH="$work/nopy:$work/bin:$PATH" ./backup.sh drill 1 >/dev/null 2>&1 || rc=$?
+[ "$rc" = 1 ] || fail "a failed drill exited $rc"
+[ "$(cat status/drill.json)" = "$good" ] || fail "a failed status write replaced drill.json: '$(cat status/drill.json)'"
+[ -z "$(find status -name '.drill.*')" ] || fail "a failed status write left a temporary file"
+# The drill container gets blanks for the secrets it doesn't need (a docker that succeeds and records its arguments).
+printf '#!/bin/sh\necho "$*" >> "%s/docker-ok"\n' "$work" > "$work/nopy/docker" && rm "$work/nopy/python3"
+chmod +x "$work/nopy/docker"
+PATH="$work/nopy:$work/bin:$PATH" ./backup.sh drill 1 >/dev/null 2>&1 || fail "a stubbed drill 1 failed"
+run="$(grep '^compose run ' "$work/docker-ok")"
+for v in POSTGRES_PASSWORD TRIK_OWNER_PASSWORD TRIK_API_PASSWORD PGBACKREST_REPO2_S3_BUCKET PGBACKREST_REPO2_S3_KEY \
+  PGBACKREST_REPO2_S3_KEY_SECRET PGBACKREST_REPO2_CIPHER_PASS; do
+  grep -q -- "-e $v= " <<< "$run" || fail "the repo1 drill container keeps $v"
+done
+grep -q -- '-e PGBACKREST_REPO1_CIPHER_PASS= ' <<< "$run" && fail "the repo1 drill blanks its own passphrase"
+grep -q '^volume rm -f trik-drill-1-' "$work/docker-ok" || fail "the drill did not remove its volume"
+json status/drill.json "[(x['repo'], x['ok']) for x in d['drills']] == [(1, True)]"
+rm -rf "$work/nopy" status
+: > "$work/pings"
 wrapper() {
   env -i PATH="$work/bin:/usr/bin:/bin" PGBACKREST_STANZA=trik PGBACKREST_REPO1_PATH=/var/lib/pgbackrest \
     PGBACKREST_REPO1_CIPHER_PASS=x PGBACKREST_REPO2_S3_BUCKET=b PGBACKREST_REPO2_S3_KEY_SECRET=x \
@@ -171,6 +195,16 @@ step "init, check, differential"
 json status/backups.json "d['ok'] and len(d['repos']) == $repos and all(r['ok'] and r['last_full']['at'] for r in d['repos'])"
 [ "$mode" = local ] || json status/backups.json "[r['kind'] for r in d['repos']] == ['local', 'offsite']"
 echo "OK: status/backups.json ($repos repositories)"
+if [ "$mode" = s3 ]; then
+  # The real pgBackRest in the image, as a drill runs it: given one repository's settings, it sees only that one
+  # (repo1's default path, /var/lib/pgbackrest, is mounted in the drill container too).
+  for r in 1 2; do
+    seen="$(docker compose run --rm --no-deps -T -u postgres -e TRIK_PGBACKREST_ONLY_REPO=$r --entrypoint trik-pgbackrest \
+      postgres info --output=json | python3 -I -c 'import json, sys; print(*[x["key"] for x in json.load(sys.stdin)[0]["repo"]])')"
+    [ "$seen" = "$r" ] || fail "a repo$r drill's pgBackRest sees repositories '$seen'"
+  done
+  echo "OK: a drill's pgBackRest sees only the repository being drilled"
+fi
 grep -qx '/ping ok' "$work/pings" || fail "a good check did not ping BACKUP_ALERT_URL"
 q "insert into users default values" >/dev/null
 ./backup.sh diff
