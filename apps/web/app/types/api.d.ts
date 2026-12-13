@@ -2937,10 +2937,27 @@ export interface components {
             type: "text" | "template" | "buttons" | "media";
             reply_to?: string;
             text?: string;
+            /** @description An approved template. Required once the 24-hour window has closed. */
             template?: {
                 name?: string;
                 language?: string;
-                components?: Record<string, never>[];
+                /** @description The template's values in the Cloud API shape, e.g. [{type: body, parameters: [{type: text, text: Mona}]}]. */
+                components?: ({
+                    /** @description body, header or button */
+                    type?: string;
+                    sub_type?: string;
+                    index?: string;
+                    parameters?: ({
+                        /** @description text, payload, currency, date_time, image… */
+                        type?: string;
+                        text?: string;
+                        payload?: string;
+                    } & {
+                        [key: string]: unknown;
+                    })[];
+                } & {
+                    [key: string]: unknown;
+                })[];
             };
             body?: string;
             buttons?: {

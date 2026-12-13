@@ -292,7 +292,7 @@
     "send": "Send",
     "windowLeft": "24h window: {h}:{m} left",
     "freeEntry": "Free (ad)",
-    "windowClosed": "The customer last wrote more than 24 hours ago, so WhatsApp only allows approved template messages now. Templates come in a later update; the chat reopens as soon as the customer writes again.",
+    "windowClosed": "The customer last wrote more than 24 hours ago, so WhatsApp only allows approved template messages now. The chat reopens as soon as the customer writes again.",
     "readOnly": "You can read this conversation but your role can't reply. Ask an owner or admin.",
     "chatWith": "Chat with {name}",
     "messages": "Messages",
@@ -327,6 +327,37 @@
       "address-needs-fix": "Fix the delivery address before confirming this order.",
       "invalid-transition": "This order has moved on; refresh to see where it is.",
       "order-changed": "Someone changed this order at the same time. Refresh and try again."
+    },
+    "templates": {
+      "pick": "Pick an approved template",
+      "refresh": "Refresh",
+      "loading": "Loading templates",
+      "loadFailed": "We couldn't load this number's templates.",
+      "noPermission": "Your role can't see message templates, so you can't write to this customer until they write again. Ask an owner or admin.",
+      "emptyTitle": "No approved templates yet",
+      "emptyBody": "WhatsApp only allows approved templates after 24 hours. Add one in settings; Meta usually approves it within minutes.",
+      "manage": "Go to WhatsApp settings",
+      "notSupported": "Not supported yet",
+      "unsupported": {
+        "no-body": "This template has no text body.",
+        "media-header": "Templates with an image, video or document header come in a later update.",
+        "header-variables": "Templates with a value in the header come in a later update.",
+        "named-variables": "Templates with named values come in a later update.",
+        "button-variables": "Templates with a button that needs a value come in a later update.",
+        "unknown": "This kind of template comes in a later update."
+      },
+      "noneSendable": "None of these templates can be sent from the inbox yet.",
+      "formLabel": "Template values",
+      "back": "Templates",
+      "value": "Value for {v}",
+      "noValues": "This template has no values to fill in.",
+      "preview": "Preview",
+      "fillAll": "Fill in every value to send.",
+      "send": "Send template",
+      "sent": "Template sent.",
+      "rejected": "WhatsApp didn't accept this template message. Check the values and try again.",
+      "justClosed": "The 24-hour window just closed, so your message wasn't sent. Send an approved template instead; the chat reopens when the customer writes.",
+      "reopened": "The customer wrote again: you can reply freely for 24 hours."
     }
   },
   "board": {

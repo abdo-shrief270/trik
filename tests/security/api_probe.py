@@ -161,6 +161,7 @@ for method, path, body in [
     ("POST", f"/v1/inbox/conversations/{CON}/read", None),
     ("GET", f"/v1/inbox/conversations/{CON}/messages", None),
     ("POST", f"/v1/inbox/conversations/{CON}/messages", {"type": "text", "text": "x"}),
+    ("POST", f"/v1/inbox/conversations/{CON}/messages", {"type": "template", "template": {"name": "x", "language": "ar"}}),
 ]:
     r = call(method, path, B["token"], B["ws"], body, {"Idempotency-Key": str(uuid.uuid4())})
     check(f"IDOR {method} {path.replace(CON, '{A-conversation}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
@@ -174,6 +175,11 @@ r = call("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assig
 check("conversations cannot be assigned to someone outside the team", r.status_code == 422, r.status_code)
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", A["token"], A["ws"], {"type": "text", "text": "late"}, {"Idempotency-Key": str(uuid.uuid4())})
 check("free-form reply refused after the 24-hour window", r.status_code == 409 and r.json().get("code") == "window-closed", f"{r.status_code} {r.text[:120]}")
+# templates after the window (#60): the agent role can send one; a forged components shape is refused
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar", "components": [{"type": "body", "parameters": [{"type": "text", "text": "probe"}]}]}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("an agent can send a template after the 24-hour window", r.status_code == 202 and r.json()["data"]["type"] == "template", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "x", "language": "ar", "components": "'; drop table whatsapp_messages; --"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("template components must be a list", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/inbox/conversations?cursor=eyJsYXN0X21lc3NhZ2VfYXQiOiInIG9yIDE9MSAtLSIsImlkIjoieCIsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0", A["token"], A["ws"])
 check("crafted inbox cursor answers 400", r.status_code == 400, r.status_code)
 

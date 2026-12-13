@@ -8169,8 +8169,32 @@ components:
               type: string
             components:
               type: array
+              description: 'The template''s values in the Cloud API shape, e.g. [{type: body, parameters: [{type: text, text: Mona}]}].'
               items:
                 type: object
+                additionalProperties: true
+                properties:
+                  type:
+                    type: string
+                    description: body, header or button
+                  sub_type:
+                    type: string
+                  index:
+                    type: string
+                  parameters:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        type:
+                          type: string
+                          description: text, payload, currency, date_time, image…
+                        text:
+                          type: string
+                        payload:
+                          type: string
+          description: An approved template. Required once the 24-hour window has closed.
         body:
           type: string
         buttons:
