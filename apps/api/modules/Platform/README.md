@@ -105,7 +105,7 @@ fresh code, and is audited.
 | Route | What |
 |---|---|
 | `GET health` | `SystemHealth::snapshot()`, described below |
-| `GET failed-jobs?job=&queue=` | `FailedJobs`: the job class, queue, workspace, attempts, and the exception's first line with digit runs and emails masked. Never the job's data |
+| `GET failed-jobs?job=&queue=` | `FailedJobs`: the job class, queue, workspace, attempts, and the exception's first line with digit runs and emails masked. Never the job's data. `job` is case-sensitive and searches the last 14 days, a cheap `strpos` on the payload's text first; a filtered list gives up after 5 s (`503 failed-jobs-filter-timeout`) |
 | `POST failed-jobs/retry`, `/forget` | `ids` (job uuids, up to 100) + `reason`: `queue:retry` or the failer's `forget`. Answers with the ids that existed |
 | `POST workspaces/{ws}/webhooks/replay` | `source` = `whatsapp`, `commerce` or `all` + `reason`: inside the workspace, parked deliveries (gave up after 5 attempts) get a full set of attempts again and the drain is woken (`WhatsApp\ReplayWebhookEvents`, `Commerce\ReplayStoreWebhooks`). Processed deliveries are never replayed |
 
@@ -137,7 +137,7 @@ in it.
 | Key | Measures | warn | alert | closes |
 |---|---|---|---|---|
 | `failed_jobs.rate` | failures in the last 5 minutes | 1 | 25 | under 10, an hour after the last notice at the earliest |
-| `failed_jobs.total` | rows kept (a `pg_class` estimate, `TableStats`) | — | 100,000 | under 80,000, same hold |
+| `failed_jobs.total` | rows kept (a `pg_class` estimate, `TableStats`; while the statistics are unknown, e.g. after `TRUNCATE`, an empty heap is 0 and anything else a count that stops at the alert line) | — | 100,000 | under 80,000, same hold |
 
 **Bounded reads.** Every read of `failed_jobs` is bounded, on `failed_jobs_failed_at_index`:
 - the window's count per queue;
@@ -159,7 +159,8 @@ re-cross is the same alert (no second "opened"). After the hold, still under the
 So a rate that crosses and drops every few minutes emails each owner at most twice an hour (it was 20). The total uses
 the same hour, not its daily reminder, so it doesn't stay open (and the alert URL failing) for a day after a clean-up.
 An alert nobody was told about closes at once. The alert URL keeps its rhythm: `/fail` with each notice, the plain URL
-after each run with no key in alert (so none during a hold).
+after each run with no key in alert (so none during a hold). HQ sees it: `held` / `closes_after` (and `total_held` /
+`total_closes_after`) say an alert is open only because of its hold, and the earliest time it may close.
 
 `warn` tells nobody. A notice that no channel took is tried again the next minute.
 

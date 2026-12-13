@@ -36,8 +36,9 @@ Status: implemented on `feat/failed-jobs-alert` (Platform module). Owner decisio
    `notified_at`, `last_reading` (jsonb), `checked_at`.
    - `failed_jobs.rate`: failures in the last 5 minutes. 0 → ok, 1–24 → warn, 25 or more → alert. While open, it stays
      open down to 10; 1–9 → warn, 0 → ok (hysteresis).
-   - `failed_jobs.total`: rows kept, estimated. 100,000 or more → alert, open until it drops under 80,000. An unknown
-     estimate changes nothing.
+   - `failed_jobs.total`: rows kept, estimated. 100,000 or more → alert, open until it drops under 80,000. The
+     estimate is never unknown: when the statistics are (never analysed, or after `TRUNCATE`), an empty heap is 0 and
+     anything else is counted, stopping at the alert line (code review: a truncated table kept the alert open).
    - The rules are pure (`Domain\AlertLevel`); the thresholds are in `config/trik.php` (`alerts.failed_jobs`).
 3. **Bounded reads only.**
    - Q1, the rate: `count(*) … where failed_at >= ? group by queue`, on the new index.
@@ -111,7 +112,7 @@ Status: implemented on `feat/failed-jobs-alert` (Platform module). Owner decisio
 | SMTP is down or slow | 10 s timeout per email. If the URL took the notice, it counts as notified. If every channel failed, it retries next minute |
 | Two scheduler runs overlap | `withoutOverlapping(5)` + `onOneServer()`. The compare-and-set claims also stop double notices |
 | A payload isn't JSON, or holds `\u0000` | Read as text: the job shows as `unknown`. The query never fails |
-| The table was never analysed | `total_estimate` is null; the total state doesn't change |
+| The table was never analysed, or was truncated | An empty heap is 0; otherwise `count(*)` over at most 100,000 rows (`limit`), so the alert closes after a clean-up |
 | A concurrent index build was interrupted | The INVALID index is dropped and rebuilt on the next migrate |
 
 ## Open questions (owner)

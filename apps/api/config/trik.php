@@ -37,6 +37,9 @@ return [
             'step_up_minutes' => (int) env('PLATFORM_STEP_UP_MINUTES', 10),
         ],
         'audit_retention_months' => 24,
+        // HQ's failed-jobs list with a filter (?job=, ?queue=) gives up after this many ms (a 503): failed_jobs can hold
+        // millions of rows, and a filter that matches little reads them all
+        'failed_jobs_filter_timeout_ms' => 5000,
     ],
 
     // System Lab (ADR 0014): where synthetic webhooks are sent. Empty = APP_URL (through Cloudflare and the edge, like a

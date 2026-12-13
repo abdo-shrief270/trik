@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\QueueTenancy;
 use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Support\Carbon;
@@ -22,6 +25,9 @@ use stdClass;
 final class FailedJobs
 {
     public const int MAX_IDS = 100;
+
+    /** `?job=` searches this far back: the prune window (queue:prune-failed --hours=336), older rows are leftovers. */
+    public const int JOB_FILTER_DAYS = 14;
 
     /**
      * The job's class (`displayName`) read from the payload's text, without parsing it: a payload with `\u0000` (any
@@ -45,16 +51,45 @@ final class FailedJobs
         substring(payload from '"workspace_id":"([0-9a-fA-F-]{36})"')
         SQL;
 
-    /** @return CursorPaginator<int, stdClass> */
+    /**
+     * Newest first. `$job` is part of the job class, case-sensitive, over the last JOB_FILTER_DAYS days. A filter that
+     * matches little reads every row in its range, so it is cheap first: strpos() on the payload's text (the class as
+     * the payload's JSON writes it) rejects nearly every row, about 20 times faster than the regex in JOB_SQL, which
+     * then only confirms the match is the job's class. Filtered lists give up after
+     * `trik.platform.failed_jobs_filter_timeout_ms` (a 503 problem) rather than hold an Octane worker for minutes.
+     *
+     * @return CursorPaginator<int, stdClass>
+     */
     public function list(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): CursorPaginator
     {
-        /** @var CursorPaginator<int, stdClass> $page */
-        $page = Catalog::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
-            ->when($job !== null, fn ($q) => $q->whereRaw(self::JOB_SQL.' ilike ?', ['%'.addcslashes((string) $job, '%_\\').'%']))
-            ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
-            ->orderByDesc('failed_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
+        $page = function () use ($job, $queue, $perPage, $cursor): CursorPaginator {
+            /** @var CursorPaginator<int, stdClass> $page */
+            $page = Catalog::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
+                ->when($job !== null, fn ($q) => $q
+                    ->where('failed_at', '>=', now()->utc()->subDays(self::JOB_FILTER_DAYS)->format('Y-m-d H:i:s'))
+                    ->whereRaw('strpos(payload, ?) > 0', [substr((string) json_encode((string) $job, JSON_UNESCAPED_UNICODE), 1, -1)])
+                    ->whereRaw(self::JOB_SQL.' like ?', ['%'.addcslashes((string) $job, '%_\\').'%']))
+                ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
+                ->orderByDesc('failed_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
 
-        return $page;
+            return $page;
+        };
+        if ($job === null && $queue === null) {
+            return $page(); // the failed_at index, newest first: reads one page
+        }
+
+        try {
+            return Catalog::transaction(function (Connection $db) use ($page): CursorPaginator {
+                $db->statement('set local statement_timeout = '.max(1, (int) config('trik.platform.failed_jobs_filter_timeout_ms', 5000)));
+
+                return $page();
+            });
+        } catch (QueryException $e) {
+            if (($e->errorInfo[0] ?? null) === '57014') { // query_canceled: the statement timeout
+                throw Problem::make(503, 'failed-jobs-filter-timeout', 'The filter took too long over this many failed jobs. Narrow it (a queue, more of the class name) or try again later.');
+            }
+            throw $e;
+        }
     }
 
     /** @return array<string, mixed> */
