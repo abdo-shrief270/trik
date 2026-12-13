@@ -75,6 +75,19 @@ function configUnder(string $file, array $env): array
     }
 }
 
+/**
+ * Empties the cache store the way an eviction or a flush would. Not with FLUSHDB: the app's Redis user may not run it
+ * (the production ACL, CI's pair). Deletes every key of the cache store on the cache connection instead.
+ */
+function evictTheCache(): void
+{
+    $redis = Redis::connection('cache');
+    $prefix = (string) config('database.redis.options.prefix');
+    foreach ((array) $redis->keys(config('cache.prefix').'*') as $key) {
+        $redis->del(Str::after((string) $key, $prefix));
+    }
+}
+
 describe('configuration', function (): void {
     it('keeps today\'s layout with only REDIS_* set: one server, queue db 0, cache db 1, durable db 2', function (): void {
         $redis = configUnder('database.php', ['REDIS_HOST' => 'redis', 'REDIS_PORT' => '6379', 'REDIS_PASSWORD' => 's3cret'])['redis'];
@@ -117,12 +130,18 @@ describe('configuration', function (): void {
 
 describe('with two instances', function (): void {
     beforeEach(function (): void {
-        // A second Redis when TEST_REDIS_CACHE_PORT names one (make redis-split-test); otherwise another database
-        // number on the same server stands in for it (CI's single Redis service).
+        // The cache instance: the one REDIS_CACHE_* name when it is another server, a second redis-server on
+        // TEST_REDIS_CACHE_PORT, or else another database number on the queue's server standing in for it.
+        $queue = (array) config('database.redis.default');
+        $cache = (array) config('database.redis.cache');
         $second = env('TEST_REDIS_CACHE_PORT');
+        if ($second !== null) {
+            $cache = [...$queue, 'port' => $second, 'database' => '1'];
+        } elseif ("{$cache['host']}:{$cache['port']}" === "{$queue['host']}:{$queue['port']}") {
+            $cache = [...$queue, 'database' => '9'];
+        } // else REDIS_CACHE_* already name a second server (CI's ACL'd pair): use it
         config([
-            'database.redis.cache' => [...config('database.redis.default'),
-                'port' => $second ?? config('database.redis.default.port'), 'database' => $second !== null ? '1' : '9'],
+            'database.redis.cache' => $cache,
             'cache.default' => 'redis', 'cache.durable' => 'redis-durable', 'cache.limiter' => 'redis-durable',
             'queue.connections.redis.connection' => 'default',
         ]);
@@ -172,7 +191,7 @@ describe('with two instances', function (): void {
             ->and(($this->where)("{$this->cachePrefix}{$this->tag}:lock"))->toBe(['queue']);
 
         // a cache flush (or eviction) never frees a lock someone holds
-        Cache::flush();
+        evictTheCache();
         expect(Cache::lock("{$this->tag}:lock", 30)->get())->toBeFalse();
         $lock->release();
     });
@@ -208,7 +227,7 @@ describe('with two instances', function (): void {
 
     it('counts rate limits on the queue instance and they survive a cache flush', function (): void {
         RateLimiter::hit("{$this->tag}:rl", 60);
-        Cache::flush();
+        evictTheCache();
 
         expect((int) RateLimiter::attempts("{$this->tag}:rl"))->toBe(1)
             ->and(($this->where)("{$this->cachePrefix}{$this->tag}:rl"))->toBe(['durable']);
@@ -225,7 +244,7 @@ describe('with two instances', function (): void {
         $token = $user->createToken('t')->plainTextToken;
 
         $this->withToken($token)->withHeader(Idempotency::HEADER, $this->tag)->postJson('/v1/_split_probe')->assertCreated();
-        Cache::flush();
+        evictTheCache();
         $this->withToken($token)->withHeader(Idempotency::HEADER, $this->tag)->postJson('/v1/_split_probe')
             ->assertCreated()->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
 
