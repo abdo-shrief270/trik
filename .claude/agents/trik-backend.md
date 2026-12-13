@@ -46,6 +46,10 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
   staff sessions expire after about an hour of `travel()`; `Catalog` has no `statement()` (use
   `Catalog::connection()->statement()`).
 - `pnpm api:types` runs `pnpm install` (and `nuxt prepare`) first: it changes `node_modules` in the worktree you run it in.
+- After pushing, check the PR's `mergeable_state`: GitHub runs no PR workflows on a conflicting (`dirty`) PR, so CI never
+  starts. Merge `origin/main` into the branch (no force push), resolve, push, then wait for CI.
+- The full Pest suite takes about 35 minutes on this small machine and prints its summary only at the end: start it in the
+  background early, and run the relevant files first.
 - If your session is pinned to a worktree that isn't yours, work on a temporary branch there and switch back to its
   original branch (clean) before you finish.
 
