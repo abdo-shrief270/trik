@@ -204,13 +204,15 @@ export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
  * What the page's live region says about the watch: one stable sentence per line that is not quiet, with no count and
  * no time in it. The page polls every 30 seconds and its relative times tick every minute; screen readers announce
  * a live region whenever its text changes, so the region must change only when the state does. Empty when all is
- * quiet (or the watch has not run): nothing to announce.
+ * quiet (or the watch has not run) it is the stable 'ok' key, so that an alert closing is heard; the page speaks it
+ * only after something else was announced.
  */
-export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'held' | 'total' | 'totalHeld')[] {
+export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'held' | 'total' | 'totalHeld' | 'ok')[] {
   return lines.flatMap((l) => {
     if (l.kind === 'stale') return ['stale' as const]
     if (l.kind === 'rate') return [l.held ? 'held' as const : l.state]
     if (l.kind === 'total') return [l.held ? 'totalHeld' as const : 'total' as const]
+    if (l.kind === 'ok') return ['ok' as const]
     return []
   })
 }

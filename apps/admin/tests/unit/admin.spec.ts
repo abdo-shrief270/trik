@@ -152,13 +152,13 @@ describe('failed-jobs watch', () => {
 
   it('announces only the states, never a count or a time, so a poll that moves them stays silent', () => {
     expect(watchAnnouncement(watchLines(null))).toEqual([])
-    expect(watchAnnouncement(watchLines(quiet))).toEqual([])
+    expect(watchAnnouncement(watchLines(quiet))).toEqual(['ok']) // an alert closing is heard; the page speaks it only after a warning
     expect(watchAnnouncement(watchLines(failing({ state: 'warn', failed_last_5m: 3 })))).toEqual(['warn'])
     const before = watchAnnouncement(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })))
     const later = watchAnnouncement(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert', failed_last_5m: 900, checked_at: '2026-12-13T10:30:00Z', notified_at: '2026-12-13T10:01:00Z' })))
     expect(before).toEqual(['stale', 'alert', 'total'])
     expect(later).toEqual(before)
-    for (const key of before) expect([en.health.watch.say[key], ar.health.watch.say[key]].join(' ')).not.toMatch(/[\d\u0660-\u0669{]/)
+    for (const key of [...before, 'ok' as const]) expect([en.health.watch.say[key], ar.health.watch.say[key]].join(' ')).not.toMatch(/[\d\u0660-\u0669{]/)
   })
 
   it('never uses lime', () => {

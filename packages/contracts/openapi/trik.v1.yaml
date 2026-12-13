@@ -5749,7 +5749,7 @@ paths:
         schema:
           type: string
           maxLength: 200
-        description: Part of the job class (case-insensitive). Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503)
+        description: Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503)
       - in: query
         name: queue
         schema:

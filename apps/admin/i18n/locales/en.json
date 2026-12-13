@@ -466,14 +466,15 @@
         "alert": "Failed-jobs alert: jobs are failing fast.",
         "total": "Failed-jobs alert: many failed jobs are stored.",
         "held": "Failed-jobs alert: failures have dropped; the alert stays open for now.",
-        "totalHeld": "Failed-jobs alert: stored failed jobs are back under the limit; the alert stays open for now."
+        "totalHeld": "Failed-jobs alert: stored failed jobs are back under the limit; the alert stays open for now.",
+        "ok": "Failed jobs: all clear."
       }
     },
     "jobs": {
       "title": "Failed jobs",
       "filter": "Job name",
-      "filterHint": "Exact class name, case-sensitive · last 14 days",
-      "filterTimeout": "That search took too long. Try the exact job class name (it's case-sensitive) or a queue.",
+      "filterHint": "Part of the class name, case-sensitive · last 14 days",
+      "filterTimeout": "That search took too long. Try a longer part of the class name (it's case-sensitive).",
       "all": "Select all",
       "job": "Job",
       "error": "Error",

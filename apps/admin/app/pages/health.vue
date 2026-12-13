@@ -70,7 +70,16 @@ const failedCap = computed(() => num(FAILED_24H_CAP))
 // the failed-jobs watch (platform:watch): HQ reads its last stored reading, never measures
 const watch = computed(() => (health.value ? watchLines(health.value.failed_jobs_watch) : []))
 // the live region: a stable sentence per state, so a poll that only moves a count or a time announces nothing
-const announcement = computed(() => watchAnnouncement(watch.value).map((k) => t(`health.watch.say.${k}`)).join(' '))
+const announceKeys = computed(() => watchAnnouncement(watch.value))
+const announced = ref(false) // 'all clear' is spoken only after a warning was, never on a plain page load
+watchEffect(() => {
+  if (announceKeys.value.some((k) => k !== 'ok')) announced.value = true
+})
+const announcement = computed(() => {
+  const keys = announceKeys.value
+  if (!announced.value && keys.every((k) => k === 'ok')) return ''
+  return keys.map((k) => t(`health.watch.say.${k}`)).join(' ')
+})
 const tones = { warning: 'border-warning/20 bg-warning-bg text-warning', danger: 'border-danger/20 bg-danger-bg text-danger' } as const
 const failedCapped = computed(() => (health.value ? failed24hCapped(health.value.queues) : false))
 

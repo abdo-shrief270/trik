@@ -9913,7 +9913,7 @@ export interface operations {
     adminFailedJobs: {
         parameters: {
             query?: {
-                /** @description Part of the job class (case-insensitive). Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503) */
+                /** @description Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503) */
                 job?: string;
                 queue?: string;
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
