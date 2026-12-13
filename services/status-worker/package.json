@@ -12,7 +12,7 @@
   },
   "packageManager": "pnpm@12.23.0",
   "dependencies": {
-    "vue": "^3.5.46"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
