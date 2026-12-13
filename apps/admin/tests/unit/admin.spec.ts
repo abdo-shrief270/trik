@@ -7,6 +7,8 @@ import en from '../../i18n/locales/en.json'
 describe('failures', () => {
   it('treats a hidden 404 and an ended session as signed out, a step-up as a step-up', () => {
     expect(failureKind(toProblem(404, { code: 'not-found' }))).toBe('signed-out')
+    expect(failureKind(toProblem(404, '<html>not found</html>'))).toBe('signed-out')
+    expect(failureKind(toProblem(404, { code: 'unknown-limit-key' }))).toBe('other')
     expect(failureKind(toProblem(401, { code: 'admin-session-expired' }))).toBe('signed-out')
     expect(failureKind(toProblem(401, { code: 'step-up-required' }))).toBe('step-up')
     expect(failureKind(toProblem(403, { code: 'missing-permission' }))).toBe('other')
@@ -57,7 +59,8 @@ describe('accounts screens', () => {
     expect(relativeTime('2026-11-29T11:48:00Z', 'en', now)).toBe('12 minutes ago')
     expect(relativeTime('2026-11-26T12:00:00Z', 'en', now)).toBe('3 days ago')
     expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
-    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('٣')
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('3') // Western digits in Arabic too
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).not.toMatch(/[\u0660-\u0669]/)
   })
 })
 

@@ -41,8 +41,9 @@ export function toProblem(status: number, body: unknown): ApiProblem {
 
 /** What to do with a failed admin request. */
 export function failureKind(p: ApiProblem): 'signed-out' | 'step-up' | 'other' {
-  // 404 on /admin/* means "not staff, or no longer": the admin API hides itself
-  if (p.code === 'admin-session-expired' || p.status === 404 || p.status === 401) return p.code === 'step-up-required' ? 'step-up' : 'signed-out'
+  // a plain 404 on /admin/* means "not staff, or no longer": the admin API hides itself. A 404 with its own code
+  // (unknown-limit-key, store-not-found) is a real answer from a signed-in session: not a reason to sign out.
+  if (p.code === 'admin-session-expired' || (p.status === 404 && p.code === 'not-found') || p.status === 401) return p.code === 'step-up-required' ? 'step-up' : 'signed-out'
   return 'other'
 }
 
@@ -87,7 +88,8 @@ export function navActive(path: string, to: string): boolean {
 export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
   const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { numeric: 'auto' })
+  // Western digits in Arabic too (the brand book)
+  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { numeric: 'auto' })
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
   }
