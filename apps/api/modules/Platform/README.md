@@ -120,7 +120,12 @@ The health snapshot:
 - **Postgres:** connections by state, `max_connections`, database size, and how long the longest active queries have run
   (`admin_pg_activity()`, never the query text). Slow queries come from `pg_stat_statements` when it is installed
   (`admin_slow_queries()`); otherwise `null`.
-- **Redis:** memory and clients. **Disk:** the app's volume. **Centrifugo:** nodes and clients (`/api/info`, 2 s timeout).
+- **Redis** (`redis_instances`, #361): both roles. The queue instance (queues, sessions, locks, rate limits, idempotency)
+  is `down` when unreadable and `degraded` without AOF, after a failed AOF write, with a policy other than `noeviction`,
+  with evicted keys or at 90 % of its memory; it also carries the queues' backlog and oldest job. The cache instance is
+  only `degraded` when unreadable or at 95 % (evicting is its job). `shared` says both are one server. `redis` keeps the
+  queue instance's old fields for older readers.
+- **Disk:** the app's volume. **Centrifugo:** nodes and clients (`/api/info`, 2 s timeout).
 
 Each part is `null` when it can't be read, so one broken dependency never hides the rest.
 

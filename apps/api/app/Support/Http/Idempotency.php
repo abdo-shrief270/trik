@@ -20,7 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  *  - Only for signed-in callers. Keys are scoped to the caller, workspace, method and path.
  *  - The same key with a different body is refused (422); a retry while the first is still
  *    running is refused (409). Server errors (5xx) are not stored, so they can be retried.
- *  - Stored in the cache store (Redis in production).
+ *  - Stored in the durable store (`cache.durable`: the Redis queue instance in production, #361), never in the
+ *    evictable cache: an evicted response would let a retry run the write twice.
  *
  * Use the `idempotency.required` middleware on routes where a missing key is an error.
  */
@@ -138,6 +139,7 @@ final class Idempotency
     private function store(): Repository
     {
         $name = config('trik.idempotency_store');
+        $name = is_string($name) && $name !== '' ? $name : config('cache.durable');
 
         return $this->cache->store(is_string($name) && $name !== '' ? $name : null);
     }

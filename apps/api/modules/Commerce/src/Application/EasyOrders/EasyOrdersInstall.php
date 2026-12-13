@@ -6,9 +6,9 @@ namespace Modules\Commerce\Application\EasyOrders;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Cache\Durable;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\Shopify\InstallFailed;
@@ -40,7 +40,7 @@ final class EasyOrdersInstall
     {
         $token = Str::random(48);
         $hook = Str::random(48);
-        Cache::put(self::key($token), ['workspace_id' => $workspaceId, 'user_id' => $userId, 'hook' => $hook], (int) config('commerce.easyorders.install_ttl_seconds', 1800));
+        Durable::store()->put(self::key($token), ['workspace_id' => $workspaceId, 'user_id' => $userId, 'hook' => $hook], (int) config('commerce.easyorders.install_ttl_seconds', 1800));
 
         $base = ShopifyInstall::publicUrl();
         $webhook = "{$base}/webhooks/easyorders/{$hook}";
@@ -65,7 +65,7 @@ final class EasyOrdersInstall
      */
     public function finish(string $token, array $body): Store
     {
-        $pending = strlen($token) === 48 ? Cache::pull(self::key($token)) : null; // single use
+        $pending = strlen($token) === 48 ? Durable::store()->pull(self::key($token)) : null; // single use
         if (! is_array($pending)) {
             throw new InstallFailed('expired');
         }

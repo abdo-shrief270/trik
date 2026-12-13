@@ -4145,6 +4145,7 @@ export interface components {
                     total_ms: number;
                 }[] | null;
             } | null;
+            /** @description The queue instance, as before the Redis split (#361): null when it could not be read. Kept for older readers: use redis_instances. */
             redis: {
                 used_bytes: number;
                 peak_bytes: number;
@@ -4163,6 +4164,47 @@ export interface components {
             } | null;
             /** @description The failed-jobs watch's last reading (platform:watch, every minute); null before its first run */
             failed_jobs_watch: components["schemas"]["AdminFailedJobsWatch"] | null;
+            /** @description The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read. */
+            redis_instances: components["schemas"]["AdminRedisInstance"][];
+        };
+        /** @description One Redis role (#361). Sizes and counters only. */
+        AdminRedisInstance: {
+            /**
+             * @description queue: queues, sessions, locks, rate limits and idempotency (AOF, noeviction); cache: the plain cache (may evict).
+             * @enum {string}
+             */
+            role: "queue" | "cache";
+            /**
+             * @description queue: down when unreadable; degraded without AOF, with a failed AOF write, a policy other than noeviction, evicted keys or memory at 90 %. cache: degraded when unreadable or at 95 % of its memory, never down (the cache rebuilds).
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down";
+            reachable: boolean;
+            /** @description Both roles are on the same Redis server (one Redis, two databases). */
+            shared: boolean;
+            /** @description null when unreachable */
+            used_bytes: number | null;
+            /** @description null when unreachable */
+            peak_bytes: number | null;
+            /** @description maxmemory; 0 is no limit, null when unreachable */
+            max_bytes: number | null;
+            /** @description maxmemory-policy, e.g. noeviction or allkeys-lru */
+            policy: string | null;
+            aof_enabled: boolean | null;
+            /** @description ok or err */
+            aof_last_write_status: string | null;
+            /** @description keys evicted since the server started */
+            evicted_keys: number | null;
+            /** @description connected clients */
+            clients: number | null;
+            version: string | null;
+            /** @description queue instance only: jobs waiting in the queues the workers serve */
+            pending: number | null;
+            /**
+             * Format: date-time
+             * @description queue instance only: when the oldest waiting job was queued
+             */
+            oldest_pending_at: string | null;
         };
         /** @description A failed job: never its serialized data (#425). */
         AdminFailedJob: {

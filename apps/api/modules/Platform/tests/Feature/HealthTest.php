@@ -10,6 +10,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
@@ -89,6 +90,63 @@ describe('system health (#425)', function (): void {
         paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->assertJsonPath('data.centrifugo', null)
             ->assertJsonPath('data.redis.clients', fn ($n) => $n >= 1);
     });
+
+    it('shows both Redis roles: the queue instance with its backlog, the cache instance beside it (#361)', function (): void {
+        config(['queue.default' => 'database']);
+        Queue::connection('database')->push(new ProcessWebhookEvents($this->seller['workspace']));
+
+        $h = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data');
+        [$queue, $cache] = $h['redis_instances'];
+
+        // one Redis today (REDIS_CACHE_* unset): both roles on the same server
+        expect($queue)->toMatchArray(['role' => 'queue', 'reachable' => true, 'shared' => true, 'pending' => 1])
+            ->and($queue['oldest_pending_at'])->not->toBeNull()
+            ->and($queue['used_bytes'])->toBeGreaterThan(0)->and($queue['policy'])->toBeString()->and($queue['aof_enabled'])->toBeBool()
+            ->and($queue['state'])->toBe($queue['aof_enabled'] && $queue['aof_last_write_status'] === 'ok' && $queue['policy'] === 'noeviction' && $queue['evicted_keys'] === 0 ? 'ok' : 'degraded')
+            ->and($cache)->toMatchArray(['role' => 'cache', 'reachable' => true, 'shared' => true, 'pending' => null, 'oldest_pending_at' => null])
+            ->and($h['redis'])->toBe(['used_bytes' => $queue['used_bytes'], 'peak_bytes' => $queue['peak_bytes'], 'max_bytes' => $queue['max_bytes'],
+                'clients' => $queue['clients'], 'version' => $queue['version']]);
+    });
+
+    it('shows the cache instance down as degraded, and the queue instance unaffected', function (): void {
+        config(['database.redis.cache' => [...config('database.redis.default'), 'port' => 1, 'max_retries' => 0]]);
+        Redis::purge('cache');
+
+        $h = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data');
+        expect($h['redis_instances'][1])->toMatchArray(['role' => 'cache', 'reachable' => false, 'state' => 'degraded', 'shared' => false, 'used_bytes' => null])
+            ->and($h['redis_instances'][0])->toMatchArray(['role' => 'queue', 'reachable' => true, 'shared' => false])
+            ->and($h['redis'])->not->toBeNull();
+    });
+
+    it('shows the queue instance down, and keeps the cache instance readable', function (): void {
+        config(['database.redis.broken' => [...config('database.redis.default'), 'port' => 1, 'max_retries' => 0], 'queue.connections.redis.connection' => 'broken']);
+
+        $h = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data');
+        expect($h['redis_instances'][0])->toMatchArray(['role' => 'queue', 'reachable' => false, 'state' => 'down'])
+            ->and($h['redis_instances'][1])->toMatchArray(['role' => 'cache', 'reachable' => true])
+            ->and($h['redis'])->toBeNull();
+    });
+
+    it('rates each role from its INFO: what the queue instance must never do, and a full cache', function (array $queueInfo, array $cacheInfo, string $queueState, string $cacheState): void {
+        config(['database.redis.cache' => [...config('database.redis.default'), 'host' => 'redis-cache']]);
+        $base = ['used_memory' => 100, 'used_memory_peak' => 120, 'maxmemory' => 1000, 'maxmemory_policy' => 'noeviction', 'aof_enabled' => '1',
+            'aof_last_write_status' => 'ok', 'evicted_keys' => 0, 'connected_clients' => 3, 'redis_version' => '8.0.0'];
+        $conn = fn (array $info) => Mockery::mock()->shouldReceive('command')->with('info')->andReturn($info)->getMock();
+        Redis::shouldReceive('connection')->with('default')->andReturn($conn([...$base, ...$queueInfo]));
+        Redis::shouldReceive('connection')->with('cache')->andReturn($conn([...$base, 'maxmemory_policy' => 'allkeys-lru', ...$cacheInfo]));
+
+        [$queue, $cache] = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data.redis_instances');
+        expect([$queue['state'], $cache['state'], $queue['shared']])->toBe([$queueState, $cacheState, false]);
+    })->with([
+        'healthy' => [[], [], 'ok', 'ok'],
+        'queue without AOF' => [['aof_enabled' => '0'], [], 'degraded', 'ok'],
+        'queue AOF write failed' => [['aof_last_write_status' => 'err'], [], 'degraded', 'ok'],
+        'queue may evict' => [['maxmemory_policy' => 'allkeys-lru'], [], 'degraded', 'ok'],
+        'queue evicted keys' => [['evicted_keys' => 4], [], 'degraded', 'ok'],
+        'queue at 90 %' => [['used_memory' => 900], [], 'degraded', 'ok'],
+        'cache evicting is normal' => [[], ['evicted_keys' => 5000, 'used_memory' => 800], 'ok', 'ok'],
+        'cache full' => [[], ['used_memory' => 960], 'ok', 'degraded'],
+    ]);
 
     it('lists failed jobs with the error masked and never their data; retries and forgets them with a reason', function (): void {
         Queue::fake();

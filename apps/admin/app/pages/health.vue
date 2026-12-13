@@ -171,10 +171,22 @@ function act(action: 'retry' | 'forget') {
         </div>
         <div class="rounded-2xl border border-line bg-white p-4">
           <dt class="text-xs text-muted">Redis</dt>
-          <dd v-if="health.redis" class="mt-1 font-medium" :class="health.redis.max_bytes && health.redis.used_bytes / health.redis.max_bytes > 0.8 ? 'text-danger' : ''">
-            {{ bytes(health.redis.used_bytes) }}<template v-if="health.redis.max_bytes"> / {{ bytes(health.redis.max_bytes) }}</template> · {{ t('health.clients', { n: health.redis.clients }) }}
-          </dd>
-          <dd v-else class="mt-1 text-danger">{{ t('health.unreadable') }}</dd>
+          <!-- two roles (#361): the queue instance must never lose a key; the cache instance may evict -->
+          <template v-for="r in health.redis_instances" :key="r.role">
+            <dd class="mt-1 flex flex-wrap items-center gap-x-2 font-medium">
+              {{ t(`health.redis.${r.role}`) }}
+              <UiBadge v-if="r.state !== 'ok'" :tone="r.state === 'down' ? 'danger' : 'warning'">{{ t(`health.redis.${r.state}`) }}</UiBadge>
+            </dd>
+            <dd v-if="r.reachable" class="text-xs text-muted">
+              {{ bytes(r.used_bytes) }}<template v-if="r.max_bytes"> / {{ bytes(r.max_bytes) }}</template>
+              · <span dir="ltr">{{ r.policy ?? '–' }}</span>
+              · AOF <span dir="ltr">{{ r.aof_enabled ? (r.aof_last_write_status ?? '–') : t('health.redis.off') }}</span>
+              <template v-if="r.evicted_keys"> · {{ t('health.redis.evicted', { n: r.evicted_keys }) }}</template>
+              <template v-if="r.role === 'queue' && r.pending !== null"> · {{ t('health.redis.pending', { n: r.pending }) }}<template v-if="r.oldest_pending_at"> ({{ ago(r.oldest_pending_at) }})</template></template>
+              <template v-if="r.role === 'cache' && r.shared"> · {{ t('health.redis.shared') }}</template>
+            </dd>
+            <dd v-else class="text-xs" :class="r.state === 'down' ? 'text-danger' : 'text-warning'">{{ t('health.unreadable') }}</dd>
+          </template>
         </div>
         <div class="rounded-2xl border border-line bg-white p-4">
           <dt class="text-xs text-muted">{{ t('health.disk') }}</dt>

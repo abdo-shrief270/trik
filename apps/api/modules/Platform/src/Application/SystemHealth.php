@@ -32,13 +32,22 @@ final class SystemHealth
     /** @return array<string, mixed> */
     public function snapshot(): array
     {
+        $queues = $this->queues();
+        $redis = $this->redisInstances($queues);
+        $queueRedis = $redis[0];
+
         return [
             'at' => now()->toIso8601String(),
-            'queues' => $this->queues(),
+            'queues' => $queues,
             'scheduler' => $this->scheduler(),
             'webhooks' => $this->webhooks(),
             'postgres' => $this->safely(fn (): array => $this->postgres()),
-            'redis' => $this->safely(fn (): array => $this->redis()),
+            // the queue instance, as before the split (#361): kept for older readers
+            'redis' => $queueRedis['reachable'] ? [
+                'used_bytes' => $queueRedis['used_bytes'], 'peak_bytes' => $queueRedis['peak_bytes'], 'max_bytes' => $queueRedis['max_bytes'],
+                'clients' => $queueRedis['clients'], 'version' => $queueRedis['version'],
+            ] : null,
+            'redis_instances' => $redis,
             'disk' => $this->safely(fn (): array => $this->disk()),
             'centrifugo' => $this->safely(fn (): ?array => $this->centrifugo()),
             // the watch's last stored reading (platform:watch); never measured here
@@ -148,18 +157,85 @@ final class SystemHealth
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function redis(): array
+    /**
+     * The two Redis roles (#361): the queue instance (queues, sessions, locks, rate limits, idempotency: must never
+     * lose a key) and the cache instance (may evict). The queue instance unreadable is `down`; the cache instance
+     * unreadable or full is only `degraded` (the cache rebuilds). With one Redis both are the same server (`shared`).
+     *
+     * @param  list<array<string, mixed>>  $queues
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function redisInstances(array $queues): array
     {
-        $info = $this->flatten((array) Redis::connection()->command('info'));
+        $queueConnection = (string) config('queue.connections.redis.connection', 'default');
+        $cacheConnection = (string) config('cache.stores.redis.connection', 'cache');
 
-        return [
+        $queue = $this->redisInstance('queue', $queueConnection);
+        $pending = array_filter(array_column($queues, 'pending'), fn (mixed $n): bool => $n !== null);
+        $oldest = array_filter(array_column($queues, 'oldest_pending_at'), fn (mixed $at): bool => $at !== null);
+        $queue['pending'] = $pending !== [] ? array_sum($pending) : null;
+        $queue['oldest_pending_at'] = $oldest !== [] ? min($oldest) : null;
+        $queue['state'] = match (true) {
+            ! $queue['reachable'] => 'down',
+            $queue['aof_enabled'] !== true || $queue['aof_last_write_status'] !== 'ok' || $queue['policy'] !== 'noeviction'
+                || $queue['evicted_keys'] > 0 || self::fill($queue) >= 0.9 => 'degraded',
+            default => 'ok',
+        };
+
+        $cache = $this->redisInstance('cache', $cacheConnection);
+        $cache['shared'] = self::server($cacheConnection) === self::server($queueConnection);
+        $cache['pending'] = null;
+        $cache['oldest_pending_at'] = null;
+        $cache['state'] = ! $cache['reachable'] || self::fill($cache) >= 0.95 ? 'degraded' : 'ok';
+        $queue['shared'] = $cache['shared'];
+
+        return [$queue, $cache];
+    }
+
+    /** @return array<string, mixed> */
+    private function redisInstance(string $role, string $connection): array
+    {
+        $row = ['role' => $role, 'state' => 'down', 'reachable' => false, 'shared' => false, 'used_bytes' => null, 'peak_bytes' => null,
+            'max_bytes' => null, 'policy' => null, 'aof_enabled' => null, 'aof_last_write_status' => null, 'evicted_keys' => null,
+            'clients' => null, 'version' => null];
+        try {
+            $info = $this->flatten((array) Redis::connection($connection)->command('info'));
+        } catch (Throwable $e) {
+            report($e);
+
+            return $row;
+        }
+
+        return [...$row,
+            'reachable' => true,
             'used_bytes' => (int) ($info['used_memory'] ?? 0),
             'peak_bytes' => (int) ($info['used_memory_peak'] ?? 0),
             'max_bytes' => (int) ($info['maxmemory'] ?? 0),
+            'policy' => isset($info['maxmemory_policy']) ? (string) $info['maxmemory_policy'] : null,
+            'aof_enabled' => isset($info['aof_enabled']) ? (string) $info['aof_enabled'] === '1' : null,
+            'aof_last_write_status' => isset($info['aof_last_write_status']) ? (string) $info['aof_last_write_status'] : null,
+            'evicted_keys' => (int) ($info['evicted_keys'] ?? 0),
             'clients' => (int) ($info['connected_clients'] ?? 0),
             'version' => isset($info['redis_version']) ? (string) $info['redis_version'] : null,
         ];
+    }
+
+    /** @param array<string, mixed> $instance memory used over maxmemory, 0 without a limit */
+    private static function fill(array $instance): float
+    {
+        $max = (int) ($instance['max_bytes'] ?? 0);
+
+        return $max > 0 ? (int) $instance['used_bytes'] / $max : 0.0;
+    }
+
+    /** Where a Redis connection points (the database number aside): two roles on one server share its memory. */
+    private static function server(string $connection): string
+    {
+        $c = (array) config("database.redis.{$connection}");
+        $url = is_string($c['url'] ?? null) && $c['url'] !== '' ? parse_url($c['url']) : [];
+        $url = is_array($url) ? $url : [];
+
+        return ($url['host'] ?? (string) ($c['host'] ?? '')).':'.($url['port'] ?? (string) ($c['port'] ?? ''));
     }
 
     /** @return array{total_bytes: int, free_bytes: int} */
