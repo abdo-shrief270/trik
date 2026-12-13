@@ -113,7 +113,7 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Writes that send or create take `idempotency:required`.
   - **Change `trik.v1.yaml` first.** `OpenApiCoverageTest` fails if a route or its `can:` permission is missing.
     Edit the YAML with a PyYAML load/dump script (no-alias dumper, keep the first comment line), then validate
-    with `openapi-spec-validator` (or Redocly from `apps/web`). Regenerate the client types (`pnpm api:types` in
+    with `openapi-spec-validator` (or Redocly from `apps/web`); dump with `width=float("inf")` so the round trip is byte-identical. Regenerate the client types (`pnpm api:types` in
     `apps/web` and `apps/admin`) in the same PR: CI compares them with the contract.
 - **Permissions:**
   - Each module declares `permissions()`; routes use `can:<module>.<thing>.<action>`.
