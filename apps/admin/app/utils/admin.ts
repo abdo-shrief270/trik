@@ -1,4 +1,5 @@
 /** Pure helpers for the admin app (tested in tests/unit). */
+import type { components } from '../types/api'
 
 export interface ApiProblem {
   status: number
@@ -111,4 +112,71 @@ export function timelineDetail(kind: string, d: Record<string, unknown>): string
   if (kind.startsWith('staff.') && typeof d.reason === 'string' && d.reason !== '') parts.push(`“${d.reason}”`)
   if (kind.startsWith('staff.') && typeof d.actor === 'string') parts.push(d.actor)
   return parts.join(' · ')
+}
+
+/** "1,234" / "١٬٢٣٤": counts in the UI language, like the Overview page. */
+export function formatCount(n: number, locale: string): string {
+  return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB').format(n)
+}
+
+/** A job class without its namespace ("Modules\Inbox\…\SendReply" → "SendReply"); "unknown" stays as it is. */
+export function shortJob(job: string): string {
+  return job.split('\\').filter(Boolean).pop() ?? job
+}
+
+/** The failed-jobs watch, as GET /v1/admin/health returns it (null before its first run). */
+export type FailedJobsWatch = components['schemas']['AdminFailedJobsWatch']
+
+/** The top of the newest failures the watch reads per window (top_jobs counts these when `sampled`). */
+export const WATCH_SAMPLE = 1000
+
+export type WatchLine =
+  | { kind: 'never' }
+  | { kind: 'stale'; tone: 'danger'; checkedAt: string }
+  | {
+    kind: 'rate'
+    tone: 'warning' | 'danger'
+    state: 'warn' | 'alert'
+    count: number
+    since: string
+    notifiedAt: string | null
+    sampled: boolean
+    jobs: { job: string; short: string; count: number; lab: number }[]
+    queues: { queue: string; count: number; lab: boolean }[]
+  }
+  | { kind: 'total'; tone: 'danger'; estimate: number | null; bytes: number }
+  | { kind: 'ok'; checkedAt: string }
+
+/**
+ * What the Health page says about failed jobs, loudest first. Null (before the watch's first run) is a quiet note; a
+ * stale reading comes first, since what follows it may be old; "all quiet" only when nothing else is said.
+ * Never lime: that is only for a confirmed order.
+ */
+export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
+  if (!w) return [{ kind: 'never' }]
+  const lines: WatchLine[] = []
+  if (w.stale) lines.push({ kind: 'stale', tone: 'danger', checkedAt: w.checked_at })
+  if (w.state !== 'ok') {
+    lines.push({
+      kind: 'rate',
+      tone: w.state === 'alert' ? 'danger' : 'warning',
+      state: w.state,
+      count: w.failed_last_5m,
+      since: w.since,
+      notifiedAt: w.notified_at,
+      sampled: w.sampled,
+      jobs: w.top_jobs.slice(0, 3).map((j) => ({ ...j, short: shortJob(j.job) })),
+      queues: w.by_queue.filter((q) => q.count > 0),
+    })
+  }
+  if (w.total_state === 'alert') lines.push({ kind: 'total', tone: 'danger', estimate: w.total_estimate, bytes: w.total_bytes })
+  if (!lines.length) lines.push({ kind: 'ok', checkedAt: w.checked_at })
+  return lines
+}
+
+/** queues[].failed counts the last 24 hours up to this many in all: past it, each count is a lower bound. */
+export const FAILED_24H_CAP = 100_000
+
+export function failed24hCapped(queues: readonly { failed: number }[]): boolean {
+  return queues.reduce((sum, q) => sum + q.failed, 0) > FAILED_24H_CAP
 }

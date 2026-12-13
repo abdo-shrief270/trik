@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failureKind, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, timelineDetail, timelineTone, toProblem } from '../../app/utils/admin'
+import { auditSummary, failed24hCapped, failureKind, formatCount, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, watchLines } from '../../app/utils/admin'
+import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -70,6 +71,80 @@ describe('timeline', () => {
     expect(timelineDetail('messages.failed', { count: 12, code: '131026' })).toBe('×12 · 131026')
     expect(timelineDetail('staff.flags.changed', { actor: 'abdo@trik', reason: 'pilot week 1' })).toBe('“pilot week 1” · abdo@trik')
     expect(timelineDetail('team.member.invited', { actor_id: 'u1', subject_user_id: 'u2' })).toBe('')
+  })
+})
+
+describe('failed-jobs watch', () => {
+  const quiet: FailedJobsWatch = {
+    state: 'ok', since: '2026-12-13T09:00:00Z', checked_at: '2026-12-13T10:00:00Z', stale: false, notified_at: null,
+    failed_last_5m: 0, by_queue: [], top_jobs: [], sampled: false, total_state: 'ok', total_estimate: 1200, total_bytes: 4e6,
+  }
+  const failing = (over: Partial<FailedJobsWatch>): FailedJobsWatch => ({
+    ...quiet,
+    since: '2026-12-13T09:50:00Z',
+    failed_last_5m: 40,
+    by_queue: [{ queue: 'default', count: 31, lab: false }, { queue: 'lab', count: 9, lab: true }, { queue: 'whatsapp', count: 0, lab: false }],
+    top_jobs: [
+      { job: 'Modules\\Inbox\\Application\\Jobs\\SendReply', count: 25, lab: 0 },
+      { job: 'Modules\\Lab\\Jobs\\RunScenario', count: 9, lab: 9 },
+      { job: 'unknown', count: 6, lab: 0 },
+    ],
+    ...over,
+  })
+
+  it('says quietly that the watch has not run yet', () => {
+    expect(watchLines(null)).toEqual([{ kind: 'never' }])
+    expect(watchLines(undefined)).toEqual([{ kind: 'never' }])
+  })
+
+  it('stays quiet when all is well: only when it last checked', () => {
+    expect(watchLines(quiet)).toEqual([{ kind: 'ok', checkedAt: '2026-12-13T10:00:00Z' }])
+  })
+
+  it('warns in amber, with the count, the top jobs and the queues that failed', () => {
+    const [line, ...rest] = watchLines(failing({ state: 'warn', failed_last_5m: 3 }))
+    expect(rest).toEqual([])
+    expect(line).toMatchObject({ kind: 'rate', tone: 'warning', state: 'warn', count: 3, sampled: false })
+    if (line?.kind !== 'rate') throw new Error('rate line expected')
+    expect(line.queues.map((q) => q.queue)).toEqual(['default', 'lab']) // empty queues left out
+  })
+
+  it('alerts in red, with since when, short job names, the lab share and whether the owners were told', () => {
+    const [line] = watchLines(failing({ state: 'alert', sampled: true, notified_at: '2026-12-13T09:51:00Z' }))
+    expect(line).toMatchObject({ kind: 'rate', tone: 'danger', state: 'alert', count: 40, since: '2026-12-13T09:50:00Z', notifiedAt: '2026-12-13T09:51:00Z', sampled: true })
+    if (line?.kind !== 'rate') throw new Error('rate line expected')
+    expect(line.jobs.map((j) => [j.short, j.count, j.lab])).toEqual([['SendReply', 25, 0], ['RunScenario', 9, 9], ['unknown', 6, 0]])
+    expect(line.jobs[0]!.job).toBe('Modules\\Inbox\\Application\\Jobs\\SendReply') // the full name, for the tooltip
+    expect(line.queues.find((q) => q.queue === 'lab')?.lab).toBe(true)
+  })
+
+  it('says first that the watch stopped, then what it last saw', () => {
+    expect(watchLines({ ...quiet, stale: true })).toEqual([{ kind: 'stale', tone: 'danger', checkedAt: '2026-12-13T10:00:00Z' }])
+    expect(watchLines(failing({ state: 'alert', stale: true })).map((l) => l.kind)).toEqual(['stale', 'rate'])
+  })
+
+  it('alerts when too many failed jobs are kept, with or without an estimate', () => {
+    expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: 4_800_000, total_bytes: 9e9 })).toEqual([{ kind: 'total', tone: 'danger', estimate: 4_800_000, bytes: 9e9 }])
+    expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: null })[0]).toMatchObject({ kind: 'total', estimate: null })
+    expect(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => l.kind)).toEqual(['stale', 'rate', 'total'])
+  })
+
+  it('never uses lime', () => {
+    const tones = watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => ('tone' in l ? l.tone : null))
+    expect(tones.every((tone) => tone === 'danger' || tone === 'warning')).toBe(true)
+  })
+
+  it('shortens job classes and formats counts in the UI language', () => {
+    expect(shortJob('Modules\\Inbox\\Jobs\\SendReply')).toBe('SendReply')
+    expect(shortJob('unknown')).toBe('unknown')
+    expect(shortJob('')).toBe('')
+    expect(formatCount(4_800_000, 'en')).toBe('4,800,000')
+    expect(formatCount(1000, 'ar')).toBe('١٬٠٠٠')
+  })
+
+  it('marks the 24-hour counts as lower bounds once they reach the cap', () => {
+    expect(failed24hCapped([{ failed: 60_000 }, { failed: 40_000 }])).toBe(false)
+    expect(failed24hCapped([{ failed: 60_000 }, { failed: 40_001 }])).toBe(true)
   })
 })
 

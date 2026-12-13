@@ -2170,7 +2170,7 @@ export interface paths {
         };
         /**
          * System health
-         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo. #425.
+         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch's last reading. #425.
          */
         get: operations["adminHealth"];
         put?: never;
@@ -4084,7 +4084,7 @@ export interface components {
                 reserved: number | null;
                 /** Format: date-time */
                 oldest_pending_at: string | null;
-                /** @description Failed jobs kept for this queue */
+                /** @description Failed in the last 24 hours, counted up to 100,000 (the total kept is failed_jobs_watch.total_estimate) */
                 failed: number;
             }[];
             /** @description The last run of each scheduled task the scheduler has run since #425 */
@@ -4161,6 +4161,8 @@ export interface components {
                 nodes: number;
                 clients: number;
             } | null;
+            /** @description The failed-jobs watch's last reading (platform:watch, every minute); null before its first run */
+            failed_jobs_watch: components["schemas"]["AdminFailedJobsWatch"] | null;
         };
         /** @description A failed job: never its serialized data (#425). */
         AdminFailedJob: {
@@ -4613,6 +4615,57 @@ export interface components {
                 } | null;
                 tickets: number;
             };
+        };
+        /** @description Failed queue jobs, as the watch last saw them: counts, queue names and job class names only, never a payload or an error text. */
+        AdminFailedJobsWatch: {
+            /**
+             * @description Failures in the last 5 minutes: some = warn, 25 or more = alert (an open alert closes under 10)
+             * @enum {string}
+             */
+            state: "ok" | "warn" | "alert";
+            /**
+             * Format: date-time
+             * @description When the state last changed
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When the watch last ran
+             */
+            checked_at: string;
+            /** @description The watch has not run for 3 minutes: the scheduler or the watch stopped */
+            stale: boolean;
+            /**
+             * Format: date-time
+             * @description When staff were last told about the open alert (email, alert URL)
+             */
+            notified_at: string | null;
+            failed_last_5m: number;
+            by_queue: {
+                queue: string;
+                count: number;
+                /** @description The System Lab's own queue */
+                lab: boolean;
+            }[];
+            /** @description The jobs that failed most among the newest 1,000 failures of the window */
+            top_jobs: {
+                /** @description The job's class, or unknown */
+                job: string;
+                count: number;
+                /** @description How many of them came from the System Lab (its queue or a sandbox workspace) */
+                lab: number;
+            }[];
+            /** @description The window held more than 1,000 failures: top_jobs counts the newest 1,000 */
+            sampled: boolean;
+            /**
+             * @description Rows kept: 100,000 or more = alert (closes under 80,000)
+             * @enum {string}
+             */
+            total_state: "ok" | "alert";
+            /** @description Rows kept, from Postgres' statistics; null until the table is analysed */
+            total_estimate: number | null;
+            /** @description The table on disk, with its indexes */
+            total_bytes: number;
         };
     };
     responses: {
