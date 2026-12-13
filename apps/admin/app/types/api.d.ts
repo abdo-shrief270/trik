@@ -1801,6 +1801,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/workspaces/{workspace}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace's limits
+         * @description Every limit of the workspace scope (`max_open_invitations`, `broadcast_daily_cap`): the effective value, the config default and ceiling, and the override if one is set (who set it, why, when). Requires `platform.workspaces.view`. #424.
+         */
+        get: operations["adminWorkspaceLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/limits/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Override one of a workspace's limits
+         * @description An override of one limit for this workspace over config `trik.limits.*`: an integer from 0 to 1,000,000 (0 turns the thing off), or `null` to go back to the default. Takes effect at once (the cache is cleared). Lowering is always allowed; a value above the config ceiling also needs `platform.limits.above_ceiling` (the owner), else 403 `limit-above-ceiling`. Lowering below what the account already uses removes nothing. Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `limit.changed` (key, before, after, the override before and after, the ceiling, whether it is above it). The seller is not emailed. Returns the workspace's limits. #424.
+         */
+        put: operations["adminWorkspaceLimit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organizations/{organization}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An organization's limits
+         * @description Every limit of the organization scope (`max_workspaces_per_organization`): the effective value, the config default and ceiling, and the override if one is set (who set it, why, when). Requires `platform.workspaces.view`. #424.
+         */
+        get: operations["adminOrganizationLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organizations/{organization}/limits/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Override one of an organization's limits
+         * @description An override of one limit for this organization over config `trik.limits.*`: an integer from 0 to 1,000,000 (0 turns the thing off), or `null` to go back to the default. Takes effect at once (the cache is cleared). Lowering is always allowed; a value above the config ceiling also needs `platform.limits.above_ceiling` (the owner), else 403 `limit-above-ceiling`. Lowering below what the account already uses removes nothing. Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `limit.changed` (key, before, after, the override before and after, the ceiling, whether it is above it). The seller is not emailed. Returns the organization's limits. #424.
+         */
+        put: operations["adminOrganizationLimit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users": {
         parameters: {
             query?: never;
@@ -3716,6 +3796,30 @@ export interface components {
             default: boolean;
             reason?: string | null;
             updated_at?: string | null;
+        };
+        /** @description One per-account limit (#424): config `trik.limits.<key>` with an optional override set in Trik HQ. */
+        AdminLimit: {
+            /** @enum {string} */
+            key: "max_workspaces_per_organization" | "max_open_invitations" | "broadcast_daily_cap";
+            /** @enum {string} */
+            scope: "workspace" | "organization";
+            /** @description The effective limit: the override if set, else the default. 0 means off. */
+            value: number;
+            /** @description What the config alone says. */
+            default: number;
+            /** @description The highest value staff can set without `platform.limits.above_ceiling`. */
+            ceiling: number;
+            /** @enum {string} */
+            source: "override" | "default";
+            /** @description Who set the override (null without one). Both fields are null once that staff account is deleted. */
+            overridden_by: {
+                /** Format: uuid */
+                id: string | null;
+                email: string | null;
+            } | null;
+            reason: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
         };
         AdminWorkspaceRow: {
             /** Format: uuid */
@@ -8828,6 +8932,202 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminWorkspaceLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's limits: every key of the workspace scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLimit"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminWorkspaceLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+                /** @description A key of the workspace scope (`max_open_invitations`, `broadcast_daily_cap`). An unknown key, or a key of the other scope, is 404 `unknown-limit-key`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The new limit; `null` clears the override. */
+                    value: number | null;
+                    /** @description Kept with the override and in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The workspace's limits: every key of the workspace scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLimit"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission, or `limit-above-ceiling`: a value above the config ceiling needs `platform.limits.above_ceiling`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. `unknown-limit-key`: not a limit of this scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminOrganizationLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization's limits: every key of the organization scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLimit"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminOrganizationLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+                /** @description A key of the organization scope (`max_workspaces_per_organization`). An unknown key, or a key of the other scope, is 404 `unknown-limit-key`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The new limit; `null` clears the override. */
+                    value: number | null;
+                    /** @description Kept with the override and in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The organization's limits: every key of the organization scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminLimit"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`: every control action needs a fresh authenticator code. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing the permission, or `limit-above-ceiling`: a value above the config ceiling needs `platform.limits.above_ceiling`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. `unknown-limit-key`: not a limit of this scope. */
             404: {
                 headers: {
                     [name: string]: unknown;
