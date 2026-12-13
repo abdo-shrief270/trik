@@ -31,8 +31,9 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
 - **Contract changes regenerate the types of every client in the same PR** (`pnpm api:types` in `apps/web` and
   `apps/admin`): CI's "API types match the contract" fails otherwise. If a client app belongs to another subtask on
   the same branch, say in the hand-off that this check stays red until it lands.
-- OpenAPI validation: `openapi-spec-validator` if installed; otherwise Redocly from `apps/web`
-  (`pnpm --dir apps/web exec redocly lint ../../packages/contracts/openapi/trik.v1.yaml`). Don't install tools with pip.
+- OpenAPI validation: `openapi-spec-validator` if installed, otherwise `npx --yes @redocly/cli lint
+  packages/contracts/openapi/trik.v1.yaml` (neither ships with the apps); CI's OpenApiCoverageTest and type generation
+  check it too.
 - No new endpoint → no new probe (say so). The Octane probe needs Swoole: when it isn't installed locally, say so in the
   PR; CI runs it.
 - Running in parallel with other implementers: use your own test database (`DB_DATABASE=trik_test_<short-branch>`,
@@ -46,6 +47,8 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
   staff sessions expire after about an hour of `travel()`; `Catalog` has no `statement()` (use
   `Catalog::connection()->statement()`).
 - `pnpm api:types` runs `pnpm install` (and `nuxt prepare`) first: it changes `node_modules` in the worktree you run it in.
+- One test database per concurrent Pest run, your own targeted runs included while a full run is going.
+- Don't rely on `Cache::flush()` / FLUSHDB in tests: CI's Redis pair uses production's ACL (FLUSHDB only on the cache).
 - Sharing a branch with another agent: `git ls-remote origin <branch>` first; rebase onto `origin/<branch>`, never onto
   `origin/main` (merge main into the branch instead when needed).
 - Parallel agents on one machine: give PHPStan its own cache (`--configuration` with a neon that sets `tmpDir` to a
