@@ -60,7 +60,7 @@ Risks / notes for the next stage: <list>
 If ClickUp is unavailable, return the whole plan as text (subtasks, criteria, stages, agents) with the hand-off.
 
 If ClickUp is unavailable (no task given, or the daily API limit is reached), don't retry: your final message is
-the hand-off (the orchestrator posts it later). Use ClickUp sparingly (read the task once, one comment, one tag): the
+the hand-off (the orchestrator posts it later), listing the subtasks you finished instead of ticking them. Use ClickUp sparingly (read the task once, one comment, one tag): the
 workspace has a daily limit on connector calls.
 
 You can't spawn other agents: if the work needs another role, say so in the hand-off. Stop and ask before anything
