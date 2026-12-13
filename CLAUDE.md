@@ -113,7 +113,7 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Writes that send or create take `idempotency:required`.
   - **Change `trik.v1.yaml` first.** `OpenApiCoverageTest` fails if a route or its `can:` permission is missing.
     Edit the YAML with a PyYAML load/dump script (no-alias dumper, keep the first comment line), then validate
-    with `openapi-spec-validator` (or Redocly from `apps/web`). Regenerate the client types (`pnpm api:types` in
+    with `openapi-spec-validator` (or Redocly from `apps/web`); dump with `width=float("inf")` so the round trip is byte-identical. Regenerate the client types (`pnpm api:types` in
     `apps/web` and `apps/admin`) in the same PR: CI compares them with the contract.
 - **Permissions:**
   - Each module declares `permissions()`; routes use `can:<module>.<thing>.<action>`.
@@ -139,6 +139,11 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
 - **Generated columns** (e.g. `orders_orders.stage`) are stale on a saved model: compute in PHP with the same rule
   (`BoardStage::of`) and keep a test that both agree.
 - **Mail and other slow I/O never run inside a request:** notifications are queued (`afterCommit`).
+- **Operational alerts never use the queue:** `platform:watch` sends them synchronously from the scheduler, and
+  `PLATFORM_ALERT_URL` is an external dead man's switch (the one exception to "notifications are queued").
+- `failed_jobs` (on the catalog) can hold millions of rows: never `count(*)` or scan it without a `failed_at` bound, and
+  never cast its payload to `jsonb`/`json` (a serialized private property is `\u0000`, which Postgres refuses; read
+  fields from the text, `FailedJobs::JOB_SQL`).
 - `migrate:fresh` does not drop functions: use `create or replace function` in migrations.
 - Laravel test client keeps the first authenticated user: call `app('auth')->forgetGuards()` before switching
   users (`inboxAs()` in `tests/Helpers.php` does this). Shared test helpers live in `tests/Helpers.php`.
@@ -228,7 +233,7 @@ default to `none`: turn them on per pilot workspace.
 **Still open:**
 - support sessions and impersonation (A4), after a penetration test;
 - the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);
-- limit overrides (#424);
+- per-account limit overrides, the last part of HQ account actions (#424; the other actions are built);
 - the legal review of privacy and terms 1.1 (#430).
 
 **Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ

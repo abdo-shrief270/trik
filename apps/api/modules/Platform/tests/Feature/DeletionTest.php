@@ -58,7 +58,7 @@ describe('deleting a workspace (#427)', function (): void {
         Artisan::call('platform:run-deletions');
         expect(Catalog::table('workspaces')->where('id', $ws)->exists())->toBeTrue();
 
-        expect(Catalog::table('platform_audit_events')->where('target_id', $id)->orderBy('at')->pluck('action')->all())
+        expect(Catalog::table('platform_audit_events')->where('target_id', $id)->orderBy('at')->orderBy('id')->pluck('action')->all())
             ->toBe(['workspace.deletion_requested', 'workspace.deletion_approved']);
         expect(paAs($this->admin)->getJson('/v1/admin/deletions?status=open')->assertOk()->json('data.0.id'))->toBe($id);
     });

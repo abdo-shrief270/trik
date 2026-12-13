@@ -114,6 +114,41 @@ describe('system health (#425)', function (): void {
             ->toBe(['store deleted', 'Meta outage over']);
     });
 
+    it('filters failed jobs by part of the class: the last 14 days, the class only, payloads Postgres can\'t parse as JSON', function (): void {
+        $shopify = failedJob('Modules\\Commerce\\Application\\Jobs\\RefreshShopifyOrder');
+        failedJob('Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage');
+        // a seller-typed string in the job's data that names the class: strpos() lets it through, the class check doesn't
+        $uuid = (string) Str::uuid();
+        Catalog::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'redis', 'queue' => 'default', 'exception' => 'x', 'failed_at' => now(),
+            'payload' => json_encode(['uuid' => $uuid, 'displayName' => 'App\\Jobs\\Other', 'data' => ['command' => 'O:8:"stdClass":1:{s:4:"'."\0*\0".'to";s:20:"RefreshShopifyOrder";}']])]);
+        $old = failedJob('Modules\\Commerce\\Application\\Jobs\\RefreshShopifyOrder');
+        Catalog::table('failed_jobs')->where('uuid', $old)->update(['failed_at' => now()->subDays(15)]);
+        $ids = fn (string $q): array => paAs($this->engineer)->getJson('/v1/admin/failed-jobs?'.$q)->assertOk()->json('data.*.id');
+
+        expect($ids('job=Shopify'))->toBe([$shopify])
+            ->and($ids('job='.urlencode('Commerce\\Application\\Jobs\\Refresh')))->toBe([$shopify]) // backslashes as typed
+            ->and($ids('job=shopify'))->toBe([]) // case-sensitive (the cheap prefilter is)
+            ->and($ids('job=50%25'))->toBe([])
+            ->and($ids('queue=default'))->toHaveCount(4); // no time bound without ?job=
+    });
+
+    it('gives up on a slow filter with a 503 problem instead of holding the worker', function (): void {
+        // 40 payloads of 1 MB each (TOASTed): reading them takes longer than the 1 ms allowed here
+        $big = str_repeat('a seller typed this ', 50_000);
+        for ($i = 0; $i < 40; $i++) {
+            $uuid = (string) Str::uuid();
+            Catalog::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'redis', 'queue' => 'default', 'exception' => 'x', 'failed_at' => now(),
+                'payload' => json_encode(['uuid' => $uuid, 'displayName' => 'App\\Jobs\\Big'.$i, 'data' => ['command' => $big]])]);
+        }
+        config(['trik.platform.failed_jobs_filter_timeout_ms' => 1]);
+
+        paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=NoSuchJob')->assertStatus(503)
+            ->assertJsonPath('code', 'failed-jobs-filter-timeout');
+
+        config(['trik.platform.failed_jobs_filter_timeout_ms' => 5000]);
+        expect(paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=Big1')->assertOk()->json('data'))->toHaveCount(11); // Big1, Big10…Big19
+    });
+
     it('replays a workspace\'s parked webhooks only, inside the workspace, and wakes the drain', function (): void {
         Queue::fake();
         $parked = parkedDelivery($this->seller['workspace'], $this->number->id);

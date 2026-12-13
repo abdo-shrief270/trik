@@ -32,10 +32,10 @@ const tone = (status: string) => (status === 'failed' ? 'danger' : status === 'r
           <tbody class="divide-y divide-line">
             <tr v-for="(s, i) in n.sends" :key="i">
               <td class="py-1.5 text-muted">{{ ago(s.at) }}</td>
-              <td class="font-mono text-xs" dir="ltr">{{ s.recipient }}</td>
+              <td class="font-mono text-xs"><span dir="ltr">{{ s.recipient }}</span></td>
               <td>{{ s.template ? `${s.type} · ${s.template}` : s.type }}</td>
               <td><UiBadge :tone="tone(s.status)">{{ s.status }}</UiBadge></td>
-              <td class="font-mono text-xs" dir="ltr">{{ s.error_code ?? '' }}<span v-if="(s.attempts ?? 0) > 1" class="text-muted"> ×{{ s.attempts }}</span></td>
+              <td class="font-mono text-xs"><span dir="ltr">{{ s.error_code ?? '' }}<span v-if="(s.attempts ?? 0) > 1" class="text-muted"> ×{{ s.attempts }}</span></span></td>
             </tr>
           </tbody>
         </table>
@@ -63,7 +63,7 @@ const tone = (status: string) => (status === 'failed' ? 'danger' : status === 'r
             <tr v-for="(r, i) in data.confirmation_problems" :key="i">
               <td class="py-1.5 text-muted">{{ ago(r.at) }}</td>
               <td><UiBadge :tone="r.status === 'failed' ? 'danger' : 'warning'">{{ r.status }}</UiBadge></td>
-              <td class="font-mono text-xs" dir="ltr">{{ r.outcome }}</td>
+              <td class="font-mono text-xs"><span dir="ltr">{{ r.outcome }}</span></td>
               <td class="text-xs text-muted">{{ t('diagnostics.runCounts', { m: r.messages_sent, r: r.reminders_sent }) }}</td>
             </tr>
           </tbody>

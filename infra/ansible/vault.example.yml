@@ -26,6 +26,9 @@ backup_s3_key_secret: ""
 # A dead man's switch (e.g. a healthchecks.io check, period 5 min, grace 15 min): pinged by every good check,
 # /fail on a bad one. Empty = problems only reach syslog (journalctl -t trik-backup).
 backup_alert_url: ""
+# The app's own dead man's switch (platform:watch, every minute): another healthchecks.io check, period 1 min, grace
+# 10 min. Pinged after each good run, /fail while an alert is open (failed jobs piling up). Empty = email only.
+platform_alert_url: ""
 
 # Laravel
 app_key: ""                     # php artisan key:generate --show
