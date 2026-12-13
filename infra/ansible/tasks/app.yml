@@ -60,6 +60,8 @@
     owner: "{{ deploy_user }}"
     group: "{{ deploy_user }}"
     mode: "0600"
+  # it holds APP_KEY and every other secret: never print it, even with --diff
+  diff: false
 
 - name: Cloudflare origin certificate
   ansible.builtin.copy:

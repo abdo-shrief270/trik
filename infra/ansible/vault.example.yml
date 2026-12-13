@@ -28,7 +28,11 @@ backup_s3_key_secret: ""
 backup_alert_url: ""
 
 # Laravel
-app_key: ""                     # php artisan key:generate --show
+app_key: ""                     # php artisan key:generate --show (one key per environment, never shared)
+# Only while rotating APP_KEY (docs/runbooks/app-key-rotation.md): the old keys, newest first. Laravel still decrypts
+# with them and still accepts links signed with them. Empty the list when the rotation is finished.
+app_previous_keys: []
+#  - "base64:…the key app_key had before…"
 meta_app_secret: ""
 meta_webhook_verify_token: ""
 
@@ -44,6 +48,11 @@ mail_from_address: no-reply@trik.chat
 shopify_client_id: ""
 shopify_client_secret: ""
 shopify_previous_client_secret: ""
+
+# System Lab (ADR 0014): the secrets that sign synthetic webhooks for lab shops and lab numbers. Set them before rotating
+# APP_KEY (otherwise they are derived from it and change with it). Generate with the openssl line at the top.
+shopify_lab_secret: ""
+lab_webhook_secret: ""
 
 # Cloudflare Origin Certificate for trik.chat and *.trik.chat (Cloudflare → SSL/TLS → Origin Server).
 origin_cert_pem: |
