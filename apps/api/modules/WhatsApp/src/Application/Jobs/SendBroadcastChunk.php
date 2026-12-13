@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Jobs;
 
+use App\Support\Encryption\UnreadableSecret;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -48,6 +50,13 @@ final class SendBroadcastChunk implements ShouldQueue
         return now()->addHours(12);
     }
 
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        // credentials no key can read (#362) don't get better with retries: fail now, once
+        return [new FailOnException([UnreadableSecret::class])];
+    }
+
     public function handle(ProviderRegistry $providers): void
     {
         $lock = Cache::lock('whatsapp-broadcast-chunk:'.md5(implode(',', $this->sendIds)), 300);
@@ -73,7 +82,17 @@ final class SendBroadcastChunk implements ShouldQueue
             return;
         }
 
-        $adapter = $providers->for($number->toConnected());
+        try {
+            $adapter = $providers->for($number->toConnected());
+        } catch (UnreadableSecret $e) {
+            // nothing in this chunk can be sent: say why on each send, then fail the job once (middleware)
+            BroadcastSend::query()->whereIn('id', $this->sendIds)->where('status', MessageStatus::Queued)->update([
+                'status' => MessageStatus::Failed->value, 'failed_at' => now(),
+                'error' => json_encode(['message' => 'The number\'s credentials can no longer be read: connect it again.', 'retryable' => false, 'http_status' => null, 'code' => 'credentials-unreadable']),
+            ]);
+
+            throw $e;
+        }
         $limit = max(1, (int) config('whatsapp.default_messages_per_second', 80));
         $key = 'whatsapp-mps:'.$number->id;
 

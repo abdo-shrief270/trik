@@ -265,7 +265,9 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
   - the Shopify client refuses `trik-lab-*` shops;
   - the EasyOrders client answers lab stores' order fetch from what the Lab sent, and refuses anything else;
   - Shopify's lab secret (`SHOPIFY_LAB_SECRET`, or derived from `APP_KEY`) is accepted only for lab shops of sandbox
-    workspaces.
+    workspaces. Set it in production: derived, it changes with an APP_KEY rotation (while the old key is in
+    `APP_PREVIOUS_KEYS`, the one derived from it is still accepted). Lab numbers' webhook secrets are random, stored
+    encrypted in their credentials, and re-encrypted by `trik:keys:reencrypt` like any number's.
 - **Scenarios** (`LabScenario`):
   - WhatsApp messages and statuses, in the Cloud API envelope (Meta, 360dialog, most BSPs);
   - Shopify orders created, updated or cancelled, and a privacy request;

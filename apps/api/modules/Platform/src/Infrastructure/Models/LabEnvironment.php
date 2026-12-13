@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Infrastructure\Models;
 
+use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,7 @@ use Illuminate\Support\Carbon;
  */
 final class LabEnvironment extends Model
 {
+    use EncryptedAtRest;
     use HasUuids;
     use OnCatalog;
 

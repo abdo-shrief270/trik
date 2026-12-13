@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Infrastructure\Models;
 
+use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +36,7 @@ use Modules\Commerce\Domain\StoreStatus;
 final class Store extends Model
 {
     use BelongsToWorkspace;
+    use EncryptedAtRest;
     use HasUuids;
 
     protected $table = 'commerce_stores';
@@ -101,5 +103,11 @@ final class Store extends Model
     public function grantedScopes(): array
     {
         return array_values(array_filter(array_map('trim', explode(',', $this->scopes))));
+    }
+
+    /** EasyOrders' `secret` header for a hand-made webhook, when known. UnreadableSecret when no key reads it (#362). */
+    public function webhookSecret(): ?string
+    {
+        return $this->webhook_secret;
     }
 }

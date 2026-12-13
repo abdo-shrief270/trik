@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application\Jobs;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\FailOnException;
 use Modules\Commerce\Application\ImportStoreOrder;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyOrderMapper;
@@ -46,6 +48,13 @@ final class RefreshShopifyOrder implements ShouldBeUnique, ShouldQueue
     public function uniqueId(): string
     {
         return "commerce-refresh:{$this->storeId}:{$this->orderId}";
+    }
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        // credentials no key can read (#362) don't get better with retries: fail now, once
+        return [new FailOnException([UnreadableSecret::class])];
     }
 
     public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyOrderMapper $mapper, ImportStoreOrder $import): void
