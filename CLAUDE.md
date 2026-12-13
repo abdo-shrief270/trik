@@ -230,6 +230,12 @@ default to `none`: turn them on per pilot workspace.
 `services/status-worker` (a Cloudflare Worker on status.trikhq.cloud). The Worker deploys once
 `STATUS_WORKER_ENABLED`, `STATUS_D1_ID` and the `status` environment secrets are set (see its README).
 
+**Failed jobs alert (#500) and Admin CI (#501):** `platform:watch` runs every minute and keeps `platform_alerts`; it
+emails owner staff and pings a healthchecks.io URL (`platform_alert_url`); HQ Health shows the banner. Rate 25 in
+5 minutes, total 100,000 rows, a 1 hour hold. Runbook `docs/runbooks/failed-jobs-alert.md`. Before v1.5.0, clear
+`failed_jobs` (owner). `apps/admin` and `apps/web` must keep the same nuxt, vue, vue-router and vue-tsc (CI guard;
+Dependabot bumps both together).
+
 **Still open:**
 - support sessions and impersonation (A4), after a penetration test;
 - the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);

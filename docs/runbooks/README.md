@@ -6,6 +6,7 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 - [`edge-proxy.md`](edge-proxy.md): client IPs and trusted proxies behind Cloudflare
 - [`database-roles.md`](database-roles.md): the three PostgreSQL roles and where each is used
 - [`database-failover.md`](database-failover.md): Patroni, HAProxy and etcd; guarantees, failover drills, step 4 rollout
+- [`failed-jobs-alert.md`](failed-jobs-alert.md): the failed jobs alert in HQ and by email, the first 10 minutes, healthchecks.io
 
 Planned:
 - `meta-webhook-backlog.md`: inbound webhooks piling up in Redpanda
