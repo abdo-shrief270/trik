@@ -55,6 +55,8 @@ const failedCap = computed(() => num(FAILED_24H_CAP))
 
 // the failed-jobs watch (platform:watch): HQ reads its last stored reading, never measures
 const watch = computed(() => (health.value ? watchLines(health.value.failed_jobs_watch) : []))
+// the live region: a stable sentence per state, so a poll that only moves a count or a time announces nothing
+const announcement = computed(() => watchAnnouncement(watch.value).map((k) => t(`health.watch.say.${k}`)).join(' '))
 const tones = { warning: 'border-warning/20 bg-warning-bg text-warning', danger: 'border-danger/20 bg-danger-bg text-danger' } as const
 const failedCapped = computed(() => (health.value ? failed24hCapped(health.value.queues) : false))
 
@@ -84,6 +86,8 @@ function act(action: 'retry' | 'forget') {
       <UiButton class="ms-auto" size="sm" variant="secondary" @click="loadHealth">{{ t('health.refresh') }}</UiButton>
     </div>
     <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
+    <!-- present before the first reading, so the first state is announced too; the banners below are not live regions -->
+    <p role="status" class="sr-only" data-test="failed-jobs-announce">{{ announcement }}</p>
     <UiSpinner v-if="!health && !failed" class="mt-8" />
 
     <template v-if="health">
@@ -92,7 +96,7 @@ function act(action: 'retry' | 'forget') {
         <template v-for="(line, i) in watch" :key="i">
           <p v-if="line.kind === 'never'" class="text-sm text-muted">{{ t('health.watch.never') }}</p>
           <p v-else-if="line.kind === 'ok'" class="text-sm text-muted">{{ t('health.watch.ok', { when: ago(line.checkedAt) }) }}</p>
-          <div v-else :role="line.tone === 'danger' ? 'alert' : 'status'" class="flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px]" :class="tones[line.tone]">
+          <div v-else class="flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px]" :class="tones[line.tone]">
             <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
             <div class="min-w-0 flex-1">
               <p v-if="line.kind === 'stale'" class="font-semibold">{{ t('health.watch.stale', { when: ago(line.checkedAt) }) }}</p>

@@ -84,11 +84,19 @@ export function navActive(path: string, to: string): boolean {
   return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
 }
 
+/**
+ * The Intl locale for the UI language. Arabic keeps Western digits (the brand book; `apps/web/app/utils/format.ts`):
+ * plain ar-EG would print Arabic-Indic digits (١٬٠٠٠). Every Intl formatter in HQ goes through this.
+ */
+export function intlLocale(locale: string): string {
+  return locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'
+}
+
 /** "12 min ago", "3 days ago", "in 2 hours", in the UI language. */
 export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
   const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), { numeric: 'auto' })
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
   }
@@ -114,9 +122,9 @@ export function timelineDetail(kind: string, d: Record<string, unknown>): string
   return parts.join(' · ')
 }
 
-/** "1,234" / "١٬٢٣٤": counts in the UI language, like the Overview page. */
+/** "1,234" in both languages (Western digits; Arabic grouping is the same comma), like the Overview page. */
 export function formatCount(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB').format(n)
+  return new Intl.NumberFormat(intlLocale(locale)).format(n)
 }
 
 /** A job class without its namespace ("Modules\Inbox\…\SendReply" → "SendReply"); "unknown" stays as it is. */
@@ -172,6 +180,16 @@ export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
   if (w.total_state === 'alert') lines.push({ kind: 'total', tone: 'danger', estimate: w.total_estimate, bytes: w.total_bytes })
   if (!lines.length) lines.push({ kind: 'ok', checkedAt: w.checked_at })
   return lines
+}
+
+/**
+ * What the page's live region says about the watch: one stable sentence per line that is not quiet, with no count and
+ * no time in it. The page polls every 30 seconds and its relative times tick every minute; screen readers announce
+ * a live region whenever its text changes, so the region must change only when the state does. Empty when all is
+ * quiet (or the watch has not run): nothing to announce.
+ */
+export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'total')[] {
+  return lines.flatMap((l) => (l.kind === 'stale' ? ['stale' as const] : l.kind === 'rate' ? [l.state] : l.kind === 'total' ? ['total' as const] : []))
 }
 
 /** queues[].failed counts the last 24 hours up to this many in all: past it, each count is a lower bound. */

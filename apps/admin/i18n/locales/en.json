@@ -453,7 +453,13 @@
       "notNotified": "Trik's owners haven't been alerted yet: the next check tries again.",
       "total": "About {n} failed jobs are kept ({size}).",
       "totalUnknown": "Too many failed jobs are kept ({size}).",
-      "totalHint": "Fix the cause first, then retry or forget them below."
+      "totalHint": "Fix the cause first, then retry or forget them below.",
+      "say": {
+        "stale": "The failed-jobs watch has stopped.",
+        "warn": "Some jobs are failing.",
+        "alert": "Failed-jobs alert: jobs are failing fast.",
+        "total": "Failed-jobs alert: too many failed jobs are kept."
+      }
     },
     "jobs": {
       "title": "Failed jobs",

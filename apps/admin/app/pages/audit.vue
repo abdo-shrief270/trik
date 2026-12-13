@@ -29,7 +29,7 @@ async function load(cursor?: string) {
 }
 onMounted(() => load())
 
-const fmt = (iso: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso))
+const fmt = (iso: string) => new Intl.DateTimeFormat(intlLocale(locale.value), { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso))
 </script>
 
 <template>

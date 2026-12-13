@@ -20,7 +20,7 @@ onMounted(async () => {
 const label = (kind: string) => (te(`timeline.kinds.${kind}`) ? t(`timeline.kinds.${kind}`) : kind)
 const tone = (kind: string) => timelineTone(kind)
 const detail = (e: Event) => timelineDetail(e.kind, e.detail as Record<string, unknown>)
-const when = (iso: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(iso))
+const when = (iso: string) => new Intl.DateTimeFormat(intlLocale(locale.value), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(iso))
 </script>
 
 <template>

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
-import { auditSummary, failed24hCapped, failureKind, formatCount, groupScenarios, hasPermission, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, watchLines } from '../../app/utils/admin'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { auditSummary, failed24hCapped, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -58,7 +60,8 @@ describe('accounts screens', () => {
     expect(relativeTime('2026-11-29T11:48:00Z', 'en', now)).toBe('12 minutes ago')
     expect(relativeTime('2026-11-26T12:00:00Z', 'en', now)).toBe('3 days ago')
     expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
-    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('٣')
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('3') // Western digits in Arabic too (brand book)
+    expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).not.toMatch(/[\u0660-\u0669]/)
   })
 })
 
@@ -129,6 +132,17 @@ describe('failed-jobs watch', () => {
     expect(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => l.kind)).toEqual(['stale', 'rate', 'total'])
   })
 
+  it('announces only the states, never a count or a time, so a poll that moves them stays silent', () => {
+    expect(watchAnnouncement(watchLines(null))).toEqual([])
+    expect(watchAnnouncement(watchLines(quiet))).toEqual([])
+    expect(watchAnnouncement(watchLines(failing({ state: 'warn', failed_last_5m: 3 })))).toEqual(['warn'])
+    const before = watchAnnouncement(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })))
+    const later = watchAnnouncement(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert', failed_last_5m: 900, checked_at: '2026-12-13T10:30:00Z', notified_at: '2026-12-13T10:01:00Z' })))
+    expect(before).toEqual(['stale', 'alert', 'total'])
+    expect(later).toEqual(before)
+    for (const key of before) expect([en.health.watch.say[key], ar.health.watch.say[key]].join(' ')).not.toMatch(/[\d\u0660-\u0669{]/)
+  })
+
   it('never uses lime', () => {
     const tones = watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => ('tone' in l ? l.tone : null))
     expect(tones.every((tone) => tone === 'danger' || tone === 'warning')).toBe(true)
@@ -139,7 +153,8 @@ describe('failed-jobs watch', () => {
     expect(shortJob('unknown')).toBe('unknown')
     expect(shortJob('')).toBe('')
     expect(formatCount(4_800_000, 'en')).toBe('4,800,000')
-    expect(formatCount(1000, 'ar')).toBe('١٬٠٠٠')
+    expect(formatCount(1000, 'ar')).toBe('1,000') // Western digits in Arabic too (brand book)
+    expect(formatCount(4_800_000, 'ar')).toBe('4,800,000')
   })
 
   it('marks the 24-hour counts as lower bounds once they reach the cap', () => {
@@ -165,5 +180,33 @@ describe('locale files', () => {
   it('has the same keys in both languages', () => {
     const keys = (l: unknown) => messages(l).map(([k]) => k).sort()
     expect(keys(ar)).toEqual(keys(en))
+  })
+})
+
+describe('Western digits (brand book)', () => {
+  const indic = /[\u0660-\u0669\u06F0-\u06F9]/ // Arabic-Indic and Eastern Arabic-Indic digits
+  const strings = (o: unknown, path = ''): [string, string][] =>
+    typeof o === 'string' ? [[path, o]] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => strings(v, path ? `${path}.${k}` : k)) : []
+
+  it('uses no Arabic-Indic digit in any Arabic string', () => {
+    expect(strings(ar).filter(([, s]) => indic.test(s)).map(([k]) => k)).toEqual([])
+  })
+
+  it('formats numbers, dates and relative times with Western digits in Arabic', () => {
+    const at = new Date('2026-12-13T09:05:00Z')
+    expect(intlLocale('ar')).toBe('ar-EG-u-nu-latn')
+    expect(new Intl.DateTimeFormat(intlLocale('ar'), { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Africa/Cairo' }).format(at)).not.toMatch(indic)
+    expect(new Intl.NumberFormat(intlLocale('ar')).format(1234567)).toBe('1,234,567')
+  })
+
+  // every Intl formatter in HQ goes through intlLocale(): a plain 'ar-EG' prints Arabic-Indic digits
+  function sources(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      return statSync(path).isDirectory() ? (name === 'types' ? [] : sources(path)) : /\.(vue|ts)$/.test(path) ? [path] : []
+    })
+  }
+  it.each(sources(join(__dirname, '../../app')))('%s names no Arabic locale without Western digits', (file) => {
+    expect(readFileSync(file, 'utf8').match(/['"`]ar-EG['"`]|Intl\.\w+\(\s*['"`]ar/g) ?? []).toEqual([])
   })
 })
