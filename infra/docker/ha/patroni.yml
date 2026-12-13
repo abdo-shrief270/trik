@@ -1,0 +1,72 @@
+# Patroni for Trik (ADR 0015). Node-specific values and secrets come from the environment:
+#   PATRONI_NAME, PATRONI_RESTAPI_CONNECT_ADDRESS, PATRONI_POSTGRESQL_CONNECT_ADDRESS, PATRONI_ETCD3_HOSTS,
+#   PATRONI_SUPERUSER_PASSWORD, PATRONI_REPLICATION_PASSWORD
+#
+# Why these settings (no stale read, no lost commit):
+# - synchronous_mode + synchronous_commit = remote_apply: a commit returns once the synchronous replica has applied it,
+#   so a read there sees every committed write, and failover only promotes that replica (nothing committed is lost).
+# - wal_sender_timeout = 6s: a replica cut off from the primary keeps holding commits for 6 s before the primary drops
+#   it. The read check (readcheck.py) takes it out of the read pool once it hasn't applied the primary's 1 s
+#   heartbeat for 4 s, and HAProxy checks every 0.5 s: it leaves the pool before the primary stops waiting for it.
+# - maximum_lag_on_syncnode stays unset: a slow synchronous replica slows commits instead of being dropped while it
+#   still serves reads.
+# - synchronous_mode_strict = false: with the only replica down, the primary keeps accepting writes (reads then go to
+#   the primary, as HAProxy finds no readable replica). Strict would stop all writes until the replica is back.
+scope: trik
+
+restapi:
+  listen: 0.0.0.0:8008
+
+etcd3:
+  hosts: etcd:2379
+
+bootstrap:
+  dcs:
+    # failover after a lost primary: at most ttl (Patroni's rule: loop_wait + 2 x retry_timeout <= ttl)
+    ttl: 15
+    loop_wait: 5
+    retry_timeout: 5
+    maximum_lag_on_failover: 0
+    synchronous_mode: true
+    synchronous_mode_strict: false
+    synchronous_node_count: 1
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        wal_log_hints: "on"
+        synchronous_commit: remote_apply
+        wal_sender_timeout: 6s
+        wal_receiver_status_interval: 1s
+        hot_standby_feedback: "on"
+        # replay on the replica never waits long for a conflicting read (commits wait for replay: remote_apply);
+        # the read is cancelled instead (rare: DDL during migrations)
+        max_standby_streaming_delay: 2s
+        max_standby_archive_delay: 2s
+        max_wal_senders: 10
+        max_replication_slots: 10
+        max_connections: 300
+        timezone: UTC
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+  post_bootstrap: /trik/post-bootstrap.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/patroni
+  pgpass: /tmp/pgpass
+  # a new or rebuilt replica copies the primary at once (the default waits for a spread checkpoint: minutes)
+  basebackup:
+    - checkpoint: fast
+  authentication:
+    superuser:
+      username: postgres
+    replication:
+      username: replicator
+  pg_hba:
+    - local all all trust
+    - host replication replicator all scram-sha-256
+    - host all all all scram-sha-256
