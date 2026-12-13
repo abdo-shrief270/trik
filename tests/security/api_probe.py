@@ -180,6 +180,13 @@ r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["w
 check("an agent can send a template after the 24-hour window", r.status_code == 202 and r.json()["data"]["type"] == "template", f"{r.status_code} {r.text[:120]}")
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "x", "language": "ar", "components": "'; drop table whatsapp_messages; --"}}, {"Idempotency-Key": str(uuid.uuid4())})
 check("template components must be a list", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for label, tpl in [
+    ("a template name with markup", {"name": "<img src=x onerror=alert(1)>", "language": "ar"}),
+    ("a template value with a new line", {"name": "order_followup", "language": "ar", "components": [{"type": "body", "parameters": [{"type": "text", "text": "a\nb"}]}]}),
+    ("a template component without a type", {"name": "order_followup", "language": "ar", "components": [{"parameters": []}]}),
+]:
+    r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": tpl}, {"Idempotency-Key": str(uuid.uuid4())})
+    check(f"{label} is refused (422)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/inbox/conversations?cursor=eyJsYXN0X21lc3NhZ2VfYXQiOiInIG9yIDE9MSAtLSIsImlkIjoieCIsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0", A["token"], A["ws"])
 check("crafted inbox cursor answers 400", r.status_code == 400, r.status_code)
 

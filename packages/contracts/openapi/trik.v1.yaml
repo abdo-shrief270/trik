@@ -8165,6 +8165,8 @@ components:
           properties:
             name:
               type: string
+              pattern: ^[a-z0-9_]{1,512}$
+              description: 'The template''s name on the number: lowercase letters, digits and underscores.'
             language:
               type: string
             components:
@@ -8192,8 +8194,16 @@ components:
                           description: text, payload, currency, date_time, image…
                         text:
                           type: string
+                          maxLength: 32768
+                          description: 'No control characters (new lines, tabs) and at most 4 spaces in a row: WhatsApp rejects those.'
                         payload:
                           type: string
+                      required:
+                      - type
+                    maxItems: 100
+                required:
+                - type
+              maxItems: 20
           description: An approved template. Required once the 24-hour window has closed.
         body:
           type: string

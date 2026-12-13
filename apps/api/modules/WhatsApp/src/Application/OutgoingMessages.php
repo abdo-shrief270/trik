@@ -13,6 +13,12 @@ use Modules\WhatsApp\Domain\Messages\TextMessage;
 /** The request shape of an outgoing message, shared by every endpoint that sends one. */
 final class OutgoingMessages
 {
+    /**
+     * Template values as WhatsApp accepts them: no control characters (new lines, tabs) and never more than 4 spaces
+     * in a row (Meta rejects those with 132018, after we have queued the message), within the body's 32,768 characters.
+     */
+    public const TEMPLATE_TEXT = '/[\x00-\x1F\x7F]| {5,}/';
+
     /** @return array<string, list<string>> */
     public static function rules(): array
     {
@@ -21,9 +27,16 @@ final class OutgoingMessages
             'reply_to' => ['nullable', 'string', 'max:128'],
             'text' => ['required_if:type,text', 'string', 'max:4096'],
             'template' => ['required_if:type,template', 'array'],
-            'template.name' => ['required_if:type,template', 'string', 'max:512'],
+            // Meta's template names: lowercase letters, digits and underscores (as TemplateController::store asks)
+            'template.name' => ['required_if:type,template', 'string', 'regex:/^[a-z0-9_]{1,512}$/'],
             'template.language' => ['required_if:type,template', 'string', 'max:16'],
-            'template.components' => ['sometimes', 'array'],
+            // `list` and `required_array_keys`, not `array`: with nested rules, `array` would drop every key not named
+            // here from the validated data (type, sub_type, index, payload…), and those go to WhatsApp as they are
+            'template.components' => ['sometimes', 'list', 'max:20'],
+            'template.components.*' => ['required_array_keys:type'],
+            'template.components.*.parameters' => ['sometimes', 'list', 'max:100'],
+            'template.components.*.parameters.*' => ['required_array_keys:type'],
+            'template.components.*.parameters.*.text' => ['sometimes', 'string', 'max:32768', 'not_regex:'.self::TEMPLATE_TEXT],
             'buttons' => ['required_if:type,buttons', 'array'],
             'body' => ['required_if:type,buttons', 'string', 'max:1024'],
             'media' => ['required_if:type,media', 'array'],

@@ -2939,17 +2939,19 @@ export interface components {
             text?: string;
             /** @description An approved template. Required once the 24-hour window has closed. */
             template?: {
+                /** @description The template's name on the number: lowercase letters, digits and underscores. */
                 name?: string;
                 language?: string;
                 /** @description The template's values in the Cloud API shape, e.g. [{type: body, parameters: [{type: text, text: Mona}]}]. */
                 components?: ({
                     /** @description body, header or button */
-                    type?: string;
+                    type: string;
                     sub_type?: string;
                     index?: string;
                     parameters?: ({
                         /** @description text, payload, currency, date_time, image… */
-                        type?: string;
+                        type: string;
+                        /** @description No control characters (new lines, tabs) and at most 4 spaces in a row: WhatsApp rejects those. */
                         text?: string;
                         payload?: string;
                     } & {

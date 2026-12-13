@@ -110,3 +110,41 @@ it('refuses a template without a name or language', function (): void {
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['template.name', 'template.language']);
 });
+
+it('refuses template values WhatsApp would reject, before anything is queued', function (array $template, string $field): void {
+    inboxAs([...$this->headers, 'Idempotency-Key' => 'bad-'.md5((string) json_encode($template))])
+        ->postJson("/v1/inbox/conversations/{$this->conversation['id']}/messages", ['type' => 'template', 'template' => $template])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$field]);
+
+    inWs($this->ws, fn () => expect(Message::query()->where('direction', 'out')->count())->toBe(0));
+})->with([
+    'a name with markup' => [['name' => '<img src=x onerror=alert(1)>', 'language' => 'ar'], 'template.name'],
+    'a name with capitals' => [['name' => 'Order_Confirmation', 'language' => 'ar'], 'template.name'],
+    'a new line in a value' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => "Mona\nStreet 9"]]]]], 'template.components.0.parameters.0.text'],
+    'a tab in a value' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => "a\tb"]]]]], 'template.components.0.parameters.0.text'],
+    'five spaces in a row' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => 'a     b']]]]], 'template.components.0.parameters.0.text'],
+    'a control character' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => "a\u{0000}b"]]]]], 'template.components.0.parameters.0.text'],
+    'a value too long' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => str_repeat('a', 32769)]]]]], 'template.components.0.parameters.0.text'],
+    'a value that is not text' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => ['x']]]]]], 'template.components.0.parameters.0.text'],
+    'a component that is not an object' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => ['body']], 'template.components.0'],
+    'a component without a type' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => [['parameters' => []]]], 'template.components.0'],
+    'components as an object' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => ['body' => ['type' => 'body']]], 'template.components'],
+    'too many components' => [['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => array_fill(0, 21, ['type' => 'button'])], 'template.components'],
+]);
+
+it('passes every Cloud API component field through to WhatsApp untouched', function (): void {
+    $components = [
+        ['type' => 'header', 'parameters' => [['type' => 'image', 'image' => ['link' => 'https://example.com/a.jpg']]]],
+        ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => 'Mona    Ali'], ['type' => 'currency', 'currency' => ['fallback_value' => '950 EGP', 'code' => 'EGP', 'amount_1000' => 950000]]]],
+        ['type' => 'button', 'sub_type' => 'quick_reply', 'index' => '0', 'parameters' => [['type' => 'payload', 'payload' => 'confirm']]],
+    ];
+
+    $content = inboxAs([...$this->headers, 'Idempotency-Key' => 'all-fields'])
+        ->postJson("/v1/inbox/conversations/{$this->conversation['id']}/messages", [
+            'type' => 'template',
+            'template' => ['name' => 'order_confirmation_ar', 'language' => 'ar', 'components' => $components],
+        ])->assertStatus(202)->json('data.content.template');
+
+    expect($content['components'])->toEqual($components)->and($content['language'])->toEqual(['code' => 'ar']);
+});
