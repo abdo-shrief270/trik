@@ -32,6 +32,15 @@ it('answers auth, permission and not-found errors in the same shape', function (
     $this->getJson('/v1/nothing-here')->assertNotFound()->assertJsonPath('code', 'not-found');
 });
 
+it('answers 401, not 500, when a browser or script asks without Accept: application/json', function (): void {
+    // There is no "login" route: the guest redirect must not look one up (it used to throw, which became a 500).
+    $this->get('/v1/auth/me', ['Accept' => 'text/html'])
+        ->assertUnauthorized()
+        ->assertHeader('Content-Type', 'application/problem+json')
+        ->assertJsonPath('code', 'unauthenticated');
+    $this->get('/v1/auth/me', ['Accept' => '*/*'])->assertUnauthorized();
+});
+
 it('hides internal error details outside debug mode', function (): void {
     config(['app.debug' => false]);
     Route::get('/v1/_boom', fn () => throw new RuntimeException('secret stack detail'));

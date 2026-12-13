@@ -113,7 +113,7 @@ const placed = (iso?: string) => (iso ? `${shortTime(iso, locale.value)}` : '')
               <tbody>
                 <tr v-for="o in rows" :key="o.id" class="border-b border-line hover:bg-paper/70">
                   <td class="px-5 py-3">
-                    <NuxtLink :to="`/orders/${o.id}`" class="font-semibold text-indigo hover:underline" dir="ltr">#{{ o.number }}</NuxtLink>
+                    <NuxtLink :to="`/orders/${o.id}`" class="font-semibold text-indigo hover:underline" dir="ltr">#{{ orderNo(o.number) }}</NuxtLink>
                     <div class="text-[13px] text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</div>
                   </td>
                   <td class="px-3 py-3">

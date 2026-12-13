@@ -34,6 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,::1'))))));
         $middleware->prepend([RequestId::class, LimitRequestSize::class, RejectMethodOverride::class]);
         $middleware->append(SecurityHeaders::class);
+        // An API has no sign-in page to send guests to: without this, a request without Accept: application/json
+        // looked up a "login" route that doesn't exist and answered 500 instead of 401.
+        $middleware->redirectGuestsTo(fn (): ?string => null);
         $middleware->statefulApi();
         $middleware->throttleApi();
         // maintenance first: a refused write never reaches idempotency or a controller (#434)

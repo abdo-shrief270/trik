@@ -102,7 +102,7 @@ async function orderAction(order: Order, action: 'confirm' | 'cancel') {
   busyOrder.value = { id: order.id, action }
   try {
     await chat.orderAction(order, action)
-    toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: order.number }))
+    toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: orderNo(order.number) }))
   } catch (e) {
     toast.error(explain(e))
   } finally {
@@ -199,7 +199,7 @@ function close() {
       <UiEmptyState icon="inbox" :title="t('inbox.pick.title')" :body="t('inbox.pick.body')" />
     </section>
 
-    <UiModal v-model="cancelOpen" :title="t('order.cancelTitle', { n: cancelling?.number ?? '' })" size="sm">
+    <UiModal v-model="cancelOpen" :title="t('order.cancelTitle', { n: orderNo(cancelling?.number) })" size="sm">
       <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
       <template #footer>
         <UiButton variant="secondary" @click="cancelling = null">{{ t('order.keep') }}</UiButton>

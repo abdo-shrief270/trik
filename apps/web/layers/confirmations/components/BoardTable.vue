@@ -56,10 +56,10 @@ const city = (o: BoardOrder) => props.governorate(o.address?.governorate) ?? o.a
       <tbody>
         <tr v-for="o in rows" :key="o.id" class="border-b border-line transition-colors" :class="selected.has(o.id) ? 'bg-indigo-soft/50' : 'hover:bg-paper/70'">
           <td class="py-3 ps-5">
-            <input type="checkbox" class="size-4 accent-indigo" :checked="selected.has(o.id)" :aria-label="t('board.select', { n: o.number })" @change="emit('toggle', o.id)">
+            <input type="checkbox" class="size-4 accent-indigo" :checked="selected.has(o.id)" :aria-label="t('board.select', { n: orderNo(o.number) })" @change="emit('toggle', o.id)">
           </td>
           <td class="px-3 py-3">
-            <button type="button" class="font-semibold text-indigo hover:underline" dir="ltr" @click="emit('open', o)">#{{ o.number }}</button>
+            <button type="button" class="font-semibold text-indigo hover:underline" dir="ltr" @click="emit('open', o)">#{{ orderNo(o.number) }}</button>
             <div class="text-[13px] text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</div>
           </td>
           <td class="px-3 py-3">
@@ -97,7 +97,7 @@ const city = (o: BoardOrder) => props.governorate(o.address?.governorate) ?? o.a
               size="sm"
               variant="secondary"
               :loading="busy === o.id"
-              :aria-label="t('board.confirmOne', { n: o.number })"
+              :aria-label="t('board.confirmOne', { n: orderNo(o.number) })"
               @click="emit('confirm', o)"
             >
               <UiIcon name="check" :size="16" />{{ t('board.confirm') }}

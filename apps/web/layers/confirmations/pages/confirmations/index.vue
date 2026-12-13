@@ -45,7 +45,7 @@ async function confirmOne(o: BoardOrder, fromDrawer = false) {
   else busyRow.value = o.id
   try {
     await board.single(o, 'confirm')
-    toast.success(t('order.confirmedDone', { n: o.number }))
+    toast.success(t('order.confirmedDone', { n: orderNo(o.number) }))
     if (fromDrawer) drawer.value = null
   } catch (e) {
     toast.error(explain(e))
@@ -90,7 +90,7 @@ async function doCancel() {
   drawerBusy.value = 'cancel'
   try {
     await board.single(target, 'cancel', reason, code)
-    toast.success(t('order.cancelledDone', { n: target.number }))
+    toast.success(t('order.cancelledDone', { n: orderNo(target.number) }))
     drawer.value = null
   } catch (e) {
     toast.error(explain(e))
@@ -185,7 +185,7 @@ async function doCancel() {
 
     <OrderDrawer :order="drawer" :can-confirm="canConfirm" :busy="drawerBusy" @close="drawer = null" @confirm="confirmOne($event, true)" @cancel="cancelTarget = $event" />
 
-    <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: (cancelTarget as BoardOrder | null)?.number ?? '' })">
+    <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
       <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
       <div class="mt-4"><CancelReasonSelect v-model="cancelCode" /></div>
       <div class="mt-3"><UiInput v-model="cancelReason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>

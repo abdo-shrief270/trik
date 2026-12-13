@@ -18,9 +18,9 @@ const address = computed(() => {
 </script>
 
 <template>
-  <article class="rounded-2xl border border-line bg-white p-5" :aria-label="t('order.title', { n: order.number })">
+  <article class="rounded-2xl border border-line bg-white p-5" :aria-label="t('order.title', { n: orderNo(order.number) })">
     <header class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-bold" dir="ltr">#{{ order.number }}</h3>
+      <h3 class="font-bold" dir="ltr">#{{ orderNo(order.number) }}</h3>
       <UiBadge :tone="orderTone(order.status)">
         <BrandMark v-if="order.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${order.status}`) }}
       </UiBadge>
