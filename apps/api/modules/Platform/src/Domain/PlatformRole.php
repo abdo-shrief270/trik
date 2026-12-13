@@ -21,6 +21,7 @@ enum PlatformRole: string
         'platform.flags.manage' => 'Turn features on and off per workspace',
         'platform.accounts.suspend' => 'Suspend and reactivate workspaces and users',
         'platform.accounts.manage' => 'Revoke sessions, resend verification, reset two-step sign-in, change emails, force-disconnect, limits',
+        'platform.limits.above_ceiling' => 'Set a per-account limit above its config ceiling (the owner only)',
         'platform.deletions.request' => 'Ask for a workspace to be deleted (an owner approves; it runs 24 hours later)',
         'platform.deletions.approve' => 'Approve or cancel deleting a workspace (never your own request)',
         'platform.desk.view' => 'See the help desk: the queue and tickets (sellers\' messages to Trik, account metadata)',
