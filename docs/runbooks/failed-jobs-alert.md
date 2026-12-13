@@ -56,12 +56,14 @@ Only for a flood, when the total alert is open (100,000+ rows), the cause is fix
 Retry and forget move 100 at a time, which is no use for millions of rows. On the server, as the database owner:
 
 ```bash
+cd /srv/trik/infra/production
 docker compose exec postgres psql -U postgres trik -c 'TRUNCATE failed_jobs;'
 ```
 
-Run it on every database that has the table (the catalog and each shard). Forgetting cannot be undone, so first note the
-top job classes and a sample error from HQ in the incident notes (`incident-template.md`). The total alert closes on the
-next run because an emptied table counts as 0 rows.
+Failed jobs are only ever written to the catalog database (`trik`): the queue failer uses the catalog connection
+whichever shard a job ran on, and the shard databases' copies of the table stay empty. This can't be undone, so first
+note the top job classes and a sample error from HQ in the incident notes (`incident-template.md`). The emptied table
+counts as 0 rows on the next run, but a notified alert stays open for its 1 h hold before the "recovered" email.
 
 ## Set up the healthchecks.io check (once)
 
@@ -105,7 +107,7 @@ lock). On about 4.8 million rows the migrate step takes roughly 10 to 30 minutes
 the second index reads every payload once). So, before publishing v1.5.0:
 
 1. Decide whether the old failed jobs matter. The 4.8 M rows are the #478 flood; they are not worth keeping.
-2. Clear them with `TRUNCATE failed_jobs;` on each database (see above). Owner decision.
+2. Clear them with `TRUNCATE failed_jobs;` on the catalog database (see above). Owner decision.
 3. Then publish the release. Or accept a long migrate step; the running release keeps serving during it, and a failure
    leaves it untouched. An interrupted build leaves an invalid index, which the migration drops and builds again.
 
