@@ -66,6 +66,8 @@ A stage can be skipped when the planner marked it "not needed" for that task (fo
 3. Read the hand-off. `ready-for-next` with no open questions → move the task to the next column (the orchestrator, or
    Abdo if he prefers to move cards himself). `needs-rework` → send it back to the stage named in the comment.
    Open questions → ask Abdo, and wait on 🔒 items.
+   An agent may hand back before CI finishes on its last push: the orchestrator checks CI on that head before moving
+   the task on (`gh api repos/abdo-shrief270/trik/commits/<sha>/check-runs`).
 4. CODE REVIEW is always a fresh `trik-code-reviewer`, never the session or agent that wrote the PR.
 5. PRs are merged by Abdo (or by the orchestrator only when he has said so for those PRs). Releases are always his.
 
