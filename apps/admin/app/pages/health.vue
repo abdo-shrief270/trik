@@ -101,7 +101,8 @@ function act(action: 'retry' | 'forget') {
             <div class="min-w-0 flex-1">
               <p v-if="line.kind === 'stale'" class="font-semibold">{{ t('health.watch.stale', { when: ago(line.checkedAt) }) }}</p>
               <template v-else-if="line.kind === 'rate'">
-                <p class="font-semibold">{{ t(`health.watch.${line.state}`, { n: num(line.count), since: ago(line.since) }) }}</p>
+                <p v-if="line.held" class="font-semibold">{{ line.closesAfter ? t('health.watch.held', { n: num(line.count), time: clockTime(line.closesAfter, locale), since: ago(line.since) }) : t('health.watch.heldNoTime', { n: num(line.count), since: ago(line.since) }) }}</p>
+                <p v-else class="font-semibold">{{ t(`health.watch.${line.state}`, { n: num(line.count), since: ago(line.since) }) }}</p>
                 <div v-if="line.jobs.length" class="mt-2 text-sm">
                   <p>{{ line.sampled ? t('health.watch.topSampled', { max: sampleMax }) : t('health.watch.top') }}</p>
                   <ul class="mt-1 space-y-0.5">

@@ -92,6 +92,11 @@ export function intlLocale(locale: string): string {
   return locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'
 }
 
+/** "14:30", Cairo time, Western digits: a moment staff will compare with the clock (it doesn't tick like "in 40 minutes"). */
+export function clockTime(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date(iso))
+}
+
 /** "12 min ago", "3 days ago", "in 2 hours", in the UI language. */
 export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
@@ -149,6 +154,9 @@ export type WatchLine =
     since: string
     notifiedAt: string | null
     sampled: boolean
+    /** an open alert inside its hold: failures dropped, but it stays open until closesAfter in case they come back */
+    held: boolean
+    closesAfter: string | null
     jobs: { job: string; short: string; count: number; lab: number }[]
     queues: { queue: string; count: number; lab: boolean }[]
   }
@@ -167,12 +175,14 @@ export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
   if (w.state !== 'ok') {
     lines.push({
       kind: 'rate',
-      tone: w.state === 'alert' ? 'danger' : 'warning',
+      tone: w.state === 'alert' && !w.held ? 'danger' : 'warning', // held: calmer, the failures have dropped
       state: w.state,
       count: w.failed_last_5m,
       since: w.since,
       notifiedAt: w.notified_at,
       sampled: w.sampled,
+      held: w.state === 'alert' && w.held,
+      closesAfter: w.state === 'alert' && w.held ? w.closes_after : null,
       jobs: w.top_jobs.slice(0, 3).map((j) => ({ ...j, short: shortJob(j.job) })),
       queues: w.by_queue.filter((q) => q.count > 0),
     })
@@ -188,8 +198,8 @@ export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
  * a live region whenever its text changes, so the region must change only when the state does. Empty when all is
  * quiet (or the watch has not run): nothing to announce.
  */
-export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'total')[] {
-  return lines.flatMap((l) => (l.kind === 'stale' ? ['stale' as const] : l.kind === 'rate' ? [l.state] : l.kind === 'total' ? ['total' as const] : []))
+export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'held' | 'total')[] {
+  return lines.flatMap((l) => (l.kind === 'stale' ? ['stale' as const] : l.kind === 'rate' ? [l.held ? 'held' as const : l.state] : l.kind === 'total' ? ['total' as const] : []))
 }
 
 /** queues[].failed counts the last 24 hours up to this many in all: past it, each count is a lower bound. */

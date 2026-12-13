@@ -445,6 +445,8 @@
       "stale": "The failed-jobs watch hasn't run for over 3 minutes: the scheduler may be down. Last check {when}.",
       "warn": "Some jobs are failing: {n} in the last 5 minutes.",
       "alert": "Jobs are failing fast: {n} in the last 5 minutes (it started {since}).",
+      "held": "Failures have dropped: {n} in the last 5 minutes. The alert stays open until {time}, in case they come back (it started {since}).",
+      "heldNoTime": "Failures have dropped: {n} in the last 5 minutes. The alert stays open a little longer, in case they come back (it started {since}).",
       "top": "Failing most:",
       "topSampled": "Failing most, of the newest {max}:",
       "lab": "{n} of them from the System Lab",
@@ -458,7 +460,8 @@
         "stale": "The failed-jobs watch has stopped.",
         "warn": "Some jobs are failing.",
         "alert": "Failed-jobs alert: jobs are failing fast.",
-        "total": "Failed-jobs alert: too many failed jobs are kept."
+        "total": "Failed-jobs alert: too many failed jobs are kept.",
+        "held": "Failed-jobs alert: failures have dropped; the alert stays open for now."
       }
     },
     "jobs": {

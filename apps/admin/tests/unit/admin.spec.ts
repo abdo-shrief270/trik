@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, failed24hCapped, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { auditSummary, clockTime, failed24hCapped, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -80,7 +80,7 @@ describe('timeline', () => {
 describe('failed-jobs watch', () => {
   const quiet: FailedJobsWatch = {
     state: 'ok', since: '2026-12-13T09:00:00Z', checked_at: '2026-12-13T10:00:00Z', stale: false, notified_at: null,
-    failed_last_5m: 0, by_queue: [], top_jobs: [], sampled: false, total_state: 'ok', total_estimate: 1200, total_bytes: 4e6,
+    failed_last_5m: 0, by_queue: [], top_jobs: [], sampled: false, total_state: 'ok', total_estimate: 1200, total_bytes: 4e6, held: false, closes_after: null,
   }
   const failing = (over: Partial<FailedJobsWatch>): FailedJobsWatch => ({
     ...quiet,
@@ -119,6 +119,17 @@ describe('failed-jobs watch', () => {
     expect(line.jobs.map((j) => [j.short, j.count, j.lab])).toEqual([['SendReply', 25, 0], ['RunScenario', 9, 9], ['unknown', 6, 0]])
     expect(line.jobs[0]!.job).toBe('Modules\\Inbox\\Application\\Jobs\\SendReply') // the full name, for the tooltip
     expect(line.queues.find((q) => q.queue === 'lab')?.lab).toBe(true)
+  })
+
+  it('says calmly that failures dropped while the alert is held open, and until when', () => {
+    const [line] = watchLines(failing({ state: 'alert', failed_last_5m: 0, notified_at: '2026-12-13T09:51:00Z', held: true, closes_after: '2026-12-13T10:51:00Z' }))
+    expect(line).toMatchObject({ kind: 'rate', tone: 'warning', state: 'alert', count: 0, held: true, closesAfter: '2026-12-13T10:51:00Z' })
+    expect(watchAnnouncement(line ? [line] : [])).toEqual(['held'])
+    // an alert that is not held stays red, and a closing time only means something while held
+    expect(watchLines(failing({ state: 'alert', closes_after: '2026-12-13T10:51:00Z' }))[0]).toMatchObject({ tone: 'danger', held: false, closesAfter: null })
+    expect(watchLines(failing({ state: 'warn', held: true }))[0]).toMatchObject({ tone: 'warning', held: false })
+    expect(clockTime('2026-12-13T10:51:00Z', 'en')).toBe('12:51') // Cairo time
+    expect(clockTime('2026-12-13T10:51:00Z', 'ar')).toBe('12:51')
   })
 
   it('says first that the watch stopped, then what it last saw', () => {
