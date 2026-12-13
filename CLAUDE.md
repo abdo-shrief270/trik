@@ -113,7 +113,7 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Writes that send or create take `idempotency:required`.
   - **Change `trik.v1.yaml` first.** `OpenApiCoverageTest` fails if a route or its `can:` permission is missing.
     Edit the YAML with a PyYAML load/dump script (no-alias dumper, keep the first comment line), then validate
-    with `openapi-spec-validator` (or Redocly from `apps/web`). Regenerate the client types (`pnpm api:types` in
+    with `openapi-spec-validator` (or Redocly from `apps/web`); dump with `width=float("inf")` so the round trip is byte-identical. Regenerate the client types (`pnpm api:types` in
     `apps/web` and `apps/admin`) in the same PR: CI compares them with the contract.
 - **Permissions:**
   - Each module declares `permissions()`; routes use `can:<module>.<thing>.<action>`.
@@ -228,7 +228,7 @@ default to `none`: turn them on per pilot workspace.
 **Still open:**
 - support sessions and impersonation (A4), after a penetration test;
 - the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);
-- limit overrides (#424);
+- per-account limit overrides, the last part of HQ account actions (#424; the other actions are built);
 - the legal review of privacy and terms 1.1 (#430).
 
 **Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ
