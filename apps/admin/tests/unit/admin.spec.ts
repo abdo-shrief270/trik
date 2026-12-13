@@ -80,7 +80,7 @@ describe('timeline', () => {
 describe('failed-jobs watch', () => {
   const quiet: FailedJobsWatch = {
     state: 'ok', since: '2026-12-13T09:00:00Z', checked_at: '2026-12-13T10:00:00Z', stale: false, notified_at: null,
-    failed_last_5m: 0, by_queue: [], top_jobs: [], sampled: false, total_state: 'ok', total_estimate: 1200, total_bytes: 4e6, held: false, closes_after: null,
+    failed_last_5m: 0, by_queue: [], top_jobs: [], sampled: false, total_state: 'ok', total_estimate: 1200, total_bytes: 4e6, held: false, closes_after: null, total_held: false, total_closes_after: null,
   }
   const failing = (over: Partial<FailedJobsWatch>): FailedJobsWatch => ({
     ...quiet,
@@ -132,13 +132,20 @@ describe('failed-jobs watch', () => {
     expect(clockTime('2026-12-13T10:51:00Z', 'ar')).toBe('12:51')
   })
 
+  it('says calmly that the rows kept are back under the line while that alert is held open', () => {
+    const lines = watchLines({ ...quiet, total_state: 'alert', total_estimate: 0, total_bytes: 9e4, total_held: true, total_closes_after: '2026-12-13T10:51:00Z' })
+    expect(lines).toEqual([{ kind: 'total', tone: 'warning', estimate: 0, bytes: 9e4, held: true, closesAfter: '2026-12-13T10:51:00Z' }])
+    expect(watchAnnouncement(lines)).toEqual(['totalHeld'])
+    expect(watchLines({ ...quiet, total_state: 'alert', total_closes_after: '2026-12-13T10:51:00Z' })[0]).toMatchObject({ tone: 'danger', held: false, closesAfter: null })
+  })
+
   it('says first that the watch stopped, then what it last saw', () => {
     expect(watchLines({ ...quiet, stale: true })).toEqual([{ kind: 'stale', tone: 'danger', checkedAt: '2026-12-13T10:00:00Z' }])
     expect(watchLines(failing({ state: 'alert', stale: true })).map((l) => l.kind)).toEqual(['stale', 'rate'])
   })
 
   it('alerts when too many failed jobs are kept, with or without an estimate', () => {
-    expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: 4_800_000, total_bytes: 9e9 })).toEqual([{ kind: 'total', tone: 'danger', estimate: 4_800_000, bytes: 9e9 }])
+    expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: 4_800_000, total_bytes: 9e9 })).toEqual([{ kind: 'total', tone: 'danger', estimate: 4_800_000, bytes: 9e9, held: false, closesAfter: null }])
     expect(watchLines({ ...quiet, total_state: 'alert', total_estimate: null })[0]).toMatchObject({ kind: 'total', estimate: null })
     expect(watchLines(failing({ state: 'alert', stale: true, total_state: 'alert' })).map((l) => l.kind)).toEqual(['stale', 'rate', 'total'])
   })

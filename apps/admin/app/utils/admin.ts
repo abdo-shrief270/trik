@@ -160,7 +160,7 @@ export type WatchLine =
     jobs: { job: string; short: string; count: number; lab: number }[]
     queues: { queue: string; count: number; lab: boolean }[]
   }
-  | { kind: 'total'; tone: 'danger'; estimate: number | null; bytes: number }
+  | { kind: 'total'; tone: 'warning' | 'danger'; estimate: number | null; bytes: number; held: boolean; closesAfter: string | null }
   | { kind: 'ok'; checkedAt: string }
 
 /**
@@ -187,7 +187,9 @@ export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
       queues: w.by_queue.filter((q) => q.count > 0),
     })
   }
-  if (w.total_state === 'alert') lines.push({ kind: 'total', tone: 'danger', estimate: w.total_estimate, bytes: w.total_bytes })
+  if (w.total_state === 'alert') {
+    lines.push({ kind: 'total', tone: w.total_held ? 'warning' : 'danger', estimate: w.total_estimate, bytes: w.total_bytes, held: w.total_held, closesAfter: w.total_held ? w.total_closes_after : null })
+  }
   if (!lines.length) lines.push({ kind: 'ok', checkedAt: w.checked_at })
   return lines
 }
@@ -198,8 +200,13 @@ export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
  * a live region whenever its text changes, so the region must change only when the state does. Empty when all is
  * quiet (or the watch has not run): nothing to announce.
  */
-export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'held' | 'total')[] {
-  return lines.flatMap((l) => (l.kind === 'stale' ? ['stale' as const] : l.kind === 'rate' ? [l.held ? 'held' as const : l.state] : l.kind === 'total' ? ['total' as const] : []))
+export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'held' | 'total' | 'totalHeld')[] {
+  return lines.flatMap((l) => {
+    if (l.kind === 'stale') return ['stale' as const]
+    if (l.kind === 'rate') return [l.held ? 'held' as const : l.state]
+    if (l.kind === 'total') return [l.held ? 'totalHeld' as const : 'total' as const]
+    return []
+  })
 }
 
 /** queues[].failed counts the last 24 hours up to this many in all: past it, each count is a lower bound. */

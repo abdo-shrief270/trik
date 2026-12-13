@@ -124,8 +124,14 @@ function act(action: 'retry' | 'forget') {
                 <p v-if="line.state === 'alert'" class="mt-2 text-sm">{{ line.notifiedAt ? t('health.watch.notified', { when: ago(line.notifiedAt) }) : t('health.watch.notNotified') }}</p>
               </template>
               <template v-else-if="line.kind === 'total'">
-                <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalUnknown', { size: bytes(line.bytes) }) : t('health.watch.total', { n: num(line.estimate), size: bytes(line.bytes) }) }}</p>
-                <p class="mt-1 text-sm">{{ t('health.watch.totalHint') }}</p>
+                <template v-if="line.held">
+                  <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalHeldUnknown', { size: bytes(line.bytes) }) : t('health.watch.totalHeld', { n: num(line.estimate), size: bytes(line.bytes) }) }}</p>
+                  <p class="mt-1 text-sm">{{ line.closesAfter ? t('health.watch.totalHeldUntil', { time: clockTime(line.closesAfter, locale) }) : t('health.watch.totalHeldNoTime') }}</p>
+                </template>
+                <template v-else>
+                  <p class="font-semibold">{{ line.estimate === null ? t('health.watch.totalUnknown', { size: bytes(line.bytes) }) : t('health.watch.total', { n: num(line.estimate), size: bytes(line.bytes) }) }}</p>
+                  <p class="mt-1 text-sm">{{ t('health.watch.totalHint') }}</p>
+                </template>
               </template>
             </div>
           </div>

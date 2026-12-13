@@ -456,12 +456,17 @@
       "total": "About {n} failed jobs are kept ({size}).",
       "totalUnknown": "Too many failed jobs are kept ({size}).",
       "totalHint": "Fix the cause first, then retry or forget them below.",
+      "totalHeld": "Failed jobs kept are back under the line: about {n} ({size}).",
+      "totalHeldUnknown": "Failed jobs kept are back under the line ({size}).",
+      "totalHeldUntil": "The alert stays open until {time}, in case they pile up again.",
+      "totalHeldNoTime": "The alert stays open a little longer, in case they pile up again.",
       "say": {
         "stale": "The failed-jobs watch has stopped.",
         "warn": "Some jobs are failing.",
         "alert": "Failed-jobs alert: jobs are failing fast.",
         "total": "Failed-jobs alert: too many failed jobs are kept.",
-        "held": "Failed-jobs alert: failures have dropped; the alert stays open for now."
+        "held": "Failed-jobs alert: failures have dropped; the alert stays open for now.",
+        "totalHeld": "Failed-jobs alert: the failed jobs kept are back under the line; the alert stays open for now."
       }
     },
     "jobs": {
