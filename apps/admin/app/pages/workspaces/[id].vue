@@ -8,9 +8,9 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const session = useAdminSession()
 const id = computed(() => String(route.params.id))
-useHead({ title: () => `${ws.value?.name ?? t('nav.workspaces')} · Trik admin` })
-
 const ws = ref<Workspace | null>(null)
+// after `ws`: the title is read at once, and reading `ws` before its declaration crashed the page
+useHead({ title: () => `${ws.value?.name ?? t('nav.workspaces')} · Trik admin` })
 const failed = ref(false)
 const editing = ref<{ flag: Flag; to: boolean | null } | null>(null)
 const reason = ref('')
