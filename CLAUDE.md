@@ -51,6 +51,8 @@ ones, and expects security, load and edge cases checked before he merges.
   through `infra/ansible`. No ad-hoc changes over SSH.
 - The VPS also hosts another product (`/srv/dentlegal`). Never touch it.
 - All UI text goes through i18n keys. Arabic (RTL) is the default, English (LTR) second; check every UI change in both.
+- Brand rules (every app): numbers in Western digits in both languages (format with `ar-EG-u-nu-latn`, never plain
+  `ar-EG`); lime only means "confirmed" and is never used on a light background.
 - Follow existing conventions; read the relevant ADRs before designing anything.
 
 ## Always ask Abdo first (🔒)
