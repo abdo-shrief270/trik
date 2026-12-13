@@ -26,6 +26,9 @@ final class SystemHealth
     /** A scheduled task is overdue once it is this late. */
     public const int GRACE_SECONDS = 120;
 
+    /** queues[].failed counts the last 24 hours' failures up to this many (the total kept: failed_jobs_watch) */
+    public const int FAILED_CAP = 100_000;
+
     /** @return array<string, mixed> */
     public function snapshot(): array
     {
@@ -38,6 +41,8 @@ final class SystemHealth
             'redis' => $this->safely(fn (): array => $this->redis()),
             'disk' => $this->safely(fn (): array => $this->disk()),
             'centrifugo' => $this->safely(fn (): ?array => $this->centrifugo()),
+            // the watch's last stored reading (platform:watch); never measured here
+            'failed_jobs_watch' => $this->safely(fn (): ?array => app(PlatformAlerts::class)->failedJobsSnapshot()),
         ];
     }
 
@@ -52,7 +57,16 @@ final class SystemHealth
     /** @return list<array<string, mixed>> */
     private function queues(): array
     {
-        $failed = Catalog::table('failed_jobs')->selectRaw('queue, count(*) as n')->groupBy('queue')->pluck('n', 'queue');
+        // failed in the last 24 hours, counted up to FAILED_CAP: never a count over the whole table (it can hold millions)
+        $failed = [];
+        $rows = Catalog::select(
+            'select queue, count(*) as n from (select queue from failed_jobs where failed_at >= ? order by failed_at desc limit ?) r group by queue',
+            [now()->utc()->subDay()->format('Y-m-d H:i:s'), self::FAILED_CAP + 1],
+        );
+        foreach ($rows as $r) {
+            /** @var stdClass $r */
+            $failed[(string) $r->queue] = (int) $r->n;
+        }
 
         return array_map(function (string $name) use ($failed): array {
             $row = ['name' => $name, 'pending' => null, 'delayed' => null, 'reserved' => null, 'oldest_pending_at' => null, 'failed' => (int) ($failed[$name] ?? 0)];

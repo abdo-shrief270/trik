@@ -105,12 +105,14 @@ fresh code, and is audited.
 | Route | What |
 |---|---|
 | `GET health` | `SystemHealth::snapshot()`, described below |
-| `GET failed-jobs?job=&queue=` | `FailedJobs`: the job class, queue, workspace, attempts, and the exception's first line with digit runs and emails masked. Never the job's data |
+| `GET failed-jobs?job=&queue=` | `FailedJobs`: the job class, queue, workspace, attempts, and the exception's first line with digit runs and emails masked. Never the job's data. `job` is case-sensitive and searches the last 14 days, a cheap `strpos` on the payload's text first; a filtered list gives up after 5 s (`503 failed-jobs-filter-timeout`) |
 | `POST failed-jobs/retry`, `/forget` | `ids` (job uuids, up to 100) + `reason`: `queue:retry` or the failer's `forget`. Answers with the ids that existed |
 | `POST workspaces/{ws}/webhooks/replay` | `source` = `whatsapp`, `commerce` or `all` + `reason`: inside the workspace, parked deliveries (gave up after 5 attempts) get a full set of attempts again and the drain is woken (`WhatsApp\ReplayWebhookEvents`, `Commerce\ReplayStoreWebhooks`). Processed deliveries are never replayed |
 
 The health snapshot:
-- **Queues:** pending, delayed, reserved and the oldest pending job, for each queue the workers serve, plus the failed jobs kept for each.
+- **Queues:** pending, delayed, reserved and the oldest pending job, for each queue the workers serve, plus the jobs
+  that failed on each in the last 24 hours (counted up to 100,000: never a count over the whole table).
+- **Failed-jobs watch** (`failed_jobs_watch`): the watch's last stored reading (below), `null` before its first run.
 - **Scheduler:** the last run of each task, recorded by `ScheduleRecorder` from the scheduler's own events into
   `platform_schedule_runs`, with its next due time. A task is `overdue` when it is more than 2 minutes late.
 - **Webhooks:** unprocessed deliveries, pending and parked, per source and provider, and the 20 workspaces with the most
@@ -120,7 +122,54 @@ The health snapshot:
   (`admin_slow_queries()`); otherwise `null`.
 - **Redis:** memory and clients. **Disk:** the app's volume. **Centrifugo:** nodes and clients (`/api/info`, 2 s timeout).
 
-Each part is `null` when it can't be read, so one broken dependency never hides the rest. Reads go through narrow
+Each part is `null` when it can't be read, so one broken dependency never hides the rest.
+
+### Alerts: failed jobs piling up (`platform:watch`)
+
+Design: [docs/architecture/notes/2026-12-failed-jobs-alert.md](../../../../docs/architecture/notes/2026-12-failed-jobs-alert.md).
+
+**When it runs.** `FailedJobsWatch` runs every minute from the scheduler: on one server, in the background, without
+overlapping, with its output in the container's log. It **never uses the queue**: an alert about the queue can't wait
+in it.
+
+**Two signals.** Each is a row in `platform_alerts` (catalog):
+
+| Key | Measures | warn | alert | closes |
+|---|---|---|---|---|
+| `failed_jobs.rate` | failures in the last 5 minutes | 1 | 25 | under 10, an hour after the last notice at the earliest |
+| `failed_jobs.total` | rows kept (a `pg_class` estimate, `TableStats`; while the statistics are unknown, e.g. after `TRUNCATE`, an empty heap is 0 and anything else a count that stops at the alert line) | — | 100,000 | under 80,000, same hold |
+
+**Bounded reads.** Every read of `failed_jobs` is bounded, on `failed_jobs_failed_at_index`:
+- the window's count per queue;
+- the job class and workspace of its newest 1,000 failures, read from the payload's text, because a payload holding
+  `\u0000` can't be cast to jsonb;
+- `/v1/status`'s email signal: mail failures of the last hour, up to 10, through the partial index
+  `failed_jobs_mail_failed_at_index` (its predicate is `FailedJobs::MAIL_SQL`), so other failures can't hide them.
+
+System Lab failures (the lab queue, or a sandbox workspace) are counted and labelled.
+
+**Notices.** `PlatformAlerts` moves the state by compare-and-set and sends:
+- **opened:** when a key enters alert;
+- **reminder:** every hour for the rate, every day for the total;
+- **recovered:** when an alert that someone was told about closes.
+
+**The hold (no flapping emails).** An alert someone was told about stays open for at least `reminder_minutes` (60)
+after its last notice, for both keys. Under the recovery line during the hold: nothing closes and nothing is sent; a
+re-cross is the same alert (no second "opened"). After the hold, still under the line: it closes with one "recovered".
+So a rate that crosses and drops every few minutes emails each owner at most twice an hour (it was 20). The total uses
+the same hour, not its daily reminder, so it doesn't stay open (and the alert URL failing) for a day after a clean-up.
+An alert nobody was told about closes at once. The alert URL keeps its rhythm: `/fail` with each notice, the plain URL
+after each run with no key in alert (so none during a hold). HQ sees it: `held` / `closes_after` (and `total_held` /
+`total_closes_after`) say an alert is open only because of its hold, and the earliest time it may close.
+
+`warn` tells nobody. A notice that no channel took is tried again the next minute.
+
+**Channels** (`AlertChannels`, synchronous):
+- **`PLATFORM_ALERT_URL`**, a healthchecks.io-style dead man's switch: the URL after each good run, `/fail` when an
+  alert opens and with each reminder. Logged by exception class only, because the URL is a secret.
+- **Email** to Trik's owner staff (`PlatformAlertNotice`, sent with `notifyNow()`). It names the newest error's exception class only (never its message, which can quote what a seller typed).
+
+Thresholds are in `config/trik.php` (`alerts.failed_jobs`). Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.
 
 ## Support access and internal notes (A3: #428, #429, ADR 0013 §6.1)
@@ -295,7 +344,8 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
 
 | Contract | Purpose |
 |---|---|
-| `StaffDirectory` | Role of a user; grant, revoke, list (grant and revoke: console only) |
+| `StaffDirectory` | Role of a user; grant, revoke, list (grant and revoke: console only); owner staff's emails (`ownerEmails`) |
+| `PlatformAlerts` | Operational alert state (`platform_alerts`) and the failed-jobs watch's snapshot for HQ |
 | `StaffContext` | The staff member behind the current admin request (scoped per request) |
 | `PlatformAudit` | Record an audit event |
 

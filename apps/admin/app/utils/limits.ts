@@ -2,7 +2,7 @@
  * Per-account limit overrides (#424): how HQ lists, formats and changes a workspace's or an organization's limits.
  * Pure helpers, tested in tests/unit. The API decides: these only shape what is shown and what is sent.
  */
-import type { ApiProblem } from './admin'
+import { intlLocale, type ApiProblem } from './admin'
 
 export type LimitScope = 'workspace' | 'organization'
 
@@ -46,7 +46,7 @@ export function limitText(key: string): { label: string; hint: string } | null {
 /** A limit as text: Western digits in both languages (the brand book), grouped ("1,000,000"). */
 export function formatLimit(n: number | null | undefined, locale: string): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '–'
-  return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { maximumFractionDigits: 0 }).format(n)
+  return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 0 }).format(n)
 }
 
 export type ParsedLimit = { ok: true; value: number } | { ok: false; error: 'empty' | 'integer' | 'range' }

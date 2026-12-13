@@ -11,8 +11,10 @@ updates:
       dev-tools: { dependency-type: development }
       minor-and-patch: { update-types: [minor, patch] }
 
+  # The seller app and Trik HQ in one entry: HQ extends apps/web's UI layer, which resolves vue from apps/web, so both
+  # apps must move to the same nuxt/vue versions in the same PR. With `directories`, each group is one PR across both.
   - package-ecosystem: npm # pnpm lockfiles
-    directory: /apps/web
+    directories: [/apps/web, /apps/admin]
     schedule: { interval: weekly, day: sunday, time: "06:00", timezone: Africa/Cairo }
     open-pull-requests-limit: 5
     groups:

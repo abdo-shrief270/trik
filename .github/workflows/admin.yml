@@ -1,13 +1,38 @@
 name: Admin
 
-# The platform admin app (apps/admin, ADR 0013). It extends the web app's UI layer and stylesheet, so changes there
-# run this too.
+# The platform admin app (apps/admin, ADR 0013). It extends the web app's UI layer and stylesheet, and that layer's
+# files resolve vue (and the rest) from apps/web/node_modules with apps/web's tsconfig and generated .nuxt. So a change
+# to any of these runs this too: the layer and the stylesheet, apps/web's packages (package.json, lockfile, the pnpm
+# settings) and what its `nuxt prepare` reads. A Dependabot bump of apps/web alone once broke HQ's typecheck unseen.
 on:
   pull_request:
-    paths: ["apps/admin/**", "apps/web/layers/ui/**", "apps/web/app/assets/css/**", "packages/contracts/openapi/**", "packages/design-tokens/**", ".github/workflows/admin.yml"]
+    paths:
+      - "apps/admin/**"
+      - "apps/web/layers/ui/**"
+      - "apps/web/app/assets/css/**"
+      - "apps/web/package.json"
+      - "apps/web/pnpm-lock.yaml"
+      - "apps/web/pnpm-workspace.yaml"
+      - "apps/web/nuxt.config.ts"
+      - "apps/web/tsconfig.json"
+      - "apps/web/.nuxtrc"
+      - "packages/contracts/openapi/**"
+      - "packages/design-tokens/**"
+      - ".github/workflows/admin.yml"
   push:
     branches: [main]
-    paths: ["apps/admin/**", "apps/web/layers/ui/**", "apps/web/app/assets/css/**", "packages/contracts/openapi/**", "packages/design-tokens/**"]
+    paths:
+      - "apps/admin/**"
+      - "apps/web/layers/ui/**"
+      - "apps/web/app/assets/css/**"
+      - "apps/web/package.json"
+      - "apps/web/pnpm-lock.yaml"
+      - "apps/web/pnpm-workspace.yaml"
+      - "apps/web/nuxt.config.ts"
+      - "apps/web/tsconfig.json"
+      - "apps/web/.nuxtrc"
+      - "packages/contracts/openapi/**"
+      - "packages/design-tokens/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,6 +59,17 @@ jobs:
       - name: Packages of the shared UI layer
         working-directory: apps/web
         run: pnpm install --frozen-lockfile
+      # Two copies of vue break the shared layer's template types, so both apps must install the same versions
+      # (Dependabot bumps them together, the nuxt-vue group). Compares what was installed, not the ranges.
+      - name: Same nuxt, vue, vue-router and vue-tsc as apps/web
+        run: |
+          node -e '
+            const fs = require("fs");
+            const v = (dir, p) => JSON.parse(fs.readFileSync(`${dir}/node_modules/${p}/package.json`, "utf8")).version;
+            const bad = ["nuxt", "vue", "vue-router", "vue-tsc"].filter((p) => v(".", p) !== v("../web", p));
+            for (const p of bad) console.log(`::error::${p} is ${v(".", p)} in apps/admin but ${v("../web", p)} in apps/web: update both together`);
+            process.exit(bad.length ? 1 : 0);
+          '
       - name: API types match the contract (run `pnpm api:types` after changing trik.v1.yaml)
         run: pnpm api:types && git diff --exit-code app/types/api.d.ts
       - run: pnpm lint

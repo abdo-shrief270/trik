@@ -42,6 +42,9 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
 - Measure hot paths you touch (queries per request, jobs per second) and put the numbers in the PR. For queries on big
   tables, run `EXPLAIN (ANALYZE, BUFFERS)` on a realistic copy (production-like row counts and payload sizes, TOAST
   included): a time-bounded filter on payload text looked cheap and cost 13 s per hour of flood.
+- Test pitfalls: the app role can't TRUNCATE (inside a test transaction use `set local role <session_user>` first); HQ
+  staff sessions expire after about an hour of `travel()`; `Catalog` has no `statement()` (use
+  `Catalog::connection()->statement()`).
 - `pnpm api:types` runs `pnpm install` (and `nuxt prepare`) first: it changes `node_modules` in the worktree you run it in.
 - If your session is pinned to a worktree that isn't yours, work on a temporary branch there and switch back to its
   original branch (clean) before you finish.
