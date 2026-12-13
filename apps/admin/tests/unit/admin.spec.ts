@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, clockTime, failed24hCapped, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { auditSummary, clockTime, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -226,5 +226,19 @@ describe('Western digits (brand book)', () => {
   }
   it.each(sources(join(__dirname, '../../app')))('%s names no Arabic locale without Western digits', (file) => {
     expect(readFileSync(file, 'utf8').match(/['"`]ar-EG['"`]|Intl\.\w+\(\s*['"`]ar/g) ?? []).toEqual([])
+  })
+})
+
+describe('failed-jobs list problems', () => {
+  it('maps the filter timeout to its inline message, in both languages', () => {
+    const key = failedJobsProblemKey(new ApiError(toProblem(503, { code: 'failed-jobs-filter-timeout' })))
+    expect(key).toBe('health.jobs.filterTimeout')
+    expect(en.health.jobs.filterTimeout).toBeTruthy()
+    expect(ar.health.jobs.filterTimeout).toBeTruthy()
+  })
+  it('leaves every other failure to the generic handling', () => {
+    expect(failedJobsProblemKey(new ApiError(toProblem(503, { code: 'maintenance' })))).toBeNull()
+    expect(failedJobsProblemKey(new ApiError(toProblem(500, null)))).toBeNull()
+    expect(failedJobsProblemKey(new Error('x'))).toBeNull()
   })
 })

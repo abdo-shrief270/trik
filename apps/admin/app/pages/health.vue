@@ -14,6 +14,7 @@ const failed = ref(false)
 const jobs = ref<FailedJob[]>([])
 const next = ref<string | null>(null)
 const jobFilter = ref('')
+const jobsProblem = ref<string | null>(null)
 const selected = ref<string[]>([])
 const notice = ref<string | null>(null)
 type Dialog = { title: string; description: string; danger?: boolean; run: (input: { reason: string }) => Promise<void> }
@@ -27,8 +28,21 @@ async function loadHealth() {
     failed.value = true
   }
 }
+function fetchJobs(cursor?: string) {
+  return adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(jobFilter.value.trim() ? { job: jobFilter.value.trim() } : {}), ...(cursor ? { cursor } : {}) } } }))
+}
 async function loadJobs(cursor?: string) {
-  const res = await adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(jobFilter.value.trim() ? { job: jobFilter.value.trim() } : {}), ...(cursor ? { cursor } : {}) } } }))
+  let res: Awaited<ReturnType<typeof fetchJobs>>
+  try {
+    res = await fetchJobs(cursor)
+  } catch (e) {
+    const key = failedJobsProblemKey(e)
+    if (!key) throw e
+    jobsProblem.value = key
+    if (!cursor) { jobs.value = []; next.value = null; selected.value = [] }
+    return
+  }
+  jobsProblem.value = null
   jobs.value = cursor ? [...jobs.value, ...res.data] : res.data
   next.value = res.meta?.next_cursor ?? null
   selected.value = selected.value.filter((id) => jobs.value.some((j) => j.id === id))
@@ -225,7 +239,7 @@ function act(action: 'retry' | 'forget') {
     <section class="mt-8">
       <h2 class="font-display text-2xl font-bold">{{ t('health.jobs.title') }}</h2>
       <form class="mt-3 flex flex-wrap items-end gap-3" role="search" @submit.prevent="loadJobs()">
-        <div class="w-80"><UiInput v-model="jobFilter" :label="t('health.jobs.filter')" /></div>
+        <div class="w-80"><UiInput v-model="jobFilter" :label="t('health.jobs.filter')" :hint="t('health.jobs.filterHint')" /></div>
         <UiButton type="submit" variant="secondary">{{ t('workspaces.find') }}</UiButton>
         <span class="ms-auto flex gap-2">
           <UiButton size="sm" variant="secondary" :disabled="!selected.length" @click="act('retry')">{{ t('health.jobs.retry', { n: selected.length }) }}</UiButton>
@@ -254,7 +268,8 @@ function act(action: 'retry' | 'forget') {
               <td class="px-4 py-3 font-mono text-xs"><span dir="ltr">{{ j.error }}</span></td>
               <td class="px-4 py-3 text-muted">{{ ago(j.failed_at) }}</td>
             </tr>
-            <tr v-if="!jobs.length"><td colspan="4" class="px-4 py-8 text-center text-muted">{{ t('health.jobs.none') }}</td></tr>
+            <tr v-if="jobsProblem"><td colspan="4" role="alert" class="px-4 py-8 text-center text-danger" data-test="failed-jobs-problem">{{ t(jobsProblem) }}</td></tr>
+            <tr v-else-if="!jobs.length"><td colspan="4" class="px-4 py-8 text-center text-muted">{{ t('health.jobs.none') }}</td></tr>
           </tbody>
         </table>
       </div>

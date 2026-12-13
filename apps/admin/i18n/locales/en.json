@@ -472,6 +472,8 @@
     "jobs": {
       "title": "Failed jobs",
       "filter": "Job name",
+      "filterHint": "Exact class name, case-sensitive · last 14 days",
+      "filterTimeout": "That search took too long. Try the exact job class name (it's case-sensitive) or a queue.",
       "all": "Select all",
       "job": "Job",
       "error": "Error",

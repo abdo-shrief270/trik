@@ -40,6 +40,12 @@ export function toProblem(status: number, body: unknown): ApiProblem {
   return { status, code: status === 0 ? 'network' : status === 404 ? 'not-found' : status >= 500 ? 'server-error' : 'generic' }
 }
 
+/** The i18n key for a failed-jobs list problem the table shows inline (not as a generic error), or null. */
+export function failedJobsProblemKey(e: unknown): string | null {
+  const code = e instanceof ApiError ? e.code : (e as { code?: unknown } | null)?.code
+  return code === 'failed-jobs-filter-timeout' ? 'health.jobs.filterTimeout' : null
+}
+
 /** What to do with a failed admin request. */
 export function failureKind(p: ApiProblem): 'signed-out' | 'step-up' | 'other' {
   // 404 on /admin/* means "not staff, or no longer": the admin API hides itself
