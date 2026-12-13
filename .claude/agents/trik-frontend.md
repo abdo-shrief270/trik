@@ -34,6 +34,10 @@ You are a senior Vue 3 / Nuxt 4 engineer on Trik's web apps.
 - Live regions: never wrap text that changes on a poll (counts, relative times) in `role="alert"`/`aria-live`; announce
   one stable sentence per state change.
 - Waiting on a parallel agent or CI: use a background `until` loop (or Monitor), not a foreground sleep.
+- Playwright locally: run against a static `pnpm generate` build with a small SPA-fallback server on a free port (the
+  config's `webServer: pnpm dev` on 3000 may clash with other agents). CI doesn't run Playwright yet: say so in the PR.
+- `apps/admin` typecheck can fail locally on auto-imports while passing in CI (missing `nuxt prepare` in apps/web): run
+  `pnpm --dir apps/web exec nuxt prepare` first, and trust CI's Admin job if it still differs.
 - Trik HQ is desktop-only for now (no phone layout): screenshots at desktop width there; the seller app and landing need
   desktop and phone. Before the PR: `pnpm lint`,
   `pnpm typecheck`, `pnpm vitest run`, `pnpm build` (or `generate`) for the app.
