@@ -140,6 +140,10 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
 - Laravel test client keeps the first authenticated user: call `app('auth')->forgetGuards()` before switching
   users (`inboxAs()` in `tests/Helpers.php` does this). Shared test helpers live in `tests/Helpers.php`.
 - A second DB connection in a test can't see the test's uncommitted data (and can deadlock on it).
+- `failed_jobs` lives on the catalog (the queue failer writes to the `pgsql` connection, whichever shard the job ran on)
+  and can hold millions of rows: never `count(*)` or scan its payloads without a time bound (a full `group by` ran for
+  minutes in production). Use `failed_at` ranges and `pg_class` estimates.
+- The scheduler runs in its own container (`schedule:work`, the owner environment), separate from the queue workers.
 
 ## Running things
 

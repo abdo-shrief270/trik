@@ -13,7 +13,7 @@ about anything marked 🔒 in `CLAUDE.md`.
 |---|---|---|---|---|
 | `trik-planner` | PLANNING | sonnet | Read, Grep, Glob, Bash (`gh`, read-only), ClickUp (+ create subtasks, dependencies) | no |
 | `trik-ui-designer` | UI | sonnet | Read, Grep, Glob, Figma, ClickUp | no (Figma only) |
-| `trik-architect` | ARCHITECTURE | opus | Read, Grep, Glob, Write/Edit (`docs/architecture/` only), ClickUp | ADRs only |
+| `trik-architect` | ARCHITECTURE | opus | Read, Grep, Glob, Bash (read-only, `gh` reads), Write/Edit (`docs/architecture/` only), ClickUp | ADRs and notes only |
 | `trik-system-designer` | SYSTEM DESIGN | opus | Read, Grep, Glob, Write/Edit (docs + contracts), Bash (read-only), ClickUp | contracts and docs |
 | `trik-backend` | IMPLEMENT | inherit | Read, Write, Edit, Grep, Glob, Bash, ClickUp | yes (`apps/api`) |
 | `trik-frontend` | IMPLEMENT | inherit | Read, Write, Edit, Grep, Glob, Bash, Figma (read), ClickUp | yes (`apps/web`, `apps/admin`, `apps/landing`) |
@@ -60,6 +60,7 @@ A stage can be skipped when the planner marked it "not needed" for that task (fo
    Earlier hand-offs: <paste or link>. Constraints from Abdo: <none | list>.
    ```
 
+   Agents without Bash (`trik-ui-designer`, `trik-docs`) can't read GitHub: paste the issue and PR text into their prompt.
    Implementers working at the same time each get an isolated worktree (`isolation: "worktree"`), so they never write
    to the same checkout.
 3. Read the hand-off. `ready-for-next` with no open questions → move the task to the next column (the orchestrator, or
