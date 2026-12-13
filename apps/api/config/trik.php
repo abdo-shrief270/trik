@@ -37,6 +37,9 @@ return [
             'step_up_minutes' => (int) env('PLATFORM_STEP_UP_MINUTES', 10),
         ],
         'audit_retention_months' => 24,
+        // HQ's failed-jobs list with a filter (?job=, ?queue=) gives up after this many ms (a 503): failed_jobs can hold
+        // millions of rows, and a filter that matches little reads them all
+        'failed_jobs_filter_timeout_ms' => 5000,
     ],
 
     // System Lab (ADR 0014): where synthetic webhooks are sent. Empty = APP_URL (through Cloudflare and the edge, like a
@@ -48,6 +51,22 @@ return [
         // restore drills run monthly per repository (backup.sh drill N); one is due when the last is older than both
         'drill_every_days' => (int) env('OPS_DRILL_EVERY_DAYS', 30),
         'drill_grace_days' => (int) env('OPS_DRILL_GRACE_DAYS', 5),
+    ],
+
+    // Operational alerts (platform:watch, every minute, synchronously from the scheduler: never the queue).
+    // PLATFORM_ALERT_URL is an external dead man's switch (a healthchecks.io check, period 1 min, grace 10 min): pinged
+    // after each good run, `/fail` while an alert is open. Trik's owner staff are emailed too.
+    'alerts' => [
+        'webhook_url' => env('PLATFORM_ALERT_URL'),
+        'failed_jobs' => [
+            'rate_5m' => 25,            // failures in the last 5 minutes that open the alert (1 or more: warn)
+            'recover_5m' => 10,         // an open alert stays open down to this many
+            'total' => 100_000,         // failed_jobs rows kept (an estimate from pg_class)
+            'total_recover' => 80_000,
+            'reminder_minutes' => 60,   // also the hold: a notified alert (either one) stays open this long after its last notice
+            'total_reminder_hours' => 24,
+            'sample' => 1000,           // newest failures read for the top jobs
+        ],
     ],
 
     'lab' => [

@@ -1,4 +1,5 @@
 /** Pure helpers for the admin app (tested in tests/unit). */
+import type { components } from '../types/api'
 
 export interface ApiProblem {
   status: number
@@ -37,6 +38,12 @@ export function toProblem(status: number, body: unknown): ApiProblem {
     }
   }
   return { status, code: status === 0 ? 'network' : status === 404 ? 'not-found' : status >= 500 ? 'server-error' : 'generic' }
+}
+
+/** The i18n key for a failed-jobs list problem the table shows inline (not as a generic error), or null. */
+export function failedJobsProblemKey(e: unknown): string | null {
+  const code = e instanceof ApiError ? e.code : (e as { code?: unknown } | null)?.code
+  return code === 'failed-jobs-filter-timeout' ? 'health.jobs.filterTimeout' : null
 }
 
 /** What to do with a failed admin request. */
@@ -83,11 +90,24 @@ export function navActive(path: string, to: string): boolean {
   return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
 }
 
-/** "12 min ago", "3 days ago", "in 2 hours", in the UI language, with Western digits in both (the brand book). */
+/**
+ * The Intl locale for the UI language. Arabic keeps Western digits (the brand book; `apps/web/app/utils/format.ts`):
+ * plain ar-EG would print Arabic-Indic digits (١٬٠٠٠). Every Intl formatter in HQ goes through this.
+ */
+export function intlLocale(locale: string): string {
+  return locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'
+}
+
+/** "14:30", Cairo time, Western digits: a moment staff will compare with the clock (it doesn't tick like "in 40 minutes"). */
+export function clockTime(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date(iso))
+}
+
+/** "12 min ago", "3 days ago", "in 2 hours", in the UI language. */
 export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
   const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), { numeric: 'auto' })
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
   }
@@ -111,6 +131,97 @@ export function timelineDetail(kind: string, d: Record<string, unknown>): string
   if (kind.startsWith('staff.') && typeof d.reason === 'string' && d.reason !== '') parts.push(`“${d.reason}”`)
   if (kind.startsWith('staff.') && typeof d.actor === 'string') parts.push(d.actor)
   return parts.join(' · ')
+}
+
+/** "1,234" in both languages (Western digits; Arabic grouping is the same comma), like the Overview page. */
+export function formatCount(n: number, locale: string): string {
+  return new Intl.NumberFormat(intlLocale(locale)).format(n)
+}
+
+/** A job class without its namespace ("Modules\Inbox\…\SendReply" → "SendReply"); "unknown" stays as it is. */
+export function shortJob(job: string): string {
+  return job.split('\\').filter(Boolean).pop() ?? job
+}
+
+/** The failed-jobs watch, as GET /v1/admin/health returns it (null before its first run). */
+export type FailedJobsWatch = components['schemas']['AdminFailedJobsWatch']
+
+/** The top of the newest failures the watch reads per window (top_jobs counts these when `sampled`). */
+export const WATCH_SAMPLE = 1000
+
+export type WatchLine =
+  | { kind: 'never' }
+  | { kind: 'stale'; tone: 'danger'; checkedAt: string }
+  | {
+    kind: 'rate'
+    tone: 'warning' | 'danger'
+    state: 'warn' | 'alert'
+    count: number
+    since: string
+    notifiedAt: string | null
+    sampled: boolean
+    /** an open alert inside its hold: failures dropped, but it stays open until closesAfter in case they come back */
+    held: boolean
+    closesAfter: string | null
+    jobs: { job: string; short: string; count: number; lab: number }[]
+    queues: { queue: string; count: number; lab: boolean }[]
+  }
+  | { kind: 'total'; tone: 'warning' | 'danger'; estimate: number | null; bytes: number; held: boolean; closesAfter: string | null }
+  | { kind: 'ok'; checkedAt: string }
+
+/**
+ * What the Health page says about failed jobs, loudest first. Null (before the watch's first run) is a quiet note; a
+ * stale reading comes first, since what follows it may be old; "all quiet" only when nothing else is said.
+ * Never lime: that is only for a confirmed order.
+ */
+export function watchLines(w: FailedJobsWatch | null | undefined): WatchLine[] {
+  if (!w) return [{ kind: 'never' }]
+  const lines: WatchLine[] = []
+  if (w.stale) lines.push({ kind: 'stale', tone: 'danger', checkedAt: w.checked_at })
+  if (w.state !== 'ok') {
+    lines.push({
+      kind: 'rate',
+      tone: w.state === 'alert' && !w.held ? 'danger' : 'warning', // held: calmer, the failures have dropped
+      state: w.state,
+      count: w.failed_last_5m,
+      since: w.since,
+      notifiedAt: w.notified_at,
+      sampled: w.sampled,
+      held: w.state === 'alert' && w.held,
+      closesAfter: w.state === 'alert' && w.held ? w.closes_after : null,
+      jobs: w.top_jobs.slice(0, 3).map((j) => ({ ...j, short: shortJob(j.job) })),
+      queues: w.by_queue.filter((q) => q.count > 0),
+    })
+  }
+  if (w.total_state === 'alert') {
+    lines.push({ kind: 'total', tone: w.total_held ? 'warning' : 'danger', estimate: w.total_estimate, bytes: w.total_bytes, held: w.total_held, closesAfter: w.total_held ? w.total_closes_after : null })
+  }
+  if (!lines.length) lines.push({ kind: 'ok', checkedAt: w.checked_at })
+  return lines
+}
+
+/**
+ * What the page's live region says about the watch: one stable sentence per line that is not quiet, with no count and
+ * no time in it. The page polls every 30 seconds and its relative times tick every minute; screen readers announce
+ * a live region whenever its text changes, so the region must change only when the state does. Empty when all is
+ * quiet (or the watch has not run) it is the stable 'ok' key, so that an alert closing is heard; the page speaks it
+ * only after something else was announced.
+ */
+export function watchAnnouncement(lines: readonly WatchLine[]): ('stale' | 'warn' | 'alert' | 'held' | 'total' | 'totalHeld' | 'ok')[] {
+  return lines.flatMap((l) => {
+    if (l.kind === 'stale') return ['stale' as const]
+    if (l.kind === 'rate') return [l.held ? 'held' as const : l.state]
+    if (l.kind === 'total') return [l.held ? 'totalHeld' as const : 'total' as const]
+    if (l.kind === 'ok') return ['ok' as const]
+    return []
+  })
+}
+
+/** queues[].failed counts the last 24 hours up to this many in all: past it, each count is a lower bound. */
+export const FAILED_24H_CAP = 100_000
+
+export function failed24hCapped(queues: readonly { failed: number }[]): boolean {
+  return queues.reduce((sum, q) => sum + q.failed, 0) > FAILED_24H_CAP
 }
 
 /** A repository's last restore drill (#352): its result badge (an `ops.*` key) and tone. Never lime: that is only for a confirmed order. */

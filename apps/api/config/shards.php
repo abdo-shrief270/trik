@@ -31,7 +31,7 @@ return [
         'workspaces', 'workspaces_organizations', 'workspaces_organization_members', 'workspaces_organization_audit_events',
         'workspaces_members', 'workspaces_roles', 'workspaces_invitations', 'workspaces_audit_events', 'workspace_features',
         // Trik HQ and support
-        'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs',
+        'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs', 'platform_alerts',
         'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
         'platform_lab_environments', 'platform_lab_runs', 'platform_lab_checks', 'platform_lab_loads',
         'support_tickets', 'support_ticket_events', 'support_access_grants', 'support_access_requests',

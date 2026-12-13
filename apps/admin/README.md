@@ -23,6 +23,9 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
 ## Design system
 
 - **Shared:** the app extends `../web/layers/ui` (components, icons, toasts) and imports the web app's stylesheet (`../web/app/assets/css/main.css`: tokens, theme), so both apps look the same. The edge image copies those two folders, and CI runs this app when they change (`.github/workflows/admin.yml`).
+  The layer's files resolve `vue` from `apps/web/node_modules`, so both apps must install the same `nuxt`, `vue`,
+  `vue-router` and `vue-tsc` (two copies of vue break the template types). CI checks this, runs this app when
+  `apps/web`'s `package.json` or lockfile change, and Dependabot updates both apps in one PR. Bump them together.
 - **Deliberately different:** the shell is a different colour, with a red **Staff** badge, so the admin area is never mistaken for a seller's.
 - **Own copy:** this app has its own text (`i18n/locales/{en,ar}.json`, English by default), including the `ui.*` keys the shared components use.
 

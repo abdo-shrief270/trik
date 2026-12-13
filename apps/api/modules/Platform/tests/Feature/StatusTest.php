@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardMirror;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Modules\Platform\Application\FailedJobs;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -97,6 +99,42 @@ describe('the public status (#440)', function (): void {
 
         // never internals
         expect(json_encode($s))->not->toContain('smtp')->not->toContain('centrifugo:8000')->not->toContain('Laila')->not->toContain('201012345678');
+    });
+
+    it('reads email trouble from the last hour\'s failures only, and from any payload', function (): void {
+        $mail = fn (int $minutesAgo, string $command = 'Illuminate\\Notifications\\SendQueuedNotifications') => Catalog::table('failed_jobs')->insert([
+            'uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'exception' => 'x', 'failed_at' => now()->subMinutes($minutesAgo),
+            // a serialized protected property (\u0000*\u0000), which a jsonb cast refuses
+            'payload' => json_encode(['displayName' => 'X', 'data' => ['commandName' => $command, 'command' => 'O:1:"A":1:{s:4:"'."\0*\0".'n";i:1;}']]),
+        ]);
+        $mail(120); // two hours ago
+        $mail(5, 'Modules\\WhatsApp\\Application\\Jobs\\SendOutgoingMessage'); // not mail
+        expect(stateOf(statusNow(), 'email'))->toBe('operational');
+
+        $mail(5);
+        expect(stateOf(statusNow(), 'email'))->toBe('degraded');
+    });
+
+    it('still sees mail failing when other failures flood the hour', function (): void {
+        // security review, PR #500: mail failures used to be looked for among the newest 1,000 failures only
+        $row = fn (int $ago, string $cmd): array => ['uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'exception' => 'x',
+            'failed_at' => now()->subMinutes($ago), 'payload' => json_encode(['displayName' => 'X', 'data' => ['commandName' => $cmd]])];
+        Catalog::table('failed_jobs')->insert(array_map(fn (): array => $row(30, 'Illuminate\\Notifications\\SendQueuedNotifications'), range(1, 20)));
+        foreach (array_chunk(range(1, 1000), 500) as $c) {
+            Catalog::table('failed_jobs')->insert(array_map(fn (): array => $row(5, 'Modules\\Risk\\Application\\Jobs\\ScoreOrders'), $c));
+        }
+
+        expect(stateOf(statusNow(), 'email'))->toBe('outage');
+    });
+
+    it('reads mail failures through their partial index, whose predicate matches a real payload', function (): void {
+        expect(FailedJobs::MAIL_SQL)->toContain('"commandName":'.json_encode(SendQueuedNotifications::class));
+
+        Catalog::connection()->statement('set local enable_seqscan = off');
+        $plan = implode("\n", array_map(fn (stdClass $r): string => (string) $r->{'QUERY PLAN'}, Catalog::select(
+            'explain select count(*) as n from (select 1 from failed_jobs where failed_at > ? and '.FailedJobs::MAIL_SQL.' limit 10) r', [now()->utc()->subHour()->format('Y-m-d H:i:s')],
+        )));
+        expect($plan)->toContain('failed_jobs_mail_failed_at_index');
     });
 
     it('shows incidents and maintenance staff publish, in both languages, and only ever makes states worse', function (): void {

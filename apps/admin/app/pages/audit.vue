@@ -29,7 +29,7 @@ async function load(cursor?: string) {
 }
 onMounted(() => load())
 
-const fmt = (iso: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso))
+const fmt = (iso: string) => new Intl.DateTimeFormat(intlLocale(locale.value), { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso))
 </script>
 
 <template>
@@ -56,9 +56,9 @@ const fmt = (iso: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar
         <tbody class="divide-y divide-line">
           <tr v-for="e in items" :key="e.id">
             <td class="px-4 py-3 whitespace-nowrap text-muted">{{ fmt(e.at) }}</td>
-            <td class="px-4 py-3" dir="ltr">{{ e.actor }}</td>
-            <td class="px-4 py-3 font-mono text-[13px]" dir="ltr">{{ auditSummary(e) }}</td>
-            <td class="px-4 py-3 font-mono text-[13px] text-muted" dir="ltr">{{ (e.request as Record<string, unknown>)?.ip ?? '' }}</td>
+            <td class="px-4 py-3"><span dir="ltr">{{ e.actor }}</span></td>
+            <td class="px-4 py-3 font-mono text-[13px]"><span dir="ltr">{{ auditSummary(e) }}</span></td>
+            <td class="px-4 py-3 font-mono text-[13px] text-muted"><span dir="ltr">{{ (e.request as Record<string, unknown>)?.ip ?? '' }}</span></td>
           </tr>
           <tr v-if="!items.length && !loading">
             <td colspan="4" class="px-4 py-8 text-center text-muted">{{ t('audit.none') }}</td>
