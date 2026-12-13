@@ -62,6 +62,7 @@
     fail_msg: "Off-server backups need all of backup_s3_* in the vault; empty: {{ backup_s3_empty | join(', ') }}"
 
 - name: Compose environment (.env), keeping the live image tag
+  diff: false   # it holds the secrets: never print it, even with --diff
   ansible.builtin.template:
     src: templates/env.j2
     dest: "{{ app_dir }}/infra/production/.env"
@@ -73,6 +74,7 @@
       {{ ((live_env.content | default('') | b64decode) | regex_search('(?m)^IMAGE_TAG=(\S+)$', '\1') | default(['latest'], true) | first) }}
 
 - name: Laravel environment (app.env)
+  diff: false   # it holds the secrets: never print it, even with --diff
   ansible.builtin.template:
     src: templates/app.env.j2
     dest: "{{ app_dir }}/infra/production/app.env"

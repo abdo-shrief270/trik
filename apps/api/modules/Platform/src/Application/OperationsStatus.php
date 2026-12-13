@@ -23,6 +23,9 @@ final class OperationsStatus
     /** pgBackRest numbers repositories 1 to 256; anything else in drill.json is ignored. */
     private const int MAX_REPO = 256;
 
+    /** 10000-01-01T00:00:00Z as an epoch. */
+    private const int YEAR_10000 = 253402300800;
+
     /** @return array{backups: array<string, mixed>|null, drill: array<string, mixed>|null, drills: list<array<string, mixed>>, release: array<string, mixed>} */
     public function snapshot(): array
     {
@@ -202,9 +205,10 @@ final class OperationsStatus
         ] : null;
     }
 
+    /** An epoch before the year 10000: Carbon can't create a larger one, nor parse back the five-digit year it writes. */
     private static function time(mixed $epoch): ?string
     {
-        return is_int($epoch) && $epoch > 0 ? Carbon::createFromTimestampUTC($epoch)->toIso8601String() : null;
+        return is_int($epoch) && $epoch > 0 && $epoch < self::YEAR_10000 ? Carbon::createFromTimestampUTC($epoch)->toIso8601String() : null;
     }
 
     /** An epoch (the older scripts) or an ISO 8601 time with its offset (`2026-12-13T02:00:00Z`), as ISO 8601 UTC. */
@@ -222,7 +226,7 @@ final class OperationsStatus
             return null;
         }
 
-        return $t->getTimestamp() > 0 ? $t->toIso8601String() : null;
+        return self::time($t->getTimestamp());
     }
 
     /** Seconds to 0.1 s; a negative, absurd (over a week) or non-number value is unknown. */

@@ -68,6 +68,28 @@ fail() { echo "FAIL: $*"; exit 1; }
 # json <file> <python expression over d>: asserts it, and prints the file when it doesn't hold
 json() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); assert eval(sys.argv[2]), d' "$1" "$2"; }
 
+step "without Docker: which repository a drill sees"
+mkdir -p "$work/bin"
+# stand-ins: docker records that it was called; pgbackrest prints the settings it was given
+printf '#!/bin/sh\necho "$*" >> "%s/docker-calls"\nexit 1\n' "$work" > "$work/bin/docker"
+printf '#!/bin/sh\nenv | sed -n "s/^\\(PGBACKREST_[A-Z0-9_]*\\)=.*/\\1/p" | sort\n' > "$work/bin/pgbackrest"
+chmod +x "$work/bin/docker" "$work/bin/pgbackrest"
+# The repository number reaches a shell inside the drill container: only a configured number, matched literally.
+for arg in . '[0-9]' '1\|x; id #' 12; do
+  rc=0; PATH="$work/bin:$PATH" ./backup.sh drill "$arg" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 2 ] && [ ! -e "$work/docker-calls" ] || fail "drill accepted the repository '$arg'"
+done
+wrapper() {
+  env -i PATH="$work/bin:/usr/bin:/bin" PGBACKREST_STANZA=trik PGBACKREST_REPO1_PATH=/var/lib/pgbackrest \
+    PGBACKREST_REPO1_CIPHER_PASS=x PGBACKREST_REPO2_S3_BUCKET=b PGBACKREST_REPO2_S3_KEY_SECRET=x \
+    PGBACKREST_REPO2_CIPHER_PASS=x PGBACKREST_REPO10_PATH=/x "$@" sh postgres/trik-pgbackrest | tr '\n' ' '
+}
+[ "$(wrapper TRIK_PGBACKREST_ONLY_REPO=2)" = "PGBACKREST_REPO2_CIPHER_PASS PGBACKREST_REPO2_S3_BUCKET PGBACKREST_REPO2_S3_KEY_SECRET PGBACKREST_STANZA " ] \
+  || fail "a repo2 drill sees another repository's settings: $(wrapper TRIK_PGBACKREST_ONLY_REPO=2)"
+[ "$(wrapper TRIK_PGBACKREST_ONLY_REPO=1)" = "PGBACKREST_REPO1_CIPHER_PASS PGBACKREST_REPO1_PATH PGBACKREST_STANZA " ] \
+  || fail "a repo1 drill sees another repository's settings: $(wrapper TRIK_PGBACKREST_ONLY_REPO=1)"
+echo "OK: a drill takes only a configured repository, and sees only that one"
+
 if [ "$mode" = s3 ]; then
   step "an S3 stand-in: Garage behind a self-signed TLS terminator (pgBackRest only speaks HTTPS to S3)"
   mkdir -p test-s3/tls

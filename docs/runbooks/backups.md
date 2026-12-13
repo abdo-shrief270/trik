@@ -55,7 +55,9 @@ Abdo does steps 1–3: they need the Cloudflare account and the vault.
 1. Cloudflare → **R2** → *Create bucket* `trik-backups` (location hint: Eastern Europe). Leave it private, with no
    public access or custom domain.
 2. R2 → *Manage API tokens* → *Create API token*: **Object Read & Write**, *apply to specific buckets only*:
-   `trik-backups`. No TTL (rotate it instead, below). Note the access key ID, the secret, and the S3 endpoint
+   `trik-backups`. No TTL (rotate it instead, below). Under *Client IP Address Filtering*, allow only the server's
+   public IPv4 and IPv6 addresses: a leaked key then can't be used from anywhere else (if the server's address
+   changes, backups to repo2 fail and `check` alerts). Note the access key ID, the secret, and the S3 endpoint
    `https://<account-id>.r2.cloudflarestorage.com`.
 3. In the vault (`ansible-vault edit vault.yml`): `backup_s3_bucket: trik-backups`,
    `backup_s3_endpoint: <account-id>.r2.cloudflarestorage.com` (no `https://`), `backup_s3_region: auto`,
@@ -85,8 +87,12 @@ expired backups and their WAL. R2 has only two object permissions, *Read* and *R
 is not possible: a token that can write can also delete. Someone who takes over the server can therefore wipe the
 off-server copy too. What limits that today:
 
-- the token reaches only `trik-backups`, nothing else in the account;
-- the vault and the passphrase are kept off the server.
+- the token reaches only `trik-backups`, nothing else in the account, and only from the server's addresses;
+- the vault stays off the server (Ansible runs from Abdo's machine).
+
+The server itself has to hold the token and the passphrase (in `.env` and the postgres container's environment) to
+back up and restore. Whoever takes it over can therefore also read the off-server copy, not only delete it: the
+encryption protects the backups from Cloudflare and from a leaked token, not from a compromised server.
 
 Not done (an open question for Abdo): a second copy the server cannot touch. That could be an R2 *bucket lock*
 rule on the WAL prefix shorter than the retention period, or a periodic copy made from somewhere else with its own

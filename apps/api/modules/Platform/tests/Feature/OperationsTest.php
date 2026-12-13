@@ -183,7 +183,23 @@ describe('restore drills per repository (#352)', function (): void {
             ['repo' => 2, 'at' => -5, 'ok' => true], ['repo' => 2, 'ok' => true], ['repo' => 999, 'at' => '2026-12-01T00:00:00Z', 'ok' => true],
         ]]],
         'too big' => [str_repeat(' ', 300 * 1024).'{}'],
+        'too deep' => ['{"drills":'.str_repeat('[', 5000).str_repeat(']', 5000).'}'],
+        // Carbon can't create a time past the year 9999, nor parse back the five-digit year it writes
+        'times past the year 9999' => [['drills' => [
+            ['repo' => 1, 'at' => PHP_INT_MAX, 'ok' => true], ['repo' => 1, 'at' => 253402300800, 'ok' => true],
+            ['repo' => 2, 'at' => '9999-12-31T23:59:59-12:00', 'ok' => true],
+        ]]],
+        'flat, a time past the year 9999' => [['at' => PHP_INT_MAX, 'repo' => 1, 'seconds' => 9, 'ok' => true]],
     ]);
+
+    it('reads a time past the year 9999 in backups.json as unknown, not an error', function (): void {
+        writeStatus($this->dir, 'backups', ['checked_at' => PHP_INT_MAX, 'ok' => true, 'repos' => [
+            ['repo' => 1, 'kind' => 'local', 'backups' => 1, 'last_full' => ['at' => 253402300800, 'seconds' => 1]],
+        ]]);
+        paAs($this->engineer)->getJson('/v1/admin/operations')->assertOk()
+            ->assertJsonPath('data.backups.checked_at', null)->assertJsonPath('data.backups.stale', true)
+            ->assertJsonPath('data.backups.repos.0.last_full.at', null);
+    });
 
     it('keeps a garbled duration unknown and a non-true ok failed', function (): void {
         writeRepos($this->dir, [1, 2]);

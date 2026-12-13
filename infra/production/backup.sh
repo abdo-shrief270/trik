@@ -201,7 +201,8 @@ case "${1:-}" in
 
   drill)
     if [ -n "${2:-}" ]; then
-      grep -qx -- "$2" <<< "$(repos)" || { log "repo$2 is not configured"; exit 2; }
+      # literally (-F): the number reaches a shell inside the drill container
+      grep -qxF -- "$2" <<< "$(repos)" || { log "repo$2 is not configured"; exit 2; }
       targets=("$2")
     else
       mapfile -t targets < <(repos)
