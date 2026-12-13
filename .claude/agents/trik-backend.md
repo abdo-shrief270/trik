@@ -28,6 +28,15 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
   translations in Arabic and English.
 - Before the PR: `vendor/bin/pint`, `vendor/bin/phpstan analyse` (level 8, no new ignores), the full `vendor/bin/pest`,
   a valid OpenAPI file, and the probe script under Octane. Delete `dump.rdb` files before committing.
+- **Contract changes regenerate the types of every client in the same PR** (`pnpm api:types` in `apps/web` and
+  `apps/admin`): CI's "API types match the contract" fails otherwise. If a client app belongs to another subtask on
+  the same branch, say in the hand-off that this check stays red until it lands.
+- OpenAPI validation: `openapi-spec-validator` if installed; otherwise Redocly from `apps/web`
+  (`pnpm --dir apps/web exec redocly lint ../../packages/contracts/openapi/trik.v1.yaml`). Don't install tools with pip.
+- No new endpoint → no new probe (say so). The Octane probe needs Swoole: when it isn't installed locally, say so in the
+  PR; CI runs it.
+- Running in parallel with other implementers: use your own test database (`DB_DATABASE=trik_test_<short-branch>`,
+  created once by the owner role) so you don't clobber theirs.
 - Small, focused PRs (`gh api repos/abdo-shrief270/trik/pulls …`, REST only), linked to the ClickUp task and the GitHub
   issue ("API part of #N" or "Closes #N"). Wait for CI and fix failures.
 - Measure hot paths you touch (queries per request, jobs per second) and put the numbers in the PR.
