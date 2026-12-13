@@ -165,6 +165,13 @@ first. Keep each container's limit ~25% above its `maxmemory`: the AOF rewrite f
 
 ### The cutover (🔒 Abdo; ~10 minutes at a quiet hour, no logouts)
 
+> **Do steps 2 to 6 in one sitting, and run no `docker compose up` or `docker compose run` in between** (not for a
+> migration, not for a one-off `artisan`, not "just to look"). The new `compose.yml` starts `redis-queue` as a
+> dependency of every app service, on the same `redis_data` volume the old `trik-redis-1` is still using: two Redis
+> servers on one volume corrupt the AOF. `deploy.sh` refuses while the old container exists, and Ansible refuses to
+> install the new `compose.yml` while it runs (unless `-e redis_cutover=true`, step 2); a Deploy-workflow rollback or a
+> hand-typed `docker compose` does not check. Until step 6 is done, use `docker exec`/`docker compose exec`/`logs` only.
+
 Sessions stay on the queue instance, which keeps the old volume and the old password, so nobody is signed out. Only
 the cache moves, and it moves in a separate, reversible step.
 
@@ -172,9 +179,10 @@ the cache moves, and it moves in a separate, reversible step.
    Check the memory budget above. Announce planned maintenance in Trik HQ.
 1. **Vault and vars:** add `redis_cache_password` and `redis_admin_password` (each `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40`;
    all three Redis passwords different, 20+ characters); keep `redis_password`; `redis_cache_split: false` in `vars.yml`.
-2. **Ansible** (`--tags app`, as usual): writes the new `compose.yml`, `deploy.sh`, `.env`, `app.env` (`REDIS_HOST=redis-queue`,
+2. **Ansible** (`--tags app -e redis_cutover=true`): without the flag the run stops at "Refuse the new compose.yml while the
+   old single Redis runs" (that is the guard; the flag says you are doing the cutover now). Writes the new `compose.yml`, `deploy.sh`, `.env`, `app.env` (`REDIS_HOST=redis-queue`,
    the cache still on the queue instance, database 1, as today) and `redis/*-users.conf`. Nothing restarts. From now
-   until step 6, `deploy.sh` refuses to ship (it stops while the old `redis` container exists).
+   until step 6, `deploy.sh` refuses to ship (it stops while the old `redis` container exists), and the box above applies.
 3. **Stop the consumers** (on the server, in `/srv/trik/infra/production`):
    `docker compose stop -t 120 worker lab-worker scheduler` (each worker finishes the job in hand).
 4. **Count, save, stop the single Redis** (the old container is `trik-redis-1`; the new compose file no longer knows it):
@@ -202,6 +210,31 @@ Redis: stop the consumers, `docker compose stop -t 60 redis-queue`, run Ansible 
 Rolling back the app (Actions → Deploy) to a release from before #361 while the cache is split is safe: that release
 reads `REDIS_CACHE_DB` (1) on `REDIS_HOST`, so its cache lands in database 1 of the queue instance, as before #361, never
 in database 0 with the queues, sessions and locks. Flush that database first if the old cache is still there.
+
+### Release notes for the release that ships #361 (release N)
+
+- **What changes at release N:** the rate limiters, the sign-in (2FA) challenges, the Shopify/EasyOrders install states,
+  the idempotency responses and the HQ idle/step-up marks move from database 1 to database 2 (the "durable" state, so a
+  cache flush or eviction never touches it). The cache itself stays in database 1 (`REDIS_CACHE_DB=1`, before and after the
+  split).
+- **What users see (accepted):** rate-limit counters restart at zero (a limit is at worst not applied for one window);
+  sign-in challenges, install flows and idempotent retries in flight at the moment of the release start over; **HQ staff
+  are signed out once** (idle and step-up marks are gone: sign in again). Nothing is lost beyond that. Sellers' sessions
+  (database 0) are untouched.
+- **Optional mitigation**, right after release N is live and before the cutover (the single Redis still serves both
+  databases). It copies the short-lived keys (TTL up to 1 hour: counters, challenges, install states, HQ marks) from
+  database 1 to database 2, with their TTL, never overwriting what the new release already wrote. SCAN only, never KEYS.
+  It also copies some short-lived plain cache entries, which expire there within the hour. Run it before the cutover
+  (the old container is gone after step 6).
+
+  ```bash
+  r() { docker exec -i trik-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --no-auth-warning "$@"' r "$@"; }
+  d=$(mktemp -d) && cd "$d"
+  r -n 1 --scan --pattern 'trik-cache-*' > keys          # SCAN, cache prefix only
+  sed 's/^/TTL /' keys | r -n 1 > ttls                    # one TTL per key, same order
+  paste -d' ' keys ttls | awk '$2 > 0 && $2 <= 3600 { print "COPY", $1, $1, "DB 2" }' | r -n 1 | sort | uniq -c   # 1 = copied, 0 = already there
+  cd - >/dev/null && rm -r "$d"
+  ```
 
 ### Alerts (Trik HQ → Health shows each instance)
 

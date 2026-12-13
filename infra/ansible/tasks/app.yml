@@ -17,6 +17,26 @@
     group: "{{ deploy_user }}"
     mode: "0755"
 
+# Two Redis servers must never share the redis_data volume. The new compose.yml starts redis-queue (on that volume)
+# as a dependency of every app service, so while the old single `redis` container runs, any `docker compose up/run`
+# would start a second server on it. Refuse to install the file until the cutover (docs/runbooks/deploy.md
+# "Redis roles") is under way: -e redis_cutover=true (runbook step 2), run once, then do steps 3-6 in one sitting.
+- name: The old single Redis container (running?)
+  ansible.builtin.command: >-
+    docker ps -q --filter label=com.docker.compose.project=trik --filter label=com.docker.compose.service=redis
+  register: old_redis
+  changed_when: false
+  check_mode: false
+
+- name: Refuse the new compose.yml while the old single Redis runs, unless this is the cutover
+  ansible.builtin.assert:
+    that: (old_redis.stdout | trim | length == 0) or (redis_cutover | default(false) | bool)
+    fail_msg: >-
+      The old single Redis container (trik-redis-1) is running. Installing the new compose.yml now would let any
+      `docker compose up/run` start a second Redis on the same volume. Do the Redis roles cutover first (steps 2-6 in
+      one sitting, docs/runbooks/deploy.md "Redis roles"); at step 2 run this playbook with -e redis_cutover=true.
+    quiet: true
+
 - name: Production files from the repo
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../{{ item.src }}"
