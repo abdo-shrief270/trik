@@ -61,20 +61,22 @@ final class ReencryptSecrets extends Command
 
         $rows = [];
         $unreadable = [];
+        $lost = 0;
         foreach ($targets as [$connection, $table]) {
             $counts = $this->reencrypt(DB::connection($connection), $table, $batch, $dry, $current, $keyring, $unreadable);
             $rows[] = [$connection, $table, $counts['values'], $counts['current'], $counts['rotated'], $counts['changed'], $counts['unreadable']];
+            $lost += $counts['unreadable'];
         }
 
         $this->table(['Database', 'Table', 'Values', 'Already current', $dry ? 'Would re-encrypt' : 'Re-encrypted', 'Changed meanwhile', 'Unreadable'], $rows);
 
-        if ($unreadable !== []) {
-            $this->components->error(count($unreadable).' value(s) no key can decrypt: left as they are.');
-            foreach (array_slice($unreadable, 0, self::LISTED) as $where) {
+        if ($lost > 0) {
+            $this->components->error("{$lost} value(s) no key can decrypt: left as they are.");
+            foreach ($unreadable as $where) {
                 $this->line("  {$where}");
             }
-            if (count($unreadable) > self::LISTED) {
-                $this->line('  … and '.(count($unreadable) - self::LISTED).' more');
+            if ($lost > count($unreadable)) {
+                $this->line('  … and '.($lost - count($unreadable)).' more');
             }
 
             return self::FAILURE;
@@ -86,7 +88,7 @@ final class ReencryptSecrets extends Command
     }
 
     /**
-     * @param  list<string>  $unreadable  "<connection> <table>.<column> <id>", appended to
+     * @param  list<string>  $unreadable  "<connection> <table>.<column> <id>", appended to (the first LISTED only)
      * @return array{values: int, current: int, rotated: int, changed: int, unreadable: int}
      */
     private function reencrypt(Connection $db, string $table, int $batch, bool $dry, Encrypter $current, Encrypter $keyring, array &$unreadable): array
@@ -126,7 +128,9 @@ final class ReencryptSecrets extends Command
                     $plain = $this->decrypts($keyring, (string) $value);
                     if ($plain === null) {
                         $counts['unreadable']++;
-                        $unreadable[] = "{$db->getName()} {$table}.{$column} {$id}";
+                        if (count($unreadable) < self::LISTED) {
+                            $unreadable[] = "{$db->getName()} {$table}.{$column} {$id}";
+                        }
 
                         continue;
                     }
