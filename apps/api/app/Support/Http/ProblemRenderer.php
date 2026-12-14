@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Http;
 
+use App\Support\Encryption\UnreadableSecret;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -56,6 +57,8 @@ final class ProblemRenderer
                 $e->getMessage() ?: 'You are not allowed to do this.',
             ),
             $e instanceof ModelNotFoundException => Problem::make(404, 'not-found', 'The resource does not exist.'),
+            // a key rotation left this record behind (#362): reported (it is not a Problem), and a clear answer, not a 500
+            $e instanceof UnreadableSecret => Problem::make(409, 'secret-unreadable', 'The saved credentials of this connection can no longer be read. Connect it again.'),
             $e instanceof TokenMismatchException => Problem::make(419, 'csrf-token-mismatch', 'Refresh the page and try again.'),
             $e instanceof ThrottleRequestsException => new Problem(429, 'rate-limited', 'Too Many Requests', 'Slow down and retry later.', [
                 'retry_after' => (int) ($e->getHeaders()['Retry-After'] ?? 60),

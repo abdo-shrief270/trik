@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Infrastructure\Models;
 
+use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,7 @@ use Illuminate\Support\Carbon;
  */
 final class LabEnvironment extends Model
 {
+    use EncryptedAtRest;
     use HasUuids;
     use OnCatalog;
 
@@ -35,5 +37,15 @@ final class LabEnvironment extends Model
     protected function casts(): array
     {
         return ['secrets' => 'encrypted:array', 'state' => 'array'];
+    }
+
+    /**
+     * Its secrets. UnreadableSecret when no key can decrypt them (#362).
+     *
+     * @return array{number_id: string, number_secret: string, shopify_store_id: string, shopify_domain: string, easyorders_store_id: string, easyorders_store_uuid: string, easyorders_hook: string}
+     */
+    public function labSecrets(): array
+    {
+        return $this->secrets;
     }
 }

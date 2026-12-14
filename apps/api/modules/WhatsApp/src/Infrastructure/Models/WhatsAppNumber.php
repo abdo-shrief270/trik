@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Models;
 
+use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,7 @@ use Modules\WhatsApp\Domain\Provider;
 final class WhatsAppNumber extends Model
 {
     use BelongsToWorkspace;
+    use EncryptedAtRest;
     use HasUuids;
 
     protected $table = 'whatsapp_numbers';

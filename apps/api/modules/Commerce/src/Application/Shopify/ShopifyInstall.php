@@ -174,13 +174,29 @@ final class ShopifyInstall
 
     /**
      * The System Lab's Shopify signing secret (ADR 0014): `SHOPIFY_LAB_SECRET`, or derived from the app key. Accepted
-     * only for lab shops (`trik-lab-*`) of sandbox workspaces, never for a real store.
+     * only for lab shops (`trik-lab-*`) of sandbox workspaces, never for a real store. Set `SHOPIFY_LAB_SECRET` in
+     * production so an APP_KEY rotation (#362) doesn't change it.
      */
     public static function labSecret(): string
     {
-        $configured = (string) config('commerce.shopify.lab_secret', '');
+        return self::labSecrets()[0];
+    }
 
-        return $configured !== '' ? $configured : hash_hmac('sha256', 'trik-system-lab:shopify', (string) config('app.key'));
+    /**
+     * The lab secrets a delivery may be signed with: `SHOPIFY_LAB_SECRET` alone when it is set; otherwise the ones
+     * derived from APP_KEY and from each of APP_PREVIOUS_KEYS, so a rotation doesn't refuse what was signed before it.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function labSecrets(): array
+    {
+        $configured = (string) config('commerce.shopify.lab_secret', '');
+        if ($configured !== '') {
+            return [$configured];
+        }
+        $keys = [(string) config('app.key'), ...array_map('strval', (array) config('app.previous_keys', []))];
+
+        return array_values(array_map(fn (string $key): string => hash_hmac('sha256', 'trik-system-lab:shopify', $key), $keys));
     }
 
     /** @return list<string> */

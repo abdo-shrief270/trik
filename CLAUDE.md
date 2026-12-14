@@ -127,6 +127,10 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Real time goes through `App\Support\Realtime\Realtime` (Centrifugo, best effort, after commit): `inbox:{workspace}`
     and `user:{id}` channels.
 - **Feature flags:** `feature:<name>` middleware, config `trik.features.*` (`all` | `none` | workspace ids).
+- **Encrypted columns (#362):** a new `encrypted*` cast goes in `App\Support\Encryption\EncryptedColumns` and its model
+  uses `EncryptedAtRest` (`EncryptedColumnsTest`). After an APP_KEY rotation, `php artisan trik:keys:reencrypt` rewrites
+  them with the new key (runbook `docs/runbooks/app-key-rotation.md`). A value no key reads throws `UnreadableSecret`:
+  fail closed for that record (webhook 401, job fails once, API 409 `secret-unreadable`), never a 500 loop.
 
 ## Pitfalls already hit (don't reintroduce)
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Http\Controllers;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,7 @@ final class NumberController
         return response()->json([
             'data' => $numbers->map(fn (WhatsAppNumber $n): array => [
                 ...$n->toApi(),
-                'capabilities' => array_map(fn ($c) => $c->value, $providers->for($n->toConnected())->capabilities()),
+                'capabilities' => $this->capabilities($providers, $n),
                 'webhook_url' => WebhookUrls::forNumber($n->id, $n->provider),
             ])->values(),
         ]);
@@ -76,5 +77,17 @@ final class NumberController
     public function destroy(string $number, DisconnectNumber $disconnect): JsonResponse
     {
         return response()->json(['data' => $disconnect->handle($number)->toApi()]);
+    }
+
+    /** @return list<string> none when the number's credentials can't be read (#362): the list still loads */
+    private function capabilities(ProviderRegistry $providers, WhatsAppNumber $number): array
+    {
+        try {
+            return array_map(fn ($c) => $c->value, $providers->for($number->toConnected())->capabilities());
+        } catch (UnreadableSecret $e) {
+            report($e);
+
+            return [];
+        }
     }
 }
