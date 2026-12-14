@@ -19,7 +19,7 @@ const error = ref<LimitMessage | null>(null)
 const fmt = (n: number) => formatLimit(n, locale.value)
 const parsed = computed(() => parseLimitInput(value.value))
 const valueError = computed(() => (value.value.trim() !== '' && !parsed.value.ok ? t(`limits.invalid.${parsed.value.error}`) : undefined))
-const over = computed(() => parsed.value.ok && aboveCeiling(parsed.value.value, props.limit.ceiling))
+const over = computed(() => parsed.value.ok && raisesAboveCeiling(parsed.value.value, props.limit.value, props.limit.ceiling))
 const reasonOk = computed(() => limitReasonValid(reason.value))
 const message = computed(() => (!error.value ? null : 'text' in error.value ? error.value.text : t(error.value.key, error.value.params ?? {})))
 

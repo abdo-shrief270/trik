@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toProblem } from '../../app/utils/admin'
-import { aboveCeiling, formatLimit, LIMIT_KEYS, limitBody, limitError, limitReasonValid, limitSource, limitText, parseLimitInput, sortLimits, type LimitView } from '../../app/utils/limits'
+import { aboveCeiling, raisesAboveCeiling, formatLimit, LIMIT_KEYS, limitBody, limitError, limitReasonValid, limitSource, limitText, parseLimitInput, sortLimits, type LimitView } from '../../app/utils/limits'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -59,6 +59,7 @@ describe('limits: values', () => {
   })
 
   it('warns above the ceiling only', () => {
+    expect([raisesAboveCeiling(150, 120, 100), raisesAboveCeiling(110, 120, 100), raisesAboveCeiling(120, 120, 100), raisesAboveCeiling(90, 80, 100), raisesAboveCeiling(null, 80, 100)]).toEqual([true, false, false, false, false])
     expect([aboveCeiling(101, 100), aboveCeiling(100, 100), aboveCeiling(null, 100)]).toEqual([true, false, false])
   })
 })

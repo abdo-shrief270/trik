@@ -83,6 +83,11 @@ export function aboveCeiling(value: number | null, ceiling: number): boolean {
   return value !== null && value > ceiling
 }
 
+/** The warning in the limit dialog: above the ceiling and raising the value (lowering an owner-set value that is still above the ceiling is allowed for admins). */
+export function raisesAboveCeiling(value: number | null, current: number, ceiling: number): boolean {
+  return aboveCeiling(value, ceiling) && value! > current
+}
+
 /** Where the effective value comes from, as an i18n key and its parameters. */
 export function limitSource(l: LimitView, ago: (iso: string) => string): { key: string; params: Record<string, string> } {
   if (l.source !== 'override') return { key: 'limits.source.defaultLine', params: {} }

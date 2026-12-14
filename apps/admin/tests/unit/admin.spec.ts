@@ -20,6 +20,7 @@ describe('failures', () => {
 
   it('says the user-action problems it knows in its own words, in both languages', () => {
     expect(userActionProblemKey(new ApiError(toProblem(429, { code: 'resend-throttled', detail: 'x' })))).toBe('actions.user.resendThrottled')
+    for (const messages of [en, ar]) expect(messages.actions.user.resendThrottled).toContain('{n}')
     expect(userActionProblemKey(new ApiError(toProblem(409, { code: 'own-account' })))).toBe('actions.ownAccount')
     expect(userActionProblemKey(new ApiError(toProblem(403, { code: 'staff-account' })))).toBe('actions.staffAccount')
     expect(userActionProblemKey(new ApiError(toProblem(429, { code: 'too-many-attempts' })))).toBeNull()

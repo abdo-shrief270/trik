@@ -53,6 +53,9 @@ const USER_ACTION_PROBLEMS: Record<string, string> = {
   'staff-account': 'actions.staffAccount',
 }
 
+/** Resends of a verification email per account per hour (AccountActions::RESEND_PER_HOUR in the API; the 429 says it in its detail). */
+export const RESEND_PER_HOUR = 3
+
 export function userActionProblemKey(e: unknown): string | null {
   const code = e instanceof ApiError ? e.code : (e as { code?: unknown } | null)?.code
   return typeof code === 'string' ? USER_ACTION_PROBLEMS[code] ?? null : null

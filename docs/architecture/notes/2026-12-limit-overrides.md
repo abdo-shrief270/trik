@@ -54,7 +54,9 @@ only the contract.
 300 s. `limits:gen:{scope}:{id}` is a generation counter (24 h, restarted at a random value when missing) that the write
 increments in its transaction and again in `Catalog::afterCommit`; readers read it before the catalog. Plain
 forget-on-change (the flags' pattern) lets a reader that loaded the catalog before the commit put the old value back
-after the forget, for up to 300 s (security review of #502); with the generation it can only refill an entry nobody reads. **Redis down:** catch, `report()`, read the
+after the forget, for up to 300 s (security review of #502); with the generation it can only refill an entry nobody reads.
+If the after-commit bump itself fails (a Redis blip), a read that overlapped the commit can still serve the old value for
+up to 300 s (the cache TTL); the in-transaction bump already moved the generation for every later reader. **Redis down:** catch, `report()`, read the
 catalog directly; never fall back to the config default (an account lowered for abuse must not get its limit back while
 the cache is out). A write with Redis down fails and rolls back. **Catalog down:** 5xx.
 
@@ -78,10 +80,12 @@ the new `platform.limits.above_ceiling`, which only the owner has (through `plat
 
 ### Enforcement
 
-- `CreateWorkspace`: `value(MaxWorkspacesPerOrganization, $organizationId)` inside its catalog transaction, after the
-  organization row lock.
+- `CreateWorkspace`: `value(MaxWorkspacesPerOrganization, $organizationId)` inside its catalog transaction, **before**
+  the organization row lock (`lockForUpdate`); the count of existing workspaces is taken after the lock. So the limit is
+  read once, possibly just before a concurrent change to it, and the lock only serialises the count and the insert.
 - `Invitations::invite`: `value(MaxOpenInvitations, $workspaceId)` before `Catalog::transaction`; the message uses the
-  effective number.
+  effective number. Inside the transaction, `pg_advisory_xact_lock(hashtextextended('invitations:' || workspace, 0))`
+  serialises the open-invitation count and the insert, so two invitations sent at once can't both pass the limit.
 - `SendBroadcast`: the cap is read before the shard transaction; inside it,
   `pg_advisory_xact_lock(hashtextextended('broadcast-cap:' || workspace, 0))`, then today's (UTC)
   `whatsapp_broadcast_sends` for the workspace are counted. If count + unique recipients > cap, the **whole** broadcast
