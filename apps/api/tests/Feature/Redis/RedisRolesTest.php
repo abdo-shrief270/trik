@@ -281,7 +281,8 @@ describe('with two instances', function (): void {
         try {
             expect(fn () => Cache::get("{$this->tag}:x"))->toThrow(Throwable::class); // the cache instance really is down
 
-            $exit = Artisan::call('queue:work', ['connection' => 'redis', '--queue' => $this->tag, '--stop-when-empty' => true]);
+            // --memory: the worker runs inside the test process, past the default 128 MB in a full run (exit 12)
+            $exit = Artisan::call('queue:work', ['connection' => 'redis', '--queue' => $this->tag, '--stop-when-empty' => true, '--memory' => 4096]);
             expect($exit)->toBe(0);
         } finally {
             config(['database.redis.cache' => $cache]);
