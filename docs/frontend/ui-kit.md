@@ -274,7 +274,10 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 | Inbox | `layers/inbox/pages/inbox/index.vue` | List, chat and customer panel side by side only when each has room (`md`, `2xl`); on narrower screens one view at a time, kept in the URL (`?c=`, `?p=customer`) with back buttons. With the 24 h window closed a phone opens the template picker in a sheet |
 
 Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,
-`shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. Pages render
+`shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. A destination
+behind a feature flag sets `feature` (Campaigns): it shows only with the permission and where the feature is on
+(`useFeatures()` probes the feature's cheapest read once per workspace, because the API answers 404 where a feature
+is off and the seller API has no list of flags). Pages render
 inside `<main>` and are never wider than it (wide content scrolls inside the page); the layout moves focus to
 `<main>` when the path changes.
 

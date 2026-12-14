@@ -12,6 +12,7 @@ export const WEB = [
   ['results', '/results'], ['report-confirmation', '/reports/confirmation'],
   ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-privacy', '/settings/privacy'],
   ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
+  ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
 /** Signed out. */
@@ -25,7 +26,7 @@ export const WEB_INVALID = ['sign-in', 'sign-up', 'forgot-password', 'reset-pass
 
 /** Mock state → the pages worth seeing in it (see mockApi). */
 export const WEB_STATES = {
-  empty: ['home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  empty: ['campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   error: ['inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
   loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],

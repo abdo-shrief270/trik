@@ -45,6 +45,8 @@ const stats = computed(() => {
       </dl>
     </section>
 
+    <ContactConsent :contact-id="conversation.contact?.id" />
+
     <section class="space-y-3 p-4 md:p-5" :aria-label="t('inbox.orders')">
       <h3 class="text-sm font-semibold text-muted">{{ t('inbox.orders') }}</h3>
       <p v-if="ordersHidden" class="text-body text-muted">{{ t('inbox.ordersHidden') }}</p>
