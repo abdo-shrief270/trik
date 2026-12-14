@@ -1,29 +1,38 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
 useHead({ title: () => `${t('nav.staff')} · Trik admin` })
 
 interface Member { email?: string; name?: string; role?: string; granted_at?: string; granted_by?: string; note?: string | null }
-const { data: staff, status } = useAsyncData('admin-staff', async () =>
+const { data: staff, status, error, refresh } = useAsyncData('admin-staff', async () =>
   ((await adminCall(() => useAdminApi().GET('/admin/staff'))).data ?? []) as Member[],
 )
+const columns = computed<HqColumn[]>(() => [
+  { id: 'name', label: t('states.staff.name'), primary: true },
+  { id: 'email', label: t('states.staff.email') },
+  { id: 'role', label: t('states.staff.role') },
+  { id: 'granted_at', label: t('states.staff.granted'), class: 'text-muted' },
+])
 </script>
 
 <template>
-  <div class="mx-auto max-w-4xl px-8 py-10">
-    <h1 class="font-display text-3xl font-bold">{{ t('nav.staff') }}</h1>
-    <p class="mt-2 text-muted">{{ t('staff.sub') }}</p>
-    <p class="mt-2 font-mono text-sm text-muted" dir="ltr">php artisan trik:staff grant|revoke|list</p>
+  <UiPage>
+    <UiPageHeader :title="t('nav.staff')" :subtitle="t('staff.sub')">
+      <code class="inline-block max-w-full rounded-control bg-surface-sunken px-3 py-2 font-mono text-sm break-words" dir="ltr">php artisan trik:staff grant|revoke|list</code>
+    </UiPageHeader>
 
-    <div v-if="status === 'pending'" class="mt-6 space-y-3"><UiSkeleton v-for="n in 3" :key="n" class="h-12" /></div>
-    <ul v-else class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
-      <li v-for="m in staff ?? []" :key="m.email" class="flex flex-wrap items-center gap-3 px-6 py-4">
-        <div class="min-w-0 flex-1">
-          <p class="font-semibold">{{ m.name }}</p>
-          <p class="text-sm text-muted" dir="ltr">{{ m.email }}</p>
-          <p v-if="m.note" class="text-sm text-muted">{{ m.note }}</p>
-        </div>
-        <UiBadge :tone="m.role === 'owner' ? 'danger' : 'neutral'">{{ m.role ? t(`roles.${m.role}`) : '' }}</UiBadge>
-      </li>
-    </ul>
-  </div>
+    <UiTable :caption="t('nav.staff')" :columns="columns" :rows="staff ?? []" row-key="email" stack :loading="status === 'pending'" :error="!!error" :skeleton-rows="3">
+      <template #cell-name="{ row }">
+        <span dir="auto">{{ row.name }}</span>
+        <span v-if="row.note" class="block text-caption font-normal text-muted" dir="auto">{{ row.note }}</span>
+      </template>
+      <template #cell-email="{ row }"><bdi class="break-all" dir="ltr">{{ row.email }}</bdi></template>
+      <template #cell-role="{ row }"><UiBadge :tone="row.role === 'owner' ? 'danger' : 'neutral'">{{ row.role ? t(`roles.${row.role}`) : '–' }}</UiBadge></template>
+      <template #cell-granted_at="{ row }">
+        <template v-if="row.granted_at">{{ formatDate(row.granted_at, locale, 'medium') }}<template v-if="row.granted_by"> · <bdi dir="auto">{{ row.granted_by }}</bdi></template></template>
+        <template v-else>–</template>
+      </template>
+      <template #empty><UiEmptyState icon="eye" :title="t('states.empty.staffTitle')" :body="t('states.empty.staffBody')" /></template>
+      <template #error><UiErrorState :message="t('states.error.list')" :retrying="status === 'pending'" @retry="refresh()" /></template>
+    </UiTable>
+  </UiPage>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
-const { t } = useI18n()
+const { t, locale, setLocale } = useI18n()
 const session = useAdminSession()
 useHead({ title: () => t('signIn.title') })
 
@@ -32,22 +32,29 @@ async function submit() {
 </script>
 
 <template>
-  <div class="grid min-h-dvh place-items-center bg-ink-3 px-6">
-    <div class="w-full max-w-sm rounded-2xl bg-white p-8">
-      <div class="flex items-center gap-2" dir="ltr">
-        <BrandMark :size="28" />
-        <span class="font-display text-xl font-bold" lang="en">trik</span>
-        <span class="ms-auto rounded-md bg-danger px-2 py-0.5 text-xs font-bold tracking-wide text-white uppercase">{{ t('shell.staff') }}</span>
+  <main class="grid min-h-dvh place-items-center bg-ink-3 px-4 py-8">
+    <div class="w-full max-w-sm">
+      <div class="rounded-card bg-surface p-6 sm:p-8">
+        <div class="flex items-center gap-2" dir="ltr">
+          <BrandMark :size="28" />
+          <span class="font-display text-xl font-bold" lang="en">trik</span>
+          <span class="ms-auto rounded-md bg-danger px-2 py-0.5 text-xs font-bold tracking-wide text-white uppercase">{{ t('shell.staff') }}</span>
+        </div>
+        <h1 class="mt-6 font-display text-h2 font-bold">{{ t('signIn.title') }}</h1>
+        <p class="mt-1 text-sm text-muted">{{ t('signIn.sub') }}</p>
+        <UiAlert v-if="failure" tone="danger" live="assertive" class="mt-5">{{ failure }}</UiAlert>
+        <form class="mt-6 space-y-4" novalidate @submit.prevent="submit">
+          <UiInput v-model="form.email" :label="t('signIn.email')" type="email" inputmode="email" autocomplete="username" dir="ltr" />
+          <UiInput v-model="form.password" :label="t('signIn.password')" type="password" autocomplete="current-password" dir="ltr" />
+          <UiInput v-model="form.code" :label="t('signIn.code')" inputmode="numeric" autocomplete="one-time-code" dir="ltr" />
+          <UiButton type="submit" block :loading="busy">{{ t('signIn.submit') }}</UiButton>
+        </form>
       </div>
-      <h1 class="mt-6 font-display text-2xl font-bold">{{ t('signIn.title') }}</h1>
-      <p class="mt-1 text-sm text-muted">{{ t('signIn.sub') }}</p>
-      <p v-if="failure" role="alert" class="mt-5 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger">{{ failure }}</p>
-      <form class="mt-6 space-y-4" novalidate @submit.prevent="submit">
-        <UiInput v-model="form.email" :label="t('signIn.email')" type="email" autocomplete="username" dir="ltr" />
-        <UiInput v-model="form.password" :label="t('signIn.password')" type="password" autocomplete="current-password" dir="ltr" />
-        <UiInput v-model="form.code" :label="t('signIn.code')" inputmode="numeric" autocomplete="one-time-code" dir="ltr" />
-        <UiButton type="submit" block :loading="busy">{{ t('signIn.submit') }}</UiButton>
-      </form>
+      <p class="on-dark mt-4 text-center">
+        <button type="button" class="relative inline-flex items-center gap-1.5 rounded-control text-sm font-semibold text-mist hit-44 hover:text-white" :lang="locale === 'ar' ? 'en' : 'ar'" @click="setLocale(locale === 'ar' ? 'en' : 'ar')">
+          <UiIcon name="globe" :size="16" />{{ locale === 'ar' ? 'English' : 'العربية' }}
+        </button>
+      </p>
     </div>
-  </div>
+  </main>
 </template>

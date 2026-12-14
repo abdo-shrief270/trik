@@ -34,8 +34,8 @@ Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/a
 | The page did not load | Navigation error or timeout |
 
 A failure we already know about and have planned can be listed in `KNOWN_FAILURES` (`pages.mjs`) with its reason:
-it is still reported, but not counted. Today that is the HQ audit log and operations pages at 390 px (UX plan
-WP4b). Delete the entry with the fix; the summary says when an entry no longer matches anything.
+it is still reported, but not counted. The list is empty today: keep it that way where you can, and delete an entry
+with its fix (the summary says when an entry no longer matches anything).
 
 The exit code is 1 when any screenshot fails (and 2 when the run could not start). Script errors in the console are
 listed in the report but do not fail the run (the browser's own "Failed to load resource" lines for the mock's 401,

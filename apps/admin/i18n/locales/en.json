@@ -1083,7 +1083,12 @@
       "user": "We couldn't load this user.",
       "ticket": "We couldn't load this ticket.",
       "timeline": "We couldn't load the timeline.",
-      "diagnostics": "We couldn't load the diagnostics."
+      "diagnostics": "We couldn't load the diagnostics.",
+      "health": "We couldn't read the system's health. Check your connection and try again.",
+      "operations": "We couldn't load backups and releases. Try again.",
+      "status": "We couldn't load the status page's incidents. You can still publish one.",
+      "announcements": "We couldn't load announcements and maintenance mode. Try again.",
+      "lab": "We couldn't load the System Lab. Try again."
     },
     "empty": {
       "searchBody": "Nothing matches “{q}”. Check the spelling, or search for less.",
@@ -1106,7 +1111,26 @@
       },
       "numbersBody": "The seller connects a WhatsApp number in the app: Settings, then WhatsApp.",
       "storesBody": "The seller connects Shopify or EasyOrders in the app: Settings, then Stores.",
-      "userWorkspaces": "Not a member of any workspace."
+      "userWorkspaces": "Not a member of any workspace.",
+      "clearFilter": "Clear the filter",
+      "auditTitle": "Nothing recorded yet",
+      "auditBody": "Every admin request and action is written here as it happens: who, what, on whom and from where.",
+      "auditFilteredBody": "No event has this action or target. Check the spelling of the action, or clear the filter.",
+      "deletions": {
+        "openTitle": "No deletion is waiting",
+        "openBody": "A request appears here when staff ask to delete a workspace from its page. An owner approves it here, and it runs 24 hours later.",
+        "doneTitle": "No workspace has been deleted",
+        "doneBody": "Deletions that ran are listed here, with who asked and who approved.",
+        "cancelledTitle": "No deletion has been cancelled",
+        "cancelledBody": "Requests that were cancelled before they ran are listed here, with the reason."
+      },
+      "statusBody": "An incident or planned maintenance you publish appears here and on the public status page, with every update you post.",
+      "announcementsBody": "An announcement you publish shows as a banner above the seller app, for everyone or for the workspaces you pick.",
+      "staffTitle": "No staff listed",
+      "staffBody": "Staff are granted on the server with the command above. Everyone with access to Trik HQ appears here.",
+      "labTitle": "No lab environment yet",
+      "labBody": "A lab environment is a sandbox workspace with a test customer and test stores. Name one below and create it to start sending.",
+      "labRunsBody": "Pick a scenario above: each run appears here, with every step it took through the pipeline."
     },
     "alerts": {
       "title": "Operational alerts",
@@ -1146,6 +1170,52 @@
       "replyKind": "Reply or internal note",
       "side": "Ticket details",
       "saveReason": "Save the reason tag"
+    },
+    "listSep": ", ",
+    "done": {
+      "statusPublished": "Published on the status page.",
+      "statusUpdated": "Update posted.",
+      "announcementPublished": "Announcement published.",
+      "announcementEnded": "Announcement ended.",
+      "maintenanceOn": "Maintenance mode is on.",
+      "maintenanceOff": "Maintenance mode is off.",
+      "deletionApproved": "Deletion of {name} approved: it runs in 24 hours.",
+      "deletionCancelled": "Deletion of {name} cancelled.",
+      "labCreated": "{name} created.",
+      "labDeleted": "{name} deleted.",
+      "labLoadStopping": "The load run is stopping."
+    },
+    "health": {
+      "sub": "What the platform is doing right now. Refreshes every 30 seconds.",
+      "pgHint": "connections · {size}",
+      "diskHint": "free of {total}",
+      "clientsHint": "clients connected",
+      "noQueues": "No queue reported.",
+      "jobsNoneBody": "A job that still fails after its retries is kept here, so you can retry it or forget it once the cause is fixed.",
+      "noMatchBody": "The search stopped on its time budget. Keep searching to go further back.",
+      "noneWindowBody": "No failed job has “{q}” in its class name. The name is case-sensitive."
+    },
+    "ops": {
+      "noBackupsTitle": "No backup report yet",
+      "noDrillsTitle": "No restore drill yet",
+      "problems": "The backup check found problems"
+    },
+    "status": {
+      "publishHint": "It appears on the public status page at once, in Arabic and English.",
+      "published": "Published incidents and maintenance"
+    },
+    "deletions": {
+      "tabsLabel": "Deletion requests by state"
+    },
+    "labPage": {
+      "checks": "Earlier checks",
+      "noChecks": "No check has run in this environment yet."
+    },
+    "staff": {
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "granted": "Access granted"
     }
   }
 }

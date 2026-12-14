@@ -39,7 +39,7 @@ You are a senior Vue 3 / Nuxt 4 engineer on Trik's web apps.
   config's `webServer: pnpm dev` on 3000 may clash with other agents). CI doesn't run Playwright yet: say so in the PR.
 - `apps/admin` typecheck can fail locally on auto-imports while passing in CI (missing `nuxt prepare` in apps/web): run
   `pnpm --dir apps/web exec nuxt prepare` first, and trust CI's Admin job if it still differs.
-- Trik HQ has a phone layout (drawer navigation; overview, desk, workspaces and users so far, the rest in WP4b):
+- Trik HQ has a phone layout (drawer navigation; every page, tables as cards with `UiTable stack`):
   screenshots at desktop and phone width in all three apps; an HQ page must not scroll sideways at 390 px. Before the PR: `pnpm lint`,
   `pnpm typecheck`, `pnpm vitest run`, `pnpm build` (or `generate`) for the app.
 - Screenshots from a local build with System Lab or invented data, never production data.

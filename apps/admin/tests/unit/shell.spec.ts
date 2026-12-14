@@ -72,20 +72,32 @@ describe('permissions in words', () => {
 })
 
 describe('chart scale', () => {
-  it('rounds the top up to a readable number whose half is whole', () => {
+  it('draws gridlines a round step apart, the top at or above the largest value', () => {
     expect(chartScale(0)).toEqual({ top: 4, ticks: [0, 2, 4] })
     expect(chartScale(3)).toEqual({ top: 4, ticks: [0, 2, 4] })
-    expect(chartScale(5).top).toBe(6)
-    expect(chartScale(7).top).toBe(10)
-    expect(chartScale(42).top).toBe(50)
-    expect(chartScale(180).top).toBe(200)
+    expect(chartScale(5).ticks).toEqual([0, 1, 2, 3, 4, 5])
+    expect(chartScale(7).ticks).toEqual([0, 2, 4, 6, 8])
+    // 25 used to be 0 / 13 / 26
+    expect(chartScale(25)).toEqual({ top: 25, ticks: [0, 5, 10, 15, 20, 25] })
+    expect(chartScale(26).ticks).toEqual([0, 10, 20, 30])
+    expect(chartScale(42).ticks).toEqual([0, 10, 20, 30, 40, 50])
+    expect(chartScale(180).ticks).toEqual([0, 50, 100, 150, 200])
     expect(chartScale(201).top).toBe(250)
-    expect(chartScale(1234).top).toBe(2000)
+    expect(chartScale(1234).ticks).toEqual([0, 500, 1000, 1500])
     expect(chartScale(Number.NaN).top).toBe(4)
-    for (const max of [1, 9, 13, 99, 250, 251, 7654]) {
+  })
+
+  it('never draws a fraction, never more than five steps, and starts at zero', () => {
+    for (const max of [1, 4, 5, 6, 9, 13, 25, 99, 100, 101, 250, 251, 999, 7654, 123456]) {
       const { top, ticks } = chartScale(max)
-      expect(top).toBeGreaterThanOrEqual(max)
-      expect(Number.isInteger(ticks[1])).toBe(true)
+      expect(top, String(max)).toBeGreaterThanOrEqual(max)
+      expect(ticks[0]).toBe(0)
+      expect(ticks.at(-1)).toBe(top)
+      expect(ticks.length, String(max)).toBeGreaterThanOrEqual(3)
+      expect(ticks.length, String(max)).toBeLessThanOrEqual(6)
+      const step = ticks[1]! - ticks[0]!
+      expect(String(step), String(max)).toMatch(/^[125]0*$/)
+      for (const [i, tick] of ticks.entries()) expect(tick).toBe(i * step)
     }
   })
 })
@@ -125,3 +137,80 @@ describe('the shell and its first pages (WP4a)', () => {
     expect(read('components/HqNav.vue')).toContain("navActive(route.path, item.to) ? 'page' : undefined")
   })
 })
+
+describe('the remaining pages (WP4b)', () => {
+  const framed = ['pages/health.vue', 'pages/operations.vue', 'pages/status.vue', 'pages/announcements.vue', 'pages/lab.vue', 'pages/deletions/index.vue', 'pages/audit.vue', 'pages/staff.vue']
+  const all = [...framed, 'pages/sign-in.vue']
+  const parts = ['components/ActionDialog.vue', 'components/HqDateTimeField.vue', 'components/HqDetailSkeleton.vue']
+
+  it('announces nothing by hand: the only hand-made live region is HqAnnounce', () => {
+    for (const file of [...all, ...parts]) expect(read(file), file).not.toMatch(/role="(alert|status)"|aria-live/)
+    expect(read('components/HqAnnounce.vue')).toContain('role="status"')
+  })
+
+  it('frames every page with the kit (UiPage, UiPageHeader), with no fixed gutters, raw controls or off-token sizes', () => {
+    for (const file of framed) {
+      const source = read(file)
+      expect(source, file).toContain('<UiPage')
+      expect(source, file).toContain('<UiPageHeader')
+    }
+    for (const file of all) {
+      const source = read(file)
+      expect(source, file).not.toMatch(/px-8 py-10|text-\[1[35]px\]|min-w-\[\d/)
+      expect(source, file).not.toMatch(/<select|<input|<textarea|<table/)
+      expect(source, file).not.toMatch(/bg-white|window\.confirm|[^.\w]confirm\(t\(/)
+      expect(source.match(/<h1|<UiPageHeader/g), file).toHaveLength(1)
+    }
+  })
+
+  it('gives every list its loading, empty and error states', () => {
+    for (const file of ['pages/audit.vue', 'pages/staff.vue', 'pages/health.vue']) {
+      const source = read(file)
+      expect(source, file).toMatch(/<UiTable[\s\S]*:loading="[\s\S]*:error="/)
+      expect(source, file).toContain('<UiEmptyState')
+      expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
+    }
+    for (const file of ['pages/operations.vue', 'pages/status.vue', 'pages/announcements.vue', 'pages/lab.vue', 'pages/deletions/index.vue']) {
+      const source = read(file)
+      expect(source, file).toMatch(/<UiErrorState[^>]*@retry/)
+      expect(source, file).toContain('<UiEmptyState')
+      expect(source, file).toMatch(/<HqDetailSkeleton|<UiSkeleton/)
+    }
+  })
+
+  it('stacks every table on a phone, so no HQ page scrolls sideways', () => {
+    for (const file of ['pages/health.vue', 'pages/operations.vue', 'pages/audit.vue', 'pages/staff.vue']) {
+      for (const table of read(file).match(/<UiTable[^>]*>/g) ?? []) expect(table, file).toMatch(/\sstack[\s>]/)
+    }
+  })
+
+  it('asks before deleting a lab environment with the kit dialog, and says the result in a toast', () => {
+    const lab = read('pages/lab.vue')
+    expect(lab).toMatch(/await confirm\(\{ title: t\('lab\.delete'\), .*tone: 'danger' \}\)/)
+    expect(lab).toContain("toast.error(")
+    for (const file of ['pages/status.vue', 'pages/announcements.vue', 'pages/deletions/index.vue', 'pages/health.vue']) expect(read(file), file).toContain('useToast().success(')
+  })
+
+  it('names the navigation without a heading: nothing comes before the page h1', () => {
+    const nav = read('components/HqNav.vue')
+    expect(nav).not.toMatch(/<h[1-6]/)
+    expect(nav).toContain(`:aria-label="t('nav.main')"`)
+    expect(read('layouts/default.vue')).not.toMatch(/<h[1-6]/)
+  })
+
+  it('keeps the desk counts fresh after more pages are loaded, without dropping the rows', () => {
+    const desk = read('pages/desk/index.vue')
+    expect(desk).toMatch(/if \(items\.value\.length > 50\) refreshCounts\(\)\s+else load\(undefined, true\)/)
+    const refresh = desk.slice(desk.indexOf('async function refreshCounts'), desk.indexOf('function refresh()'))
+    expect(refresh).toContain('counts.value = res.meta.counts')
+    expect(refresh).not.toContain('items.value')
+  })
+
+  it('has every key the pages use under states.*, in both languages', () => {
+    const used = new Set<string>()
+    for (const file of [...all, 'pages/desk/index.vue']) for (const m of read(file).matchAll(/t\('(states\.[\w.]+)'/g)) used.add(m[1]!)
+    expect(used.size).toBeGreaterThan(30)
+    for (const messages of [en, ar]) for (const key of used) expect(typeof at(messages, key), key).toBe('string')
+  })
+})
+

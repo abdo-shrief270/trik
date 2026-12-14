@@ -47,11 +47,10 @@ export const LANDING = [
 
 /**
  * Failures we know about and have a plan for: reported, not counted. Each entry is [pattern of the screenshot path,
- * why]. Keep this list short and delete an entry with the fix: the run says when an entry no longer matches a failure.
+ * why], for example [/^admin\/audit-(ar|en)-390\.png$/, 'not laid out for phones yet (#123)']. Keep this list short
+ * and delete an entry with the fix: the run says when an entry no longer matches a failure.
  */
-export const KNOWN_FAILURES = [
-  [/^admin\/(audit|operations)-(ar|en)-390\.png$/, 'The HQ audit log and operations pages are not laid out for phones yet (UX plan WP4b; apps/admin/README.md)'],
-]
+export const KNOWN_FAILURES = []
 
 export const VIEWPORTS = [
   { width: 1440, height: 900, phone: false },

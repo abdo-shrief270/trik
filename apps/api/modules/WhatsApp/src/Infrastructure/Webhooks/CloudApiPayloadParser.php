@@ -76,7 +76,7 @@ final class CloudApiPayloadParser
         foreach ($this->list($value['statuses'] ?? null) as $s) {
             $status = MessageStatus::tryFrom((string) ($s['status'] ?? ''));
 
-            if ($status === null || $status === MessageStatus::Queued || $status === MessageStatus::Received) {
+            if ($status === null || $status === MessageStatus::Queued || $status === MessageStatus::Received || $status === MessageStatus::Cancelled) {
                 continue;
             }
 

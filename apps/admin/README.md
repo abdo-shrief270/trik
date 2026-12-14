@@ -25,14 +25,20 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
 - **Pages:** overview (alert summary linking to Health, numbers, two charts with a scale, per-day values and a table
   view, "Show my permissions"), desk, workspaces, users, health, operations, status page, announcements, System Lab,
   deletions, audit log, staff.
-- **Phone:** overview, desk, workspaces and users (lists and detail pages) are built for 390 px: read and triage from a
-  phone, nothing scrolls sideways, tables turn into cards (`UiTable stack`). Heavy actions (limits, System Lab) are
-  desktop-first. The other pages get the same treatment next (WP4b); until then the audit log and operations still
-  scroll sideways on a phone.
-- **States:** every list shows skeleton rows while loading, an empty state that says what would appear there, and an
-  error state with a retry (`UiTable` + `UiEmptyState` / `UiErrorState`). A background refresh that fails keeps the
-  list and adds a quiet note. Pages never set `role="alert"` / `aria-live` themselves: toasts and the kit's error
-  state own the live regions, so text that changes on a poll is never announced.
+- **Phone:** HQ is fully usable on a phone. Every page fits 390 px and nothing scrolls sideways: tables turn into
+  cards (`UiTable stack`: desk, workspaces, users, audit log, staff, the queues and failed jobs on Health, the restore
+  drills on Operations), forms go to one column, and action buttons wrap under their card's title. Reading, triage and
+  every action (retry or forget failed jobs, publish an incident or an announcement, maintenance mode, approve or
+  cancel a deletion, System Lab runs) work from the drawer navigation. `tests/unit/shell.spec.ts` keeps it that way
+  (no raw `<table>`, every `UiTable` stacks, no fixed minimum widths).
+- **States:** every page shows a skeleton while loading, an empty state that says what would appear there, and an
+  error state with a retry (`UiTable` + `UiEmptyState` / `UiErrorState`, or a card with them). A background refresh
+  that fails keeps what is on screen and adds a quiet note. The result of an action is a toast; a form's own error is
+  a `UiAlert` in the form. A confirmation is `useConfirm()` (never `window.confirm`); an action that needs a reason is
+  `ActionDialog`.
+- **Live regions:** pages never write `role="alert"` / `role="status"` / `aria-live`. Toasts, `UiErrorState` and
+  `UiAlert live` own them, and `HqAnnounce` is the one local live region (Health: one stable sentence per state of
+  the watch, so a 30-second poll announces nothing; a stopped watch is said once, not once per region).
 - **Screenshots:** there is no e2e suite yet. `pnpm visual admin` in `apps/web` screenshots every HQ page from a
   `pnpm generate` build with the API mocked from the contract, in Arabic and English, at 1440 and 390 px, and fails
   on sideways scrolling, unnamed controls and unlabelled fields (`docs/frontend/visual-checks.md`). CI does not run
@@ -46,9 +52,10 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
   `apps/web`'s `package.json` or lockfile change, and Dependabot updates both apps in one PR. Bump them together.
 - **Deliberately different:** the shell is a different colour, with a red **Staff** badge, so the admin area is never mistaken for a seller's.
 - **Own copy:** this app has its own text (`i18n/locales/{en,ar}.json`, English by default), including the `ui.*` keys the shared components use.
-- **Local components that may move to the kit:** `HqBarChart` (daily bars with a scale, hover / arrow-key values and a
-  table view), `HqNav` + the drawer in the layout, `HqDetailSkeleton`. Formatting goes through the kit's formatters
-  (`apps/web/layers/ui/utils/format.ts`), never `Intl.*` directly.
+- **Local components that may move to the kit:** `HqBarChart` (daily bars with a round scale, hover / arrow-key values
+  and a table view), `HqNav` + the drawer in the layout, `HqDetailSkeleton`, `HqAnnounce` (a polite live region for
+  one stable sentence), `HqDateTimeField` (a `datetime-local` field in the kit's frame). Formatting goes through the
+  kit's formatters (`apps/web/layers/ui/utils/format.ts`), never `Intl.*` directly.
 
 ## Deploying
 
