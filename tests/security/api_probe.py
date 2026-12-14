@@ -594,6 +594,7 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 # viewing and flags (#419, #420, #422)
                 ("GET", "/v1/admin/overview"), ("GET", "/v1/admin/workspaces"), ("GET", f"/v1/admin/workspaces/{A['ws']}"),
                 ("PUT", f"/v1/admin/workspaces/{A['ws']}/features/commerce"), ("GET", "/v1/admin/users"), ("GET", f"/v1/admin/users/{A['id']}"),
+                ("GET", f"/v1/admin/users/{A['id']}/audit"), ("GET", f"/v1/admin/audit?target_type=user&target_id={A['id']}"),
                 ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics"),
                 # control (#423, #424)
                 ("POST", f"/v1/admin/workspaces/{A['ws']}/suspend"), ("POST", f"/v1/admin/workspaces/{A['ws']}/reactivate"),
@@ -786,6 +787,31 @@ r = patient("PUT", LIM, HQ_OWNER["admin"], body={**REASON, "value": 501})
 check("the owner can set a limit above its ceiling", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
 audits = sql("select count(*) from platform_audit_events where action = 'limit.changed' and target_id = '" + C["ws"] + "'")
 check("every limit change is audited once", audits == "2", audits)
+
+# HQ views for support (#515): the audit by target, and one user's security changes for support (platform.users.audit)
+r = patient("GET", f"/v1/admin/audit?target_type=user&target_id={C['id']}", HQ_SUPPORT["admin"])
+check("support staff cannot read the full audit log, even filtered to one user", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/audit?target_type=user&target_id={C['id']}", HQ_ADMIN["admin"])
+rows = r.json().get("data", []) if r.status_code == 200 else []
+check("the audit filters by target, with an allow-listed plain-text data summary",
+      r.status_code == 200 and len(rows) >= 1 and all((x.get("target") or {}).get("id") == C["id"] for x in rows)
+      and all(x["data_summary"] is None or (set(x["data_summary"]) <= {"from", "to", "identity_checks", "role", "status"} and all(isinstance(v, str) for v in x["data_summary"].values())) for x in rows),
+      f"{r.status_code} {r.text[:160]}")
+r = patient("GET", f"/v1/admin/audit?target_id={'x' * 65}", HQ_ADMIN["admin"])
+check("the audit's target filter refuses an over-long id", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/users/{C['id']}/audit?target_id={A['id']}&staff_user_id={HQ_ADMIN['id']}", HQ_SUPPORT["admin"])
+rows = r.json().get("data", []) if r.status_code == 200 else []
+check("support reads one user's security changes: no request details, no raw data, forged filters ignored",
+      r.status_code == 200 and len(rows) >= 1 and all(set(x) == {"id", "at", "actor", "action", "reason", "data_summary"} and x["action"].startswith("user.") for x in rows)
+      and "user_agent" not in r.text and "127.0.0.1" not in r.text, f"{r.status_code} {r.text[:160]}")
+for bad in ("note.added", "request", "staff.granted"):
+    r = patient("GET", f"/v1/admin/users/{C['id']}/audit?action={bad}", HQ_SUPPORT["admin"])
+    check(f"a user's security changes refuse the action filter {bad}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/users/{uuid.uuid4()}/audit", HQ_SUPPORT["admin"])
+check("a user's security changes answer 404 for an unknown user", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/users/{C['id']}", HQ_SUPPORT["admin"])
+check("the user page shows the last password reset, email change and two-step reset",
+      r.status_code == 200 and all(k in r.json()["data"] for k in ("password_reset_at", "email_changed_at", "two_factor_reset_at")), f"{r.status_code} {r.text[:120]}")
 
 if args.redis:
     removed = redis_del_step_up(HQ_ADMIN["admin"])
