@@ -126,3 +126,52 @@ export function pluralForm(n: number, locale: string): PluralForm {
   const form = new Intl.PluralRules(locale === 'ar' ? 'ar' : 'en').select(n)
   return form === 'zero' ? 'other' : form
 }
+
+/** How far a time zone is from UTC at an instant, in minutes east ("Africa/Cairo" in winter: 120). Unknown zone: 0. */
+export function zoneOffsetMinutes(at: Date, timeZone: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(at)
+    const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
+    const wall = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'))
+    return Math.round((wall - Math.floor(at.getTime() / 1000) * 1000) / 60_000)
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * A calendar day in a time zone as two instants, for a date filter sent to the API: the first and the last
+ * millisecond of that day **where the workspace is**, not where the browser is.
+ *
+ *   dayBounds('2026-12-14', 'Africa/Cairo')  →  { from: '2026-12-13T22:00:00.000Z', to: '2026-12-14T21:59:59.999Z' }
+ *
+ * Null for anything that is not a real YYYY-MM-DD date.
+ */
+export function dayBounds(day: string, timeZone: string): { from: string; to: string } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!m) return null
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const probe = new Date(Date.UTC(y, mo - 1, d))
+  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null
+  // Midnight on the wall clock: take the zone's offset at a first guess, then once more where a clock change sits between.
+  const startOf = (wall: number) => {
+    const first = wall - zoneOffsetMinutes(new Date(wall), timeZone) * 60_000
+    return wall - zoneOffsetMinutes(new Date(first), timeZone) * 60_000
+  }
+  const from = startOf(Date.UTC(y, mo - 1, d))
+  const next = startOf(Date.UTC(y, mo - 1, d + 1))
+  return { from: new Date(from).toISOString(), to: new Date(next - 1).toISOString() }
+}
+
+/** Today's date ("YYYY-MM-DD") on the wall clock of a time zone: the latest day a date filter can ask for. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  return new Date(now.getTime() + zoneOffsetMinutes(now, timeZone) * 60_000).toISOString().slice(0, 10)
+}
+
+/** "UTC+2", "UTC−5", "UTC+5:30": a time zone's distance from UTC at an instant (Western digits, a real minus sign). */
+export function zoneOffsetLabel(timeZone: string, at: Date = new Date()): string {
+  const minutes = zoneOffsetMinutes(at, timeZone)
+  const abs = Math.abs(minutes)
+  const rest = abs % 60
+  return `UTC${minutes < 0 ? '−' : '+'}${Math.floor(abs / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`
+}

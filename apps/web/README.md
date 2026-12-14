@@ -52,8 +52,13 @@ refusal risk and top reasons (`OrderRisk`). Sections whose feature isn't rolled 
 invitations; `/invite/[token]` joins). **Live updates** (`useRealtime`, `plugins/realtime.client.ts`): one Centrifugo
 connection per tab for the current workspace, with a token from `POST /realtime/token`. Badges, the inbox list, the open
 chat and the board refetch on `badges.updated`, `conversation.updated`, `order.updated` and `confirmation.escalated`
-(`onRealtime`), and poll only while it is down; the open chat still checks every 30 s for delivery ticks. Not yet: 2FA,
-dark mode.
+(`onRealtime`), and poll only while it is down; the open chat still checks every 30 s for delivery ticks.
+**Settings pack:** feature flags from `GET /workspace/features` (`useFeatures()`: navigation, settings sections and
+pages of a feature that is off are hidden); the built-in roles with their descriptions and a "what can this role do?"
+summary in the invite and change-role pickers; the **audit log** (`/settings/audit`: person, action or group, days on
+the workspace's clock); the account's **language** (`useLanguage()`, saved with `PATCH /auth/me`); **Workspace**
+settings (time zone with search, currency); **Organisation** (rename); **Contacts** (`layers/contacts`, phone search,
+also on the orders list); Ctrl / Cmd + 1…9 switches workspace. Not yet: dark mode.
 
 ## Layout
 

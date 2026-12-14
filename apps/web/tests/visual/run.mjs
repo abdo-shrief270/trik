@@ -94,6 +94,22 @@ async function act(page, job) {
   }
   if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
+  // settings pack: the invitation's role picker, and "Change role" with one role's "what can this role do?" open
+  if (job.name === 'settings-team-invite') await click('main section header button')
+  if (job.name === 'settings-team-role') {
+    await click('main section ul li button')
+    await click('dialog[open] li:nth-child(3) button[aria-expanded]')
+  }
+  if (job.name === 'settings-workspace-search') {
+    const search = page.locator('main input[type=search]').first()
+    if (await search.count()) await search.fill('+3')
+    await page.waitForTimeout(300)
+  }
+  if (job.name === 'contacts-search') {
+    const search = page.locator('main input[type=search]').first()
+    if (await search.count()) await search.fill('٠١٠')
+    await page.waitForTimeout(600)
+  }
   if (job.name === 'confirmations-selected') {
     const boxes = page.locator('main tbody input[type=checkbox]')
     if ((await boxes.count()) > 1) {
@@ -129,7 +145,7 @@ async function shoot(browser, base, job) {
   page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errors.push(m.text().slice(0, 160)))
   page.on('pageerror', (e) => errors.push(`page error: ${String(e).slice(0, 160)}`))
   if (app !== 'landing') {
-    await mockApi(page, app, state)
+    await mockApi(page, app, state, locale)
     await page.addInitScript(([workspace, lang, isAdmin, signedIn]) => {
       if (isAdmin) {
         if (signedIn) sessionStorage.setItem('trik.admin.token', 'demo-token')

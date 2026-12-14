@@ -56,6 +56,12 @@ Arabic.
 | English | Arabic | Notes |
 |---|---|---|
 | Workspace | مساحة العمل | The app still says "مساحة الشغل" in most places; new copy uses مساحة العمل |
+| Organisation | المؤسسة | The business above the workspaces; British spelling in English |
+| Audit log | سجل التغييرات | Seller app. Not "سجل التدقيق" |
+| Time zone | المنطقة الزمنية | "بتوقيت مساحة العمل" in a sentence |
+| Contacts | العملاء | The list of customers; a single one: عميل |
+| Supervisor / Confirmation agent / Marketer / Read-only (roles) | مشرف / موظف تأكيد / مسوّق / مشاهدة فقط | The same words as the API's role labels |
+| Feature not turned on | الميزة مش مفعّلة | Not "غير متاحة" |
 | Inbox | الرسايل | The page and the menu entry |
 | Confirmation board / Confirmations | لوحة التأكيدات / التأكيدات | Phone tab: التأكيد |
 | Needs a call (board stage) | محتاجة مكالمة | Feminine, as the other stages (مستنية العميل) |

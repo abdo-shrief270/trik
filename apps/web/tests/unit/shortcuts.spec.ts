@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { SHORTCUT_GROUPS, indexAfterRemoval, isTypingTarget, moveIndex, ownsEnter, shortcutKey } from '../../app/utils/shortcuts'
+import { SHORTCUT_GROUPS, indexAfterRemoval, isTypingTarget, moveIndex, ownsEnter, shortcutKey, workspaceShortcut } from '../../app/utils/shortcuts'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
+
+describe('workspaceShortcut (Ctrl / Cmd + 1…9, #369)', () => {
+  it('reads the digit by its position, so an Arabic layout works too', () => {
+    expect(workspaceShortcut({ code: 'Digit1', key: '1', ctrlKey: true })).toBe(0)
+    expect(workspaceShortcut({ code: 'Digit3', key: '٣', metaKey: true })).toBe(2)
+    expect(workspaceShortcut({ code: 'Digit9', key: '9', ctrlKey: true })).toBe(8)
+    expect(workspaceShortcut({ code: 'Numpad2', key: '2', ctrlKey: true })).toBe(1)
+    expect(workspaceShortcut({ key: '4', ctrlKey: true })).toBe(3) // no `code` (some virtual keyboards)
+  })
+
+  it('needs Ctrl or Cmd alone, and is not for 0, letters, a held key or text being composed', () => {
+    expect(workspaceShortcut({ code: 'Digit1', key: '1' })).toBeNull()
+    expect(workspaceShortcut({ code: 'Digit1', key: '1', ctrlKey: true, altKey: true })).toBeNull()
+    expect(workspaceShortcut({ code: 'Digit1', key: '!', ctrlKey: true, shiftKey: true })).toBeNull()
+    expect(workspaceShortcut({ code: 'Digit0', key: '0', ctrlKey: true })).toBeNull()
+    expect(workspaceShortcut({ code: 'KeyJ', key: 'j', ctrlKey: true })).toBeNull()
+    expect(workspaceShortcut({ code: 'Digit2', key: '2', ctrlKey: true, repeat: true })).toBeNull()
+    expect(workspaceShortcut({ code: 'Digit2', key: '2', metaKey: true, isComposing: true })).toBeNull()
+  })
+
+  it('is left alone while someone types in a field (the layout checks isTypingTarget)', () => {
+    expect(isTypingTarget({ tagName: 'INPUT', type: 'text' })).toBe(true)
+    expect(isTypingTarget({ tagName: 'TEXTAREA' })).toBe(true)
+    expect(isTypingTarget({ tagName: 'BUTTON' })).toBe(false)
+  })
+})
 
 describe('shortcutKey', () => {
   it('reads keys by their position, so an Arabic layout works too', () => {

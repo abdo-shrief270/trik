@@ -3,10 +3,11 @@ import type { components } from '~/types/api'
 import { ORDER_STATUSES, isOrderStatus, itemsSummary } from '../../utils/orders'
 import { orderTone } from '../../../inbox/utils/inbox'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import { phoneFromQuery, phoneSearch } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
 
-// All orders, newest first. Filters live in the URL (?status=, ?fix=1).
+// All orders, newest first. Filters live in the URL (?status=, ?fix=1, ?phone= for a customer's number, #91).
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +25,14 @@ const needsFix = computed({
   set: (v: boolean) => router.replace({ query: { ...route.query, fix: v ? '1' : undefined } }),
 })
 
+// The customer's phone, as typed: sent once it has 4 digits (the API's minimum); Arabic digits are fine.
+const phoneTyped = ref(phoneFromQuery(route.query.phone))
+const phoneState = computed(() => phoneSearch(phoneTyped.value))
+const phone = computed(() => (phoneState.value.state === 'ready' ? phoneState.value.phone : ''))
+watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
+// A link from the contacts list (or Back) changes the address, not the box: follow it.
+watch(() => route.query.phone, (q) => { if (phoneFromQuery(q) !== phone.value) phoneTyped.value = phoneFromQuery(q) })
+
 const rows = ref<Order[]>([])
 const next = ref<string | null>(null)
 const loading = ref(false)
@@ -31,7 +40,7 @@ const error = ref<ApiError | null>(null)
 
 async function page(cursor?: string) {
   const res = await call(useApi().GET('/orders', {
-    params: { ...inWorkspace(), query: { per_page: 50, ...(isOrderStatus(status.value) ? { status: status.value } : {}), ...(needsFix.value ? { needs_address_fix: true } : {}), ...(cursor ? { cursor } : {}) } },
+    params: { ...inWorkspace(), query: { per_page: 50, ...(isOrderStatus(status.value) ? { status: status.value } : {}), ...(needsFix.value ? { needs_address_fix: true } : {}), ...(phone.value ? { phone: phone.value } : {}), ...(cursor ? { cursor } : {}) } },
   }))
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
 }
@@ -61,7 +70,7 @@ async function loadMore() {
     loading.value = false
   }
 }
-watch([status, needsFix, () => session.workspaceId], reload, { immediate: true })
+watch([status, needsFix, phone, () => session.workspaceId], reload, { immediate: true })
 
 const groups = computed(() => [{
   id: 'status',
@@ -76,9 +85,10 @@ const filtersOpen = ref(false)
 const statusChip = chipModel(status)
 const statusChips = computed(() => groups.value[0]!.items)
 const filterCount = computed(() => (needsFix.value ? 1 : 0))
-const filtered = computed(() => needsFix.value || status.value !== 'all')
+const filtered = computed(() => needsFix.value || status.value !== 'all' || !!phone.value)
 function clearFilters() {
-  router.replace({ query: { ...route.query, status: undefined, fix: undefined } })
+  phoneTyped.value = ''
+  router.replace({ query: { ...route.query, status: undefined, fix: undefined, phone: undefined } })
 }
 
 const columns = computed<TableColumn[]>(() => [
@@ -109,6 +119,10 @@ const summary = (o: Order) => itemsSummary(o.items)
         </template>
         <UiFilterChips v-if="!desktop" v-model="statusChip" :label="t('orders.status')" :chips="statusChips" />
       </AppListHeader>
+
+      <div class="mb-3 max-w-sm">
+        <UiSearchField v-model="phoneTyped" :label="t('orders.phoneSearch')" :placeholder="t('orders.phoneSearch')" :debounce="350" :hint="phoneState.state === 'short' ? t('contacts.searchShort') : undefined" />
+      </div>
 
       <UiTable
         :caption="status === 'all' ? t('orders.all') : t(`order.status.${status}`)"

@@ -23,6 +23,17 @@ export function shortcutKey(e: KeyLike): ShortcutKey | null {
   return letter === 'enter' ? 'enter' : (['j', 'k', 'c', 'x', 'o', 'r'] as const).find((x) => x === letter) ?? null
 }
 
+/**
+ * Ctrl / Cmd + 1…9: the position of the workspace to switch to (0-based), or null. Matched by the key's position,
+ * so it works with an Arabic layout (where the digit row may type ١٢٣). Never with Alt or Shift, never while
+ * text is being composed, and never on a held key.
+ */
+export function workspaceShortcut(e: KeyLike): number | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing || e.repeat) return null
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code ?? '')?.[1] ?? (!e.code && /^[1-9]$/.test(e.key ?? '') ? e.key : undefined)
+  return digit ? Number(digit) - 1 : null
+}
+
 export interface TargetLike { tagName?: string; isContentEditable?: boolean; type?: string; getAttribute?: (name: string) => string | null; closest?: (selector: string) => unknown }
 
 const TEXT_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'listbox', 'menu', 'menuitem', 'tab', 'switch', 'radio'])
@@ -65,7 +76,7 @@ export interface ShortcutGroup { id: 'general' | 'board' | 'inbox'; items: { id:
 
 /** What the shortcuts sheet lists (labels: i18n `shortcuts.<group>.<id>`). Keep in step with the pages that bind them. */
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
-  { id: 'general', items: [{ id: 'help', keys: ['?'] }, { id: 'close', keys: ['Esc'] }] },
+  { id: 'general', items: [{ id: 'help', keys: ['?'] }, { id: 'close', keys: ['Esc'] }, { id: 'workspace', keys: ['Ctrl / ⌘', '1…9'] }] },
   {
     id: 'board',
     items: [

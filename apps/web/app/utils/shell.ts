@@ -5,10 +5,35 @@
  */
 import type { IconName } from '../../layers/ui/utils/icons'
 
-export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'campaigns' | 'results' | 'settings' | 'support'
+export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'contacts' | 'campaigns' | 'results' | 'settings' | 'support'
 
-/** Features the API rolls out per workspace (it answers 404 where one is off). */
-export type ShellFeature = 'campaigns'
+/**
+ * Features the API turns on per workspace (GET /workspace/features, #32). Where one is off its routes answer 404,
+ * so the app hides its destinations and pages.
+ */
+export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns'
+
+/** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
+export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
+
+/**
+ * Is a feature on, from the workspace's list (`null`: not loaded yet, or it could not be read)? Without the list only
+ * the core features show: a destination must not appear and then fail. A feature the API does not list is not gated.
+ */
+export function featureEnabled(features: Readonly<Record<string, boolean>> | null | undefined, feature: ShellFeature): boolean {
+  if (!features) return CORE_FEATURES.includes(feature)
+  return features[feature] ?? true
+}
+
+/** The feature a work page needs (settings sections say so inside their own frame: see SETTINGS_NAV). */
+export function featureForPath(path: string): ShellFeature | null {
+  const under = (p: string) => path === p || path.startsWith(`${p}/`)
+  if (under('/settings') || under('/confirmations/settings')) return null
+  if (under('/inbox')) return 'inbox'
+  if (under('/confirmations') || under('/orders')) return 'orders'
+  if (under('/campaigns')) return 'campaigns'
+  return null
+}
 
 export interface ShellNavItem {
   id: ShellSection
@@ -16,7 +41,7 @@ export interface ShellNavItem {
   icon: IconName
   /** The permission the member needs to see it (none: everyone). */
   permission?: string
-  /** A feature that is rolled out per workspace: shown only where it is on (see `useFeature`). */
+  /** The feature it belongs to: shown only where that is on (see `useFeatures`). */
   feature?: ShellFeature
   /** On the phone tab bar; the rest sit in the "More" sheet. */
   tab?: boolean
@@ -25,9 +50,10 @@ export interface ShellNavItem {
 /** The work destinations, in order. Settings, Help and the account are separate (bottom of the rail, "More" sheet). */
 export const SHELL_NAV: readonly ShellNavItem[] = [
   { id: 'home', to: '/', icon: 'home', tab: true },
-  { id: 'inbox', to: '/inbox', icon: 'inbox', tab: true },
-  { id: 'confirmations', to: '/confirmations', icon: 'checkCircle', tab: true },
-  { id: 'orders', to: '/orders', icon: 'orders', tab: true },
+  { id: 'inbox', to: '/inbox', icon: 'inbox', feature: 'inbox', tab: true },
+  { id: 'confirmations', to: '/confirmations', icon: 'checkCircle', feature: 'orders', tab: true },
+  { id: 'orders', to: '/orders', icon: 'orders', feature: 'orders', tab: true },
+  { id: 'contacts', to: '/contacts', icon: 'user', permission: 'contacts.contacts.view' },
   { id: 'campaigns', to: '/campaigns', icon: 'megaphone', permission: 'campaigns.campaigns.view', feature: 'campaigns' },
   { id: 'results', to: '/results', icon: 'results', permission: 'analytics.reports.view' },
 ]
@@ -38,7 +64,7 @@ export const SHELL_NAV: readonly ShellNavItem[] = [
  */
 export function shellNav(
   can: (permission: string) => boolean,
-  enabled: (feature: ShellFeature) => boolean = () => false,
+  enabled: (feature: ShellFeature) => boolean = (f) => CORE_FEATURES.includes(f),
 ): { rail: ShellNavItem[]; tabs: ShellNavItem[]; more: ShellNavItem[] } {
   const rail = SHELL_NAV.filter((i) => (!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature)))
   return { rail, tabs: rail.filter((i) => i.tab), more: rail.filter((i) => !i.tab) }
@@ -55,6 +81,7 @@ export function shellSection(path: string): ShellSection | null {
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmations'
   if (under('/orders')) return 'orders'
+  if (under('/contacts')) return 'contacts'
   if (under('/campaigns')) return 'campaigns'
   if (under('/results') || under('/reports')) return 'results'
   if (under('/support')) return 'support'
@@ -81,17 +108,6 @@ export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] 
     .map((b, i) => ({ b, i }))
     .sort((x, y) => BANNER_ORDER.indexOf(x.b.kind) - BANNER_ORDER.indexOf(y.b.kind) || x.i - y.i)
     .map((x) => x.b)
-}
-
-/**
- * Is a feature on for the workspace, from a probe of one of its endpoints? The API answers 404 where a feature is
- * not rolled out (the `feature:<name>` middleware). Anything else that is not a success (no network, a 5xx) keeps
- * the last answer, or "off" when there is none: a destination must not appear and then fail.
- */
-export function featureFromProbe(status: number, previous: boolean | null = null): boolean {
-  if (status >= 200 && status < 300) return true
-  if (status === 404 || status === 403) return false
-  return previous ?? false
 }
 
 /**
@@ -123,9 +139,13 @@ export interface SettingsNavItem {
   id: string
   to: string
   permission?: string
+  /** Shown only where this feature is on. */
+  feature?: ShellFeature
+  /** Shown only to someone in the people list of the workspace's organisation. */
+  organisation?: boolean
 }
 export interface SettingsNavGroup {
-  id: 'account' | 'workspace' | 'orders' | 'privacy'
+  id: 'account' | 'workspace' | 'orders' | 'privacy' | 'organisation'
   items: SettingsNavItem[]
 }
 
@@ -135,24 +155,46 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
   {
     id: 'workspace',
     items: [
+      { id: 'workspace', to: '/settings/workspace' },
       { id: 'team', to: '/settings/team', permission: 'workspace.members.view' },
+      { id: 'audit', to: '/settings/audit', permission: 'workspace.audit.view' },
       { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
-      { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view' },
+      { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
     ],
   },
   {
     id: 'orders',
     items: [
       { id: 'confirmation', to: '/confirmations/settings', permission: 'confirmation.settings.view' },
-      { id: 'risk', to: '/settings/risk', permission: 'risk.settings.view' },
+      { id: 'risk', to: '/settings/risk', permission: 'risk.settings.view', feature: 'risk' },
     ],
   },
   { id: 'privacy', items: [{ id: 'privacy', to: '/settings/privacy', permission: 'compliance.requests.view' }] },
+  { id: 'organisation', items: [{ id: 'organisation', to: '/settings/organisation', organisation: true }] },
 ]
 
-/** The groups this member may open (a group with nothing left is dropped). */
-export function settingsNav(can: (permission: string) => boolean): SettingsNavGroup[] {
-  return SETTINGS_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) })).filter((g) => g.items.length > 0)
+/**
+ * The groups this member may open (a group with nothing left is dropped). A section behind a feature shows only
+ * where the feature is on; the organisation page only to someone in that organisation.
+ */
+export function settingsNav(
+  can: (permission: string) => boolean,
+  enabled: (feature: ShellFeature) => boolean = () => true,
+  inOrganisation = false,
+): SettingsNavGroup[] {
+  const shown = (i: SettingsNavItem) => (!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature)) && (!i.organisation || inOrganisation)
+  return SETTINGS_NAV.map((g) => ({ ...g, items: g.items.filter(shown) })).filter((g) => g.items.length > 0)
+}
+
+/**
+ * The workspaces in the order the switcher lists them (by organisation, then the ones shared from someone else's):
+ * Ctrl / Cmd + 1…9 picks by this position.
+ */
+export function switcherOrder<W extends { id?: string }>(organizations: readonly { workspaces?: readonly W[] }[], workspaces: readonly W[]): W[] {
+  const inOrgs = organizations.flatMap((o) => o.workspaces ?? [])
+  if (!organizations.length) return [...workspaces]
+  const seen = new Set(inOrgs.map((w) => w.id))
+  return [...inOrgs, ...workspaces.filter((w) => !seen.has(w.id))]
 }
 
 /** The settings section a path shows (`account` for /settings). */

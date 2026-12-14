@@ -1,31 +1,30 @@
 import type { ShellFeature } from '~/utils/shell'
 
 /**
- * Which rolled-out-per-workspace features are on in the current workspace. The seller API has no list of flags: an
- * endpoint of a feature that is off answers 404, so each feature is probed once per workspace with its cheapest
- * read (and only when the member may use it at all). Used to hide navigation; the pages still handle the 404.
+ * Which features are on in the current workspace (GET /workspace/features, #32), loaded next to the permissions
+ * when a workspace is entered. The one place the app asks: navigation, settings sections and pages all use it.
  *
- *   const { enabled } = useFeatures()
+ *   const { enabled, loaded } = useFeatures()
  *   enabled('campaigns')
+ *
+ * Until the list arrives (and when it cannot be read) only the core features count as on, so nothing appears and
+ * then fails; the pages still handle the API's 404 for a feature that was turned off a moment ago.
  */
 export function useFeatures() {
   const session = useSessionStore()
-  const { can, loaded } = usePermissions()
-  const mayCampaigns = computed(() => loaded.value && can('campaigns.campaigns.view'))
-
-  const { data } = useAsyncData(
+  const { data, status } = useAsyncData(
     () => `features:${session.workspaceId}`,
-    async (): Promise<Record<ShellFeature, boolean>> => {
-      if (!session.workspaceId || !mayCampaigns.value) return { campaigns: false }
-      // a 404 here is an answer, not a problem: keep it out of the "last problem" a support request carries
-      const before = { ...lastProblem }
-      const res = await useApi().GET('/campaigns', { params: { ...inWorkspace(), query: { per_page: 1 } } }).catch(() => null)
-      Object.assign(lastProblem, before)
-      return { campaigns: featureFromProbe(res?.response.status ?? 0) }
+    async (): Promise<Record<string, boolean> | null> => {
+      if (!session.workspaceId) return null
+      try {
+        return (await call(useApi().GET('/workspace/features', { params: inWorkspace() }))).data.features
+      } catch {
+        return null
+      }
     },
-    { watch: [() => session.workspaceId, mayCampaigns], default: () => ({ campaigns: false }) },
+    { watch: [() => session.workspaceId], default: () => null },
   )
 
-  const enabled = (feature: ShellFeature) => data.value[feature]
-  return { enabled }
+  const enabled = (feature: ShellFeature) => featureEnabled(data.value, feature)
+  return { enabled, loaded: computed(() => status.value === 'success' && data.value !== null) }
 }

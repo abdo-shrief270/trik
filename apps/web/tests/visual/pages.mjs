@@ -11,6 +11,9 @@ export const WEB = [
   ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
   ['results', '/results'], ['report-confirmation', '/reports/confirmation'],
   ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-privacy', '/settings/privacy'],
+  // settings pack: workspace (time zone, currency), audit log, organisation, contacts, the role pickers
+  ['settings-workspace', '/settings/workspace'], ['settings-workspace-search', '/settings/workspace'], ['settings-audit', '/settings/audit'], ['settings-organisation', '/settings/organisation'],
+  ['settings-team-invite', '/settings/team'], ['settings-team-role', '/settings/team'], ['contacts', '/contacts'], ['contacts-search', '/contacts'],
   ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
@@ -26,9 +29,11 @@ export const WEB_INVALID = ['sign-in', 'sign-up', 'forgot-password', 'reset-pass
 
 /** Mock state → the pages worth seeing in it (see mockApi). */
 export const WEB_STATES = {
-  empty: ['campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  // a workspace where Campaigns is not turned on (#32): the page says so, and the menu has no Campaigns
+  featureoff: ['campaigns'],
+  empty: ['settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
-  error: ['inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
+  error: ['settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
   loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],

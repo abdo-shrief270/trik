@@ -8,6 +8,7 @@
     "inbox": "Inbox",
     "confirmations": "Confirmations",
     "orders": "Orders",
+    "contacts": "Contacts",
     "settings": "Settings",
     "campaigns": "Campaigns",
     "results": "Results",
@@ -19,12 +20,19 @@
       "inbox": "Inbox",
       "confirmations": "Confirm",
       "orders": "Orders",
+      "contacts": "Contacts",
       "campaigns": "Campaigns",
       "results": "Results"
     }
   },
   "shell": {
     "skip": "Skip to content",
+    "switched": "Now in {workspace}.",
+    "featureOff": {
+      "title": "This isn't turned on for this workspace",
+      "body": "Trik turns some features on workspace by workspace. Write to support if you need this one.",
+      "home": "Back to Home"
+    },
     "main": "Main",
     "switchWorkspace": "Switch workspace",
     "workspaceLabel": "Workspace: {name}. Switch workspace",
@@ -53,6 +61,10 @@
   "roles": {
     "owner": "Owner",
     "admin": "Admin",
+    "supervisor": "Supervisor",
+    "confirmation_agent": "Confirmation agent",
+    "marketer": "Marketer",
+    "read_only": "Read-only",
     "agent": "Agent",
     "custom": "Custom role"
   },
@@ -227,6 +239,11 @@
         "body": "Choose the message, the reminder and when to call.",
         "action": "Set it up"
       },
+      "firstOrder": {
+        "title": "Confirm your first order",
+        "body": "A customer's reply on WhatsApp, or your team from the board: both count.",
+        "action": "Open the board"
+      },
       "store": {
         "title": "Connect your store",
         "body": "Shopify and EasyOrders orders arrive by themselves.",
@@ -241,6 +258,11 @@
         "title": "Invite your team",
         "body": "The people who chat with customers and confirm orders.",
         "action": "Invite"
+      },
+      "twoFactor": {
+        "title": "Turn on two-step sign-in",
+        "body": "A code from your phone on top of the password. Recommended for owners and admins.",
+        "action": "Turn it on"
       }
     },
     "state": {
@@ -786,6 +808,7 @@
     "unflagged": "Address flag cleared.",
     "addressNeeds": "The address needs the governorate, the area and the street.",
     "needsFixHint": "Orders that can't be confirmed until the address is fixed.",
+    "phoneSearch": "Search by the customer's phone",
     "notFoundBody": "It may belong to another workspace, or the link is wrong.",
     "loadingOne": "Loading the order",
     "confidence": {
@@ -866,6 +889,9 @@
   },
   "settingsNav": {
     "account": "Account",
+    "workspace": "Workspace",
+    "audit": "Audit log",
+    "organisation": "Organisation",
     "stores": "Stores",
     "confirmation": "Confirmation rules",
     "risk": "Refusal risk",
@@ -1152,6 +1178,17 @@
     "invite": "Invite",
     "you": "you",
     "roleOf": "Role of {name}",
+    "changeRole": "Change role",
+    "changeRoleOf": "Change the role of {name}",
+    "saveRole": "Save role",
+    "rolesGuide": "What each role can do",
+    "can": {
+      "title": "What {role} can do",
+      "everything": "Everything in this workspace.",
+      "except": "Except:",
+      "nothing": "Nothing yet: this role has no permissions.",
+      "join": " · "
+    },
     "removeOf": "Remove {name}",
     "invitations": "Invitations",
     "invitationsSub": "Sent, not used yet. A link works once, for 7 days.",
@@ -1185,6 +1222,264 @@
     "removeTitle": "Remove {name}?",
     "removeBody": "They lose access to this workspace straight away. You can invite them again later.",
     "remove": "Remove"
+  },
+  "language": {
+    "hint": "Saved to your account: the app on your other devices and the emails Trik sends you use it too.",
+    "notSaved": "The page changed, but we couldn't save the language to your account. Try again in a moment."
+  },
+  "audit": {
+    "title": "Audit log",
+    "sub": "Who changed what in the team and the settings, newest first.",
+    "help": "Trik writes down changes to the team, roles, workspace settings, bulk actions on orders, campaigns, privacy requests and support access, with who did each one. Nobody can edit or delete these lines.",
+    "col": {
+      "action": "What happened",
+      "actor": "Who did it",
+      "target": "To whom",
+      "at": "When"
+    },
+    "filters": {
+      "label": "Filter the audit log",
+      "actor": "Person",
+      "anyone": "Anyone",
+      "action": "What happened",
+      "anything": "Anything",
+      "wholeGroup": "{group}: everything",
+      "inGroup": "{group}: {action}",
+      "from": "From day",
+      "to": "To day (included)",
+      "reversed": "The last day is before the first one.",
+      "zone": "Days are on your workspace's clock: {zone}"
+    },
+    "groups": {
+      "workspace": "Workspace",
+      "member": "Team",
+      "role": "Roles",
+      "orders": "Orders",
+      "campaign": "Campaigns",
+      "compliance": "Privacy",
+      "support_access": "Support access"
+    },
+    "roleChange": "{from} → {to}",
+    "bulk": "{done} of {total} orders",
+    "system": "Trik (automatic)",
+    "empty": {
+      "title": "Nothing recorded yet",
+      "body": "Changes to the team and the settings will show up here.",
+      "filtered": "Nothing matches these filters",
+      "filteredBody": "Try another person, another action or a wider range of days."
+    },
+    "noAccess": {
+      "title": "You can't see the audit log",
+      "body": "Owners, admins and read-only members can. Ask an owner if you need it."
+    }
+  },
+  "workspaceSettings": {
+    "title": "Workspace",
+    "sub": "This workspace's name, time zone and currency.",
+    "help": "Trik uses the time zone for the dates it shows and for date filters, and in the messages it sends your customers. The currency is used for amounts Trik formats; an order keeps the currency its store sent.",
+    "name": "Name",
+    "nameHint": "To change the name, write to Trik support.",
+    "timezone": "Time zone",
+    "zoneSearch": "Search time zones",
+    "zoneSearchHint": "City, region or offset, e.g. Cairo or +3",
+    "zonePick": "Time zone",
+    "zoneNow": "Now there: {time}",
+    "zoneFound": "{n} time zones match",
+    "zoneNone": "No time zone matches. Try the nearest big city.",
+    "currency": "Currency",
+    "currencyHint": "For amounts typed in Trik. Orders from your store keep their own currency.",
+    "currencyOption": "{name} ({code})",
+    "currencies": {
+      "EGP": "Egyptian pound",
+      "SAR": "Saudi riyal",
+      "AED": "UAE dirham",
+      "KWD": "Kuwaiti dinar",
+      "QAR": "Qatari riyal",
+      "BHD": "Bahraini dinar",
+      "OMR": "Omani rial",
+      "JOD": "Jordanian dinar",
+      "USD": "US dollar",
+      "EUR": "Euro"
+    },
+    "save": "Save changes",
+    "saved": "Workspace settings saved.",
+    "readOnly": "Only owners and admins can change these.",
+    "unread": "We couldn't read the saved settings. What you see are the defaults.",
+    "errors": {
+      "timezone": "Trik doesn't know this time zone. Pick another one from the list."
+    }
+  },
+  "organisation": {
+    "title": "Organisation",
+    "sub": "The business that owns this workspace and its other workspaces.",
+    "name": "Organisation name",
+    "nameHint": "Shown above its workspaces in the workspace list.",
+    "readOnly": "Only owners and admins of the organisation can rename it.",
+    "nameTooLong": "Use 120 characters at most.",
+    "nameInvalid": "This name can't be used. Try another one.",
+    "yourRole": "Your role in the organisation",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "billing": "Billing",
+      "member": "Member"
+    },
+    "save": "Save name",
+    "saved": "Organisation renamed.",
+    "workspaces": "Its workspaces",
+    "workspacesSub": "The ones you belong to, with your role in each.",
+    "current": "You are here",
+    "notYours": {
+      "title": "This workspace belongs to another organisation",
+      "body": "You were added to this workspace only, so its organisation's settings aren't yours to see."
+    },
+    "noAccess": {
+      "title": "You can't see the organisation's settings",
+      "body": "Ask an owner of the organisation."
+    }
+  },
+  "contacts": {
+    "sub": "Everyone who wrote to you or ordered from you, newest first.",
+    "search": "Search by phone",
+    "searchPlaceholder": "010 1234 5678",
+    "searchHint": "The number or its start, at least 4 digits. Arabic digits work too.",
+    "searchShort": "Type at least 4 digits to search.",
+    "clearSearch": "Clear the search",
+    "col": {
+      "name": "Name",
+      "phone": "Phone",
+      "added": "Added"
+    },
+    "noName": "No name yet",
+    "openOrders": ": open their orders",
+    "empty": {
+      "title": "No contacts yet",
+      "body": "A contact is added when a customer writes to your WhatsApp number or places an order.",
+      "filtered": "No contact has this number",
+      "filteredBody": "Check the digits, or search with fewer of them."
+    },
+    "noAccess": {
+      "title": "You can't see contacts",
+      "body": "Ask an owner or an admin to give you a role that can."
+    }
+  },
+  "permAreas": {
+    "inbox": "Inbox",
+    "orders": "Orders",
+    "confirmation": "Confirmation rules",
+    "couriers": "Shipping",
+    "campaigns": "Campaigns",
+    "contacts": "Contacts",
+    "analytics": "Results",
+    "whatsapp": "WhatsApp",
+    "commerce": "Stores",
+    "risk": "Refusal risk",
+    "compliance": "Privacy requests",
+    "workspace": "Team and workspace",
+    "billing": "Billing"
+  },
+  "perms": {
+    "inbox": {
+      "conversations": {
+        "view": "read conversations",
+        "reply": "reply to customers",
+        "assign": "assign conversations to anyone"
+      }
+    },
+    "orders": {
+      "orders": {
+        "view": "see orders",
+        "create": "create orders",
+        "update": "edit orders and addresses",
+        "confirm": "confirm and cancel orders"
+      }
+    },
+    "confirmation": {
+      "settings": {
+        "view": "see the rules",
+        "manage": "change the rules"
+      }
+    },
+    "couriers": {
+      "settings": {
+        "view": "see shipping settings",
+        "manage": "change shipping settings"
+      },
+      "shipments": {
+        "create": "book shipments"
+      }
+    },
+    "campaigns": {
+      "campaigns": {
+        "view": "see campaigns",
+        "create": "create campaigns",
+        "send": "send campaigns",
+        "cancel": "cancel campaigns"
+      }
+    },
+    "contacts": {
+      "contacts": {
+        "view": "see contacts"
+      },
+      "consent": {
+        "view": "see who agreed to marketing",
+        "manage": "record and import consent"
+      }
+    },
+    "analytics": {
+      "reports": {
+        "view": "see results and reports",
+        "manage": "change report settings"
+      }
+    },
+    "whatsapp": {
+      "numbers": {
+        "view": "see the numbers",
+        "manage": "connect and remove numbers"
+      },
+      "templates": {
+        "view": "see templates",
+        "manage": "create and edit templates"
+      },
+      "messages": {
+        "view": "see sent messages",
+        "send": "send messages"
+      }
+    },
+    "commerce": {
+      "stores": {
+        "view": "see connected stores",
+        "manage": "connect and disconnect stores"
+      }
+    },
+    "risk": {
+      "settings": {
+        "view": "see the risk rules",
+        "manage": "change the risk rules"
+      }
+    },
+    "compliance": {
+      "requests": {
+        "view": "see privacy requests",
+        "export": "download a customer's data"
+      }
+    },
+    "workspace": {
+      "members": {
+        "view": "see the team",
+        "manage": "invite, remove and change roles"
+      },
+      "roles": {
+        "manage": "create and edit custom roles"
+      },
+      "audit": {
+        "view": "read the audit log"
+      },
+      "workspace": {
+        "update": "change workspace settings",
+        "delete": "delete the workspace"
+      }
+    }
   },
   "invite": {
     "title": "Team invitation",
@@ -1525,6 +1820,7 @@
     "general": {
       "title": "Everywhere",
       "help": "Show this list",
+      "workspace": "Switch to workspace 1 to 9, in the order of the workspace list",
       "close": "Close a panel, or go back to the list"
     },
     "board": {

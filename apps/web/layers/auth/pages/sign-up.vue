@@ -43,7 +43,8 @@ async function submit() {
   busy.value = true
   try {
     const { workspace_name, ...account } = form
-    const who = { ...account, name: form.name.trim(), email: form.email.trim() }
+    // The language they are reading now becomes the account's (#89): Trik's emails follow it.
+    const who = { ...account, name: form.name.trim(), email: form.email.trim(), locale: isAppLocale(locale.value) ? locale.value : undefined }
     await session.signUp(invitation.value ? { ...who, invitation: invitation.value } : { ...who, workspace_name: workspace_name.trim() })
     await navigateTo(invitation.value ? '/' : safeNext(route.query.next))
   } catch (e) {

@@ -18,6 +18,9 @@ const groups = computed(() => {
   return shared.length ? [...orgs, { id: 'shared', name: t('shell.sharedWithYou'), workspaces: shared }] : orgs
 })
 
+// Ctrl / Cmd + 1…9 switches by this position (the layout binds it): show the number beside the first nine.
+const position = (id?: string) => switcherOrder(session.organizations, session.workspaces).findIndex((w) => w.id === id)
+
 function pick(id: string) {
   if (id !== session.workspaceId) {
     session.selectWorkspace(id)
@@ -49,6 +52,7 @@ function pick(id: string) {
         </span>
         <UiBadge v-if="(w.badges?.unread ?? 0) > 0" tone="indigo" :count="w.badges!.unread" :aria-label="t('shell.unreadCount', { n: w.badges!.unread })" />
         <UiIcon v-if="w.id === session.workspaceId" name="check" :size="18" class="text-indigo" />
+        <kbd v-else-if="session.workspaces.length > 1 && position(w.id) >= 0 && position(w.id) < 9" class="rounded-md border border-line px-1.5 py-0.5 font-sans text-xs text-muted max-md:hidden" dir="ltr" aria-hidden="true">{{ position(w.id) + 1 }}</kbd>
       </button>
     </section>
   </div>

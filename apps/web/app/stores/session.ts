@@ -20,6 +20,8 @@ export const useSessionStore = defineStore('session', {
     suspended: false,
     /** /auth/me failed with something other than 401 (see load): who is signed in is unknown. */
     unavailable: null as ApiProblem | null,
+    /** A language change is on its way to the account: a poll must not put the old one back meanwhile. */
+    savingLocale: false,
   }),
 
   getters: {
@@ -41,6 +43,7 @@ export const useSessionStore = defineStore('session', {
         this.organizations = me.organizations ?? []
         this.unavailable = null
         this.pickWorkspace()
+        await this.followLocale()
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 401) {
           this.unavailable = e instanceof ApiError ? e.problem : toProblem(0, null)
@@ -71,10 +74,38 @@ export const useSessionStore = defineStore('session', {
     },
 
     /** With `invitation` (a team invitation link's token) the account joins that workspace instead of creating one. */
-    async signUp(body: { name: string; email: string; password: string; password_confirmation: string; workspace_name?: string; invitation?: string }): Promise<void> {
+    async signUp(body: { name: string; email: string; password: string; password_confirmation: string; workspace_name?: string; invitation?: string; locale?: 'ar' | 'en' }): Promise<void> {
       const res = await call(useApi().POST('/auth/register', { body }), { quiet401: true })
       if (res.workspace?.id) this.selectWorkspace(res.workspace.id)
       await this.load()
+    },
+
+    /**
+     * The app's language follows the account (#89, see resolveLocale): every device shows `user.locale`, unless the
+     * person has just picked a language on a signed-out page, which is saved to the account instead.
+     */
+    async followLocale(): Promise<void> {
+      if (!this.user || this.savingLocale) return
+      try {
+        const i18n = useNuxtApp().$i18n as { locale: { value: string }; setLocale: (code: 'ar' | 'en') => Promise<void> }
+        const { show, save } = resolveLocale({ account: this.user.locale, ui: i18n.locale.value, picked: takePickedLocale() })
+        if (show !== i18n.locale.value) await i18n.setLocale(show)
+        if (save) await this.saveLocale(save)
+      } catch {
+        // The language is a comfort, never a reason to fail the session: the page keeps the one it shows.
+      }
+    },
+
+    /** Saves the language to the account: the emails Trik sends this person, and the app on their other devices. */
+    async saveLocale(code: 'ar' | 'en'): Promise<void> {
+      if (!this.user) return
+      this.savingLocale = true
+      try {
+        const res = await call(useApi().PATCH('/auth/me', { body: { locale: code } }))
+        if (this.user) this.user.locale = res.user?.locale ?? code
+      } finally {
+        this.savingLocale = false
+      }
     },
 
     async signOut(): Promise<void> {

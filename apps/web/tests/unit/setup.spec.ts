@@ -3,7 +3,9 @@ import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, templateS
 
 describe('setup checklist', () => {
   it('lists the steps in the order a seller does them, each with where to do it', () => {
-    expect(STEP_ORDER.map((s) => s.id)).toEqual(['email', 'whatsapp', 'template', 'store', 'confirmation', 'team'])
+    expect(STEP_ORDER.map((s) => s.id)).toEqual(['email', 'whatsapp', 'template', 'store', 'confirmation', 'firstOrder', 'team', 'twoFactor'])
+    expect(STEP_ORDER.find((s) => s.id === 'firstOrder')?.to).toBe('/confirmations')
+    expect(STEP_ORDER.filter((s) => s.optional).map((s) => s.id)).toEqual(['team', 'twoFactor'])
     expect(STEP_ORDER.find((s) => s.id === 'whatsapp')?.to).toBe('/settings/whatsapp')
     expect(STEP_ORDER.find((s) => s.id === 'confirmation')?.to).toBe('/confirmations/settings')
     expect(setupSteps({}).every((s) => s.state === 'unknown')).toBe(true)
@@ -16,9 +18,12 @@ describe('setup checklist', () => {
     expect(nextStep(setupSteps({ email: 'todo', whatsapp: 'todo' }))?.id).toBe('email')
   })
 
-  it('is complete without the optional team step', () => {
-    const all = { email: 'done', whatsapp: 'done', template: 'done', store: 'done', confirmation: 'done' } as const
-    expect(setupComplete(setupSteps({ ...all, team: 'todo' }))).toBe(true)
+  it('is complete with the first confirmed order, without the optional steps (team, two-step sign-in)', () => {
+    const all = { email: 'done', whatsapp: 'done', template: 'done', store: 'done', confirmation: 'done', firstOrder: 'done' } as const
+    expect(setupComplete(setupSteps({ ...all, team: 'todo', twoFactor: 'todo' }))).toBe(true)
+    expect(setupComplete(setupSteps({ ...all, firstOrder: 'todo' }))).toBe(false)
+    expect(nextStep(setupSteps({ ...all, firstOrder: 'todo', team: 'todo' }))?.id).toBe('firstOrder')
+    expect(nextStep(setupSteps({ ...all, team: 'done', twoFactor: 'todo' }))?.id).toBe('twoFactor')
     expect(setupComplete(setupSteps({ ...all, template: 'pending' }))).toBe(false)
   })
 
