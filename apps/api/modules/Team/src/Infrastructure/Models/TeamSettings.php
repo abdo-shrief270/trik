@@ -131,6 +131,8 @@ final class TeamSettings extends Model
 
     private static function loadAnyRuleActs(): bool
     {
+        // on the primary: the webhook drain's transaction is there, and a first read would open the read connection
+        // (its tenant settings cost a statement of their own)
         return (bool) DB::selectOne(<<<'SQL'
             select exists (
                 select 1 from team_settings
@@ -139,7 +141,7 @@ final class TeamSettings extends Model
             ) or exists (
                 select 1 from team_teams where assignment_strategy in ('round_robin', 'least_busy')
             ) as acts
-            SQL)?->acts;
+            SQL, [], false)?->acts;
     }
 
     public function acts(): bool
