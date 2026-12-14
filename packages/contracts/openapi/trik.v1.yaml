@@ -6108,7 +6108,7 @@ paths:
       x-permission: platform.maintenance.manage
       operationId: adminHealth
       summary: System health
-      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch''s last reading. #425.'
+      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, the failed-jobs watch''s last reading and the other operational alerts (alerts). #425.'
       responses:
         '200':
           description: The snapshot
@@ -11932,6 +11932,11 @@ components:
           minItems: 2
           maxItems: 2
           description: The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read.
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOpsAlert'
+          description: 'The other operational signals platform:watch keeps (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory), as last stored: loudest first (alert, unknown, warn, ok). Failed jobs are not here (failed_jobs_watch). A key appears after the watch''s first run; empty when none is kept or they can''t be read. Runbook docs/runbooks/ops-alerts.md'
       required:
       - at
       - queues
@@ -11943,6 +11948,7 @@ components:
       - disk
       - centrifugo
       - failed_jobs_watch
+      - alerts
       description: System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest.
     AdminRedisInstance:
       type: object
@@ -13600,6 +13606,212 @@ components:
       - total_bytes
       - total_held
       - total_closes_after
+    AdminOpsAlert:
+      type: object
+      description: One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL.
+      properties:
+        key:
+          type: string
+          description: platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue
+        family:
+          type: string
+          enum:
+          - queue_lag
+          - webhooks_backlog
+          - scheduler_overdue
+          - backups_stale
+          - redis_memory
+        subject:
+          type:
+          - string
+          - 'null'
+          description: The queue's name (queue_lag) or the Redis role, queue or cache (redis_memory); null for the others
+        state:
+          type: string
+          enum:
+          - ok
+          - warn
+          - alert
+          - unknown
+          description: 'unknown: the last run couldn''t read the source (see reason); nothing was decided or sent. An open alert stays alert while unreadable (readable false)'
+        readable:
+          type: boolean
+          description: The last run could read the source
+        reason:
+          type:
+          - string
+          - 'null'
+          description: Why it couldn't be read, when known (maxmemory is not set, backups.json is missing or unreadable); null otherwise
+        since:
+          type: string
+          format: date-time
+          description: When the state last changed
+        checked_at:
+          type: string
+          format: date-time
+          description: When the watch last ran
+        stale:
+          type: boolean
+          description: 'The watch has not run for 3 minutes: the scheduler or the watch stopped'
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When staff were last told about the open alert
+        held:
+          type: boolean
+          description: 'The alert is open only because of its hold (an hour after its last notice): the reading is already back under the recovery line'
+        closes_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'While held: the earliest time the alert may close. Null otherwise'
+        reading:
+          oneOf:
+          - $ref: '#/components/schemas/AdminOpsAlertReading'
+          - type: 'null'
+          description: The last reading, its fields depending on family; null while unreadable
+      required:
+      - key
+      - family
+      - subject
+      - state
+      - readable
+      - reason
+      - since
+      - checked_at
+      - stale
+      - notified_at
+      - held
+      - closes_after
+      - reading
+    AdminOpsAlertReading:
+      type: object
+      description: 'queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at.'
+      properties:
+        queue:
+          type: string
+        pending:
+          type: integer
+          description: Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog)
+        oldest_seconds:
+          type:
+          - integer
+          - 'null'
+          description: How long the oldest job or delivery has waited; null when none waits
+        capped:
+          type: boolean
+          description: 'pending reached the count limit: there are at least that many'
+        by_source:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                type: string
+                enum:
+                - whatsapp
+                - commerce
+              pending:
+                type: integer
+              oldest_seconds:
+                type:
+                - integer
+                - 'null'
+            required:
+            - source
+            - pending
+            - oldest_seconds
+        shards:
+          type: integer
+          description: Databases read
+        overdue_seconds:
+          type: integer
+          description: 'How late the latest critical task is (0: none)'
+        tasks:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              task:
+                type: string
+              overdue_seconds:
+                type: integer
+            required:
+            - task
+            - overdue_seconds
+          description: Late critical tasks, latest first
+        unseen:
+          type: array
+          items:
+            type: string
+          description: Critical tasks the scheduler has not run yet (no record)
+        checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When backup.sh check last ran
+        check_age_seconds:
+          type:
+          - integer
+          - 'null'
+        ok:
+          type: boolean
+          description: What backup.sh check found
+        problems:
+          type: integer
+          description: 'How many problems the check listed (their text: HQ Operations)'
+        last_backup_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The newest backup of any kind, any repository
+        last_backup_age_seconds:
+          type:
+          - integer
+          - 'null'
+        last_full_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_full_age_seconds:
+          type:
+          - integer
+          - 'null'
+        reasons:
+          type: array
+          items:
+            type: string
+            enum:
+            - check_stale
+            - not_ok
+            - no_recent_backup
+            - no_recent_full
+          description: 'Why the backups alert is open (empty: it is not)'
+        role:
+          type: string
+          enum:
+          - queue
+          - cache
+        used_bytes:
+          type: integer
+        max_bytes:
+          type: integer
+          description: maxmemory
+        ratio:
+          type: number
+          description: used_bytes / max_bytes
+        policy:
+          type:
+          - string
+          - 'null'
+          description: maxmemory-policy
     AdminFailedJobsMeta:
       type: object
       properties:

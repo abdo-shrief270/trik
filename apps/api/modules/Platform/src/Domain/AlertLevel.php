@@ -36,4 +36,40 @@ enum AlertLevel: string
 
         return $current === self::Alert && $estimate >= $recoverBelow ? self::Alert : self::Ok;
     }
+
+    /**
+     * A measure with a warn line, an alert line and a lower recovery line: $alertAt or more → alert; an open alert
+     * stays open down to $recoverBelow; otherwise $warnAt or more → warn (a null $warnAt never warns), else ok. A null
+     * $alertAt never alerts (a warn-only signal).
+     */
+    public static function forValue(self $current, int|float $value, int|float|null $warnAt, int|float|null $alertAt, int|float|null $recoverBelow = null): self
+    {
+        if ($alertAt !== null && ($value >= $alertAt || ($current === self::Alert && $value >= ($recoverBelow ?? $alertAt)))) {
+            return self::Alert;
+        }
+
+        return $warnAt !== null && $value >= $warnAt ? self::Warn : self::Ok;
+    }
+
+    /** The loudest of several levels (ok when none). */
+    public static function loudest(self ...$levels): self
+    {
+        $loudest = self::Ok;
+        foreach ($levels as $level) {
+            if ($level->rank() > $loudest->rank()) {
+                $loudest = $level;
+            }
+        }
+
+        return $loudest;
+    }
+
+    public function rank(): int
+    {
+        return match ($this) {
+            self::Ok => 0,
+            self::Warn => 1,
+            self::Alert => 2,
+        };
+    }
 }
