@@ -18,6 +18,25 @@ php artisan trik:staff revoke mona@example.com
 php artisan trik:staff list
 ```
 
+## Demo dataset (`trik:demo`)
+
+`php artisan trik:demo` (`make demo` from the repository root) builds a demo organisation, "Trik Demo", for sales demos and
+new developers: two System Lab workspaces (an Arabic-first fashion store and an English electronics store), owner, admin
+and agent logins, a connected lab store, about 150 orders in every confirmation state and risk level, inbox
+conversations, consents (with STOP requests), a draft and a completed campaign, and an HQ owner account with a known
+authenticator secret. The code is `Application/Demo` (`DemoDataset`, `DemoData`, `DemoGuard`).
+
+- Sandbox workspaces only: the number is on the lab provider and the store is a lab store, so nothing is ever sent. The
+  command also turns off mail, queued jobs and live updates while it runs.
+- Re-run safe: a second run finds the organisation and creates nothing. `--fresh` deletes the demo organisation, its lab
+  workspaces and its five accounts, then recreates them; nothing else is touched.
+- It never runs when `APP_ENV=production`. In an environment other than local, testing or demo, or with a database that is
+  not on this machine or a Docker service, it needs `--i-know-this-is-not-production` (`DemoGuard`).
+- It uses other modules' Application classes (organisations, workspaces, lab numbers and stores, orders, consents,
+  campaigns, tickets, staff). The history a real run takes weeks to write (messages, conversations, confirmation runs,
+  risk assessments, delivery results) is inserted directly with realistic times; a schema change that breaks it fails
+  `tests/Feature/DemoDatasetTest.php`.
+
 ## Getting in (`/v1/admin`)
 
 | Layer | What |

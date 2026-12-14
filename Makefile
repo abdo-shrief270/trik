@@ -87,6 +87,9 @@ scaffold-mobile: ## Create the Flutter app in apps/mobile
 migrate: ## Run API migrations (as the table owner)
 	cd $(API) && php artisan trik:migrate
 
+demo: ## Load the demo data (2 workspaces, ~150 orders, logins; local only, sends nothing). make demo args=--fresh recreates it
+	cd $(API) && php artisan trik:demo $(args)
+
 module: ## Create a backend module: make module name=Orders
 	./scripts/new-module.sh $(name)
 
@@ -112,4 +115,4 @@ fmt: ## Format code
 	@for s in $(SERVICES); do if [ -f services/$$s/go.mod ]; then (cd services/$$s && gofmt -w .); fi; done
 	@if [ -f $(MOBILE)/pubspec.yaml ]; then cd $(MOBILE) && dart format .; fi
 
-.PHONY: help up down reset ps logs migrate landing scaffold-api scaffold-web scaffold-mobile module lint test fmt
+.PHONY: help up down reset ps logs migrate demo landing scaffold-api scaffold-web scaffold-mobile module lint test fmt

@@ -46,6 +46,8 @@ Full detail: [`docs/architecture`](docs/architecture). Decisions: [`docs/archite
 
 ## Getting started
 
+New here? [`docs/getting-started/developers.md`](docs/getting-started/developers.md) takes you from a clean machine to a running Trik with demo data (`make demo`); [`docs/getting-started/tour.md`](docs/getting-started/tour.md) is a 15-minute product tour for demos.
+
 ### Prerequisites
 
 | Tool | Version |

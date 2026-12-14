@@ -12,6 +12,7 @@ use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /**
  * System Lab numbers (ADR 0014), for the Platform module. Call inside the sandbox workspace's tenant context.
@@ -19,7 +20,7 @@ use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
  */
 final class LabNumbers
 {
-    public function __construct(private readonly ConnectNumber $connect) {}
+    public function __construct(private readonly ConnectNumber $connect, private readonly ProviderRegistry $providers, private readonly NumberTemplates $templates) {}
 
     /** @return array{id: string, secret: string, display_phone_number: string|null} */
     public function create(): array
@@ -27,6 +28,18 @@ final class LabNumbers
         $number = $this->connect->handle(Provider::Lab, 'lab-'.Str::lower(Str::random(16)), [], 'lab-waba');
 
         return ['id' => $number->id, 'secret' => (string) $number->webhookSecret(), 'display_phone_number' => $number->display_phone_number];
+    }
+
+    /**
+     * A template the lab provider approves on the spot (the real one reviews for hours), for the demo dataset and the Lab.
+     *
+     * @param  list<array<string, mixed>>  $components
+     */
+    public function approveTemplate(string $numberId, string $name, string $language, string $category, array $components): void
+    {
+        $number = WhatsAppNumber::query()->findOrFail($numberId);
+        $this->providers->for($number->toConnected())->createTemplate($name, $language, $category, $components);
+        $this->templates->forget($number);
     }
 
     /**
