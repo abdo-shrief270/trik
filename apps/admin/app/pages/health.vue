@@ -34,18 +34,29 @@ async function loadHealth() {
 function fetchJobs(job: string, cursor?: string) {
   return adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(job ? { job } : {}), ...(cursor ? { cursor } : {}) } } }))
 }
+// a search page can take about 2 seconds (#504): one load at a time for "keep searching" (a double click would add the
+// same page twice), and a new search wins over a page still loading for the previous one
+const jobsLoading = ref(false)
+let jobsSeq = 0
 async function loadJobs(cursor?: string) {
+  if (cursor && jobsLoading.value) return
+  const seq = ++jobsSeq
   const job = cursor ? searchedFor.value : jobFilter.value.trim()
   let res: Awaited<ReturnType<typeof fetchJobs>>
+  jobsLoading.value = true
   try {
     res = await fetchJobs(job, cursor)
   } catch (e) {
+    if (seq !== jobsSeq) return
     const key = failedJobsProblemKey(e)
     if (!key) throw e
     jobsProblem.value = key
     if (!cursor) { jobs.value = []; next.value = null; jobsMeta.value = null; selected.value = [] }
     return
+  } finally {
+    if (seq === jobsSeq) jobsLoading.value = false
   }
+  if (seq !== jobsSeq) return
   jobsProblem.value = null
   searchedFor.value = job
   jobs.value = cursor ? [...jobs.value, ...res.data] : res.data
@@ -310,7 +321,7 @@ function act(action: 'retry' | 'forget') {
       </div>
       <!-- one sentence per search step, read out once; for "no match" the table's row shows it -->
       <p role="status" class="mt-4 text-center text-sm text-muted" :class="{ 'sr-only': search.kind === 'noMatch' }" data-test="failed-jobs-search">{{ searchLine }}</p>
-      <div v-if="next" class="mt-2 flex justify-center"><UiButton variant="secondary" @click="loadJobs(next)">{{ t(searchLine ? 'health.jobs.keepSearching' : 'audit.more') }}</UiButton></div>
+      <div v-if="next" class="mt-2 flex justify-center"><UiButton variant="secondary" :loading="jobsLoading" @click="loadJobs(next)">{{ t(searchLine ? 'health.jobs.keepSearching' : 'audit.more') }}</UiButton></div>
     </section>
     <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
   </div>

@@ -234,6 +234,76 @@ describe('failed-jobs search (#504)', function (): void {
             ->toMatchArray(['searched_back_to' => null, 'partial' => false]);
     });
 
+    it('keeps searching after a partial page that ended on a second with more rows than a slice reads: nothing skipped or shown twice', function (): void {
+        $now = CarbonImmutable::now('UTC');
+        config(['trik.platform.failed_jobs_search.slice_rows' => 3]);
+        $tie = $now->subHour();
+        $rare = [];
+        for ($k = 0; $k < 5; $k++) {
+            $rare[] = searchRow(RARE_JOB, $tie); // the first slice's row cap raises its lower bound to this second
+        }
+        $rare[] = searchRow(RARE_JOB, $now->subHours(20));
+        $rare[] = searchRow(RARE_JOB, $now->subDays(3));
+        $mark = $now->subHours(7); // the first slice (6 hours) is quick, the next one (from $tie back) times out
+        app()->instance(FailedJobs::class, new FailedJobs(function (Connection $db, CarbonImmutable $lo) use ($mark): void {
+            if ($lo < $mark) {
+                $db->select('select pg_sleep(3)');
+            }
+        }));
+
+        $res = paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=RareSearchJob&per_page=10')->assertOk();
+
+        expect($res->json('data.*.id'))->toBe(array_slice(newestFirst($rare), 0, 5))
+            ->and($res->json('meta.partial'))->toBeTrue()
+            ->and(CarbonImmutable::parse((string) $res->json('meta.searched_back_to'))->equalTo($tie))->toBeTrue();
+
+        app()->forgetInstance(FailedJobs::class);
+        $ids = $res->json('data.*.id');
+        $next = (string) $res->json('meta.next_cursor');
+        while ($next !== '') {
+            $page = paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=RareSearchJob&per_page=10&cursor='.urlencode($next))->assertOk();
+            array_push($ids, ...$page->json('data.*.id'));
+            $next = (string) $page->json('meta.next_cursor');
+        }
+        expect($ids)->toBe(newestFirst($rare));
+    });
+
+    it('reads the second below a boundary second that holds more rows than a slice may (a later slice, not the first)', function (): void {
+        $now = CarbonImmutable::now('UTC');
+        config(['trik.platform.failed_jobs_search.slice_rows' => FailedJobs::SLICE_MIN_ROWS]);
+        $t = $now->subHours(2);
+        $rare = [searchRow(RARE_JOB, $t), searchRow(RARE_JOB, $t), searchRow(RARE_JOB, $t->subSecond()), searchRow(RARE_JOB, $now->subDays(3))];
+        $flood = [];
+        for ($k = 0; $k < 4 * FailedJobs::SLICE_MIN_ROWS; $k++) { // more than the cap, even once a quick slice has doubled it
+            $uuid = (string) Str::uuid();
+            $flood[] = ['uuid' => $uuid, 'connection' => 'redis', 'queue' => 'default', 'exception' => 'x', 'failed_at' => $t->format('Y-m-d H:i:s'),
+                'payload' => json_encode(['uuid' => $uuid, 'displayName' => 'Modules\\WhatsApp\\Application\\Jobs\\AdvanceRun'])];
+        }
+        Catalog::table('failed_jobs')->insert($flood);
+
+        foreach ([100, 1] as $perPage) {
+            [$ids, $metas] = searchAll($this, 'job=RareSearchJob&per_page='.$perPage);
+            expect($ids)->toBe(newestFirst($rare))
+                ->and(array_filter(array_column($metas, 'partial')))->toBe([]);
+        }
+    });
+
+    it('bounds forged cursors: before the window ends the search, oversized slice and row hints are ignored', function (): void {
+        $now = CarbonImmutable::now('UTC');
+        $a = searchRow(RARE_JOB, $now->subMinutes(5));
+        $b = searchRow(RARE_JOB, $now->subDays(2));
+        $get = fn (array $params) => paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=RareSearchJob&cursor='.urlencode((new Cursor($params))->encode()))->assertOk();
+
+        expect($get(['failed_at' => '1970-01-01 00:00:00', 'id' => 1])->json())->toMatchArray(['data' => []])
+            ->and($get(['failed_at' => '1970-01-01 00:00:00', 'id' => 1])->json('meta.next_cursor'))->toBeNull();
+        $res = $get(['failed_at' => $now->addMinute()->format('Y-m-d H:i:s'), 'id' => PHP_INT_MAX, 'slice' => PHP_INT_MAX, 'rows' => PHP_INT_MAX]);
+        expect($res->json('data.*.id'))->toBe([$a, $b]);
+        expect($get(['failed_at' => $now->addMinute()->format('Y-m-d H:i:s'), 'id' => 1, 'slice' => 1, 'rows' => 1])->json('data.*.id'))->toBe([$a, $b]);
+        // a datetime that is not a timestamp at all is refused, a huge id beyond bigint too
+        paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=RareSearchJob&cursor='.urlencode((new Cursor(['failed_at' => 'not a date', 'id' => 1]))->encode()))->assertStatus(400);
+        paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=RareSearchJob&cursor='.urlencode((new Cursor(['failed_at' => '2026-12-14 11:00:00', 'id' => 1e30]))->encode()))->assertStatus(400);
+    });
+
     it('needs platform.maintenance.manage', function (): void {
         foreach ([PlatformRole::Support, PlatformRole::Finance] as $role) {
             $staff = paSignIn(paUser($role));
