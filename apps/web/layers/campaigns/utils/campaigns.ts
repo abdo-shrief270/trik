@@ -4,6 +4,7 @@
  */
 import type { components } from '~/types/api'
 import { problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
+import { billingRequiredReason } from '../../billing/utils/billing'
 import { cleanValue, isApproved, templateSupport, type TemplateLike, type TemplateSupport } from '../../inbox/utils/templates'
 
 export type Campaign = components['schemas']['Campaign']
@@ -260,9 +261,10 @@ export interface CampaignError {
   params?: Record<string, number>
   /**
    * What the screen should do besides showing the message: fetch the templates again (ours are stale), ask for the
-   * preview again (the audience or the cap moved), or load the campaign again (its state changed elsewhere).
+   * preview again (the audience or the cap moved), load the campaign again (its state changed elsewhere), or offer
+   * the way to the billing page (402 `billing-required`: the plan has to be sorted out first).
    */
-  effect: 'templates' | 'preview' | 'campaign' | null
+  effect: 'templates' | 'preview' | 'campaign' | 'billing' | null
 }
 
 /**
@@ -279,6 +281,7 @@ export function campaignError(p: ApiProblem): CampaignError {
     case 'campaign-audience-empty': return own(p.code, 'preview')
     case 'campaign-state': return own(p.code, 'campaign')
     case 'number-disconnected': return own(p.code, 'campaign')
+    case 'billing-required': return own(`billing-required-${billingRequiredReason(p.reason)}`, 'billing')
     case 'import-too-large':
     case 'missing-permission':
     case 'idempotency-in-progress':
@@ -307,4 +310,5 @@ export function campaignError(p: ApiProblem): CampaignError {
 export const CAMPAIGN_ERROR_KEYS = [
   ...CAMPAIGN_ERROR_CODES, 'templates-unavailable-wait', 'schedule-invalid', 'number-invalid', 'template-invalid', 'name-invalid', 'file-invalid',
   'attestation-required', 'validation-failed', 'not-found',
+  'billing-required-trial-ended', 'billing-required-payment-overdue', 'billing-required-cancelled', 'billing-required-other',
 ] as const

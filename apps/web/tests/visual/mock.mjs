@@ -111,11 +111,13 @@ export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
 export const FIRST_ID = uuid('id', 0)
 
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
-const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view']
+const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
 const SETTINGS_PERMS = ['workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
 const ORGANISATION = uuid('org', 1)
+/** Billing (#147–#153): an owner sees and manages it. */
+const BILLING_PERMS = ['billing.subscription.view', 'billing.subscription.manage', 'billing.exports.create']
 
 function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
@@ -130,9 +132,9 @@ function sellerHandlers(state, locale = 'ar') {
       workspaces,
       organizations: [{ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', workspaces }],
     }),
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS] } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS] } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff' } } }),
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -269,6 +271,113 @@ function orderOps(pathname, body, state) {
   return body
 }
 
+// ---------- billing (#147–#153, #292, #371) ----------
+const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString()
+const PLAN = (key, name, monthly, included, overage, seats, numbers) => ({ key, name, currency: 'EGP', monthly_price: monthly, annual_price: Math.floor((monthly * 12 * 85) / 100), annual_discount_percent: 15, included_orders: included, overage_price: overage, seats, numbers })
+const PLANS = [PLAN('starter', 'Starter', 49900, 300, 150, 1, 1), PLAN('growth', 'Growth', 149900, 1500, 100, 5, 2), PLAN('pro', 'Pro', 399900, 5000, 75, 50, 5)]
+const CONTACT = { email: 'accounts@example.test', company_name: 'بيت القطن للتجارة', tax_id: '100-200-300', address: 'المعادي، القاهرة', updated_at: ago(300) }
+const invoice = (i, over = {}) => {
+  const plan = 149900
+  const extra = [0, 4200, 0, 11800][i % 4]
+  const subtotal = plan + extra
+  return {
+    id: i === 0 ? FIRST_ID : uuid('invoice', i), number: `TRK-2026-${String(412 - i * 37).padStart(6, '0')}`, kind: 'subscription', status: 'paid', currency: 'EGP', plan: 'growth', interval: 'month',
+    period: { start: days(-30 * (i + 1) - 14), end: days(-30 * i - 14) },
+    lines: [{ type: 'plan', description: 'Growth plan (monthly)', quantity: 1, unit_amount: plan, amount: plan }, ...(extra ? [{ type: 'overage', description: 'Orders over the bundle', quantity: extra / 100, unit_amount: 100, amount: extra }] : [])],
+    subtotal, discount: 0, tax_rate_basis_points: 0, tax: 0, total: subtotal, credit_applied: i === 1 ? 20000 : 0, amount_due: 0, billing_contact: CONTACT,
+    issued_at: days(-30 * i - 14), due_at: days(-30 * i - 7), paid_at: days(-30 * i - 14), voided_at: null, ...over,
+  }
+}
+const OPEN_INVOICE = invoice(0, { status: 'open', amount_due: 149900, paid_at: null, issued_at: days(-9), due_at: days(-2), period: { start: days(-9), end: days(21) } })
+
+/** The subscription per state: `trial` (day 8 of 14), `pastdue` (limited, an invoice to pay), `cancelling`; otherwise active on Growth. */
+function subscription(state) {
+  const base = {
+    status: 'active', plan: PLANS[1], interval: 'month', plan_chosen: true, access: { state: 'full', reason: null, grace_ends_at: null }, trial: null,
+    period: { start: days(-14), end: days(16) }, term_ends_at: days(16), cancel_at_period_end: false, cancelled_at: null, ended_at: null, past_due_since: null,
+    pending_change: null, coupon: { code: 'PARTNER20', kind: 'percent', value: 20, invoices_left: 2 }, credit_balance: 25000, open_invoice: null,
+    payment_method: { id: uuid('method', 1), gateway: 'paymob', brand: 'Visa', last4: '4242', expires: '08/28' },
+  }
+  if (state === 'trial' || state === 'empty' || state === 'firstrun') return { ...base, status: 'trialing', plan_chosen: false, trial: { ends_at: days(6), included_orders: 100, days_left: 6 }, period: { start: days(-8), end: days(6) }, term_ends_at: days(6), coupon: null, credit_balance: 0, payment_method: null }
+  if (state === 'pastdue') return { ...base, status: 'past_due', access: { state: 'limited', reason: 'payment_overdue', grace_ends_at: null }, past_due_since: days(-9), coupon: null, credit_balance: 0, open_invoice: { id: OPEN_INVOICE.id, number: OPEN_INVOICE.number, amount_due: OPEN_INVOICE.amount_due, due_at: OPEN_INVOICE.due_at } }
+  if (state === 'cancelling') return { ...base, cancel_at_period_end: true, cancelled_at: ago(30), pending_change: null, coupon: null }
+  return { ...base, pending_change: { plan: 'starter', interval: 'month', at: days(16) } }
+}
+
+function usage(state) {
+  const trial = state === 'trial' || state === 'empty' || state === 'firstrun'
+  const span = trial ? 8 : 14
+  const by_day = Array.from({ length: span }, (_, i) => ({ date: days(i - span + 1).slice(0, 10), orders: trial ? [3, 5, 2, 8, 6, 9, 4, 7][i] : [62, 71, 48, 95, 80, 12, 66, 74, 91, 58, 103, 77, 20, 69][i] }))
+  const used = by_day.reduce((n, d) => n + d.orders, 0)
+  const included = trial ? 100 : 1500
+  const forecast = Math.round((used / span) * (trial ? 14 : 30))
+  const over = Math.max(0, used - included)
+  return { period: { start: days(-span), end: days(trial ? 6 : 16) }, trial, included, used, remaining: Math.max(0, included - used), forecast, overage_orders: over, overage_price: 100, overage_amount: over * 100, forecast_overage_amount: trial ? 0 : Math.max(0, forecast - included) * 100, currency: 'EGP', timezone: 'Africa/Cairo', by_day }
+}
+
+const INVOICE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice</title><style>body{font:14px system-ui;margin:32px;color:#14121F}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:8px 0;border-bottom:1px solid #E5E7EB;text-align:start}</style></head><body><h1>Invoice TRK-2026-000412</h1><p>Trik · Billed to: Beit El Otn Trading</p><table><tr><th>Item</th><th>Amount</th></tr><tr><td>Growth plan (monthly)</td><td>EGP 1,499</td></tr><tr><th>Total</th><th>EGP 1,499</th></tr></table></body></html>'
+
+/** Billing answers that tell one story per state. Null: not a billing route (the contract's generated answer is used). */
+function sellerBilling(pathname, method, state) {
+  const trial = state === 'trial' || state === 'empty' || state === 'firstrun'
+  const invoices = trial ? [] : state === 'pastdue' ? [OPEN_INVOICE, invoice(1), invoice(2)] : [invoice(0), invoice(1), invoice(2), invoice(3)]
+  if (method !== 'GET') return null
+  if (pathname === '/billing/subscription') return { data: subscription(state) }
+  if (pathname === '/billing/plans') return { data: PLANS, meta: { currency: 'EGP', trial: { days: 14, plan: 'growth', included_orders: 100 }, vat: { enabled: false, rate_basis_points: 1400 } } }
+  if (pathname === '/billing/usage') return { data: usage(state) }
+  if (pathname === '/billing/invoices') return { data: invoices, meta: { next_cursor: null } }
+  if (/^\/(organization\/)?billing\/invoices\/[^/]+\/html$/.test(pathname)) return { __html: INVOICE_HTML }
+  if (/^\/billing\/invoices\/[^/]+$/.test(pathname)) return { data: invoices[0] ?? invoice(0) }
+  if (pathname === '/billing/payment-methods') return { data: [] }
+  if (pathname === '/billing/exports') {
+    return { data: trial ? [] : [
+      { id: uuid('export', 1), status: 'running', size: null, counts: null, error: null, created_at: ago(0.05), ready_at: null, expires_at: null },
+      { id: FIRST_ID, status: 'ready', size: 13_002_342, counts: { orders: 18240, order_items: 26110, contacts: 9120, conversations: 7400, messages: 96000, campaigns: 14 }, error: null, created_at: ago(20), ready_at: ago(19.8), expires_at: days(2) },
+      { id: uuid('export', 3), status: 'expired', size: null, counts: null, error: null, created_at: ago(400), ready_at: ago(399), expires_at: ago(328) },
+    ] }
+  }
+  if (pathname === '/organization/billing') {
+    return { data: { contact: CONTACT, workspaces: [
+      { workspace: { id: WORKSPACES[0], name: 'بيت القطن' }, status: 'active', plan: 'Growth', interval: 'month', access: 'full', period: { start: days(-14), end: days(16) }, usage: { used: 926, included: 1500 }, amount_due: 0, currency: 'EGP' },
+      { workspace: { id: WORKSPACES[1], name: 'Nile Gadgets' }, status: 'past_due', plan: 'Starter', interval: 'month', access: 'limited', period: { start: days(-20), end: days(10) }, usage: { used: 341, included: 300 }, amount_due: 56050, currency: 'EGP' },
+      { workspace: { id: WORKSPACES[2], name: 'عطور الشرق' }, status: null, plan: null, interval: null, access: 'full', period: null, usage: null, amount_due: 0, currency: 'EGP' },
+    ] } }
+  }
+  if (pathname === '/organization/billing/invoices') return { data: [{ ...OPEN_INVOICE, id: uuid('invoice', 9), plan: 'starter', amount_due: 56050, total: 56050, subtotal: 56050, lines: [{ type: 'plan', description: 'Starter plan (monthly)', quantity: 1, unit_amount: 49900, amount: 49900 }, { type: 'overage', description: 'Orders over the bundle', quantity: 41, unit_amount: 150, amount: 6150 }], workspace: { id: WORKSPACES[1], name: 'Nile Gadgets' } }, ...[invoice(0), invoice(1), invoice(2)].map((inv) => ({ ...inv, workspace: { id: WORKSPACES[0], name: 'بيت القطن' } }))], meta: { next_before: null } }
+  return null
+}
+
+/** HQ: one workspace's billing (a trial reopened once, credit granted and partly used) and the codes. */
+function staffBilling(pathname, method) {
+  if (method !== 'GET') return null
+  if (/^\/admin\/workspaces\/[^/]+\/billing$/.test(pathname)) {
+    return { data: {
+      subscription: subscription('pastdue'), usage: { period: { start: days(-14), end: days(16) }, used: 926, included: 1500 },
+      invoices: [OPEN_INVOICE, invoice(1), invoice(2)],
+      payments: [
+        { id: uuid('payment', 1), invoice_id: OPEN_INVOICE.id, gateway: 'paymob', method: 'saved', status: 'failed', amount: 149900, currency: 'EGP', failure_code: 'card_declined', created_at: ago(26), completed_at: ago(26) },
+        { id: uuid('payment', 2), invoice_id: uuid('invoice', 1), gateway: 'paymob', method: 'checkout', status: 'paid', amount: 134100, currency: 'EGP', failure_code: null, created_at: ago(1056), completed_at: ago(1056) },
+      ],
+      payment_methods: 1,
+      credit: { balance: 5000, entries: [
+        { id: uuid('credit', 1), amount: 25000, reason: 'تعويض عن تأخير ربط الرقم (تذكرة 1042)', invoice_id: null, created_by: 'finance@example.test', created_at: ago(1100) },
+        { id: uuid('credit', 2), amount: -20000, reason: 'Applied to invoice TRK-2026-000375', invoice_id: uuid('invoice', 1), created_by: null, created_at: ago(1056) },
+      ] },
+    } }
+  }
+  if (pathname === '/billing/plans') return sellerBilling(pathname, method, 'data')
+  if (pathname === '/admin/billing/coupons') {
+    const coupon = (i, over) => ({ id: uuid('coupon', i), code: 'PARTNER20', kind: 'percent', value: 20, duration: 'repeating', duration_months: 3, plans: null, partner: null, expires_at: null, max_uses: null, used_count: 0, active: true, created_at: ago(200 * i), ...over })
+    return { data: [
+      coupon(1, { partner: 'Bosta partners', max_uses: 200, used_count: 37, expires_at: days(60) }),
+      coupon(2, { code: 'RAMADAN-27', kind: 'fixed', value: 30000, duration: 'once', plans: ['growth', 'pro'], used_count: 112 }),
+      coupon(3, { code: 'PILOT_FREE', value: 100, duration: 'forever', max_uses: 10, used_count: 10, partner: 'Pilot sellers' }),
+      coupon(4, { code: 'LAUNCH50', value: 50, duration: 'once', active: false, used_count: 8 }),
+    ] }
+  }
+  return null
+}
+
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
 function polish(pathname, body, state) {
   if (!body || typeof body !== 'object') return body
@@ -337,6 +446,12 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
+    const billing = app === 'web' ? sellerBilling(pathname, req.method(), state) : staffBilling(pathname, req.method())
+    if (billing?.__html) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: billing.__html })
+    if (billing) {
+      if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
+      return json(200, billing)
+    }
     const gen = fromSpec(pathname, req.method())
     if (!gen) return json(404, { code: 'not-found', status: 404, title: 'Not found' })
     let body = gen.body

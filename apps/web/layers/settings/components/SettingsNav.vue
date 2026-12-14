@@ -15,7 +15,7 @@ const { enabled } = useFeatures()
 const inOrganisation = computed(() => session.organizations.some((o) => o.id && o.id === session.workspace?.organization_id))
 const groups = computed(() => settingsNav(can, enabled, inOrganisation.value))
 const current = computed(() => settingsSection(route.path))
-const ICON: Record<string, IconName> = { account: 'user', workspace: 'settings', team: 'user', audit: 'clock', organisation: 'building', whatsapp: 'phone', stores: 'store', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
+const ICON: Record<string, IconName> = { account: 'user', workspace: 'settings', team: 'user', audit: 'clock', organisation: 'building', whatsapp: 'phone', stores: 'store', billing: 'orders', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
 // On a phone the account page is /settings?section=account: /settings alone is the list of sections.
 // From `md`, /settings shows the account page beside this list, so Account is current there (`aria-current`).
 const desktop = ref(false)

@@ -100,7 +100,7 @@ const reason = (s: TemplateSupport) => (s.ok ? '' : t(`inbox.templates.unsupport
 // ---- moving between steps ---------------------------------------------------------------------------------------
 const attempted = ref(false)
 const busy = ref(false)
-const stepError = ref<{ text: string; whatsapp?: boolean } | null>(null)
+const stepError = ref<{ text: string; whatsapp?: boolean; billing?: boolean } | null>(null)
 const problems = computed(() => draftProblems(draft))
 const fieldError = (p: 'name' | 'number' | 'template' | 'values') => {
   if (!attempted.value) return undefined
@@ -121,7 +121,7 @@ async function go(to: WizardStep) {
 async function explain(e: unknown) {
   if (!(e instanceof ApiError)) return void (stepError.value = { text: t('errors.generic') })
   const err = campaignError(e.problem)
-  stepError.value = { text: t(err.key, err.params ?? {}), whatsapp: e.code === 'number-disconnected' }
+  stepError.value = { text: t(err.key, err.params ?? {}), whatsapp: e.code === 'number-disconnected', billing: err.effect === 'billing' }
   if (err.effect === 'templates') {
     draft.template = null
     await go('template')
@@ -486,6 +486,7 @@ watch(() => session.workspaceId, (now, before) => {
         <UiAlert v-if="stepError" tone="danger" live="assertive">
           {{ stepError.text }}
           <template v-if="stepError.whatsapp" #action><UiButton to="/settings/whatsapp" variant="secondary" size="sm">{{ t('campaigns.wizard.noNumber.action') }}</UiButton></template>
+          <template v-else-if="stepError.billing" #action><UiButton to="/settings/billing" variant="secondary" size="sm">{{ t('campaigns.errors.billing-action') }}</UiButton></template>
         </UiAlert>
 
         <div class="flex flex-wrap items-center justify-between gap-3">

@@ -110,6 +110,7 @@ When a screen changes, update its guide in the same PR (and the `updated` date).
 | 12 | `results` | Results |
 | 13 | `privacy-requests` | Privacy requests |
 | 14 | `get-support` | Get support |
+| 18 | `billing` | Billing |
 
 Not written yet, because the app has no screen for them: campaigns (customer consent and STOP words are in the API
 behind the `campaigns` flag; sending is still in review) and the workspace time zone and currency (API only). Add their
