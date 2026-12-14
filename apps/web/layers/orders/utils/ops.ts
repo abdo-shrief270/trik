@@ -75,6 +75,16 @@ export function attemptKeys(make: () => string = () => crypto.randomUUID()) {
   }
 }
 
+/** One `attemptKeys` per id (an order): a retry of the same reminder keeps its key, another order gets its own. */
+export function keyedAttempts(make?: () => string) {
+  const all = new Map<string, ReturnType<typeof attemptKeys>>()
+  return (id: string) => {
+    let k = all.get(id)
+    if (!k) all.set(id, (k = attemptKeys(make)))
+    return k
+  }
+}
+
 // ---------- items ----------
 
 /** 125050 → "1250.50", 125000 → "1250": what an amount field shows for minor units. */

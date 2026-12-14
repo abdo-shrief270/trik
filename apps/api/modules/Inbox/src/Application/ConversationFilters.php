@@ -16,12 +16,13 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
 
 /**
  * The inbox list's filters (#57), shared by the list and saved views: status, assignee (me, unassigned, someone),
- * unread, tag, priority, snoozed (hidden by default), mentioned (a note mentions me) and the search (#69); in the list
+ * unread, tag, priority, snoozed (hidden by default), mentioned (a note mentions me), the search (#69), the team (#84:
+ * a team id or `none`) and overdue (#231: a person still has to answer and the response target passed); in the list
  * only, contact_id and blocked (blocked contacts are hidden by default, #72).
  */
 final class ConversationFilters
 {
-    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q'];
+    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue'];
 
     public function __construct(private readonly ConversationSearch $search, private readonly ContactDirectory $contacts) {}
 
@@ -43,6 +44,8 @@ final class ConversationFilters
             $prefix.'snoozed' => ['sometimes', Rule::in(['exclude', 'only', 'include'])],
             $prefix.'mentioned' => $flag,
             $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
+            $prefix.'team' => ['sometimes', 'string', 'max:36'],
+            $prefix.'overdue' => $flag,
             // the list only (not saved views): one contact's conversation, and blocked contacts (#72)
             $prefix.'contact_id' => ['sometimes', 'uuid'],
             $prefix.'blocked' => $flag,
@@ -60,6 +63,10 @@ final class ConversationFilters
         if ($assignee !== '' && ! in_array($assignee, ['me', 'unassigned'], true) && ! Str::isUuid($assignee)) {
             throw Problem::invalid([$field => ['Use "me", "unassigned" or a user id.']]);
         }
+        $team = is_string($filters['team'] ?? null) ? $filters['team'] : '';
+        if ($team !== '' && $team !== 'none' && ! Str::isUuid($team)) {
+            throw Problem::invalid([str_replace('assignee', 'team', $field) => ['Use "none" or a team id.']]);
+        }
     }
 
     /**
@@ -75,6 +82,7 @@ final class ConversationFilters
         $snoozed = (string) ($filters['snoozed'] ?? 'exclude');
         $priorities = isset($filters['priority']) && $filters['priority'] !== '' ? array_values(array_unique(explode(',', (string) $filters['priority']))) : [];
         $tag = isset($filters['tag']) && is_string($filters['tag']) ? $filters['tag'] : null;
+        $team = is_string($filters['team'] ?? null) ? $filters['team'] : '';
         $text = isset($filters['q']) && is_string($filters['q']) ? trim($filters['q']) : '';
 
         $query
@@ -89,7 +97,10 @@ final class ConversationFilters
             ->when($tag !== null, fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_conversation_tags as ct')
                 ->whereColumn('ct.conversation_id', 'inbox_conversations.id')->where('ct.tag_id', $tag)))
             ->when(self::flag($filters['mentioned'] ?? null), fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_mentions as m')
-                ->whereColumn('m.conversation_id', 'inbox_conversations.id')->where('m.user_id', $userId)));
+                ->whereColumn('m.conversation_id', 'inbox_conversations.id')->where('m.user_id', $userId)))
+            ->when($team === 'none', fn ($q) => $q->whereNull('team_id'))
+            ->when(Str::isUuid($team), fn ($q) => $q->where('team_id', $team))
+            ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()));
 
         if ($text !== '') {
             $query->whereIn('contact_id', $this->search->contactIds($text));

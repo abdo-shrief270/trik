@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -49,7 +50,7 @@ final class ContactImports
                 [$this->tenant->require(), '{'.implode(',', $phones).'}'],
             );
 
-            return [200, self::report($parsed, null, 'preview', true, count($phones) - $existing, $existing, null, array_slice($parsed['contacts'], 0, ContactImportCsv::PREVIEW))];
+            return [200, self::masked(self::report($parsed, null, 'preview', true, count($phones) - $existing, $existing, null, array_slice($parsed['contacts'], 0, ContactImportCsv::PREVIEW)))];
         }
 
         if (count($parsed['contacts']) <= (int) config('contacts.imports.sync_rows', 2000)) {
@@ -111,7 +112,7 @@ final class ContactImports
     /** @return array<string, mixed> */
     public function present(ContactImport $import): array
     {
-        $report = $import->report ?? [];
+        $report = self::masked($import->report ?? []);
 
         return [
             'id' => $import->id,
@@ -197,6 +198,39 @@ final class ContactImports
 
         $report = self::report($parsed, $importId, 'done', false, $created, $updated, $consent, []);
         $this->activity->audit('contacts.import_applied', $actorId, ['import_id' => $importId, 'created' => $created, 'updated' => $updated, 'marketing_consent' => $options['marketing_consent']]);
+
+        return $report;
+    }
+
+    /**
+     * The report as the reader may see it (#85): without contacts.pii.view, the phones and emails of the preview and of
+     * the row errors are masked. Applied when answering, never when saving (the stored report keeps the values).
+     *
+     * @param  array<string, mixed>  $report
+     * @return array<string, mixed>
+     */
+    private static function masked(array $report): array
+    {
+        if (PersonalDataMask::reveals()) {
+            return $report;
+        }
+        if (is_array($report['preview'] ?? null)) {
+            $report['preview'] = array_map(fn (array $c): array => [...$c,
+                'phone' => PersonalDataMask::phone(is_string($c['phone'] ?? null) ? $c['phone'] : null, false),
+                'email' => PersonalDataMask::email(is_string($c['email'] ?? null) ? $c['email'] : null, false)], $report['preview']);
+        }
+        if (is_array($report['errors'] ?? null)) {
+            $report['errors'] = array_map(function (array $e): array {
+                $value = is_string($e['value'] ?? null) ? $e['value'] : '';
+                $e['value'] = match ($e['reason'] ?? null) {
+                    'invalid-phone', 'missing-phone' => (string) PersonalDataMask::phone($value, false),
+                    'invalid-email' => (string) PersonalDataMask::email($value, false),
+                    default => $value,
+                };
+
+                return $e;
+            }, $report['errors']);
+        }
 
         return $report;
     }

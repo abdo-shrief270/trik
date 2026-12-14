@@ -1,5 +1,5 @@
 import type { components } from '~/types/api'
-import { attemptKeys, opsErrorKeys, type approveBody } from '../utils/ops'
+import { attemptKeys, keyedAttempts, opsErrorKeys, type approveBody } from '../utils/ops'
 
 export type ChangeRequest = components['schemas']['ChangeRequest']
 export type OrderShipment = components['schemas']['OrderShipment']
@@ -160,15 +160,27 @@ export function useCourierProviders() {
  */
 export const useUnhappyReviews = () => useState<string[]>('unhappy-reviews', () => [])
 
+// One attempt per order: a retry after a timeout or a gateway error reuses the Idempotency-Key, so the customer is
+// not sent two reminders; a definite answer (or a success) ends the attempt and the next click is a new reminder.
+const resendKeys = keyedAttempts()
+
 /**
  * Sends an order's confirmation message again now (POST /confirmation/bulk, action `remind`, one order). Returns
  * `sent`, `skipped` (nothing to send: the order moved on) or the problem code the API gave for it.
  */
-export async function resendConfirmation(orderId: string, key: string = crypto.randomUUID()): Promise<'sent' | 'skipped' | { code: string }> {
-  const res = await call(useApi().POST('/confirmation/bulk', {
-    params: { header: { ...inWorkspace().header, 'Idempotency-Key': key } },
-    body: { action: 'remind', order_ids: [orderId] },
-  }))
+export async function resendConfirmation(orderId: string, key?: string): Promise<'sent' | 'skipped' | { code: string }> {
+  const keys = resendKeys(orderId)
+  let res
+  try {
+    res = await call(useApi().POST('/confirmation/bulk', {
+      params: { header: { ...inWorkspace().header, 'Idempotency-Key': key ?? keys.keyFor(orderId) } },
+      body: { action: 'remind', order_ids: [orderId] },
+    }))
+  } catch (e) {
+    keys.failed(e instanceof ApiError ? e.problem : null)
+    throw e
+  }
+  keys.done()
   const r = (res.data ?? [])[0] as { result?: string; code?: string } | undefined
   if (r?.result === 'ok' || r?.result === 'sent' || r?.result === 'started') return 'sent'
   if (r?.result === 'skipped' || r?.result === 'not_found') return 'skipped'

@@ -27,7 +27,8 @@ final class SendMessage
 {
     public function __construct(private readonly Dispatcher $events) {}
 
-    public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null): Message
+    /** @param bool $automatic sent by Trik on its own (welcome and away messages): the inbox doesn't count it as an answer */
+    public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false): Message
     {
         // every sender comes through here (API, inbox, confirmations, campaigns): a disconnected number sends nothing
         if ($number->status !== 'active') {
@@ -49,7 +50,7 @@ final class SendMessage
             ]);
         }
 
-        return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy): Message {
+        return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy, $automatic): Message {
             $row = Message::query()->create([
                 'number_id' => $number->id,
                 'direction' => Direction::Outbound,
@@ -69,6 +70,7 @@ final class SendMessage
                 at: $row->created_at ?? now(),
                 preview: OutgoingMessages::preview($message),
                 sentBy: $sentBy,
+                automatic: $automatic,
             )]));
 
             SendOutgoingMessage::dispatch($row->id, $to, $message, $replyTo)->afterCommit();
@@ -78,8 +80,8 @@ final class SendMessage
     }
 
     /** Same, for callers outside this module that only hold the number's id. */
-    public function fromNumber(string $numberId, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null): Message
+    public function fromNumber(string $numberId, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false): Message
     {
-        return $this->handle(WhatsAppNumber::query()->findOrFail($numberId), $to, $message, $replyTo, $sentBy);
+        return $this->handle(WhatsAppNumber::query()->findOrFail($numberId), $to, $message, $replyTo, $sentBy, $automatic);
     }
 }

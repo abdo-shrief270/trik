@@ -6,7 +6,7 @@ import type { GuideSearchEntry } from '~~/modules/help/types'
  */
 export const HELP_CATEGORIES = [
   { id: 'start', guides: ['getting-started'] },
-  { id: 'daily', guides: ['inbox', 'confirmation-board', 'orders', 'shipping-updates', 'address-capture'] },
+  { id: 'daily', guides: ['inbox', 'quick-replies', 'confirmation-board', 'orders', 'shipping-updates', 'address-capture'] },
   { id: 'confirmation', guides: ['confirmation-rules', 'refusal-risk', 'results'] },
   { id: 'campaigns', guides: ['campaigns'] },
   { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates'] },
@@ -40,6 +40,34 @@ export function normalizeSearch(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 }
+
+/**
+ * Egyptian colloquial words people type, and the word the guides use for it. Applied when searching: a query word
+ * matches when the word itself or its guide word is found (the guides are not changed). Written in natural spelling;
+ * both sides are normalised like the index.
+ */
+export const SEARCH_SYNONYMS: Record<string, string[]> = {
+  'اقفال': ['إغلاق'],
+  'قفل': ['إغلاق'],
+  'الاوردر': ['الطلب'],
+  'اوردر': ['الطلب', 'طلب'],
+  'الأوردر': ['الطلب'],
+  'أوردر': ['طلب'],
+  'اوردرات': ['الطلبات', 'طلبات'],
+  'شحنه': ['الشحن', 'شحنة'],
+  'مندوب': ['شركة الشحن'],
+  'المندوب': ['شركة الشحن'],
+  'كاش': ['الدفع عند الاستلام'],
+  'كلاينت': ['العميل'],
+}
+const SYNONYMS = new Map<string, string[]>()
+for (const [word, alts] of Object.entries(SEARCH_SYNONYMS)) {
+  const key = normalizeSearch(word)
+  SYNONYMS.set(key, [...new Set([...(SYNONYMS.get(key) ?? []), ...alts.map(normalizeSearch)])].filter((a) => a !== key))
+}
+
+/** A query word and what else counts for it: the word first, then its guide words. */
+export const expandSearchWord = (word: string): string[] => [word, ...(SYNONYMS.get(word) ?? [])]
 
 export interface HelpSearchResult {
   slug: string
@@ -82,9 +110,10 @@ export function searchHelp(index: HelpSearchIndex, query: string, limit = 10): H
   for (const row of index) {
     let score = 0
     for (const word of words) {
-      const inTitle = row.titleN.includes(word)
-      const inHeading = row.headingN.includes(word)
-      const inText = row.textN.includes(word)
+      const alts = expandSearchWord(word)
+      const inTitle = alts.some((a) => row.titleN.includes(a))
+      const inHeading = alts.some((a) => row.headingN.includes(a))
+      const inText = alts.some((a) => row.textN.includes(a))
       if (!inTitle && !inHeading && !inText) { score = 0; break }
       // The guide's own row carries the title match; its sections need the word themselves to outrank it.
       score += (inTitle ? (row.id ? 2 : 20) : 0) + (inHeading ? 8 : 0) + (inText ? 3 : 0)
@@ -100,7 +129,7 @@ export function searchHelp(index: HelpSearchIndex, query: string, limit = 10): H
     const n = perGuide.get(row.slug) ?? 0
     if (n >= 2) continue
     perGuide.set(row.slug, n + 1)
-    results.push({ slug: row.slug, title: row.title, sectionId: row.id, heading: row.heading, snippet: snippetFor(row.text, words) })
+    results.push({ slug: row.slug, title: row.title, sectionId: row.id, heading: row.heading, snippet: snippetFor(row.text, words.flatMap(expandSearchWord)) })
     if (results.length >= limit) break
   }
   return results

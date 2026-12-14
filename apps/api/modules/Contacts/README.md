@@ -131,6 +131,22 @@ logs the messages: no query for a batch without a stop word, one statement for a
 | `ContactConsents::audience(purpose, chunk = 1000)` | generator of chunks `list<array{contact_id, phone}>` allowed by `ConsentRules`: one query per chunk, flat memory (tested with 100,000 contacts); iterate it inside the workspace |
 | `ContactConsents::audienceCount(purpose)` | its size, one query |
 
+## Data masking (#85)
+
+`contacts.pii.view` (registered here) shows customers' phone numbers in full. Without it, every API response that carries
+one masks it through `App\Support\Privacy\PersonalDataMask` (`+2010••••5678`; email `m•••@example.com`): contacts,
+consent, conversations and messages, orders and the board, the order draft, the message log. Only signed-in people are
+masked: jobs, webhooks and connectors work with the real number. Searching by phone needs the permission too (the
+search matches the start of the number, so it would unmask the hidden digits one request at a time): `?phone=` on
+contacts and orders answers 403 `pii-required`, and the inbox search matches only names and message text. `DataMaskingTest`
+checks every endpoint.
+
+Contacts core goes through the same rule: the profile (`ContactProfile::present()`: show, edits, block, flag and the
+inbox side panel) and the list mask phone and email; an import's dry-run preview and its row errors mask the phone or
+email they quote (`ContactImports::masked()`, when answering: the stored report keeps them); an export's `phone` filter
+answers 403 `pii-required`, and the file has phones and emails in clear only if the requester still holds
+`contacts.pii.view` when the job builds it (masked otherwise). The timeline carries no phone or email.
+
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id`, feature flag `campaigns`)
 
 | Method | Path | Permission | |

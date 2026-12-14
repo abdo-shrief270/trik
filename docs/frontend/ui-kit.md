@@ -60,6 +60,7 @@ Classes come from the `@theme` block in `packages/design-tokens/theme.css`; CSS 
 | `info` + `info-bg` | #3B2BC4 on #EFEDFE | Neutral information |
 | `risk-medium` | #B45309 | Medium refusal risk (5.0:1 on white) |
 | `clay` + `clay-bg`, `haze` + `haze-bg` | | Avatar tints |
+| `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | #0F6E6E, #1D5FBF, #7A2FB8, #B0246E | Inbox tag colours the tokens above don't cover (the other six tags reuse `muted`, `danger`, `risk-medium`, `warning`, `success`, `indigo`); each is 4.5:1 or more on white. A tag is a dot plus its name, never colour alone (`InboxTagChip`) |
 
 ### Surfaces (the slots a dark theme will fill)
 
@@ -183,6 +184,11 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
   <template #error><UiErrorState compact :message="t(problemMessageKey(error.problem))" @retry="load" /></template>
 </UiTable>
 ```
+
+`TableColumn` is exported from `UiTable.vue` (`import type { TableColumn } from '~/layers/ui/components/UiTable.vue'`). HQ-only
+components (`HqAnnounce`, `HqDateTimeField`, `HqBarChart`) stay in `apps/admin` until the seller app needs one: then it
+moves to `layers/ui` and the HQ name re-exports it. Component tests (a screen that crashed on mount) live in
+`apps/web/tests/nuxt/` and run in the Nuxt environment; the pure logic stays in `tests/unit/`.
 
 `columns` is `TableColumn[]`: `{ id, label, numeric?, align?, hideLabel?, primary?, stackHidden?, class? }`. Mark one
 column `primary` (the card title in stack mode and the row's link). `rowKey` defaults to `id`.

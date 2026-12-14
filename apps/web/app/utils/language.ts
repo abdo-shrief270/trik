@@ -19,3 +19,9 @@ export function resolveLocale(input: { account: unknown; ui: string; picked?: un
   if (!isAppLocale(input.account)) return { show: ui, save: null }
   return { show: input.account, save: null }
 }
+
+/**
+ * Whether a session poll may put the account's language on the page: not while a language change is being saved, and
+ * not right after one failed (the page shows what the person picked; the old account value would flip it back).
+ */
+export const shouldFollowAccountLocale = (state: { saving: boolean; unsaved: boolean }): boolean => !state.saving && !state.unsaved

@@ -20,7 +20,11 @@ const explain = useOpsError()
 
 const orderId = computed(() => props.order.id)
 const shipment = useShipment(orderId)
+const { can } = usePermissions()
 const providers = useCourierProviders()
+// API gap: the only list of couriers (GET /couriers/settings) needs `couriers.settings.view`, which a role with
+// `couriers.shipments.create` may lack. Say so instead of showing an empty picker.
+const canSeeProviders = computed(() => can('couriers.settings.view'))
 const s = computed(() => shipment.data.value)
 
 // The order carries the same delivery facts: show them at once, the timeline when it arrives.
@@ -124,6 +128,7 @@ const dot = { done: 'border-success bg-success text-white', current: 'border-ind
           <UiSelect v-if="providers.length > 1" v-model="provider" class="min-w-40 flex-1" :label="t('ops.shipment.courier')" :options="providerOptions" />
           <UiButton type="submit" :loading="shipment.book.busy.value"><UiIcon name="truck" :size="16" />{{ providers.length > 1 ? t('ops.shipment.book') : t('ops.shipment.bookWith', { courier: providerName(provider) }) }}</UiButton>
         </form>
+        <p v-else-if="!canSeeProviders" class="mt-3 rounded-control bg-paper px-4 py-3 text-sm text-muted">{{ t('ops.shipment.askAdmin') }}</p>
         <p v-else class="mt-3 rounded-control bg-paper px-4 py-3 text-sm text-muted">{{ t('ops.shipment.noProviders') }}</p>
       </template>
     </template>

@@ -61,6 +61,9 @@ describe('two shards', function (): void {
     });
 
     it('keeps subscriptions, usage, invoices and payments on the workspace\'s shard, and routes the gateway\'s webhook there', function (): void {
+        // one second for the order and the payment: timestamps are stored to the second, and the usage period starts at
+        // the payment, so an order in the second before it wouldn't count (a flake on slower runs)
+        $this->freezeSecond();
         expect(shardOf($this->ws)->getName())->toBe('shard_2');
         billOrder($this->ws, 'S2-1');
         $r = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data');

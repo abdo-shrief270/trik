@@ -111,7 +111,7 @@ const areaLabel = (area: string) => (te(`shell.areas.${area}`) ? t(`shell.areas.
         </div>
       </template>
 
-      <UiCard :title="t('overview.yourAccess')" :description="t('states.overview.accessSub', { role: session.staff.value?.role ? t(`roles.${session.staff.value.role}`) : '–', n: formatNumber(permissionCount, locale) })">
+      <UiCard :title="t('overview.yourAccess')" :description="t(`states.overview.accessSub.${pluralForm(permissionCount, locale)}`, { role: session.staff.value?.role ? t(`roles.${session.staff.value.role}`) : '–', n: formatNumber(permissionCount, locale) })">
         <template #actions>
           <UiButton variant="secondary" size="sm" :aria-expanded="showPermissions" aria-controls="my-permissions" data-test="show-permissions" @click="showPermissions = !showPermissions">
             {{ showPermissions ? t('states.overview.hidePermissions') : t('states.overview.showPermissions') }}

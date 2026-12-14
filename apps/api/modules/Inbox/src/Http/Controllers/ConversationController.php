@@ -25,7 +25,8 @@ final class ConversationController
 {
     /**
      * The inbox list, newest activity first. Filters (ConversationFilters): status=open|closed|all (default open),
-     * assignee=me|unassigned|{user id}, unread=1, tag, priority, snoozed=exclude|only|include, mentioned=1, q.
+     * assignee=me|unassigned|{user id}, unread=1, tag, priority, snoozed=exclude|only|include, mentioned=1, q,
+     * team={team id}|none (#84), overdue=1 (#231).
      */
     public function index(Request $request, ConversationPresenter $presenter, ConversationFilters $filters, InboxLimits $limits, TenantContext $tenant): JsonResponse
     {
@@ -58,12 +59,13 @@ final class ConversationController
         return response()->json(['data' => $presenter->one(Conversation::query()->findOrFail($conversation))]);
     }
 
-    /** Close or reopen, assign or unassign, priority and tags. */
+    /** Close or reopen, assign or unassign, move to a team, priority and tags. */
     public function update(Request $request, string $conversation, ManageConversation $manage, ConversationPresenter $presenter): JsonResponse
     {
         $data = $request->validate([
             'status' => ['sometimes', Rule::enum(ConversationStatus::class)],
             'assignee_id' => ['sometimes', 'nullable', 'uuid'],
+            'team_id' => ['sometimes', 'nullable', 'uuid'],
             'priority' => ['sometimes', Rule::enum(Priority::class)],
             'tag_ids' => ['sometimes', 'array', 'max:'.ConversationTags::MAX_PER_CONVERSATION],
             'tag_ids.*' => ['uuid', 'distinct'],
@@ -72,6 +74,9 @@ final class ConversationController
         $model = DB::transaction(function () use ($data, $conversation, $manage, $request): Conversation {
             $model = Conversation::query()->lockForUpdate()->findOrFail($conversation);
 
+            if (array_key_exists('team_id', $data)) {
+                $model = $manage->setTeam($model, $data['team_id'], self::userId($request), Gate::allows('inbox.conversations.assign'));
+            }
             if (array_key_exists('assignee_id', $data)) {
                 $model = $manage->assign($model, $data['assignee_id'], self::userId($request), Gate::allows('inbox.conversations.assign'));
             }

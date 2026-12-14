@@ -40,10 +40,12 @@ enum WorkspaceRole: string
         'contacts.contacts.update',
         'contacts.contacts.block',
         'contacts.consent.view',
+        'contacts.pii.view',
     ];
 
     /**
-     * Read-only: every `.view` permission and nothing else. PermissionsTest checks it against the registered
+     * Read-only: every `.view` permission and nothing else, except customers' personal data in clear
+     * (`contacts.pii.view`, #85: read-only sees phones masked). PermissionsTest checks it against the registered
      * permissions, so a new `.view` permission has to be added here.
      */
     private const array READ_ONLY = [
@@ -64,6 +66,7 @@ enum WorkspaceRole: string
         'whatsapp.templates.view',
         'workspace.audit.view',
         'workspace.members.view',
+        'workspace.teams.view',
     ];
 
     /** @return list<string> grants (see PermissionRegistry for the syntax) */
@@ -78,6 +81,7 @@ enum WorkspaceRole: string
                 'inbox.conversations.assign',
                 'inbox.quick_replies.manage',
                 'inbox.tags.manage',
+                'workspace.teams.view',
                 'analytics.reports.view',
                 'campaigns.campaigns.view',
                 'commerce.stores.view',
@@ -96,6 +100,7 @@ enum WorkspaceRole: string
                 'orders.orders.update',
                 'orders.orders.confirm',
                 'contacts.contacts.view',
+                'contacts.pii.view',
             ],
             // campaigns and the consent they rely on; orders only to look at
             self::Marketer => [

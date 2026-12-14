@@ -1,10 +1,14 @@
 import type { components } from '~/types/api'
-import { filterQuery, mergeConversations, type InboxFilter } from '../utils/inbox'
+import { mergeConversations } from '../utils/inbox'
+import { lastSeenMessageId, mergeNotes, type Priority, type SnoozeChoice, type ViewFilters } from '../utils/tools'
 import type { TemplatePayload } from '../utils/templates'
 
 export type Conversation = components['schemas']['Conversation']
 export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string } }
 export type Order = components['schemas']['Order']
+export type Note = components['schemas']['InboxNote']
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Runs `fn` every `ms` while the tab is visible and live updates aren't flowing; with them, every `liveMs` (a slow
@@ -25,8 +29,11 @@ function usePoll(fn: () => unknown, ms: number, liveMs?: number) {
   onBeforeUnmount(() => clearInterval(timer))
 }
 
-/** The conversation list for a filter: cursor pages, refreshed every 15 s without losing loaded pages. */
-export function useConversationList(filter: Ref<InboxFilter>, unreadOnly: Ref<boolean>) {
+/**
+ * The conversation list for a set of filters (a queue, a tag, priorities, a search): cursor pages, refreshed every
+ * 15 s without losing loaded pages.
+ */
+export function useConversationList(filters: Ref<ViewFilters>) {
   const items = ref<Conversation[]>([])
   const next = ref<string | null>(null)
   const loading = ref(false)
@@ -34,25 +41,30 @@ export function useConversationList(filter: Ref<InboxFilter>, unreadOnly: Ref<bo
 
   async function page(cursor?: string) {
     const res = await call(useApi().GET('/inbox/conversations', {
-      params: { ...inWorkspace(), query: { ...filterQuery(filter.value, unreadOnly.value), per_page: 30, ...(cursor ? { cursor } : {}) } },
+      params: { ...inWorkspace(), query: { ...filters.value, per_page: 30, ...(cursor ? { cursor } : {}) } },
     }))
     return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
   }
 
+  // Each (re)load has a number: an answer that arrives after a newer one was asked for is dropped (a slow search
+  // must not overwrite the list of the search typed after it).
+  let run = 0
   async function reload() {
     // A different filter or workspace: never show the previous list while the new one loads.
+    const mine = ++run
     items.value = []
     next.value = null
     loading.value = true
     error.value = null
     try {
       const r = await page()
+      if (mine !== run) return
       items.value = r.data
       next.value = r.next
     } catch (e) {
-      error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+      if (mine === run) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
     } finally {
-      loading.value = false
+      if (mine === run) loading.value = false
     }
   }
 
@@ -72,8 +84,10 @@ export function useConversationList(filter: Ref<InboxFilter>, unreadOnly: Ref<bo
 
   /** Background refresh: merge the first page into what's loaded (order by latest activity). */
   async function refresh() {
+    const mine = run
     try {
       const r = await page()
+      if (mine !== run) return
       // Conversations that left the filter (closed, reassigned) disappear from the first page: keep only
       // those still on it or on pages beyond it.
       const firstIds = new Set(r.data.map((c) => c.id))
@@ -90,11 +104,11 @@ export function useConversationList(filter: Ref<InboxFilter>, unreadOnly: Ref<bo
     if (i >= 0) items.value[i] = c
   }
 
-  watch([filter, unreadOnly, () => useSessionStore().workspaceId], reload, { immediate: true })
+  watch([() => JSON.stringify(filters.value), () => useSessionStore().workspaceId], reload, { immediate: true })
   usePoll(refresh, 15_000)
   // a conversation changed (new message, read, assigned, closed): refetch the loaded list once the burst settles
   const soon = settle(refresh)
-  onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'resync') && soon())
+  onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'conversation.snooze_ended' || e.type === 'tags.updated' || e.type === 'resync') && soon())
 
   return { items, hasMore: computed(() => !!next.value), loading, error, reload, loadMore, refresh, patchLocal }
 }
@@ -109,6 +123,8 @@ export function useConversation(id: Ref<string | null>) {
   const error = ref<ApiError | null>(null)
   const orders = ref<Order[] | null>(null)
   const ordersHidden = ref(false)
+  /** Internal notes of the loaded pages, newest first (each page of messages carries the notes of its time span). */
+  const notes = ref<Note[]>([])
 
   const path = (cid: string) => ({ ...inWorkspace(), path: { conversation: cid } })
 
@@ -116,7 +132,7 @@ export function useConversation(id: Ref<string | null>) {
     const res = await call(useApi().GET('/inbox/conversations/{conversation}/messages', {
       params: { ...path(cid), query: { per_page: 40, ...(cursor ? { cursor } : {}) } },
     }))
-    return { data: (res.data ?? []) as Message[], next: res.meta?.next_cursor ?? null }
+    return { data: (res.data ?? []) as Message[], next: res.meta?.next_cursor ?? null, notes: res.notes ?? [] }
   }
 
   async function open(cid: string) {
@@ -132,6 +148,7 @@ export function useConversation(id: Ref<string | null>) {
       conversation.value = c.data ?? null
       messages.value = m.data
       older.value = m.next
+      notes.value = m.notes
       void loadOrders(cid)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch (e) {
@@ -149,6 +166,7 @@ export function useConversation(id: Ref<string | null>) {
       const m = await fetchMessages(cid, older.value)
       messages.value = [...messages.value, ...m.data.filter((x) => !messages.value.some((y) => y.id === x.id))]
       older.value = m.next
+      notes.value = [...notes.value, ...m.notes.filter((n) => !notes.value.some((x) => x.id === n.id))]
     } finally {
       loadingOlder.value = false
     }
@@ -166,6 +184,7 @@ export function useConversation(id: Ref<string | null>) {
       const pending = messages.value.filter((x) => x.local)
       const kept = messages.value.filter((x) => !x.local && !fresh.has(x.id))
       messages.value = [...pending, ...m.data, ...kept.filter((x) => (x.created_at ?? '') < (m.data.at(-1)?.created_at ?? ''))]
+      notes.value = mergeNotes(notes.value, m.notes, m.next ? m.data.at(-1)?.created_at ?? null : null)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch {
       // try again next tick
@@ -186,9 +205,12 @@ export function useConversation(id: Ref<string | null>) {
    * Sends a text reply. The message shows at once; the Idempotency-Key is kept per message, so a retry after a
    * network error can never send it twice.
    */
-  async function send(text: string, key: string = crypto.randomUUID()): Promise<void> {
+  async function send(text: string, key: string = crypto.randomUUID(), force = false): Promise<void> {
     const cid = id.value
     if (!cid) return
+    // The newest message this person has seen: if a teammate (or an automation) answered after it, the API refuses
+    // with 409 conversation-changed instead of sending a second answer on top (#63). `force` sends anyway.
+    const seen = lastSeenMessageId(messages.value)
     const temp: Message = {
       id: `local-${key}`, direction: 'out', type: 'text', status: 'queued', created_at: new Date().toISOString(),
       // The contract leaves `content` open (the Cloud API object); this is the text shape the API stores.
@@ -198,7 +220,7 @@ export function useConversation(id: Ref<string | null>) {
     try {
       const res = await call(useApi().POST('/inbox/conversations/{conversation}/messages', {
         params: { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } },
-        body: { type: 'text', text },
+        body: { type: 'text', text, ...(force ? { force: true } : seen && UUID.test(seen) ? { last_seen_message_id: seen } : {}) },
       }))
       messages.value = messages.value.map((m) => (m.id === temp.id && res.data ? (res.data as Message) : m))
     } catch (e) {
@@ -247,12 +269,47 @@ export function useConversation(id: Ref<string | null>) {
     messages.value = messages.value.filter((m) => m.id !== localId)
   }
 
-  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null }) {
+  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; priority?: Priority; tag_ids?: string[] }) {
     const cid = id.value
     if (!cid) return null
     const res = await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))
     conversation.value = res.data ?? conversation.value
     return conversation.value
+  }
+
+  /** Hide the conversation until a time (or a preset: tomorrow / next week at 9:00 where the workspace is). */
+  async function snooze(choice: SnoozeChoice) {
+    const cid = id.value
+    if (!cid) return null
+    const res = await call(useApi().POST('/inbox/conversations/{conversation}/snooze', { params: path(cid), body: choice }))
+    conversation.value = res.data ?? conversation.value
+    return conversation.value
+  }
+  async function unsnooze() {
+    const cid = id.value
+    if (!cid) return null
+    const res = await call(useApi().DELETE('/inbox/conversations/{conversation}/snooze', { params: path(cid) }))
+    conversation.value = res.data ?? conversation.value
+    return conversation.value
+  }
+
+  /** An internal note (never sent to the customer). The key is kept by the caller across retries of the same note. */
+  async function addNote(body: string, mentions: string[], key: string): Promise<void> {
+    const cid = id.value
+    if (!cid) return
+    const res = await call(useApi().POST('/inbox/conversations/{conversation}/notes', {
+      params: { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } },
+      body: { body, mentions },
+    }))
+    if (id.value === cid && res.data) notes.value = [res.data, ...notes.value.filter((n) => n.id !== res.data.id)]
+  }
+  async function editNote(noteId: string, body: string, mentions: string[]): Promise<void> {
+    const res = await call(useApi().PATCH('/inbox/notes/{note}', { params: { ...inWorkspace(), path: { note: noteId } }, body: { body, mentions } }))
+    if (res.data) notes.value = notes.value.map((n) => (n.id === noteId ? res.data : n))
+  }
+  async function deleteNote(noteId: string): Promise<void> {
+    await call(useApi().DELETE('/inbox/notes/{note}', { params: { ...inWorkspace(), path: { note: noteId } } }))
+    notes.value = notes.value.filter((n) => n.id !== noteId)
   }
 
   async function loadOrders(cid: string) {
@@ -288,6 +345,7 @@ export function useConversation(id: Ref<string | null>) {
     conversation.value = null
     messages.value = []
     older.value = null
+    notes.value = []
     if (cid) void open(cid)
   }, { immediate: true })
   usePoll(refresh, 5_000, 30_000)
@@ -296,6 +354,10 @@ export function useConversation(id: Ref<string | null>) {
   onRealtime((e) => {
     if (e.type === 'resync') return soon()
     if (e.type === 'conversation.updated' && e.id === id.value) soon()
+    // a teammate wrote, changed or deleted a note here: the next page of messages carries the notes
+    if ((e.type === 'note.created' || e.type === 'note.updated' || e.type === 'note.deleted') && e.conversation_id === id.value) soon()
+    if (e.type === 'conversation.snooze_ended' && e.conversation_id === id.value) soon()
+    if (e.type === 'tags.updated') soon()
     const contact = conversation.value?.contact?.id
     if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) ordersSoon()
     // a change request carries its order, not the contact: refetch when it is one of this customer's
@@ -303,9 +365,10 @@ export function useConversation(id: Ref<string | null>) {
   })
 
   return {
-    conversation, messages, loading, loadingOlder, error, orders, ordersHidden,
+    conversation, messages, notes, loading, loadingOlder, error, orders, ordersHidden,
     hasOlder: computed(() => !!older.value),
     loadOlder, refresh, send, sendTemplate, markWindowClosed, discard, update, orderAction, addOrder,
+    snooze, unsnooze, addNote, editNote, deleteNote,
     reloadOrders: () => ordersSoon(),
   }
 }

@@ -7,11 +7,14 @@ namespace Modules\Inbox\Application;
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\Problem;
+use App\Support\Inbox\TeamDirectory;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use DateTimeInterface;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Domain\ConversationStatus;
 use Modules\Inbox\Domain\Priority;
 use Modules\Inbox\Infrastructure\Models\Conversation;
@@ -25,6 +28,8 @@ final class ManageConversation
         private readonly PermissionRegistry $registry,
         private readonly Realtime $realtime,
         private readonly BadgeCounts $badges,
+        private readonly Dispatcher $events,
+        private readonly TeamDirectory $teams,
         private readonly ConversationTags $tags,
     ) {}
 
@@ -49,16 +54,38 @@ final class ManageConversation
             }
         }
 
-        return $this->save($conversation, ['assignee_id' => $assigneeId]);
+        return $this->save($conversation, ['assignee_id' => $assigneeId, 'assignment_source' => $assigneeId === null ? null : 'person'], $actorId);
+    }
+
+    /**
+     * Move a conversation to a team's queue, or out of every team (#84). Changing the team of someone else's
+     * conversation is assigning: it needs inbox.conversations.assign, like assigning a person.
+     */
+    public function setTeam(Conversation $conversation, ?string $teamId, string $actorId, bool $actorCanAssign): Conversation
+    {
+        if ($teamId === $conversation->team_id) {
+            return $conversation;
+        }
+        if (! $actorCanAssign && $conversation->assignee_id !== null && $conversation->assignee_id !== $actorId) {
+            throw Problem::forbidden('cannot-assign', 'Moving someone else\'s conversation to another team needs the "assign conversations" permission.');
+        }
+        if ($teamId !== null && ! $this->teams->exists($teamId)) {
+            throw Problem::invalid(['team_id' => ['No such team in this workspace.']]);
+        }
+
+        return $this->save($conversation, ['team_id' => $teamId], $actorId);
     }
 
     /** Closing also ends a snooze: a closed conversation leaves the open list anyway. */
     public function setStatus(Conversation $conversation, ConversationStatus $status): Conversation
     {
+        $closing = $status === ConversationStatus::Closed;
+
         return $this->save($conversation, [
             'status' => $status,
-            'closed_at' => $status === ConversationStatus::Closed ? ($conversation->closed_at ?? now()) : null,
-            ...($status === ConversationStatus::Closed ? ['snoozed_until' => null, 'snoozed_by' => null] : []),
+            'closed_at' => $closing ? ($conversation->closed_at ?? now()) : null,
+            // a closed conversation waits for nobody (#231) and ends a snooze; the customer writing again starts a new wait
+            ...($closing ? ['snoozed_until' => null, 'snoozed_by' => null, 'awaiting_since' => null, 'response_due_at' => null, 'response_breached_at' => null] : []),
         ]);
     }
 
@@ -138,12 +165,16 @@ final class ManageConversation
                 'last_message_at' => $conversation->last_message_at->toIso8601String(),
                 'priority' => $conversation->priority->value,
                 'snoozed_until' => $conversation->snoozed_until?->toIso8601String(),
+                'team_id' => $conversation->team_id,
             ],
         ];
     }
 
-    /** @param array<string, mixed> $changes */
-    private function save(Conversation $conversation, array $changes): Conversation
+    /**
+     * @param  array<string, mixed>  $changes
+     * @param  string  $source  `person` or `auto` (the automatic assignment, ConversationRouting)
+     */
+    public function save(Conversation $conversation, array $changes, ?string $actorId = null, string $source = 'person', ?string $reason = null): Conversation
     {
         $conversation->fill($changes);
 
@@ -151,7 +182,18 @@ final class ManageConversation
             return $conversation;
         }
 
-        $conversation->save();
+        DB::transaction(function () use ($conversation, $actorId, $source, $reason): void {
+            $assigned = $conversation->isDirty(['assignee_id', 'team_id']);
+            $before = ['assignee_id' => $conversation->getOriginal('assignee_id'), 'team_id' => $conversation->getOriginal('team_id')];
+            $conversation->save();
+            if ($assigned) {
+                // the assignment timeline (Team), in the same transaction
+                $this->events->dispatch(new ConversationAssigned(
+                    $conversation->workspace_id, $conversation->id, $conversation->assignee_id, is_string($before['assignee_id']) ? $before['assignee_id'] : null,
+                    $conversation->team_id, is_string($before['team_id']) ? $before['team_id'] : null, $source, $actorId, $reason,
+                ));
+            }
+        });
 
         return $this->notify($conversation);
     }

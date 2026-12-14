@@ -7,6 +7,7 @@ namespace Modules\Contacts\Http\Controllers;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
 use App\Support\Http\QueryFlag;
+use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -25,14 +26,16 @@ final class ContactController
 {
     /**
      * The workspace's contacts, newest first (#91). `?phone=` as typed (local `010…`, `+20…`, `0020…`, Arabic-Indic or
-     * Persian digits) matches the start of the stored digits; a whole number matches itself. `?blocked=1`: the block
-     * list (#72). Each item carries its inbox conversation (one more query for the page).
+     * Persian digits) matches the start of the stored digits; a whole number matches itself; it needs contacts.pii.view
+     * (#85). `?blocked=1`: the block list (#72). Each item carries its inbox conversation (one more query for the page).
+     * Phones and emails are masked without contacts.pii.view.
      */
     public function index(Request $request, ConversationReader $conversations): JsonResponse
     {
         $request->validate(['phone' => ['sometimes', 'string', 'max:40'], 'blocked' => QueryFlag::rules()]);
         $phone = null;
         if ($request->filled('phone')) {
+            PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
             $phone = self::phonePrefix($request->string('phone')->toString());
         }
 
@@ -50,15 +53,17 @@ final class ContactController
         $ids = array_values(array_map(fn (object $row): string => (string) ((array) $row)['id'], $page->items()));
         $threads = $conversations->forContacts($ids);
 
-        return CursorPage::response($page, function (object $row) use ($threads): array {
+        $reveal = PersonalDataMask::reveals(); // #85: masked without contacts.pii.view
+
+        return CursorPage::response($page, function (object $row) use ($threads, $reveal): array {
             $c = (array) $row;
             $id = (string) $c['id'];
 
             return [
                 'id' => $id,
                 'name' => isset($c['name']) ? (string) $c['name'] : null,
-                'phone' => (string) $c['phone'],
-                'email' => isset($c['email']) ? (string) $c['email'] : null,
+                'phone' => (string) PersonalDataMask::phone((string) $c['phone'], $reveal),
+                'email' => isset($c['email']) ? PersonalDataMask::email((string) $c['email'], $reveal) : null,
                 'blocked' => isset($c['blocked_at']),
                 'conversation_id' => $threads[$id][0]['id'] ?? null,
                 'created_at' => isset($c['created_at']) ? Carbon::parse((string) $c['created_at'])->utc()->toIso8601String() : null,

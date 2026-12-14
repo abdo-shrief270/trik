@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application;
 
+use App\Support\Privacy\PersonalDataMask;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentRules;
 use Modules\Contacts\Domain\ValueTier;
@@ -15,7 +16,9 @@ use Modules\Orders\Application\CustomerValues;
 /**
  * The unified customer profile (#73): the contact's fields and custom attributes, first and last seen, block (#72),
  * risk flags (#79), conversations, customer value (#74) and consent. Five queries whatever the history: the schema,
- * conversations, the order aggregate, consent, and the risk settings when an open order is scored.
+ * conversations, the order aggregate, consent, and the risk settings when an open order is scored. The phone and email
+ * are masked for people without contacts.pii.view (#85): every profile response (show, edits, block, flag, the inbox
+ * side panel) comes through here.
  */
 final class ContactProfile
 {
@@ -50,12 +53,13 @@ final class ContactProfile
             }
         }
         $value = $this->values->forContact($contact->id);
+        $reveal = PersonalDataMask::reveals(); // #85: phone and email masked without contacts.pii.view
 
         return [
             'id' => $contact->id,
             'name' => $contact->name,
-            'phone' => $contact->phone,
-            'email' => $contact->email,
+            'phone' => PersonalDataMask::phone($contact->phone, $reveal),
+            'email' => PersonalDataMask::email($contact->email, $reveal),
             'language' => $contact->language,
             'attributes' => (object) ContactAttributes::visible($contact->customAttributes(), $this->attributes->byKey()),
             'first_seen_at' => $contact->created_at?->utc()->toIso8601String(),

@@ -15,7 +15,7 @@ const { enabled } = useFeatures()
 const inOrganisation = computed(() => session.organizations.some((o) => o.id && o.id === session.workspace?.organization_id))
 const groups = computed(() => settingsNav(can, enabled, inOrganisation.value))
 const current = computed(() => settingsSection(route.path))
-const ICON: Record<string, IconName> = { account: 'user', workspace: 'settings', team: 'user', audit: 'clock', organisation: 'building', whatsapp: 'phone', stores: 'store', billing: 'orders', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
+const ICON: Record<string, IconName> = { account: 'user', workspace: 'settings', team: 'user', audit: 'clock', organisation: 'building', whatsapp: 'phone', stores: 'store', billing: 'orders', confirmation: 'rules', risk: 'alert', privacy: 'eye', quickReplies: 'rules', tags: 'tag' }
 // On a phone the account page is /settings?section=account: /settings alone is the list of sections.
 // From `md`, /settings shows the account page beside this list, so Account is current there (`aria-current`).
 const desktop = ref(false)
@@ -30,7 +30,7 @@ const target = (item: { id: string; to: string }) => (item.id === 'account' ? { 
 <template>
   <nav :aria-label="t('settingsNav.label')">
     <div v-for="g in groups" :key="g.id" class="mb-4 last:mb-0">
-      <p v-if="g.id === 'workspace' || g.id === 'orders'" class="px-3 pb-1 text-caption font-semibold text-muted">{{ t(`settingsNav.groups.${g.id}`) }}</p>
+      <p v-if="g.id === 'workspace' || g.id === 'orders' || g.id === 'inbox'" class="px-3 pb-1 text-caption font-semibold text-muted">{{ t(`settingsNav.groups.${g.id}`) }}</p>
       <ul class="flex flex-col gap-0.5">
         <li v-for="item in g.items" :key="item.id">
           <NuxtLink

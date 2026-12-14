@@ -48,7 +48,14 @@ organization's "add to workspace" accept every built-in role, within the grant c
 | `read_only` | every `.view` permission (orders, inbox, reports, campaigns, settings, team, audit log…) | any change |
 
 `PermissionsTest` and `BuiltInRolesTest` hold the matrix on representative endpoints; `read_only` is checked against
-every registered `.view` permission, so a new one must be added to `WorkspaceRole::READ_ONLY`.
+every registered `.view` permission, so a new one must be added to `WorkspaceRole::READ_ONLY` (the one exception:
+`contacts.pii.view`, full phone numbers, #85).
+
+Teams and the inbox rules (#84, Team module): `workspace.teams.manage` for owners and admins, `workspace.teams.view` also
+for supervisors and read-only. `contacts.pii.view` (unmasked customer phones) is granted to owners, admins, supervisors,
+agents and confirmation agents; marketers, read-only and custom roles without it see `+2010••••5678`.
+`Application\WorkspaceMembers::all($ws)` gives every member's access (built-in or custom role) in one query, for
+assignment.
 
 ## Feature flags for clients (#32)
 

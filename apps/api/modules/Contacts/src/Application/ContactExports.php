@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application;
 
+use App\Support\Authorization\PermissionRegistry;
+use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Csv\SpreadsheetCell;
 use App\Support\Http\Problem;
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
@@ -24,13 +27,20 @@ use Throwable;
  * Contact export (#78): a CSV of the workspace's contacts (filtered like the list), built in the queue in id order
  * (chunks of 1,000, flat memory), kept `contacts.exports.ttl_hours`; the requester is emailed a link to the contacts page,
  * where they download it signed in. Cells a spreadsheet would run as a formula are quoted (SpreadsheetCell). At most
- * `contacts.exports.per_day` a day per workspace. Requests and downloads are audited.
+ * `contacts.exports.per_day` a day per workspace. Requests and downloads are audited. Phones and emails are in clear only
+ * while the requester still holds contacts.pii.view when the file is built (#85), masked otherwise.
  */
 final class ContactExports
 {
     public const array COLUMNS = ['phone', 'name', 'email', 'language', 'created_at', 'blocked', 'blocked_reason', 'flag_reason'];
 
-    public function __construct(private readonly TenantContext $tenant, private readonly ContactAttributes $attributes, private readonly ContactActivity $activity) {}
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly ContactAttributes $attributes,
+        private readonly ContactActivity $activity,
+        private readonly WorkspacePermissions $permissions,
+        private readonly PermissionRegistry $registry,
+    ) {}
 
     /**
      * @param  array{blocked?: bool, phone?: string}  $filters
@@ -77,6 +87,9 @@ final class ContactExports
             if ($tmp === false || $out === false) {
                 throw new RuntimeException('No temporary file.');
             }
+            // owners and admins hold contacts.pii.view, but the requester's role may have changed since (#85): checked now
+            $access = $this->permissions->access($workspaceId, $export->requested_by);
+            $reveal = $access !== null && $this->registry->allows($access->grants, PersonalDataMask::PERMISSION);
             $keys = array_keys($this->attributes->byKey());
             fwrite($out, "\xEF\xBB\xBF"); // Excel reads Arabic as UTF-8 with the byte-order mark
             fputcsv($out, [...self::COLUMNS, ...$keys], escape: '');
@@ -86,12 +99,13 @@ final class ContactExports
                 ->when(array_key_exists('blocked', $filters), fn ($q) => $filters['blocked'] ? $q->whereNotNull('blocked_at') : $q->whereNull('blocked_at'))
                 ->when(is_string($filters['phone'] ?? null), fn ($q) => $q->whereRaw('phone ~>=~ ? and phone ~<~ ?', [$filters['phone'], $filters['phone'].':']))
                 ->select(['id', 'phone', 'name', 'email', 'language', 'attributes', 'created_at', 'blocked_at', 'blocked_reason', 'flag_reason'])
-                ->chunkById(1000, function ($chunk) use ($out, $keys, &$rows): void {
+                ->chunkById(1000, function ($chunk) use ($out, $keys, $reveal, &$rows): void {
                     foreach ($chunk as $row) {
                         $r = (array) $row;
                         $attributes = is_string($r['attributes']) ? (array) json_decode($r['attributes'], true) : [];
                         $line = [
-                            (string) $r['phone'], (string) ($r['name'] ?? ''), (string) ($r['email'] ?? ''), (string) ($r['language'] ?? ''),
+                            (string) PersonalDataMask::phone((string) $r['phone'], $reveal), (string) ($r['name'] ?? ''),
+                            (string) PersonalDataMask::email((string) ($r['email'] ?? ''), $reveal), (string) ($r['language'] ?? ''),
                             isset($r['created_at']) ? Carbon::parse((string) $r['created_at'])->utc()->toIso8601String() : '',
                             $r['blocked_at'] !== null ? 'yes' : 'no', (string) ($r['blocked_reason'] ?? ''), (string) ($r['flag_reason'] ?? ''),
                         ];

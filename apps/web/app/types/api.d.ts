@@ -680,8 +680,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Close or reopen; assign or unassign
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). `priority` and `tag_ids` (422 `unknown-tag`) need only `inbox.conversations.reply`. Closing clears a snooze. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * Close or reopen; assign or unassign; move to a team
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). `priority` and `tag_ids` (422 `unknown-tag`) need only `inbox.conversations.reply`. Closing clears a snooze. Moving someone else's conversation to another team is assigning too (403 `cannot-assign`); an unknown team is 422. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateConversation"];
         trace?: never;
@@ -1808,7 +1808,7 @@ export interface paths {
         put?: never;
         /**
          * Connect to real-time updates
-         * @description A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated`, `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
+         * @description A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at; #86), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
          */
         post: operations["realtimeToken"];
         delete?: never;
@@ -2979,7 +2979,7 @@ export interface paths {
         };
         /**
          * What a new order for this customer starts with (#112)
-         * @description Requires the `orders.orders.create` permission in the workspace. The customer's name and phone from the contact, and their last address worth reusing: one captured in chat or fixed by a person, else one the normaliser was confident in. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `orders.orders.create` permission in the workspace. The customer's name and phone from the contact, and their last address worth reusing: one captured in chat or fixed by a person, else one the normaliser was confident in. Returns 404 where orders are not rolled out yet (feature flag). The phone is masked without `contacts.pii.view` (#85); creating the order uses the real one.
          */
         get: operations["getConversationOrderDraft"];
         put?: never;
@@ -3917,7 +3917,7 @@ export interface paths {
         put?: never;
         /**
          * Export contacts as CSV
-         * @description Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list. The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         * @description Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list. The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).
          */
         post: operations["requestContactExport"];
         delete?: never;
@@ -4286,6 +4286,198 @@ export interface paths {
         patch: operations["updateInboxView"];
         trace?: never;
     };
+    "/inbox/conversations/{conversation}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A conversation's assignment timeline, newest first (#58)
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Every change of assignee or team, by a person or the automatic assignment, with the reason (`new`, `reopened`, `team`, `agent_offline`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listConversationAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Working hours, assignment, auto-away, welcome and away messages, response targets
+         * @description Requires the `workspace.teams.view` permission in the workspace. Owners, admins, supervisors and read-only. `open_now` says whether the workspace is within its working hours. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["getInboxRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the inbox rules (send only what changes)
+         * @description Requires the `workspace.teams.manage` permission in the workspace. Owners and admins. Hours and closures are validated (ranges in order, no overlaps; turning hours on needs at least one range); a welcome or away message needs a text in Arabic or English to be turned on. Welcome goes to a new or reopened conversation, the away message outside working hours (it wins over welcome); both free-form (the customer just wrote), in the language the customer wrote in, never to a contact who opted out, at most once per contact and kind per `cooldown_hours`, and they don't mark the conversation read. Audited (`team.settings_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateInboxRules"];
+        trace?: never;
+    };
+    "/team/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Teams (#84)
+         * @description Requires the `workspace.teams.view` permission in the workspace. By name. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listTeams"];
+        put?: never;
+        /**
+         * Create a team
+         * @description Requires the `workspace.teams.manage` permission in the workspace. Members must be on this workspace's team; names are unique (case-insensitive); up to 50 teams (422 `too-many-teams`). Audited (`team.created`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["createTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/teams/{team}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a team
+         * @description Requires the `workspace.teams.manage` permission in the workspace. Its conversations stay, without a team. Audited (`team.deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        delete: operations["deleteTeam"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a team, change its members or its assignment rule
+         * @description Requires the `workspace.teams.manage` permission in the workspace. Audited (`team.updated`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateTeam"];
+        trace?: never;
+    };
+    "/team/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The team panel: agents' status, load and capacity (#86)
+         * @description Requires the `workspace.members.view` permission in the workspace. Every member who can answer conversations. Updates arrive as `agent.status_changed` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/agents/me/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set one's own status: online, away or offline
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Everyone starts offline: only online agents get conversations automatically. Going offline can send one's conversations back through assignment (`assignment.reassign_offline`). 30 changes a minute. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        put: operations["setMyAgentStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/agents/me/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The app is open (about once a minute)
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Keeps an online agent online; an agent who went away automatically comes back online. Never brings back someone offline or away by choice. 20 per minute. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["agentHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/agents/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * An agent's capacity, shift or status (owners and admins)
+         * @description Requires the `workspace.teams.manage` permission in the workspace. 404 for someone not on this workspace's team. Audited (`team.agent_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateAgent"];
+        trace?: never;
+    };
+    "/team/response-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Response times for reports (#231)
+         * @description Requires the `analytics.reports.view` permission in the workspace. Default: the last 7 days; at most 92. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["getResponseTimes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4423,6 +4615,7 @@ export interface components {
             contact_id?: string;
             customer?: {
                 name?: string | null;
+                /** @description Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
                 phone?: string;
             };
             /** @enum {string} */
@@ -4497,6 +4690,7 @@ export interface components {
             /** @enum {string} */
             direction?: "in" | "out";
             provider_message_id?: string | null;
+            /** @description Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
             contact_phone?: string;
             type?: string;
             /** @enum {string} */
@@ -4621,7 +4815,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name?: string | null;
-            /** @description Digits, international (wa_id format) */
+            /** @description Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
             phone?: string | null;
             /** @description Blocked (#72): no automatic messages, hidden from the default inbox list */
             blocked?: boolean;
@@ -4641,6 +4835,16 @@ export interface components {
             /** Format: uuid */
             assignee_id?: string | null;
             /**
+             * @description Who chose the assignee (#58). The automatic reassignment leaves a person's choice alone unless configured.
+             * @enum {string|null}
+             */
+            assignment_source?: "person" | "auto" | null;
+            /**
+             * Format: uuid
+             * @description The team (queue) it belongs to (#84).
+             */
+            team_id?: string | null;
+            /**
              * Format: uuid
              * @description Replies go out from this number (the one the customer last wrote to)
              */
@@ -4653,10 +4857,25 @@ export interface components {
                 direction?: "in" | "out";
                 type?: string;
                 preview?: string | null;
+                /** @description Sent by Trik on its own (welcome, away message); it doesn't mark the conversation read. */
+                automatic?: boolean;
             };
             /** Format: date-time */
             last_inbound_at?: string | null;
             window?: components["schemas"]["MessagingWindow"];
+            /** @description The response-time target of the current wait (#231): set while a customer waits for a person (automatic messages don't count). */
+            response?: {
+                /**
+                 * Format: date-time
+                 * @description The oldest customer message no person has answered.
+                 */
+                awaiting_since?: string | null;
+                /** Format: date-time */
+                due_at?: string | null;
+                overdue?: boolean;
+                /** Format: date-time */
+                breached_at?: string | null;
+            };
             /** Format: date-time */
             closed_at?: string | null;
             /** Format: date-time */
@@ -7446,11 +7665,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             name?: string | null;
-            /** @description Digits, international (wa_id format) */
+            /** @description Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
             phone: string;
             /** Format: date-time */
             created_at?: string | null;
-            /** Format: email */
+            /** @description Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85). */
             email?: string | null;
             blocked?: boolean;
             /**
@@ -7564,6 +7783,10 @@ export interface components {
             snoozed?: "exclude" | "only" | "include";
             mentioned?: boolean;
             q?: string;
+            /** @description A team id, or `none` (#84) */
+            team?: string;
+            /** @description Past the response target (#231) */
+            overdue?: boolean;
         };
         /**
          * InboxView
@@ -7650,9 +7873,9 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string | null;
-            /** @description Digits, international (wa_id format) */
+            /** @description Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
             phone: string;
-            /** Format: email */
+            /** @description Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85). */
             email: string | null;
             /**
              * @description The language to write to the customer in
@@ -7736,7 +7959,7 @@ export interface components {
             updated: number;
             duplicates: number;
             rejected: number;
-            /** @description The first 100 refused rows or cells */
+            /** @description The first 100 refused rows or cells. A phone or email `value` is masked for people without `contacts.pii.view` (#85). */
             errors: {
                 line: number;
                 column?: string | null;
@@ -7755,7 +7978,7 @@ export interface components {
                 };
                 ignored: string[];
             };
-            /** @description The first 20 valid rows as they would be saved (dry run) */
+            /** @description The first 20 valid rows as they would be saved (dry run). Phones and emails masked for people without `contacts.pii.view` (#85). */
             preview: {
                 [key: string]: unknown;
             }[];
@@ -7789,6 +8012,219 @@ export interface components {
             contact: components["schemas"]["ContactProfile"];
             /** @description The 5 newest orders; null without `orders.orders.view` */
             latest_orders: components["schemas"]["Order"][] | null;
+        };
+        /**
+         * WeeklyHours
+         * @description Opening ranges per weekday (mon…sun) in the workspace's time zone, `HH:MM`, end excluded (`24:00` = midnight), at most 4 a day, no overlaps. A missing or empty day is closed. Responses list every day.
+         */
+        WeeklyHours: {
+            mon?: components["schemas"]["TimeRange"][];
+            tue?: components["schemas"]["TimeRange"][];
+            wed?: components["schemas"]["TimeRange"][];
+            thu?: components["schemas"]["TimeRange"][];
+            fri?: components["schemas"]["TimeRange"][];
+            sat?: components["schemas"]["TimeRange"][];
+            sun?: components["schemas"]["TimeRange"][];
+        };
+        /** TimeRange */
+        TimeRange: {
+            /** @example 09:00 */
+            from: string;
+            /** @example 17:00 */
+            to: string;
+        };
+        /**
+         * Closure
+         * @description Whole local days closed (holidays), `from` to `to` inclusive.
+         */
+        Closure: {
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description Defaults to `from`.
+             */
+            to?: string;
+            name?: string | null;
+        };
+        /**
+         * InboxRules
+         * @description Working hours (#59), assignment (#58), auto-away (#86), welcome and away messages (#132) and response-time targets (#231). Everything automatic is off by default.
+         */
+        InboxRules: {
+            /** @description The workspace's (Settings → local formats). */
+            timezone: string;
+            open_now: boolean;
+            hours: {
+                /** @description Off: always open (closures ignored). */
+                enabled?: boolean;
+                days?: components["schemas"]["WeeklyHours"];
+                closures?: components["schemas"]["Closure"][];
+            };
+            assignment: {
+                /** @enum {string} */
+                strategy?: "off" | "round_robin" | "least_busy";
+                /** @description When an agent goes offline, their open conversations go back through assignment. */
+                reassign_offline?: boolean;
+                /** @description Include conversations a person assigned (off: those stay). */
+                reassign_manual?: boolean;
+            };
+            /** @description An online agent with no heartbeat for this long becomes away (null: never); an hour more makes them offline. */
+            auto_away_minutes: number | null;
+            messages: {
+                welcome?: {
+                    enabled?: boolean;
+                    text?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                };
+                away?: {
+                    enabled?: boolean;
+                    text?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                };
+                /** @description At most one message of each kind per customer in this period. */
+                cooldown_hours?: number;
+            };
+            response_targets: {
+                first_response_minutes?: number | null;
+                next_response_minutes?: number | null;
+                /** @description Count only opening time (when working hours are on). */
+                business_hours?: boolean;
+            };
+        };
+        /**
+         * InboxRulesUpdate
+         * @description Send only what changes; nested objects are merged.
+         */
+        InboxRulesUpdate: {
+            hours?: {
+                /** @description Off: always open (closures ignored). */
+                enabled?: boolean;
+                days?: components["schemas"]["WeeklyHours"];
+                closures?: components["schemas"]["Closure"][];
+            };
+            assignment?: {
+                /** @enum {string} */
+                strategy?: "off" | "round_robin" | "least_busy";
+                /** @description When an agent goes offline, their open conversations go back through assignment. */
+                reassign_offline?: boolean;
+                /** @description Include conversations a person assigned (off: those stay). */
+                reassign_manual?: boolean;
+            };
+            /** @description An online agent with no heartbeat for this long becomes away (null: never); an hour more makes them offline. */
+            auto_away_minutes?: number | null;
+            messages?: {
+                welcome?: {
+                    enabled?: boolean;
+                    text?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                };
+                away?: {
+                    enabled?: boolean;
+                    text?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                };
+                /** @description At most one message of each kind per customer in this period. */
+                cooldown_hours?: number;
+            };
+            response_targets?: {
+                first_response_minutes?: number | null;
+                next_response_minutes?: number | null;
+                /** @description Count only opening time (when working hours are on). */
+                business_hours?: boolean;
+            };
+        };
+        /** Team */
+        Team: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description null: the workspace's rule
+             * @enum {string|null}
+             */
+            assignment_strategy: "off" | "round_robin" | "least_busy" | null;
+            member_ids: string[];
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        /** TeamInput */
+        TeamInput: {
+            name?: string;
+            /** @description Replaces the members; people on this workspace's team only. */
+            member_ids?: string[];
+            /** @enum {string|null} */
+            assignment_strategy?: "off" | "round_robin" | "least_busy" | null;
+        };
+        /**
+         * Agent
+         * @description A member who can answer conversations, for the team panel (#86).
+         */
+        Agent: {
+            /** Format: uuid */
+            user_id: string;
+            name?: string | null;
+            role?: string | null;
+            /** @enum {string} */
+            status: "online" | "away" | "offline";
+            /** @enum {string} */
+            status_source?: "manual" | "auto";
+            /** Format: date-time */
+            status_changed_at?: string | null;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+            /** @description Most open conversations the assignment gives them (null: no limit). */
+            capacity?: number | null;
+            open_conversations: number;
+            /** @description Their own hours (null: the workspace's). */
+            shift?: components["schemas"]["WeeklyHours"] | null;
+            on_shift: boolean;
+            team_ids: string[];
+        };
+        /** AssignmentEvent */
+        AssignmentEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            previous_assignee_id?: string | null;
+            /** Format: uuid */
+            team_id?: string | null;
+            /** Format: uuid */
+            previous_team_id?: string | null;
+            /** @enum {string} */
+            source: "person" | "auto";
+            /** @enum {string|null} */
+            reason?: "new" | "reopened" | "team" | "agent_offline" | null;
+            /** Format: uuid */
+            actor_id?: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        /** ResponseTimes */
+        ResponseTimes: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @description Open conversations past their target now. */
+            overdue_now: number;
+            /** @description Waits that passed their target in the period. */
+            breached: number;
+            first_response: {
+                count?: number;
+                /** @description From a conversation's start to a person's first reply, for conversations started in the period. */
+                average_seconds?: number | null;
+            };
         };
     };
     responses: {
@@ -9505,12 +9941,16 @@ export interface operations {
                 snoozed?: "exclude" | "only" | "include";
                 /** @description Only conversations where a note mentions you (the Mentions view) */
                 mentioned?: boolean;
-                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits) and message text (at least 3 letters, the last 180 days). Arabic letter forms (أ إ آ ا, ى ي, ة ه), diacritics and tatweel are ignored. Up to 200 matching customers; 30 searches a minute per person (429 `rate-limited`). */
-                q?: string;
                 /** @description The contact's conversation (blocked or not) */
                 contact_id?: string;
                 /** @description Only the conversations of blocked contacts (#72); by default they are left out */
                 blocked?: boolean;
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, */
+                q?: string;
+                /** @description A team id, or `none` (no team) (#84) */
+                team?: string;
+                /** @description Only conversations a person still has to answer, past their response target (#231) */
+                overdue?: boolean;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -9593,6 +10033,11 @@ export interface operations {
                     priority?: "none" | "low" | "high" | "urgent";
                     /** @description Replaces the conversation's tags (tags from the catalogue) */
                     tag_ids?: string[];
+                    /**
+                     * Format: uuid
+                     * @description Move to a team's queue (null: no team). Unassigned, it goes through that team's assignment.
+                     */
+                    team_id?: string | null;
                 };
             };
         };
@@ -9777,7 +10222,7 @@ export interface operations {
                 status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
                 contact_id?: string;
                 needs_address_fix?: boolean;
-                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. */
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
                 phone?: string;
             };
             header: {
@@ -17298,10 +17743,10 @@ export interface operations {
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
-                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. */
-                phone?: string;
                 /** @description Only blocked contacts (#72) */
                 blocked?: boolean;
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
+                phone?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -18720,6 +19165,396 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listConversationAssignments: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AssignmentEvent"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getInboxRules: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxRules"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateInboxRules: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxRulesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxRules"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listTeams: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Teams */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Team"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTeam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Team"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteTeam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTeam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInput"];
+            };
+        };
+        responses: {
+            /** @description Team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Team"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Agent"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setMyAgentStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "online" | "away" | "offline";
+                };
+            };
+        };
+        responses: {
+            /** @description Agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Agent"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    agentHeartbeat: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            status: "online" | "away" | "offline";
+                            /** @enum {string} */
+                            status_source: "manual" | "auto";
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateAgent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status?: "online" | "away" | "offline";
+                    capacity?: number | null;
+                    shift?: components["schemas"]["WeeklyHours"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Agent"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getResponseTimes: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ResponseTimes"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
         };
     };

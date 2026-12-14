@@ -25,6 +25,42 @@ export function featureEnabled(features: Readonly<Record<string, boolean>> | nul
   return features[feature] ?? true
 }
 
+const FEATURES_KEY = (workspaceId: string) => `trik.features.${workspaceId}`
+
+/** The last list of features read for a workspace (this tab's sessionStorage), or null. Used when the API cannot be reached. */
+export function readCachedFeatures(store: Pick<Storage, 'getItem'> | null, workspaceId: string): Record<string, boolean> | null {
+  try {
+    const raw = store?.getItem(FEATURES_KEY(workspaceId))
+    const v: unknown = raw ? JSON.parse(raw) : null
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, boolean] => typeof e[1] === 'boolean'))
+  } catch {
+    return null
+  }
+}
+
+export function cacheFeatures(store: Pick<Storage, 'setItem'> | null, workspaceId: string, features: Record<string, boolean>): void {
+  try {
+    store?.setItem(FEATURES_KEY(workspaceId), JSON.stringify(features))
+  } catch {
+    // a full or blocked storage only loses the fallback
+  }
+}
+
+/** Forget every cached list (sign-out: the next account on this computer must not start from the previous one's). */
+export function clearCachedFeatures(store: Pick<Storage, 'length' | 'key' | 'removeItem'> | null): void {
+  try {
+    if (!store) return
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && k.startsWith('trik.features.'))
+    keys.forEach((k) => store.removeItem(k))
+  } catch {
+    // blocked storage: nothing was cached
+  }
+}
+
+/** Seconds before asking again after the list could not be read: 15, 30, 60, then every 2 minutes. */
+export const featuresRetryDelay = (failures: number): number => [15, 30, 60][failures] ?? 120
+
 /** The feature a work page needs (settings sections say so inside their own frame: see SETTINGS_NAV). */
 export function featureForPath(path: string): ShellFeature | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)
@@ -147,7 +183,7 @@ export interface SettingsNavItem {
   organisation?: boolean
 }
 export interface SettingsNavGroup {
-  id: 'account' | 'workspace' | 'orders' | 'privacy' | 'organisation'
+  id: 'account' | 'workspace' | 'inbox' | 'orders' | 'privacy' | 'organisation'
   items: SettingsNavItem[]
 }
 
@@ -163,6 +199,14 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
       { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
       { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
+    ],
+  },
+  {
+    // the inbox's own settings (#64, #68): everyone who replies keeps quick replies; tags need their permission
+    id: 'inbox',
+    items: [
+      { id: 'quickReplies', to: '/settings/quick-replies', permission: 'inbox.conversations.reply', feature: 'inbox' },
+      { id: 'tags', to: '/settings/tags', permission: 'inbox.tags.manage', feature: 'inbox' },
     ],
   },
   {

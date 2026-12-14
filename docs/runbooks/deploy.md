@@ -91,6 +91,42 @@ On the server, `deploy.sh <tag>`:
 **Before v1.5.0:** clear the old `failed_jobs` rows first, or expect a 10 to 30 minute migrate step (two
 concurrent index builds). See [`failed-jobs-alert.md`](failed-jobs-alert.md#release-prerequisite-v150).
 
+**Before v1.6.0:** read [`docs/releases/v1.6.0.md`](../releases/v1.6.0.md). The release builds trigram search indexes
+concurrently (below) and is followed by the Redis roles cutover (see "Redis roles").
+
+### Concurrent index builds (v1.6.0: inbox search, #542)
+
+Three migrations build GIN trigram indexes with `create index concurrently`, so webhooks keep writing meanwhile:
+`add_whatsapp_message_search` (one index per monthly partition of `whatsapp_messages`, attached to the parent
+`whatsapp_messages_search_idx`), `add_contacts_name_search` (`contacts_contacts_name_search_idx`) and, before them,
+`create_search_normalize_function` (the `pg_trgm` and `btree_gin` extensions). They run outside a transaction, on every
+shard. Expect about a minute per million messages. The extensions are trusted ones: the owner role can create them;
+if `trik:migrate` fails on `create extension`, create them once as the superuser on that database and run it again.
+
+**Verify** on each shard database (and the catalog), after the deploy:
+
+```sql
+-- must return no rows: an INVALID index is an unfinished build
+select c.relname from pg_index i join pg_class c on c.oid = i.indexrelid where not i.indisvalid;
+
+-- must return one valid row each
+select c.relname, i.indisvalid from pg_index i join pg_class c on c.oid = i.indexrelid
+ where c.relname in ('whatsapp_messages_search_idx', 'contacts_contacts_name_search_idx');
+
+-- partitions without their search index (must return no rows)
+select p.relname from pg_inherits h join pg_class p on p.oid = h.inhrelid
+ where h.inhparent = 'whatsapp_messages'::regclass
+   and not exists (select 1 from pg_index i join pg_class c on c.oid = i.indexrelid
+                    where i.indrelid = p.oid and c.relname like '%\_search\_idx');
+```
+
+**If the migrate step was interrupted** (a timeout, a restart, Ctrl+C): the deploy stops before switching, so the
+running release is untouched. An interrupted build leaves an INVALID index. Just run the migration again (publish the
+release again, or on the server `docker compose run --rm migrate`): it drops each INVALID
+index and builds it again, and skips the ones already valid. Do not drop indexes by hand unless it keeps failing; then
+`drop index concurrently if exists <name>` for the INVALID one and run it again. While an INVALID index exists, searches
+still work (the planner ignores it) but are slower.
+
 **Migrations must keep the previous release working** (add columns and tables first; remove them in a
 later release), because a rollback does not undo them.
 
