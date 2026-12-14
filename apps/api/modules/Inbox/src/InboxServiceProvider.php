@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\BadgeCounts;
 use Modules\Inbox\Application\RecordConversationActivity;
 use Modules\Inbox\Infrastructure\Console\RecountBadgesCommand;
+use Modules\Inbox\Infrastructure\Console\WakeSnoozedCommand;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 
-/** The team inbox: one conversation per customer, the messaging window, assignment. */
+/** The team inbox: one conversation per customer, the messaging window, assignment, notes, quick replies, tags, snooze. */
 final class InboxServiceProvider extends ModuleServiceProvider
 {
     protected function permissions(): array
@@ -22,6 +23,9 @@ final class InboxServiceProvider extends ModuleServiceProvider
             'inbox.conversations.view' => 'See conversations and their messages',
             'inbox.conversations.reply' => 'Reply to customers, take conversations, close and reopen them',
             'inbox.conversations.assign' => 'Assign conversations to anyone on the team',
+            'inbox.notes.create' => 'Write internal notes and mention teammates',
+            'inbox.quick_replies.manage' => 'Manage the team\'s shared quick replies',
+            'inbox.tags.manage' => 'Manage the tag list for conversations',
         ];
     }
 
@@ -33,11 +37,12 @@ final class InboxServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([RecountBadgesCommand::class]);
+            $this->commands([RecountBadgesCommand::class, WakeSnoozedCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('inbox:recount-badges')->dailyAt('03:40')->onOneServer()->withoutOverlapping();
+            $schedule->command('inbox:wake-snoozed')->everyMinute()->onOneServer()->withoutOverlapping();
         });
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).

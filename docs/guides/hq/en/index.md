@@ -30,6 +30,7 @@ pages your role uses. Each page says which role can do what.
 | [Announcements and maintenance](./announcements-and-maintenance.md) | Banners for sellers and read-only maintenance mode |
 | [Status page](./status-page.md) | What the public status page shows, and publishing incidents and maintenance |
 | [Deletions and privacy](./deletions-and-privacy.md) | Deleting a workspace with two people, and what staff may see |
+| [Billing and codes](./billing.md) | A workspace's subscription, invoices and credit; extending a trial, granting credit, partner and promotion codes |
 | [Audit log](./audit-log.md) | Reading and filtering the record of every staff request and action |
 | [Staff](./staff.md) | Who has access to Trik HQ, and how access is granted and removed |
 | [System Lab](./system-lab.md) | Lab environments, test webhooks, the full-system check and load runs |

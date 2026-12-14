@@ -11,7 +11,7 @@ export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'cont
  * Features the API turns on per workspace (GET /workspace/features, #32). Where one is off its routes answer 404,
  * so the app hides its destinations and pages.
  */
-export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns'
+export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'billing'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
@@ -119,13 +119,13 @@ export function moreIsCurrent(path: string): boolean {
   return section !== null && !SHELL_NAV.some((i) => i.tab && i.id === section)
 }
 
-export type BannerKind = 'suspended' | 'maintenance' | 'incident' | 'verify' | 'warning' | 'info'
+export type BannerKind = 'suspended' | 'maintenance' | 'incident' | 'billing' | 'verify' | 'warning' | 'info'
 export interface ShellBanner {
   id: string
   kind: BannerKind
 }
 
-const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'maintenance', 'incident', 'verify', 'warning', 'info']
+const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'maintenance', 'incident', 'billing', 'verify', 'warning', 'info']
 
 /** Most urgent first; notices of the same kind keep the order they came in. */
 export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] {
@@ -136,7 +136,7 @@ export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] 
 }
 
 /**
- * Suspension, maintenance and incidents always show (they explain why things fail); of the rest, one shows when
+ * Suspension, maintenance, incidents and the billing notice always show (they explain why things fail); of the rest, one shows when
  * nothing urgent does, and the others wait behind "+N" until the user opens them. `live`: how many of the rows
  * shown are announced (the ones not asked for).
  */
@@ -148,13 +148,15 @@ export function visibleBanners<T extends ShellBanner>(banners: readonly T[], exp
 }
 
 /** Never behind "+N". */
-export const PINNED_BANNERS: readonly BannerKind[] = ['suspended', 'maintenance', 'incident']
+export const PINNED_BANNERS: readonly BannerKind[] = ['suspended', 'maintenance', 'incident', 'billing']
 
 /** Colours and live-region role of a notice. Urgent kinds interrupt (`alert`); the rest are polite. */
 export const BANNER_STYLE: Record<BannerKind, { tone: string; icon: IconName; role: 'alert' | 'status' }> = {
   suspended: { tone: 'bg-danger-bg text-danger', icon: 'alert', role: 'alert' },
   maintenance: { tone: 'bg-warning-bg text-warning', icon: 'info', role: 'alert' },
   incident: { tone: 'bg-danger-bg text-danger', icon: 'alert', role: 'alert' },
+  // a limited workspace or a failed payment (#149, #150): it explains why new campaigns are refused, without alarm
+  billing: { tone: 'bg-warning-bg text-warning', icon: 'info', role: 'status' },
   verify: { tone: 'bg-warning-bg text-warning', icon: 'mail', role: 'status' },
   warning: { tone: 'bg-warning-bg text-warning', icon: 'alert', role: 'status' },
   info: { tone: 'bg-paper text-ink', icon: 'info', role: 'status' },
@@ -185,6 +187,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'audit', to: '/settings/audit', permission: 'workspace.audit.view' },
       { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
       { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
+      { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
     ],
   },
   {

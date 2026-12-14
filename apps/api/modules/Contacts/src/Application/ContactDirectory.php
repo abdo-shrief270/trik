@@ -8,6 +8,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Contacts\Infrastructure\Models\Contact;
+use Modules\WhatsApp\Domain\PhoneNumber;
 
 /** Finds or creates the workspace's contacts, for other modules. */
 final class ContactDirectory
@@ -54,6 +55,43 @@ final class ContactDirectory
         $id = Contact::query()->where('phone', $digits)->value('id');
 
         return $id === null ? null : (string) $id;
+    }
+
+    /**
+     * Contacts whose name contains the text, or whose phone starts with it (as people type numbers, #91), newest first
+     * (#69). Names: contacts_search_names (a narrow definer function on the trigram index: under row-level security
+     * `like` would never reach it), Arabic letter forms and diacritics ignored. Phones: the leakproof prefix range.
+     *
+     * @return list<string> contact ids, at most $limit
+     */
+    public function search(string $text, int $limit = 200): array
+    {
+        $ids = [];
+        $prefix = preg_match('/^[\s\d٠-٩۰-۹+()\-]+$/u', $text) === 1
+            ? PhoneNumber::searchPrefix($text, (string) config('whatsapp.default_country_code', '20'))
+            : null;
+
+        if ($prefix !== null) {
+            $ids = Contact::query()->whereRaw('phone ~>=~ ? and phone ~<~ ?', [$prefix, $prefix.':'])
+                ->orderByDesc('created_at')->limit($limit)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all();
+        }
+
+        foreach (DB::select('select id from contacts_search_names(?, ?) as id', [$text, $limit]) as $row) {
+            $ids[] = (string) $row->id;
+        }
+
+        return array_slice(array_values(array_unique($ids)), 0, $limit);
+    }
+
+    /**
+     * The contacts of these phone digits (never creates any).
+     *
+     * @param  list<string>  $phones
+     * @return list<string>
+     */
+    public function idsForPhones(array $phones): array
+    {
+        return $phones === [] ? [] : array_values(Contact::query()->whereIn('phone', $phones)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
     }
 
     /**

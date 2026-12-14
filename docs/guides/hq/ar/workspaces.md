@@ -164,3 +164,4 @@ updated: 2026-12-14
 - [مكتب الدعم](./support-desk.md)
 - [الحذف والخصوصية](./deletions-and-privacy.md)
 - [المختبر](./system-lab.md)
+- [الفواتير والأكواد](./billing.md)

@@ -171,7 +171,7 @@ describe('shell navigation', () => {
 describe('settings navigation', () => {
   it('groups the sections and keeps every existing route', () => {
     expect(SETTINGS_NAV.flatMap((g) => g.items.map((i) => i.to))).toEqual([
-      '/settings', '/settings/workspace', '/settings/team', '/settings/audit', '/settings/whatsapp', '/settings/stores', '/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/privacy', '/settings/organisation',
+      '/settings', '/settings/workspace', '/settings/team', '/settings/audit', '/settings/whatsapp', '/settings/stores', '/settings/billing', '/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/privacy', '/settings/organisation',
     ])
     for (const item of SETTINGS_NAV.flatMap((g) => g.items)) {
       for (const locale of [ar, en]) expect((locale.settingsNav as Record<string, unknown>)[item.id], item.id).toBeTypeOf('string')

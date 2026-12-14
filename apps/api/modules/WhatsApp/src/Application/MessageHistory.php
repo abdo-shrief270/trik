@@ -6,6 +6,9 @@ namespace Modules\WhatsApp\Application;
 
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 
 /** A customer's conversation messages across the workspace's numbers, newest first (for the inbox). */
@@ -25,6 +28,49 @@ final class MessageHistory
 
         /** @var CursorPaginator<int, array<string, mixed>> */
         return $page->through(fn (Message $m): array => $m->toApi());
+    }
+
+    /**
+     * Customers whose messages contain the text (#69), newest conversation first: whatsapp_search_message_phones, a
+     * narrow definer function on the trigram index (row-level security keeps `like` away from indexes), over the last
+     * $days days (partitions outside are pruned). Arabic letter forms, diacritics and digits are normalised.
+     *
+     * @return list<string> contact phones, at most $limit
+     */
+    public function searchContactPhones(string $text, int $days = 180, int $limit = 200): array
+    {
+        $phones = DB::table(DB::raw('whatsapp_search_message_phones(?, ?::timestamptz, ?) as phone'))
+            ->addBinding([$text, now()->subDays($days)->format(DATE_ATOM), $limit], 'from')
+            ->pluck('phone');
+
+        return array_values($phones->map(fn (mixed $phone): string => (string) $phone)->all());
+    }
+
+    /**
+     * The collision guard (#63): the newest message to this customer sent after the one the agent last saw, by anyone
+     * but them (a teammate, an automation). Null when there is none.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws InvalidArgumentException when $lastSeenId is not a message of this customer
+     */
+    public function newerReplyByOthers(string $contactPhone, string $lastSeenId, ?string $userId): ?array
+    {
+        $seen = Message::query()->where('contact_phone', $contactPhone)->where('id', $lastSeenId)->first(['id', 'created_at']);
+        if ($seen === null || $seen->created_at === null) {
+            throw new InvalidArgumentException('That message is not part of this conversation.');
+        }
+
+        $newer = Message::query()
+            ->where('contact_phone', $contactPhone)
+            ->where('direction', Direction::Outbound->value)
+            ->where(fn ($q) => $q->where('created_at', '>', $seen->created_at)
+                ->orWhere(fn ($q) => $q->where('created_at', $seen->created_at)->where('id', '>', $seen->id)))
+            ->where(fn ($q) => $q->whereNull('sent_by')->when($userId !== null, fn ($q) => $q->orWhere('sent_by', '!=', $userId)))
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->first();
+
+        return $newer?->toApi();
     }
 
     /**

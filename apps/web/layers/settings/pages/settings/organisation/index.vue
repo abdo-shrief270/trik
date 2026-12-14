@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The organisation above the workspaces (#369): its name (owners and admins of the organisation rename it), your
- * role in it and its workspaces. People and billing details come later.
+ * role in it and its workspaces, and the way to its billing (#371) for owners and the billing role. People come later.
  */
 const { t, te } = useI18n()
 const session = useSessionStore()
@@ -23,6 +23,8 @@ const problem = computed(() => (error.value instanceof ApiError ? error.value : 
 const mayRename = computed(() => (org.value?.permissions ?? []).includes('organization.settings.update'))
 const roleName = computed(() => { const r = org.value?.role ?? mine.value?.role; return r && te(`organisation.roles.${r}`) ? t(`organisation.roles.${r}`) : '—' })
 const workspaces = computed(() => mine.value?.workspaces ?? [])
+// its billing page: owners and the billing role (`organization.billing.manage`)
+const mayBilling = computed(() => (org.value?.permissions ?? []).includes('organization.billing.manage') || mayOrganisationBilling(org.value?.role ?? mine.value?.role))
 
 const name = ref('')
 const nameError = ref<string | undefined>()
@@ -85,6 +87,10 @@ async function save() {
             <UiBadge v-if="w.id === session.workspaceId" tone="indigo">{{ t('organisation.current') }}</UiBadge>
           </li>
         </ul>
+      </UiCard>
+
+      <UiCard v-if="mayBilling" class="mt-6" :title="t('billing.org.title')" :description="t('billing.org.linkSub', { name: org?.name ?? mine.name ?? '' })">
+        <UiButton variant="secondary" to="/settings/organisation/billing">{{ t('billing.org.open') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
       </UiCard>
     </template>
   </SettingsFrame>

@@ -1947,8 +1947,41 @@ paths:
         schema:
           type: boolean
         description: Only conversations with unread customer messages
+      - in: query
+        name: tag
+        schema:
+          type: string
+          format: uuid
+        description: Only conversations with this tag
+      - in: query
+        name: priority
+        schema:
+          type: string
+        description: 'Comma-separated priorities: `none`, `low`, `high`, `urgent`'
+      - in: query
+        name: snoozed
+        schema:
+          type: string
+          enum:
+          - exclude
+          - only
+          - include
+          default: exclude
+        description: Snoozed conversations are hidden by default; `only` lists them (the Snoozed view)
+      - in: query
+        name: mentioned
+        schema:
+          type: boolean
+        description: Only conversations where a note mentions you (the Mentions view)
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: Search the customer's name, phone (any way it is typed, at least 4 digits) and message text (at least 3 letters, the last 180 days). Arabic letter forms (أ إ آ ا, ى ي, ة ه), diacritics and tatweel are ignored. Up to 200 matching customers; 30 searches a minute per person (429 `rate-limited`).
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Conversations
@@ -1974,6 +2007,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /inbox/conversations/{conversation}:
     get:
       operationId: getConversation
@@ -2038,8 +2073,22 @@ paths:
                   - string
                   - 'null'
                   format: uuid
+                priority:
+                  type: string
+                  enum:
+                  - none
+                  - low
+                  - high
+                  - urgent
+                tag_ids:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    format: uuid
+                  description: Replaces the conversation's tags (tags from the catalogue)
       x-permission: inbox.conversations.reply
-      description: Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). `priority` and `tag_ids` (422 `unknown-tag`) need only `inbox.conversations.reply`. Closing clears a snooze. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: The conversation
@@ -2111,7 +2160,7 @@ paths:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Messages
@@ -2129,6 +2178,11 @@ paths:
                       $ref: '#/components/schemas/WhatsAppMessage'
                   meta:
                     $ref: '#/components/schemas/CursorMeta'
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxNote'
+                    description: Internal notes written in the time span of this page (newest first), to show between the messages by `created_at`. Never sent to the customer.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2154,9 +2208,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OutgoingMessage'
+              allOf:
+              - $ref: '#/components/schemas/OutgoingMessage'
+              - type: object
+                properties:
+                  last_seen_message_id:
+                    type: string
+                    format: uuid
+                    description: The newest message the agent saw. When someone else replied after it, the reply is refused with 409 `conversation-changed` (with `message`, the newer reply) unless `force` is true.
+                  force:
+                    type: boolean
+                    default: false
       x-permission: inbox.conversations.reply
-      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '202':
           description: Queued
@@ -10671,6 +10735,1163 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/notes:
+    get:
+      operationId: listConversationNotes
+      summary: Internal notes on a conversation, newest first
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxNote'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createConversationNote
+      summary: Write an internal note (with @mentions)
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - body
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                mentions:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    format: uuid
+      x-permission: inbox.notes.create
+      description: Requires the `inbox.notes.create` permission in the workspace. Never sent to WhatsApp. `mentions` are team members who can see conversations (422 `mention-not-member` otherwise); each gets `mention.created` on their channel `user:{id}`, and the team gets `note.created` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '201':
+          description: The note
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxNote'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/notes/{note}:
+    patch:
+      operationId: updateInboxNote
+      summary: Edit your note
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: note
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                mentions:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    format: uuid
+      x-permission: inbox.notes.create
+      description: Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The note
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxNote'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteInboxNote
+      summary: Delete your note
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: note
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.notes.create
+      description: Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). Written to the audit log (`inbox.note_deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/mentions:
+    get:
+      operationId: listInboxMentions
+      summary: Where you were mentioned, newest first
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: unread
+        schema:
+          type: boolean
+        description: Only unread mentions
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Your own mentions in this workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Mentions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxMention'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/mentions/unread-count:
+    get:
+      operationId: countUnreadInboxMentions
+      summary: How many mentions you have not read
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The count
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - unread
+                    properties:
+                      unread:
+                        type: integer
+                        minimum: 0
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/mentions/read:
+    post:
+      operationId: readInboxMentions
+      summary: Mark mentions read
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                all:
+                  type: boolean
+      x-permission: inbox.conversations.view
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. `ids` (up to 100 of your mentions) or `all: true`. Returns the unread count left. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The count
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - unread
+                    properties:
+                      unread:
+                        type: integer
+                        minimum: 0
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/presence:
+    get:
+      operationId: getConversationPresence
+      summary: Who has this conversation open
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Best effort (Redis): an empty list when it is unavailable. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: Viewers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxPresence'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: updateConversationPresence
+      summary: 'Heartbeat: viewing, typing or left'
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - state
+              properties:
+                state:
+                  type: string
+                  enum:
+                  - viewing
+                  - typing
+                  - left
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Send every 10 seconds while the conversation is open (each expires after 20 seconds) and `left` when closing it. The team gets `presence.updated` on `inbox:{workspace}` when the list changes. 120 a minute per person (429). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Viewers, you included
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxPresence'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /inbox/quick-replies:
+    get:
+      operationId: listQuickReplies
+      summary: 'Quick replies: the team''s and your own'
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 32
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace. Shared ones and your personal ones, most used first. `q` matches the start of the shortcut or the title. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Quick replies
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QuickReply'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createQuickReply
+      summary: Save a quick reply
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 100
+                shortcut:
+                  type: string
+                  maxLength: 32
+                  pattern: ^/?[\p{L}\p{N}_-]{1,32}$
+                body_ar:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                body_en:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                shared:
+                  type: boolean
+                  default: false
+              required:
+              - title
+              - shortcut
+      x-permission: inbox.conversations.reply
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Personal by default; `shared: true` needs `inbox.quick_replies.manage` (403 `missing-permission`). A shortcut is unique among the team''s (shared) and among yours (409 `shortcut-taken`). At least one body. Up to 500 per workspace (422 `too-many-quick-replies`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '201':
+          description: The quick reply
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QuickReply'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /inbox/quick-replies/{quickReply}:
+    patch:
+      operationId: updateQuickReply
+      summary: Change a quick reply
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: quickReply
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 100
+                shortcut:
+                  type: string
+                  maxLength: 32
+                  pattern: ^/?[\p{L}\p{N}_-]{1,32}$
+                body_ar:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                body_en:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4096
+                shared:
+                  type: boolean
+                  default: false
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace. Your own personal ones; shared ones need `inbox.quick_replies.manage`. Another person's personal quick reply is 404. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The quick reply
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QuickReply'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteQuickReply
+      summary: Delete a quick reply
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: quickReply
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace. Same rules as changing it. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/quick-replies/{quickReply}/render:
+    post:
+      operationId: renderQuickReply
+      summary: Fill a quick reply in for this customer
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: quickReply
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language:
+                  type: string
+                  enum:
+                  - ar
+                  - en
+                  default: ar
+      x-permission: inbox.conversations.reply
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Variables come from the customer and their latest order. Counts as a use. Free-form text needs the 24-hour window: outside it, 409 `window-closed` (send a template). `language` picks the body (the other one when that one is empty). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The text to send
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - text
+                    - language
+                    - variables
+                    - missing
+                    properties:
+                      text:
+                        type: string
+                        description: The body with its variables filled in (an unknown value is left empty)
+                      language:
+                        type: string
+                        enum:
+                        - ar
+                        - en
+                      variables:
+                        type: object
+                        additionalProperties:
+                          type:
+                          - string
+                          - 'null'
+                        description: customer_name, order_number, order_total, tracking_link
+                      missing:
+                        type: array
+                        items:
+                          type: string
+                        description: Variables the body uses that have no value for this customer
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /inbox/tags:
+    get:
+      operationId: listInboxTags
+      summary: The workspace's tag catalogue
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. By name. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Tags
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxTag'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createInboxTag
+      summary: Add a tag to the catalogue
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 40
+                color:
+                  type: string
+                  enum:
+                  - gray
+                  - red
+                  - orange
+                  - amber
+                  - green
+                  - teal
+                  - blue
+                  - indigo
+                  - purple
+                  - pink
+              required:
+              - name
+              - color
+      x-permission: inbox.tags.manage
+      description: Requires the `inbox.tags.manage` permission in the workspace. Names are unique, case aside (409 `tag-exists`); up to 200 tags (422 `too-many-tags`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '201':
+          description: The tag
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxTag'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /inbox/tags/{tag}:
+    patch:
+      operationId: updateInboxTag
+      summary: Rename or recolour a tag
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: tag
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 40
+                color:
+                  type: string
+                  enum:
+                  - gray
+                  - red
+                  - orange
+                  - amber
+                  - green
+                  - teal
+                  - blue
+                  - indigo
+                  - purple
+                  - pink
+      x-permission: inbox.tags.manage
+      description: Requires the `inbox.tags.manage` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The tag
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxTag'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteInboxTag
+      summary: Delete a tag
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: tag
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.tags.manage
+      description: Requires the `inbox.tags.manage` permission in the workspace. It comes off every conversation. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/snooze:
+    post:
+      operationId: snoozeConversation
+      summary: Snooze until a time
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                until:
+                  type: string
+                  description: ISO 8601 date-time
+                preset:
+                  type: string
+                  enum:
+                  - tomorrow
+                  - next_week
+      x-permission: inbox.conversations.reply
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. `until` (ISO 8601; without an offset it is read in the workspace''s time zone; 1 minute to 90 days ahead) or `preset`: `tomorrow` or `next_week` (09:00 in the workspace''s time zone). The conversation leaves the open list until then or until the customer writes; when it wakes, the team gets `conversation.updated` and whoever snoozed it `conversation.snooze_ended` on `user:{id}`. A closed conversation can''t be snoozed (409 `conversation-closed`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: unsnoozeConversation
+      summary: Wake a snoozed conversation now
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/bulk:
+    post:
+      operationId: bulkUpdateConversations
+      summary: Act on many conversations at once
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              - conversation_ids
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - assign
+                  - close
+                  - reopen
+                  - tag
+                  - untag
+                  - snooze
+                  - unsnooze
+                  - priority
+                conversation_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                assignee_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                tag_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    format: uuid
+                until:
+                  type: string
+                preset:
+                  type: string
+                  enum:
+                  - tomorrow
+                  - next_week
+                priority:
+                  type: string
+                  enum:
+                  - none
+                  - low
+                  - high
+                  - urgent
+      x-permission: inbox.conversations.reply
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Up to 100 conversations: `assign` (`assignee_id`, null to unassign; the same rules as one at a time, per conversation), `close`, `reopen`, `tag` / `untag` (`tag_ids`), `snooze` (`until` or `preset`), `unsnooze`, `priority` (`priority`). Each conversation is handled on its own and reported back; the action is written to the audit log (`inbox.bulk_<action>`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: One result per conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxBulkResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/views:
+    get:
+      operationId: listInboxViews
+      summary: Your saved views
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Only your own, by name. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Views
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxView'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createInboxView
+      summary: Save a view
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - filters
+              properties:
+                name:
+                  type: string
+                  maxLength: 60
+                filters:
+                  $ref: '#/components/schemas/InboxViewFilters'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '201':
+          description: The view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxView'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /inbox/views/{view}:
+    patch:
+      operationId: updateInboxView
+      summary: Change a saved view
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: view
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 60
+                filters:
+                  $ref: '#/components/schemas/InboxViewFilters'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxView'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteInboxView
+      summary: Delete a saved view
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: view
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Your own only. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -11612,6 +12833,28 @@ components:
           - string
           - 'null'
           format: date-time
+        priority:
+          type: string
+          enum:
+          - none
+          - low
+          - high
+          - urgent
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboxTag'
+        snoozed_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Hidden from the open list until then, or until the customer writes again
+        snoozed_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
     WorkspaceBadges:
       title: WorkspaceBadges
       type: object
@@ -18582,3 +19825,261 @@ components:
           - string
           - 'null'
           format: date-time
+    InboxTag:
+      title: InboxTag
+      type: object
+      required:
+      - id
+      - name
+      - color
+      description: A label from the workspace's tag catalogue.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 40
+        color:
+          type: string
+          enum:
+          - gray
+          - red
+          - orange
+          - amber
+          - green
+          - teal
+          - blue
+          - indigo
+          - purple
+          - pink
+          description: 'From a fixed palette (no lime: lime only means "confirmed").'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    InboxNote:
+      title: InboxNote
+      type: object
+      required:
+      - id
+      - conversation_id
+      - author_id
+      - body
+      - mentions
+      - created_at
+      description: 'An internal note on a conversation: seen by the team only, never sent to WhatsApp.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+          maxLength: 4000
+        mentions:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Mentioned team members (user ids)
+        edited_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    InboxMention:
+      title: InboxMention
+      type: object
+      required:
+      - id
+      - note_id
+      - conversation_id
+      - author_id
+      - excerpt
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        note_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        excerpt:
+          type: string
+          description: The start of the note (200 characters)
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    InboxPresence:
+      title: InboxPresence
+      type: object
+      required:
+      - user_id
+      - state
+      - expires_at
+      description: A team member who has the conversation open, from their heartbeat (expires 20 seconds after the last one).
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - viewing
+          - typing
+        expires_at:
+          type: string
+          format: date-time
+    QuickReply:
+      title: QuickReply
+      type: object
+      required:
+      - id
+      - title
+      - shortcut
+      - shared
+      - usage_count
+      description: A saved answer, found by typing `/` and its shortcut. Bodies may use {{customer_name}}, {{order_number}}, {{order_total}} and {{tracking_link}}.
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 100
+        shortcut:
+          type: string
+          maxLength: 32
+          description: Without the slash, lower case
+        body_ar:
+          type:
+          - string
+          - 'null'
+          maxLength: 4096
+        body_en:
+          type:
+          - string
+          - 'null'
+          maxLength: 4096
+        shared:
+          type: boolean
+          description: 'Shared with the team (false: only its owner sees it)'
+        owner_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        usage_count:
+          type: integer
+          minimum: 0
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    InboxViewFilters:
+      title: InboxViewFilters
+      type: object
+      additionalProperties: false
+      description: The list filters of GET /inbox/conversations, saved.
+      properties:
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+          - all
+        assignee:
+          type: string
+        unread:
+          type: boolean
+        tag:
+          type: string
+          format: uuid
+        priority:
+          type: string
+          description: 'Comma-separated: none, low, high, urgent'
+        snoozed:
+          type: string
+          enum:
+          - exclude
+          - only
+          - include
+        mentioned:
+          type: boolean
+        q:
+          type: string
+          maxLength: 100
+    InboxView:
+      title: InboxView
+      type: object
+      required:
+      - id
+      - name
+      - filters
+      description: A saved list view of one team member.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 60
+        filters:
+          $ref: '#/components/schemas/InboxViewFilters'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    InboxBulkResult:
+      title: InboxBulkResult
+      type: object
+      required:
+      - conversation_id
+      - result
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        result:
+          type: string
+          enum:
+          - ok
+          - unchanged
+          - not_found
+          - error
+        code:
+          type: string
+          description: The problem code when `result` is `error` (e.g. `cannot-assign`)

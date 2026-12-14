@@ -940,7 +940,8 @@
       "workspace": "Workspace",
       "orders": "Orders"
     },
-    "shipping": "Shipping updates"
+    "shipping": "Shipping updates",
+    "billing": "Billing"
   },
   "stores": {
     "title": "Connected stores",
@@ -1865,6 +1866,26 @@
     },
     "reviewRequest": {
       "body": "Some hours after delivery Trik asks the customer how it went: Good, Okay or Bad. A Bad answer comes to your team at once. The review link is added to the thanks after every answer."
+    },
+    "billing": {
+      "title": "Billing",
+      "body": "Your plan includes a number of orders each month. An order counts once, when it enters Trik. Owners choose the plan and pay; admins can see this page."
+    },
+    "billingTrial": {
+      "title": "The free trial",
+      "body": "14 days with 100 orders, and no charge for orders over that. If the trial ends without a plan, orders keep being confirmed; only new campaigns wait until you choose one."
+    },
+    "billingUsage": {
+      "title": "How orders are counted",
+      "body": "Every order that enters Trik counts once, whatever happens to it later. Orders from your store's history (placed more than 7 days before they arrived) are not counted. The forecast assumes the pace so far."
+    },
+    "billingPlans": {
+      "title": "Changing plan",
+      "body": "An upgrade applies now and you pay only the difference for the rest of the term. A downgrade, or switching between monthly and annual, applies at the end of the term."
+    },
+    "billingExport": {
+      "title": "Your data is yours",
+      "body": "Owners can download everything in the workspace at any time, also after cancelling. The link in the email works for 72 hours, signed in."
     }
   },
   "shortcuts": {
@@ -2165,7 +2186,12 @@
       "file-invalid": "We couldn't read this file. Use a CSV or text file of up to 1 MB, one phone number per row.",
       "attestation-required": "Tick the box to confirm you have the customers' agreement.",
       "validation-failed": "Something in the campaign needs a look. Check the template and its values.",
-      "not-found": "We couldn't find this campaign. It may have been removed."
+      "not-found": "We couldn't find this campaign. It may have been removed.",
+      "billing-required-trial-ended": "Your free trial ended, so new campaigns are paused. Choose a plan to send this one.",
+      "billing-required-payment-overdue": "A payment is overdue, so new campaigns are paused. Pay the open invoice to send this one.",
+      "billing-required-cancelled": "This workspace's plan has ended, so new campaigns are paused. Choose a plan to send this one.",
+      "billing-required-other": "New campaigns are paused until this workspace's plan is sorted out.",
+      "billing-action": "Open Billing"
     }
   },
   "consent": {
@@ -2506,6 +2532,374 @@
       "https": "Enter a link that starts with https://.",
       "language": "Choose a language.",
       "template": "Choose one of your approved templates."
+    }
+  },
+  "billing": {
+    "title": "Billing",
+    "sub": "Your plan, this month's orders, invoices and your data.",
+    "ownerOnly": "Only an owner of this workspace can change the plan or pay. Ask the owner.",
+    "statusName": {
+      "trialing": "Free trial",
+      "active": "Active",
+      "past_due": "Payment overdue",
+      "cancelled": "Cancelled",
+      "expired": "Trial ended"
+    },
+    "status": {
+      "trialing": "You are trying Trik for free until {date}. Choose a plan before then to keep sending campaigns.",
+      "trialingChosen": "You chose {plan}. It starts when the trial ends on {date}, and the first invoice comes then.",
+      "active": "Your plan renews every month. The next renewal is on {date}.",
+      "activeYear": "Your plan is paid for the year. It renews on {date}.",
+      "cancelling": "Your plan is cancelled and stays as it is until {date}.",
+      "pastDue": "The last payment did not go through. Everything keeps working until {date}; pay the invoice before then.",
+      "pastDueLimited": "The last payment did not go through. Orders keep arriving and being confirmed, but new campaigns are paused until the invoice is paid.",
+      "cancelled": "This plan has ended. Orders keep arriving and being confirmed, but new campaigns are paused. Choose a plan to carry on.",
+      "expired": "Your free trial ended without a plan. Orders keep arriving and being confirmed, but new campaigns are paused. Choose a plan to carry on."
+    },
+    "per": {
+      "month": "a month",
+      "year": "a year"
+    },
+    "interval": {
+      "month": "Monthly",
+      "year": "Annual"
+    },
+    "trial": {
+      "free": "free during the trial",
+      "included": "{n} orders are included, with no charge for orders over that. The trial ends on {date}.",
+      "daysLeft": {
+        "one": "{n} day left in your trial",
+        "two": "{n} days left in your trial",
+        "few": "{n} days left in your trial",
+        "many": "{n} days left in your trial",
+        "other": "{n} days left in your trial"
+      }
+    },
+    "plan": {
+      "title": "Your plan",
+      "period": "This usage period",
+      "renewsOn": "Renews on",
+      "endsOn": "Ends on",
+      "pending": "Change waiting",
+      "pendingLine": "{plan} ({interval}) from {date}",
+      "credit": "Credit",
+      "creditHint": "pays your next invoices first"
+    },
+    "coupon": {
+      "label": "Code",
+      "percent": "{value}% off the plan price",
+      "fixed": "{value} off the plan price",
+      "forever": "on every invoice",
+      "invoicesLeft": "invoices left: {n}",
+      "field": "Discount code (optional)",
+      "hint": "Partner and promotion codes. It comes off the plan price, not the orders over your bundle.",
+      "notOnUpgrade": "A code is not applied to the charge for an upgrade in the middle of a term."
+    },
+    "method": {
+      "title": "Payment method",
+      "none": "None saved. You will pay each invoice at a checkout.",
+      "expires": "expires {date}",
+      "remove": "Remove",
+      "removeTitle": "Remove this payment method?",
+      "removeBody": "Renewals will not be charged by themselves any more: each invoice will wait for you to pay it at a checkout.",
+      "removed": "Payment method removed."
+    },
+    "openInvoice": {
+      "title": "{amount} to pay",
+      "body": "Invoice {number}, due on {date}."
+    },
+    "cancel": {
+      "title": "Cancel your plan?",
+      "body": "Your plan stays as it is until {date}, the end of the period you paid for. After that orders keep arriving and being confirmed, and campaigns already running finish, but you cannot start new campaigns. Nothing is deleted, and you can resume before that date.",
+      "confirm": "Cancel at the end of the period",
+      "keep": "Keep my plan",
+      "done": "Cancelled. Your plan stays until {date}.",
+      "scheduledTitle": "Your plan ends on {date}",
+      "scheduledBody": "Until then everything works as usual. Resume to keep your plan.",
+      "hint": "Cancelling takes effect at the end of the period you paid for.",
+      "action": "Cancel plan"
+    },
+    "resume": {
+      "action": "Resume plan",
+      "done": "Your plan carries on."
+    },
+    "usage": {
+      "title": "Orders this period",
+      "period": "{from} to {to}",
+      "failed": "We could not load your usage.",
+      "of": "of {n} included orders",
+      "remaining": "Left",
+      "forecast": "Forecast by the end",
+      "overage": "Extra orders so far",
+      "forecastOverage": "Extra orders, forecast",
+      "trialNote": "During the trial {n} orders are included and extra orders are free.",
+      "overNote": "{n} orders over your bundle, {price} each. They are billed with your next invoice.",
+      "priceNote": "Each order over your bundle costs {price}.",
+      "byDay": "Orders by day",
+      "showChart": "Show as a chart",
+      "showTable": "Show as a table",
+      "day": "Day",
+      "orders": "Orders",
+      "chartSummary": "{n} orders over {days} days."
+    },
+    "plans": {
+      "title": "Plans",
+      "sub": "Every plan includes the inbox, order confirmation and campaigns. They differ in how many orders, people and numbers they include.",
+      "failed": "We could not load the plans.",
+      "monthly": "Monthly",
+      "annual": "Annual",
+      "annualSave": "Annual, save {n}%",
+      "intervalLabel": "Pay monthly or annually",
+      "current": "Your plan",
+      "pending": "Starts next term",
+      "saving": "You save {amount} a year",
+      "orders": "{n} orders a month",
+      "overage": "{price} for each order over that",
+      "seats": {
+        "one": "{n} person on the team",
+        "two": "{n} people on the team",
+        "few": "{n} people on the team",
+        "many": "{n} people on the team",
+        "other": "{n} people on the team"
+      },
+      "numbers": {
+        "one": "{n} WhatsApp number",
+        "two": "{n} WhatsApp numbers",
+        "few": "{n} WhatsApp numbers",
+        "many": "{n} WhatsApp numbers",
+        "other": "{n} WhatsApp numbers"
+      },
+      "proration": "Upgrades apply at once: you pay only the difference for the rest of the term. Downgrades and switching between monthly and annual apply at the end of the term. Payments are not refunded.",
+      "action": {
+        "start": "Choose plan",
+        "current": "Your current plan",
+        "pending": "Already chosen",
+        "keep": "Keep this plan",
+        "upgrade": "Upgrade",
+        "downgrade": "Downgrade",
+        "interval": "Switch"
+      },
+      "confirm": {
+        "title": {
+          "start": "Choose {plan}?",
+          "upgrade": "Upgrade to {plan}?",
+          "downgrade": "Downgrade to {plan}?",
+          "interval": "Switch to {plan}?",
+          "keep": "Keep {plan}?"
+        },
+        "plan": "Plan",
+        "price": "Price",
+        "when": {
+          "start": "You will go to the payment page now. The plan starts as soon as the payment goes through.",
+          "startNow": "Your trial ends now and you go to the payment page. The plan starts as soon as the payment goes through.",
+          "trial": "Nothing is charged today. Your plan starts when the trial ends on {date}, and the first invoice comes then.",
+          "upgrade": "The upgrade applies now. You are charged only the difference for the rest of this term, which ends on {date}.",
+          "downgrade": "You keep your current plan until {date}. The new plan and price start then.",
+          "interval": "You keep your current plan until {date}. The new plan and price start then.",
+          "keep": "The change that was waiting is dropped, and your current plan carries on."
+        },
+        "startNow": "Start now and end the trial",
+        "startNowHint": "Pay today instead of waiting for the trial to end.",
+        "back": "Not now",
+        "submit": {
+          "trial": "Confirm plan",
+          "start": "Go to payment",
+          "upgrade": "Upgrade now",
+          "downgrade": "Confirm downgrade",
+          "interval": "Confirm switch",
+          "keep": "Keep this plan"
+        }
+      },
+      "done": {
+        "start": "{plan} is chosen.",
+        "upgrade": "You are on {plan} now.",
+        "downgrade": "{plan} starts at the end of this term.",
+        "interval": "{plan} starts at the end of this term.",
+        "keep": "You are staying on {plan}.",
+        "charging": "We are charging your saved payment method. This page updates in a moment."
+      }
+    },
+    "invoice": {
+      "title": "Invoice {number}",
+      "status": {
+        "open": "To pay",
+        "paid": "Paid",
+        "void": "Void",
+        "uncollectible": "Not collected"
+      },
+      "kind": {
+        "subscription": "Plan renewal",
+        "start": "First term",
+        "proration": "Upgrade",
+        "overage": "Extra orders"
+      },
+      "issued": "Issued",
+      "paidOn": "Paid on",
+      "voidedOn": "Voided on",
+      "due": "Due",
+      "period": "Period",
+      "lines": "What this invoice is for",
+      "item": "Item",
+      "qty": "Qty",
+      "amount": "Amount",
+      "each": "each",
+      "subtotal": "Subtotal",
+      "discount": "Discount",
+      "tax": "VAT ({rate}%)",
+      "total": "Total",
+      "credit": "Paid from credit",
+      "amountDue": "Amount due",
+      "billedTo": "Billed to",
+      "pay": "Pay now",
+      "payAmount": "Pay {amount}",
+      "print": "Open printable invoice",
+      "view": "View",
+      "notFound": "We could not find this invoice.",
+      "line": {
+        "plan": "{plan} plan ({interval})",
+        "overage": "Orders over the bundle",
+        "proration": "Upgrade for the rest of the term",
+        "discount": "Discount code"
+      }
+    },
+    "invoices": {
+      "title": "Invoices",
+      "one": "Invoice",
+      "number": "Number",
+      "status": "Status",
+      "failed": "We could not load the invoices.",
+      "empty": {
+        "title": "No invoices yet",
+        "body": "Your first invoice appears here when your plan starts."
+      }
+    },
+    "export": {
+      "title": "Export your data",
+      "sub": "A zip of spreadsheets: orders and their items, contacts, conversations, message details without the text, and campaigns. We email you when it is ready; it stays for 72 hours.",
+      "request": "Request an export",
+      "requested": "We are preparing your export. We will email you when it is ready.",
+      "failed": "We could not load your exports.",
+      "empty": "No exports yet.",
+      "status": {
+        "queued": "Waiting",
+        "running": "Preparing",
+        "ready": "Ready",
+        "failed": "Failed",
+        "expired": "Expired"
+      },
+      "note": {
+        "queued": "It will start in a moment.",
+        "running": "This can take a few minutes for a large workspace.",
+        "failed": "It did not finish. Request a new one.",
+        "expired": "The file was deleted after 72 hours. Request a new one."
+      },
+      "until": "Available until {date}",
+      "fromEmail": "The one from your email",
+      "download": "Download",
+      "count": {
+        "orders": "{n} orders",
+        "contacts": "{n} contacts",
+        "conversations": "{n} conversations",
+        "campaigns": "{n} campaigns"
+      }
+    },
+    "fake": {
+      "title": "Test payment",
+      "gone": "This test payment is not available any more.",
+      "unavailableTitle": "This page is for test payments only",
+      "unavailableBody": "It opens only from a checkout started in this tab on a test setup. To pay an invoice, go back to Billing.",
+      "back": "Back to Billing",
+      "bannerTitle": "Test payment: no money moves",
+      "bannerBody": "This stands in for the payment company on test setups. Choose how the payment should end.",
+      "payment": "Payment",
+      "save": "Save this card for renewals",
+      "saveHint": "A made-up card ending 4242.",
+      "pay": "Pay",
+      "decline": "Decline"
+    },
+    "print": {
+      "title": "Printable invoice",
+      "back": "Back to Billing",
+      "print": "Print or save as PDF"
+    },
+    "returned": {
+      "paidTitle": "Payment received",
+      "paidBody": "Thank you. Your plan updates in a moment.",
+      "failedTitle": "The payment did not go through",
+      "failedBody": "Nothing was charged. Open the invoice below to try again."
+    },
+    "denied": {
+      "title": "You cannot see billing",
+      "body": "Owners and admins of this workspace can. Ask the owner."
+    },
+    "off": {
+      "title": "Billing is not open for this workspace yet",
+      "body": "You are not being charged. We will tell you before plans start."
+    },
+    "org": {
+      "title": "Organisation billing",
+      "sub": "Every workspace of {name}: its plan, usage and what it owes.",
+      "linkSub": "Plans, usage and invoices for every workspace of {name}, and the contact printed on invoices.",
+      "open": "Open organisation billing",
+      "workspaces": "Workspaces",
+      "workspace": "Workspace",
+      "notStarted": "Not started",
+      "limited": "Limited",
+      "noWorkspaces": "No workspaces to bill.",
+      "perWorkspace": "Each workspace has its own plan. To change one, switch to that workspace and open Settings, Billing.",
+      "invoices": "Invoices of every workspace",
+      "denied": {
+        "title": "You cannot see the organisation's billing",
+        "body": "Owners of the organisation and its billing role can."
+      }
+    },
+    "contact": {
+      "title": "Billing contact",
+      "sub": "Printed on invoices issued from now on. Invoice and payment emails go to it too.",
+      "email": "Billing email",
+      "emailHint": "Invoices and receipts are sent here.",
+      "company": "Company name",
+      "taxId": "Tax registration number",
+      "taxIdHint": "Printed on invoices, if you have one.",
+      "address": "Address",
+      "save": "Save the contact",
+      "saved": "Billing contact saved."
+    },
+    "banner": {
+      "trial_ended": "Your free trial ended. Orders keep being confirmed, but new campaigns are paused until you choose a plan.",
+      "trial_endedMember": "The free trial ended. Orders keep being confirmed, but new campaigns are paused. Ask the workspace owner to choose a plan.",
+      "payment_overdue": "A payment is overdue. Orders keep being confirmed, but new campaigns are paused until the invoice is paid.",
+      "payment_overdueMember": "A payment is overdue. Orders keep being confirmed, but new campaigns are paused. Ask the workspace owner to pay the invoice.",
+      "cancelled": "This workspace's plan has ended. Orders keep being confirmed, but new campaigns are paused until you choose a plan.",
+      "cancelledMember": "This workspace's plan has ended. Orders keep being confirmed, but new campaigns are paused. Ask the workspace owner to choose a plan.",
+      "grace": "The last payment did not go through. Pay the invoice by {date} to keep sending campaigns.",
+      "graceMember": "The last payment did not go through. Ask the workspace owner to pay the invoice by {date}.",
+      "action": {
+        "choose": "Choose a plan",
+        "pay": "Pay now"
+      }
+    },
+    "errors": {
+      "billing-past-due": "Pay the open invoice first, then change the plan.",
+      "subscription-not-running": "There is nothing to cancel: this plan is already cancelled or has ended.",
+      "subscription-not-cancelling": "This plan is not set to cancel.",
+      "invoice-not-open": "This invoice is already paid or closed.",
+      "gateway-unavailable": "We cannot reach the payment page right now. Try again in a few minutes.",
+      "export-limit": "You can request 3 exports a day. Try again tomorrow.",
+      "export-unavailable": "This file is not available any more. Request a new export.",
+      "billing-required": "Sort out the plan first.",
+      "idempotency-in-progress": "The first try is still running. Wait a moment.",
+      "idempotency-key-reused": "That did not go through. Try again.",
+      "idempotency-replay-unavailable": "This was already done. Refresh the page.",
+      "idempotency-budget-exceeded": "Too many tries. Wait a minute and try again.",
+      "email": "Enter a valid email address.",
+      "coupon": {
+        "unknown": "We do not know this code. Check the spelling.",
+        "expired": "This code has expired.",
+        "used_up": "This code has been used as many times as it allows.",
+        "not_for_plan": "This code does not work with the plan you chose.",
+        "already_used": "This workspace has already used this code."
+      }
     }
   }
 }

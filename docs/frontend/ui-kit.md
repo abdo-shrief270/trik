@@ -12,7 +12,7 @@ same tokens, with what only a marketing page needs (the arrow, the magnetic hove
 | Visual checks (screenshots, overflow, names, labels) | `pnpm visual` in `apps/web`: [visual-checks.md](visual-checks.md) |
 | Components (auto-imported) | `apps/web/layers/ui/components/Ui*.vue` |
 | Composables | `apps/web/layers/ui/composables/` (`useToast`, `useConfirm`, `useDialog`, `usePopover`, `useOverflowFade`) |
-| Formatters and pure logic | `apps/web/layers/ui/utils/` (`format.ts`, `kit.ts`, `icons.ts`, `avatar.ts`) |
+| Formatters and pure logic | `apps/web/layers/ui/utils/` (`format.ts`, `money.ts`, `kit.ts`, `icons.ts`, `avatar.ts`) |
 | Live preview of everything | `/dev/kit` in `pnpm dev` (`apps/web/app/pages/dev/kit.vue`; not in production builds, `TRIK_KIT_PREVIEW=1 pnpm generate` builds it in) |
 | Tests | `apps/web/tests/unit/{kit,format,digits}.spec.ts`, `digits.spec.ts` in admin and landing |
 
@@ -141,6 +141,10 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 
 Dates return `''` for a missing or invalid value. The seller app's chat times (`shortTime`, `clockTime`,
 `dayLabel`) stay in `apps/web/app/utils/format.ts`; HQ's Cairo-time helpers stay in `apps/admin/app/utils`.
+
+Money typed by a person (`layers/ui/utils/money.ts`): `parseMinorUnits(text, max)` turns "250.50" (Arabic digits and
+separators too) into whole piastres with string arithmetic, never a float; `minorUnitsToInput()` goes back. Amounts
+from the API are integer piastres: show them with `formatMoney`, and never multiply or divide them as decimals.
 
 ## Components
 

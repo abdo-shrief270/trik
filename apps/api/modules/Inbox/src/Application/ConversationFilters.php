@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Inbox\Application;
+
+use App\Support\Http\Problem;
+use App\Support\Http\QueryFlag;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Modules\Inbox\Domain\Priority;
+use Modules\Inbox\Infrastructure\Models\Conversation;
+
+/**
+ * The inbox list's filters (#57), shared by the list and saved views: status, assignee (me, unassigned, someone),
+ * unread, tag, priority, snoozed (hidden by default), mentioned (a note mentions me) and the search (#69).
+ */
+final class ConversationFilters
+{
+    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q'];
+
+    public function __construct(private readonly ConversationSearch $search) {}
+
+    /** @return array<string, mixed> validation rules */
+    public static function rules(string $prefix = '', bool $json = false): array
+    {
+        $flag = $json ? ['sometimes', 'boolean'] : QueryFlag::rules();
+
+        return [
+            $prefix.'status' => ['sometimes', Rule::in(['open', 'closed', 'all'])],
+            $prefix.'assignee' => ['sometimes', 'string', 'max:36'],
+            $prefix.'unread' => $flag,
+            $prefix.'tag' => ['sometimes', 'uuid'],
+            $prefix.'priority' => ['sometimes', 'string', 'max:40', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) || array_diff(explode(',', $value), Priority::values()) !== []) {
+                    $fail('Use priorities from: '.implode(', ', Priority::values()).' (comma-separated).');
+                }
+            }],
+            $prefix.'snoozed' => ['sometimes', Rule::in(['exclude', 'only', 'include'])],
+            $prefix.'mentioned' => $flag,
+            $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
+        ];
+    }
+
+    /**
+     * Checks what rules() can't: the assignee's shape.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public static function check(array $filters, string $field = 'assignee'): void
+    {
+        $assignee = is_string($filters['assignee'] ?? null) ? $filters['assignee'] : '';
+        if ($assignee !== '' && ! in_array($assignee, ['me', 'unassigned'], true) && ! Str::isUuid($assignee)) {
+            throw Problem::invalid([$field => ['Use "me", "unassigned" or a user id.']]);
+        }
+    }
+
+    /**
+     * @param  Builder<Conversation>  $query
+     * @param  array<string, mixed>  $filters  validated
+     * @return Builder<Conversation>
+     */
+    public function apply(Builder $query, array $filters, string $userId): Builder
+    {
+        self::check($filters);
+        $status = (string) ($filters['status'] ?? 'open');
+        $assignee = (string) ($filters['assignee'] ?? '');
+        $snoozed = (string) ($filters['snoozed'] ?? 'exclude');
+        $priorities = isset($filters['priority']) && $filters['priority'] !== '' ? array_values(array_unique(explode(',', (string) $filters['priority']))) : [];
+        $tag = isset($filters['tag']) && is_string($filters['tag']) ? $filters['tag'] : null;
+        $text = isset($filters['q']) && is_string($filters['q']) ? trim($filters['q']) : '';
+
+        $query
+            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($assignee === 'me', fn ($q) => $q->where('assignee_id', $userId))
+            ->when($assignee === 'unassigned', fn ($q) => $q->whereNull('assignee_id'))
+            ->when(Str::isUuid($assignee), fn ($q) => $q->where('assignee_id', $assignee))
+            ->when(self::flag($filters['unread'] ?? null), fn ($q) => $q->where('unread_count', '>', 0))
+            ->when($snoozed === 'exclude', fn ($q) => $q->whereNull('snoozed_until'))
+            ->when($snoozed === 'only', fn ($q) => $q->whereNotNull('snoozed_until'))
+            ->when($priorities !== [], fn ($q) => $q->whereIn('priority', $priorities))
+            ->when($tag !== null, fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_conversation_tags as ct')
+                ->whereColumn('ct.conversation_id', 'inbox_conversations.id')->where('ct.tag_id', $tag)))
+            ->when(self::flag($filters['mentioned'] ?? null), fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_mentions as m')
+                ->whereColumn('m.conversation_id', 'inbox_conversations.id')->where('m.user_id', $userId)));
+
+        if ($text !== '') {
+            $query->whereIn('contact_id', $this->search->contactIds($text));
+        }
+
+        return $query;
+    }
+
+    private static function flag(mixed $value): bool
+    {
+        return in_array($value, [true, 1, '1', 'true', 'on', 'yes'], true);
+    }
+}

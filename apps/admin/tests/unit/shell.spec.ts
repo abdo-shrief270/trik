@@ -19,7 +19,7 @@ describe('navigation', () => {
     // everything: three groups, every destination once
     const all = navGroups(() => true)
     expect(all.map((g) => g.id)).toEqual(['support', 'platform', 'governance'])
-    expect(all.flatMap((g) => g.items).length).toBe(12)
+    expect(all.flatMap((g) => g.items).length).toBe(13)
   })
 
   it('gates every item but the overview behind a platform permission', () => {
