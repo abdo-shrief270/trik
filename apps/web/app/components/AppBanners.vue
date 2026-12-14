@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Everything Trik has to tell the user above the page, in one region: a suspended workspace (#423), maintenance and
- * announcements (#434), an unverified email. The most urgent notice shows on one row; the others wait behind "+N".
+ * announcements (#434), an unverified email. Suspension, maintenance and incidents always show; otherwise the most
+ * urgent notice shows on one row. The others wait behind "+N".
  * On a phone a notice is cut at two lines until it is opened. To add a kind of notice, add it to `banners` (and to
  * BANNER_STYLE / the order in app/utils/shell.ts): don't put another bar in the layout.
  */
@@ -22,7 +23,7 @@ const banners = computed<Banner[]>(() => [
 
 const expanded = ref(false)
 const view = computed(() => visibleBanners(banners.value, expanded.value))
-watch(() => banners.value.length, (n) => { if (n < 2) expanded.value = false })
+watch(() => banners.value.length - view.value.live, (n) => { if (n < 1) expanded.value = false })
 
 // Until the email is verified the API refuses to connect a WhatsApp number: offer the link again.
 const sending = ref(false)
@@ -50,11 +51,11 @@ onBeforeUnmount(() => clearInterval(timer))
 
 <template>
   <section v-if="banners.length" :aria-label="t('shell.notices')" class="shrink-0 border-b border-line">
-    <!-- Only the top notice is a live region: the ones the user opens with "+N" were asked for, not announced. -->
+    <!-- Only the notices shown unasked are live regions: the ones the user opens with "+N" were asked for. -->
     <div
       v-for="(b, i) in view.shown"
       :key="b.id"
-      :role="i === 0 ? BANNER_STYLE[b.kind].role : undefined"
+      :role="i < view.live ? BANNER_STYLE[b.kind].role : undefined"
       class="flex items-center gap-x-3 gap-y-2 px-gutter py-2.5 text-sm md:text-body"
       :class="[BANNER_STYLE[b.kind].tone, i > 0 ? 'border-t border-ink/10' : '', expanded ? 'max-md:flex-wrap' : '']"
     >
@@ -67,12 +68,12 @@ onBeforeUnmount(() => clearInterval(timer))
       </button>
       <!-- "+N" when more notices wait; on a phone also the way to read a notice that was cut at two lines -->
       <button
-        v-if="i === 0"
+        v-if="i === view.live - 1"
         type="button"
         class="relative inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 font-semibold tabular-nums hit-44 hover:bg-ink/5"
-        :class="banners.length > 1 ? '' : 'md:hidden'"
+        :class="banners.length > view.live ? '' : 'md:hidden'"
         :aria-expanded="expanded"
-        :aria-label="expanded ? t('shell.noticesLess') : banners.length > 1 ? t('shell.noticesMore', { n: banners.length - 1 }) : t('shell.noticeFull')"
+        :aria-label="expanded ? t('shell.noticesLess') : view.hidden > 0 ? t('shell.noticesMore', { n: view.hidden }, view.hidden) : t('shell.noticeFull')"
         @click="expanded = !expanded"
       >
         <span v-if="!expanded && view.hidden > 0" dir="ltr" aria-hidden="true">+{{ view.hidden }}</span>

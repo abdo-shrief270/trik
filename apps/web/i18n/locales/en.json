@@ -33,7 +33,7 @@
     "collapse": "Collapse menu",
     "expand": "Expand menu",
     "notices": "Notices",
-    "noticesMore": "Show {n} more notices",
+    "noticesMore": "Show one more notice | Show {n} more notices",
     "noticesLess": "Show less",
     "noticeFull": "Show the full notice",
     "help": {

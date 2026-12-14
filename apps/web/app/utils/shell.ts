@@ -70,11 +70,20 @@ export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] 
     .map((x) => x.b)
 }
 
-/** One notice shows; the rest wait behind "+N" until the user opens them. */
-export function visibleBanners<T extends ShellBanner>(banners: readonly T[], expanded: boolean): { shown: T[]; hidden: number } {
+/**
+ * Suspension, maintenance and incidents always show (they explain why things fail); of the rest, one shows when
+ * nothing urgent does, and the others wait behind "+N" until the user opens them. `live`: how many of the rows
+ * shown are announced (the ones not asked for).
+ */
+export function visibleBanners<T extends ShellBanner>(banners: readonly T[], expanded: boolean): { shown: T[]; hidden: number; live: number } {
   const ordered = orderBanners(banners)
-  return expanded ? { shown: ordered, hidden: 0 } : { shown: ordered.slice(0, 1), hidden: Math.max(0, ordered.length - 1) }
+  const pinned = ordered.filter((b) => PINNED_BANNERS.includes(b.kind)).length
+  const first = Math.max(pinned, Math.min(1, ordered.length))
+  return expanded ? { shown: ordered, hidden: 0, live: first } : { shown: ordered.slice(0, first), hidden: ordered.length - first, live: first }
 }
+
+/** Never behind "+N". */
+export const PINNED_BANNERS: readonly BannerKind[] = ['suspended', 'maintenance', 'incident']
 
 /** Colours and live-region role of a notice. Urgent kinds interrupt (`alert`); the rest are polite. */
 export const BANNER_STYLE: Record<BannerKind, { tone: string; icon: IconName; role: 'alert' | 'status' }> = {

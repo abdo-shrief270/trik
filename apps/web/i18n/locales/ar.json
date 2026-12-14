@@ -33,7 +33,7 @@
     "collapse": "صغّر القائمة",
     "expand": "كبّر القائمة",
     "notices": "تنبيهات",
-    "noticesMore": "اعرض {n} تنبيهات كمان",
+    "noticesMore": "اعرض تنبيه كمان | اعرض {n} تنبيهات كمان",
     "noticesLess": "اعرض أقل",
     "noticeFull": "اعرض التنبيه كله",
     "help": {

@@ -13,6 +13,13 @@ const groups = computed(() => settingsNav(can))
 const current = computed(() => settingsSection(route.path))
 const ICON: Record<string, IconName> = { account: 'user', team: 'building', whatsapp: 'phone', stores: 'store', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
 // On a phone the account page is /settings?section=account: /settings alone is the list of sections.
+// From `md`, /settings shows the account page beside this list, so Account is current there (`aria-current`).
+const desktop = ref(false)
+let mq: MediaQueryList | undefined
+const onMq = () => { desktop.value = !!mq?.matches }
+onMounted(() => { mq = window.matchMedia('(min-width: 48rem)'); onMq(); mq.addEventListener('change', onMq) })
+onBeforeUnmount(() => mq?.removeEventListener('change', onMq))
+const marked = (id: string) => current.value === id && (!props.list || desktop.value)
 const target = (item: { id: string; to: string }) => (item.id === 'account' ? { path: item.to, query: { section: 'account' } } : item.to)
 </script>
 
@@ -24,7 +31,7 @@ const target = (item: { id: string; to: string }) => (item.id === 'account' ? { 
         <li v-for="item in g.items" :key="item.id">
           <NuxtLink
             :to="target(item)"
-            :aria-current="current === item.id && !props.list ? 'page' : undefined"
+            :aria-current="marked(item.id) ? 'page' : undefined"
             class="flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-body transition-colors duration-fast"
             :class="[
               current === item.id ? (props.list ? 'font-medium text-ink hover:bg-ink/5 md:bg-indigo-soft md:font-semibold md:text-indigo-strong' : 'bg-indigo-soft font-semibold text-indigo-strong') : 'font-medium text-ink hover:bg-ink/5',

@@ -131,11 +131,15 @@ describe('notices region', () => {
     expect(orderBanners(list).map((b) => b.id)).toEqual(['suspended', 'a:2', 'verify', 'a:1', 'a:3'])
   })
 
-  it('shows one notice and counts the rest, until opened', () => {
-    expect(visibleBanners(list, false)).toEqual({ shown: [{ id: 'suspended', kind: 'suspended' }], hidden: 4 })
+  it('always shows suspension, maintenance and incidents; one other notice at most, the rest counted until opened', () => {
+    expect(visibleBanners(list, false)).toEqual({ shown: [{ id: 'suspended', kind: 'suspended' }, { id: 'a:2', kind: 'incident' }], hidden: 3, live: 2 })
+    expect(visibleBanners(list, true)).toMatchObject({ hidden: 0, live: 2 })
     expect(visibleBanners(list, true).shown).toHaveLength(5)
-    expect(visibleBanners(list, true).hidden).toBe(0)
-    expect(visibleBanners([], false)).toEqual({ shown: [], hidden: 0 })
+    const calm = list.filter((b) => b.kind === 'info' || b.kind === 'verify')
+    expect(visibleBanners(calm, false)).toEqual({ shown: [{ id: 'verify', kind: 'verify' }], hidden: 2, live: 1 })
+    const urgent = [{ id: 'maintenance', kind: 'maintenance' as const }, { id: 'suspended', kind: 'suspended' as const }]
+    expect(visibleBanners(urgent, false)).toEqual({ shown: [urgent[1], urgent[0]], hidden: 0, live: 2 })
+    expect(visibleBanners([], false)).toEqual({ shown: [], hidden: 0, live: 0 })
   })
 
   it('never uses lime, and only urgent kinds interrupt', () => {

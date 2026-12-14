@@ -14,6 +14,13 @@ const route = useRoute()
 /** /settings without ?section=account: on a phone, the list of sections (from `md` it is the account page). */
 const list = computed(() => route.path === '/settings' && route.query.section !== 'account')
 const section = computed(() => settingsSection(route.path))
+
+// List → account page (and back) on a phone changes only the query, so the layout keeps focus where it was: on
+// the link that has just disappeared. Move it to the page, as the layout does for a new path.
+watch(list, async () => {
+  await nextTick()
+  document.getElementById('main')?.focus({ preventScroll: true })
+})
 </script>
 
 <template>

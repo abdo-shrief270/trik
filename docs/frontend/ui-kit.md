@@ -249,7 +249,7 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 | Phone tab bar | `AppTabBar.vue` | Home, Inbox, Confirm, Orders, More; white with an indigo current tab (never lime on light) |
 | "More" sheet | `AppMoreSheet.vue` | Results, Settings, Help, workspaces, language, sign out |
 | Help | `HelpMenu.vue` + `app/utils/help.ts` | Guide links only through `helpUrl(topic, locale)`; topics are listed in `HELP_TOPICS` |
-| Notices | `AppBanners.vue` | One region: the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
+| Notices | `AppBanners.vue` | One region: suspension, maintenance and incidents always show; otherwise the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
 | Settings | `layers/settings/components/SettingsFrame.vue`, `SettingsNav.vue` | Side navigation from `md`; on a phone `/settings` is the list and each section a page |
 
 Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,

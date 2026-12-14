@@ -14,11 +14,15 @@ const items = computed(() => shellNav(can).rail)
 const section = computed(() => shellSection(route.path))
 const unread = computed(() => session.workspace?.badges?.unread ?? 0)
 
-const wide = ref(true)
-onMounted(() => { wide.value = localStorage.getItem(RAIL_KEY) !== 'compact' })
+// Read before the first render (the app renders in the browser only), so a compact rail never starts out wide.
+// Storage can be unavailable (blocked cookies, some private modes): then the rail is wide and not remembered.
+function stored(): string | null {
+  try { return import.meta.client ? localStorage.getItem(RAIL_KEY) : null } catch { return null }
+}
+const wide = ref(stored() !== 'compact')
 function toggle() {
   wide.value = !wide.value
-  localStorage.setItem(RAIL_KEY, wide.value ? 'wide' : 'compact')
+  try { localStorage.setItem(RAIL_KEY, wide.value ? 'wide' : 'compact') } catch { /* not remembered */ }
 }
 </script>
 

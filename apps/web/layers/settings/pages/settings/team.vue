@@ -231,7 +231,8 @@ async function confirmRemove() {
       <ul v-else class="mt-4 divide-y divide-line">
         <li v-for="m in members ?? []" :key="m.user_id" class="flex flex-wrap items-center gap-3 px-6 py-4">
           <UiAvatar :name="m.name ?? m.email ?? '?'" />
-          <div class="min-w-0 flex-1">
+          <!-- min-w-32: on a phone the role picker wraps below the name instead of squeezing it away -->
+          <div class="min-w-32 flex-1">
             <p class="truncate font-semibold">
               {{ m.name ?? '—' }}
               <span v-if="m.user_id === me.id" class="ms-1 text-sm font-normal text-muted">({{ t('team.you') }})</span>
@@ -272,7 +273,7 @@ async function confirmRemove() {
       </header>
       <ul class="mt-4 divide-y divide-line">
         <li v-for="i in invitations ?? []" :key="i.id" class="flex flex-wrap items-center gap-3 px-6 py-4">
-          <div class="min-w-0 flex-1">
+          <div class="min-w-32 flex-1">
             <p class="truncate font-semibold" dir="ltr">{{ i.email }}</p>
             <p class="text-sm text-muted">
               {{ roleLabel(i.role, i.custom_role) }} ·
