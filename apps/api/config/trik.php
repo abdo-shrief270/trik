@@ -145,5 +145,7 @@ return [
         'commerce' => env('FEATURE_COMMERCE', 'none'),
         // Refusal risk score (#115).
         'risk' => env('FEATURE_RISK', 'none'),
+        // Campaigns v1: the consent ledger API (#76) and, next, campaigns (#123). Stop words revoke consent everywhere.
+        'campaigns' => env('FEATURE_CAMPAIGNS', 'none'),
     ],
 ];

@@ -2790,6 +2790,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contacts/{contact}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A contact's consent, per purpose
+         * @description Requires `contacts.consent.view` (owners, admins and agents). The current state per purpose on WhatsApp (`none` when nothing is recorded) and whether the contact may receive each kind of message. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        get: operations["getContactConsent"];
+        /**
+         * Grant or revoke a contact's consent
+         * @description Requires `contacts.consent.manage` (owners and admins). A grant needs `attested: true`: the seller confirms they hold the customer's opt-in. Recorded with source `manual` and the caller as actor; repeating the current state writes nothing. A team member may grant again after a revocation (a stop word included: the customer opted in again). Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        put: operations["setContactConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/consent/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every consent change of a contact, newest first
+         * @description Requires `contacts.consent.view`. The ledger is append-only. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        get: operations["listContactConsentHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/consent/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import opted-in phone numbers
+         * @description Requires `contacts.consent.manage`. A file (CSV or text, at most 1 MB and 50,000 rows) with one phone number per row: the first column, or the column a header row names (phone, mobile, whatsapp, رقم, موبايل…). Numbers are normalised to international digits (local numbers get the default country code, Arabic-Indic digits are read); duplicates count once; refused rows are reported with their line (the first 100). `attested` must be true: the seller holds every customer's opt-in. Contacts are created for new numbers. Numbers that opted out (a stop word, or revoked by the team) are never granted again by an import (`opted_out`). Running the same file twice changes nothing. 422 `import-too-large` past 50,000 rows. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        post: operations["importContactConsents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4966,6 +5030,75 @@ export interface components {
                 role?: string;
                 status?: string;
             } | null;
+        };
+        /**
+         * @description Meta's template categories: marketing needs an opt-in; utility goes to existing customers except those who opted out.
+         * @default marketing
+         * @enum {string}
+         */
+        ConsentPurpose: "marketing" | "utility";
+        ConsentState: {
+            /** @enum {string} */
+            channel: "whatsapp";
+            purpose: components["schemas"]["ConsentPurpose"];
+            /** @enum {string} */
+            status: "granted" | "revoked" | "none";
+            /** @enum {string|null} */
+            source: "manual" | "csv_import" | "stop_word" | "api" | null;
+            attested: boolean;
+            /**
+             * Format: uuid
+             * @description The team member (null for a stop word)
+             */
+            actor_id: string | null;
+            /** Format: date-time */
+            changed_at: string | null;
+        };
+        ContactConsent: {
+            contact: components["schemas"]["Contact"];
+            states: components["schemas"]["ConsentState"][];
+            /** @description marketing: granted; utility: granted, or nothing recorded for utility and marketing not revoked */
+            may_receive: {
+                marketing: boolean;
+                utility: boolean;
+            };
+        };
+        ConsentEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "whatsapp";
+            purpose: components["schemas"]["ConsentPurpose"];
+            /** @enum {string} */
+            status: "granted" | "revoked";
+            /** @enum {string} */
+            source: "manual" | "csv_import" | "stop_word" | "api";
+            attested: boolean;
+            /** Format: uuid */
+            actor_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ConsentImportReport: {
+            /** @description Rows read (the header and empty lines not counted) */
+            rows: number;
+            /** @description Valid numbers, each counted once */
+            accepted: number;
+            /** @description Newly granted */
+            granted: number;
+            already_granted: number;
+            /** @description Revoked numbers, left revoked */
+            opted_out: number;
+            /** @description Rows repeating a number already in the file */
+            duplicates: number;
+            /** @description Rows without a valid phone number */
+            rejected: number;
+            errors: {
+                line: number;
+                value: string;
+                /** @enum {string} */
+                reason: "missing-phone" | "invalid-phone";
+            }[];
         };
     };
     responses: {
@@ -12110,6 +12243,164 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    getContactConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The consent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactConsent"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setContactConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default whatsapp
+                     * @enum {string}
+                     */
+                    channel?: "whatsapp";
+                    purpose: components["schemas"]["ConsentPurpose"];
+                    /** @enum {string} */
+                    status: "granted" | "revoked";
+                    /** @description Required and true when granting: "I have the customer's opt-in proof". */
+                    attested?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The consent after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactConsent"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listContactConsentHistory: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConsentEntry"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importContactConsents: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description CSV or plain text, UTF-8, at most 1 MB
+                     */
+                    file: string;
+                    purpose?: components["schemas"]["ConsentPurpose"];
+                    /** @description Must be true: "I have opt-in proof for every number". */
+                    attested: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What the import did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConsentImportReport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }
