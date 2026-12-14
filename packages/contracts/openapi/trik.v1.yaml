@@ -9690,13 +9690,24 @@ components:
           type: string
           description: The lab customer every WhatsApp and store scenario uses.
         whatsapp_number_id:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uuid
+          description: Null when its secrets can no longer be read (`secrets_readable` false).
         shopify_domain:
-          type: string
-          description: '`trik-lab-<12 hex>.myshopify.com`'
+          type:
+          - string
+          - 'null'
+          description: '`trik-lab-<12 hex>.myshopify.com`. Null when its secrets can no longer be read (`secrets_readable` false).'
         easyorders_store_id:
-          type: string
+          type:
+          - string
+          - 'null'
+          description: Null when its secrets can no longer be read (`secrets_readable` false).
+        secrets_readable:
+          type: boolean
+          description: 'False when no key can decrypt its secrets (an APP_KEY rotation left the row behind, #362): it can still be deleted, but running anything on it answers 409 `secret-unreadable`.'
         has:
           type: object
           properties:
@@ -9713,6 +9724,7 @@ components:
       - whatsapp_number_id
       - shopify_domain
       - easyorders_store_id
+      - secrets_readable
       - has
     LabRun:
       type: object

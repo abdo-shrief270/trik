@@ -142,7 +142,10 @@ Commands with `ansible-playbook` run on your machine, in `infra/ansible`. The ot
 Swap the keys; never drop one. Whatever was encrypted in between needs the key you are leaving.
 
 - **Before step 8 (nothing re-encrypted yet):** `app_key` = the old key, `app_previous_keys` = [the new key]. Steps 4–6.
-  Later, when you remove the new key from the list, run the dry run first: it must report 0 undecryptable rows.
+  Whatever the app wrote in between is on the new key. Before you remove the new key from the list, run
+  `trik:keys:reencrypt` (step 8) to bring those values back to the old key, then the dry run: it must report
+  **0 to re-encrypt** and 0 undecryptable (a value still on the new key shows as "would re-encrypt", not as
+  undecryptable, and is lost when the new key goes).
 - **After step 8:** the same swap, then run `trik:keys:reencrypt` again. It rewrites the rows back to the old key.
   Verify as in step 9.
 - **After step 12 (the old key already removed):** put it back as a previous key from escrow. Steps 4–6.

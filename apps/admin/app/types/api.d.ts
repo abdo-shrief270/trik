@@ -3567,11 +3567,17 @@ export interface components {
             created_at: string;
             /** @description The lab customer every WhatsApp and store scenario uses. */
             customer_phone: string;
-            /** Format: uuid */
-            whatsapp_number_id: string;
-            /** @description `trik-lab-<12 hex>.myshopify.com` */
-            shopify_domain: string;
-            easyorders_store_id: string;
+            /**
+             * Format: uuid
+             * @description Null when its secrets can no longer be read (`secrets_readable` false).
+             */
+            whatsapp_number_id: string | null;
+            /** @description `trik-lab-<12 hex>.myshopify.com`. Null when its secrets can no longer be read (`secrets_readable` false). */
+            shopify_domain: string | null;
+            /** @description Null when its secrets can no longer be read (`secrets_readable` false). */
+            easyorders_store_id: string | null;
+            /** @description False when no key can decrypt its secrets (an APP_KEY rotation left the row behind, #362): it can still be deleted, but running anything on it answers 409 `secret-unreadable`. */
+            secrets_readable: boolean;
             has: {
                 shopify_order?: boolean;
                 easyorders_order?: boolean;

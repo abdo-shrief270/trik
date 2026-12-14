@@ -38,4 +38,14 @@ final class LabEnvironment extends Model
     {
         return ['secrets' => 'encrypted:array', 'state' => 'array'];
     }
+
+    /**
+     * Its secrets. UnreadableSecret when no key can decrypt them (#362).
+     *
+     * @return array{number_id: string, number_secret: string, shopify_store_id: string, shopify_domain: string, easyorders_store_id: string, easyorders_store_uuid: string, easyorders_hook: string}
+     */
+    public function labSecrets(): array
+    {
+        return $this->secrets;
+    }
 }
