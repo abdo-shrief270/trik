@@ -135,7 +135,7 @@ function act(action: Action) {
     <div v-else class="flex flex-col gap-4">
       <UiAlert v-if="user.suspended_at" tone="danger">{{ t('actions.suspendedSince', { when: ago(user.suspended_at), reason: user.suspended_reason ?? '' }) }}</UiAlert>
 
-      <dl class="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+      <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.email') }}</dt><dd class="mt-1 font-semibold">{{ user.email_verified_at ? t('users.verifiedAt', { when: ago(user.email_verified_at) }) : t('users.unverified') }}</dd></div>
         <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.twoFactor') }}</dt><dd class="mt-1 font-semibold">{{ user.two_factor ? t('workspace.on') : t('workspace.off') }}</dd></div>
         <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.signIn') }}</dt><dd class="mt-1 font-semibold" :class="user.sign_in.locked ? 'text-danger' : ''">{{ user.sign_in.locked ? t('users.locked') : t('users.failedAttempts', { n: formatNumber(user.sign_in.failed_attempts, locale) }) }}</dd></div>

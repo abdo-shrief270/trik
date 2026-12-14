@@ -53,7 +53,7 @@ function clear() {
 
 const columns = computed<HqColumn[]>(() => [
   { id: 'name', label: t('workspaces.name'), primary: true },
-  { id: 'organization', label: t('workspaces.organization') },
+  { id: 'organization', label: t('states.labels.organization') },
   { id: 'owner_email', label: t('workspaces.owner') },
   { id: 'connected', label: t('workspaces.connected') },
   { id: 'orders_30d', label: t('workspaces.orders30'), numeric: true },

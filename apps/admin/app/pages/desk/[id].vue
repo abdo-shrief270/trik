@@ -101,7 +101,7 @@ const modes = computed(() => [{ value: 'reply', label: t('desk.reply') }, { valu
           {{ t('states.stale') }}
           <template #action><UiButton size="sm" variant="secondary" @click="load()">{{ t('ui.error.retry') }}</UiButton></template>
         </UiAlert>
-        <h2 class="sr-only">{{ t('desk.conversation') }}</h2>
+        <h2 class="sr-only">{{ t('states.desk.conversation') }}</h2>
         <ol class="flex flex-col gap-3">
           <li v-for="e in ticket.events" :key="e.id">
             <div
@@ -118,7 +118,7 @@ const modes = computed(() => [{ value: 'reply', label: t('desk.reply') }, { valu
         </ol>
 
         <form v-if="session.can('platform.desk.reply')" class="mt-5 rounded-card border p-4" :class="internal ? 'border-warning/40 bg-warning-bg/40' : 'border-line bg-surface'" @submit.prevent="post">
-          <UiSegmented v-model="mode" :label="t('desk.replyKind')" :options="modes" size="sm" />
+          <UiSegmented v-model="mode" :label="t('states.desk.replyKind')" :options="modes" size="sm" />
           <div class="mt-3">
             <UiTextarea
               v-model="body" :label="internal ? t('desk.note') : t('desk.reply')" hide-label :rows="4" :maxlength="5000" dir="auto"
@@ -132,7 +132,7 @@ const modes = computed(() => [{ value: 'reply', label: t('desk.reply') }, { valu
         </form>
       </div>
 
-      <aside class="flex min-w-0 flex-col gap-4" :aria-label="t('desk.side')">
+      <aside class="flex min-w-0 flex-col gap-4" :aria-label="t('states.desk.side')">
         <UiCard :title="t('desk.triage')">
           <div v-if="session.can('platform.desk.reply')" class="grid gap-3">
             <UiSelect :model-value="ticket.status" :label="t('desk.status')" :options="statuses" @update:model-value="(v) => update({ status: v as Detail['status'] })" />
@@ -140,7 +140,7 @@ const modes = computed(() => [{ value: 'reply', label: t('desk.reply') }, { valu
             <form class="flex items-end gap-2" @submit.prevent="update({ reason: reasonInput.trim() || null })">
               <div class="min-w-0 flex-1"><UiInput v-model="reasonInput" :label="t('desk.reason')" :hint="t('desk.reasonHint')" dir="ltr" /></div>
             </form>
-            <UiButton size="sm" variant="secondary" :disabled="(reasonInput.trim() || null) === (ticket.reason ?? null)" @click="update({ reason: reasonInput.trim() || null })">{{ t('desk.saveReason') }}</UiButton>
+            <UiButton size="sm" variant="secondary" :disabled="(reasonInput.trim() || null) === (ticket.reason ?? null)" @click="update({ reason: reasonInput.trim() || null })">{{ t('states.desk.saveReason') }}</UiButton>
             <UiSelect v-if="session.can('platform.desk.assign')" :model-value="ticket.assignee?.id ?? ''" :label="t('desk.assignee')" :options="assignees" @update:model-value="(v) => update({ assignee_id: v || null })" />
             <UiButton v-else-if="ticket.assignee?.id !== me" size="sm" variant="secondary" @click="update({ assignee_id: me ?? null })">{{ t('desk.take') }}</UiButton>
           </div>

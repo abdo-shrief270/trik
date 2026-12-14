@@ -192,8 +192,8 @@ const storeColumns = computed<HqColumn[]>(() => [
         <UiAlert v-if="ws.suspended_at" tone="danger">{{ t('actions.suspendedSince', { when: ago(ws.suspended_at), reason: ws.suspended_reason ?? '' }) }}</UiAlert>
       </div>
 
-      <UiTabs v-model="tab" :label="t('workspace.tabsLabel')" :tabs="tabs" class="mb-6" />
-      <div :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`">
+      <UiTabs id="workspace" v-model="tab" :label="t('states.labels.workspaceTabs')" :tabs="tabs" class="mb-6" />
+      <div :id="tabPanelId('workspace', tab)" role="tabpanel" :aria-labelledby="tabDomId('workspace', tab)">
         <WorkspaceTimeline v-if="tab === 'timeline'" :workspace-id="ws.id" />
         <WorkspaceDiagnostics v-if="tab === 'diagnostics'" :workspace-id="ws.id" />
 

@@ -87,11 +87,11 @@ const columns = computed<HqColumn[]>(() => [
 <template>
   <UiPage width="wide">
     <UiPageHeader :title="t('nav.desk')" :subtitle="t('desk.sub')">
-      <div class="w-full sm:max-w-md"><UiSearchField v-model="q" :label="t('desk.searchLabel')" :placeholder="t('desk.search')" @search="load()" /></div>
+      <div class="w-full sm:max-w-md"><UiSearchField v-model="q" :label="t('states.desk.searchLabel')" :placeholder="t('desk.search')" @search="load()" /></div>
     </UiPageHeader>
 
-    <UiTabs :model-value="view" :label="t('desk.viewsLabel')" :tabs="tabs" class="mb-4" @update:model-value="(v) => (view = v as View)" />
-    <div :id="`panel-${view}`" role="tabpanel" :aria-labelledby="`tab-${view}`">
+    <UiTabs id="desk" :model-value="view" :label="t('states.desk.viewsLabel')" :tabs="tabs" class="mb-4" @update:model-value="(v) => (view = v as View)" />
+    <div :id="tabPanelId('desk', view)" role="tabpanel" :aria-labelledby="tabDomId('desk', view)">
       <UiAlert v-if="stale" tone="warning" class="mb-4">
         {{ t('states.stale') }}
         <template #action><UiButton size="sm" variant="secondary" @click="load()">{{ t('ui.error.retry') }}</UiButton></template>

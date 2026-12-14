@@ -33,14 +33,14 @@ const total = (rows: { count: number }[] | undefined) => (rows ?? []).reduce((s,
 const sent = computed(() => data.value?.messages_24h.sent ?? 0)
 const failRatio = computed(() => (sent.value ? (data.value?.messages_24h.failed ?? 0) / sent.value : 0))
 
-const orderSeries = computed(() => [{ id: 'count', label: t('overview.dash.ordersSeries'), color: 'bg-indigo' }])
+const orderSeries = computed(() => [{ id: 'count', label: t('states.overview.ordersSeries'), color: 'bg-indigo' }])
 const orderPoints = computed<ChartPoint[]>(() => (data.value?.orders ?? []).map((d) => ({ day: d.day, values: { count: d.count } })))
 // stacked bottom to top: confirmed (green on a light card: lime is for ink only), cancelled (neutral), needs a call
 // (amber). Green and amber never touch: a red-green colour-blind reader can't tell those two apart.
 const confirmationSeries = computed(() => [
-  { id: 'confirmed', label: t('overview.dash.confirmed'), color: 'bg-success' },
-  { id: 'cancelled', label: t('overview.dash.cancelled'), color: 'bg-dusk' },
-  { id: 'escalated', label: t('overview.dash.escalated'), color: 'bg-risk-medium' },
+  { id: 'confirmed', label: t('states.overview.confirmed'), color: 'bg-success' },
+  { id: 'cancelled', label: t('states.overview.cancelled'), color: 'bg-dusk' },
+  { id: 'escalated', label: t('states.overview.escalated'), color: 'bg-risk-medium' },
 ])
 const confirmationPoints = computed<ChartPoint[]>(() => (data.value?.confirmations ?? []).map((d) => ({ day: d.day, values: { confirmed: d.confirmed, cancelled: d.cancelled, escalated: d.escalated } })))
 
@@ -64,20 +64,20 @@ const areaLabel = (area: string) => (te(`shell.areas.${area}`) ? t(`shell.areas.
       </UiCard>
 
       <template v-else-if="canView">
-        <div class="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4" :aria-busy="!data || undefined">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" :aria-busy="!data || undefined">
           <UiStat :label="t('overview.dash.signups')" :value="data ? total(data.signups) : null" :loading="!data" />
-          <UiStat :label="t('overview.dash.active')" :value="data ? data.active_7d : null" :hint="data ? t('overview.dash.ofWorkspaces', { n: num(data.workspaces) }) : undefined" :loading="!data" />
+          <UiStat :label="t('overview.dash.active')" :value="data ? data.active_7d : null" :hint="data ? t('states.overview.ofWorkspaces', { n: num(data.workspaces) }) : undefined" :loading="!data" />
           <UiStat :label="t('overview.dash.connected')" :value="data ? `${num(data.numbers_active)} · ${num(data.stores_active)}` : null" :loading="!data" />
-          <UiStat :label="t('overview.dash.failures')" :value="data ? formatPercent(failRatio, locale) : null" :tone="failRatio > 0.05 ? 'danger' : 'default'" :hint="data ? t('overview.dash.failuresHint', { failed: num(data.messages_24h.failed), sent: num(sent) }) : undefined" :loading="!data" />
+          <UiStat :label="t('overview.dash.failures')" :value="data ? formatPercent(failRatio, locale) : null" :tone="failRatio > 0.05 ? 'danger' : 'default'" :hint="data ? t('states.overview.failuresHint', { failed: num(data.messages_24h.failed), sent: num(sent) }) : undefined" :loading="!data" />
         </div>
 
         <div class="grid gap-4 lg:grid-cols-2">
           <UiCard :title="t('overview.dash.orders')" :description="data ? t('overview.dash.ordersHint', { n: num(total(data.orders)), days: num(data.days) }) : undefined">
-            <HqBarChart v-if="data" :title="t('overview.dash.orders')" :series="orderSeries" :points="orderPoints" :empty-text="t('overview.dash.noOrders')" />
+            <HqBarChart v-if="data" :title="t('overview.dash.orders')" :series="orderSeries" :points="orderPoints" :empty-text="t('states.overview.noOrders')" />
             <UiSkeleton v-else class="h-52 w-full" />
           </UiCard>
-          <UiCard :title="t('overview.dash.confirmations')" :description="t('overview.dash.confirmationsSub')">
-            <HqBarChart v-if="data" :title="t('overview.dash.confirmations')" :series="confirmationSeries" :points="confirmationPoints" :empty-text="t('overview.dash.noConfirmations')" />
+          <UiCard :title="t('overview.dash.confirmations')" :description="t('states.overview.confirmationsSub')">
+            <HqBarChart v-if="data" :title="t('overview.dash.confirmations')" :series="confirmationSeries" :points="confirmationPoints" :empty-text="t('states.overview.noConfirmations')" />
             <UiSkeleton v-else class="h-52 w-full" />
           </UiCard>
         </div>
@@ -111,15 +111,15 @@ const areaLabel = (area: string) => (te(`shell.areas.${area}`) ? t(`shell.areas.
         </div>
       </template>
 
-      <UiCard :title="t('overview.yourAccess')" :description="t('overview.accessSub', { role: session.staff.value?.role ? t(`roles.${session.staff.value.role}`) : '–', n: formatNumber(permissionCount, locale) })">
+      <UiCard :title="t('overview.yourAccess')" :description="t('states.overview.accessSub', { role: session.staff.value?.role ? t(`roles.${session.staff.value.role}`) : '–', n: formatNumber(permissionCount, locale) })">
         <template #actions>
           <UiButton variant="secondary" size="sm" :aria-expanded="showPermissions" aria-controls="my-permissions" data-test="show-permissions" @click="showPermissions = !showPermissions">
-            {{ showPermissions ? t('overview.hidePermissions') : t('overview.showPermissions') }}
+            {{ showPermissions ? t('states.overview.hidePermissions') : t('states.overview.showPermissions') }}
           </UiButton>
         </template>
-        <p class="text-sm text-muted">{{ t('overview.accessHint') }}</p>
+        <p class="text-sm text-muted">{{ t('states.overview.accessHint') }}</p>
         <div v-show="showPermissions" id="my-permissions" class="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-          <p v-if="!permissions.length" class="text-sm text-muted">{{ t('overview.noPermissions') }}</p>
+          <p v-if="!permissions.length" class="text-sm text-muted">{{ t('states.overview.noPermissions') }}</p>
           <section v-for="g in permissions" :key="g.area">
             <h3 class="text-caption font-semibold text-muted">{{ areaLabel(g.area) }}</h3>
             <ul class="mt-1.5 flex flex-col gap-1.5 text-sm">

@@ -73,10 +73,10 @@ const table = ref(false)
             <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
               <span class="border-t border-dashed border-line" /><span class="border-t border-dashed border-line" /><span class="border-t border-line-strong" />
             </div>
-            <div class="absolute inset-0 flex items-end" role="group" :aria-label="t('states.chart.bars', { title })" :aria-describedby="`${uid}-hint`" @mouseleave="active = null">
+            <div class="absolute inset-0 flex items-end justify-around" role="group" :aria-label="t('states.chart.bars', { title })" :aria-describedby="`${uid}-hint`" @mouseleave="active = null">
               <button
                 v-for="(p, i) in points" :key="p.day" ref="bars" type="button"
-                class="group flex h-full min-w-0 flex-1 flex-col justify-end px-px focus-visible:-outline-offset-2 sm:px-0.5"
+                class="flex h-full max-w-16 min-w-0 flex-1 flex-col justify-end px-px focus-visible:-outline-offset-2 sm:px-0.5"
                 :tabindex="i === stop ? 0 : -1" :aria-label="describe(p)"
                 @mouseenter="active = i" @focus="active = i; stop = i" @blur="active = null" @keydown="onKey($event, i)"
               >
@@ -86,7 +86,7 @@ const table = ref(false)
               </button>
             </div>
           </div>
-          <div class="mt-1.5 flex justify-between text-caption text-muted" aria-hidden="true">
+          <div class="mt-1.5 flex justify-between gap-2 text-caption text-muted" aria-hidden="true">
             <span v-for="d in axisDays" :key="d">{{ day(d) }}</span>
           </div>
         </div>
