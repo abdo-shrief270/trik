@@ -179,6 +179,32 @@ describe('the CSV import', function (): void {
         expect(consentRows($this->ws)[0]['purpose'])->toBe('utility');
     });
 
+    it('never lets a utility import bring back a customer who said stop', function (): void {
+        $stopped = consentContact($this->ws, '201012345678');
+        $marketingOnly = consentContact($this->ws, '201012345679');
+        inWs($this->ws, function () use ($marketingOnly): void {
+            app(ContactConsents::class)->revokePhones(['201012345678'], ConsentPurpose::Marketing, ConsentSource::StopWord);
+            app(ContactConsents::class)->grant($marketingOnly, ConsentPurpose::Marketing, ConsentSource::Manual, null, true);
+        });
+
+        consentImport($this->owner['headers'], "201012345678\n201012345679\n", ['purpose' => 'utility'])->assertOk()
+            ->assertJsonPath('data.granted', 1)->assertJsonPath('data.opted_out', 1);
+        expect(inWs($this->ws, fn () => app(ContactConsents::class)->mayReceive($stopped, ConsentPurpose::Utility)))->toBeFalse()
+            ->and(inWs($this->ws, fn () => app(ContactConsents::class)->mayReceive($marketingOnly, ConsentPurpose::Utility)))->toBeTrue()
+            ->and(inWs($this->ws, fn () => collect(iterator_to_array(app(ContactConsents::class)->audience(ConsentPurpose::Utility), false))->flatten(1)->pluck('contact_id')->all()))
+            ->toBe([$marketingOnly]);
+    });
+
+    it('refuses an unattested grant in the database itself', function (): void {
+        $contact = consentContact($this->ws);
+
+        expect(fn () => inWs($this->ws, fn () => DB::transaction(fn () => DB::table('contacts_consents')->insert([
+            'id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'contact_id' => $contact, 'channel' => 'whatsapp',
+            'purpose' => 'marketing', 'status' => 'granted', 'source' => 'api', 'attested' => false,
+        ]))))->toThrow(QueryException::class, 'check');
+        expect(consentRows($this->ws))->toBe([]);
+    });
+
     it('needs the attestation, a key, a small file and at most 50,000 rows', function (): void {
         inboxAs($this->owner['headers'])->withHeader('Idempotency-Key', (string) Str::uuid())
             ->post('/v1/contacts/consent/imports', ['file' => consentCsv("201012345678\n")], ['Accept' => 'application/json'])->assertStatus(422);
@@ -243,6 +269,20 @@ describe('stop words', function (): void {
         expect($rows)->toHaveCount(1)
             ->and($rows[0])->toMatchArray(['contact_id' => $contact->id, 'purpose' => 'marketing', 'status' => 'revoked', 'source' => 'stop_word', 'attested' => false])
             ->and($contact->name)->toBe('Mona'); // the inbox still fills the profile name
+    });
+
+    it("opts out only in the customer's own workspace, once per message (webhook replay)", function (): void {
+        $other = ownerWithWorkspace('Other Store');
+        $theirs = consentContact($other['workspace'], '201012345678');
+        inWs($other['workspace'], fn () => app(ContactConsents::class)->grant($theirs, ConsentPurpose::Marketing, ConsentSource::Manual, null, true));
+
+        $payload = customerWrites(from: '201012345678', text: 'stop', id: 'wamid.R1');
+        deliver($this->number, $payload);
+        deliver($this->number, $payload); // the provider redelivers it
+
+        expect(consentRows($this->ws))->toHaveCount(1)
+            ->and(inWs($other['workspace'], fn () => app(ContactConsents::class)->current($theirs)['marketing']->status->value))->toBe('granted')
+            ->and(consentRows($other['workspace']))->toHaveCount(1);
     });
 
     it('costs no query for a batch without stop words and one for a batch with many', function (): void {

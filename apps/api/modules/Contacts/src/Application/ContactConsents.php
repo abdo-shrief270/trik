@@ -126,7 +126,8 @@ final class ContactConsents
     /**
      * Grants consent for these phones (an import), creating the contacts that don't exist yet: one statement per
      * 1,000 phones. Never grants again where consent was revoked (the customer said stop, or the team revoked it):
-     * only a team member can, one contact at a time.
+     * only a team member can, one contact at a time. For utility, a marketing opt-out with no utility choice counts
+     * as an opt-out too (ConsentRules keeps such a contact out of utility sends; an import must not let them back in).
      *
      * @param  list<string>  $phones  digits, wa_id format
      */
@@ -139,15 +140,20 @@ final class ContactConsents
             throw new InvalidArgumentException('A stop word only ever revokes consent.');
         }
 
+        // utility: a marketing opt-out (a stop word) with no utility choice is an opt-out (ConsentRules)
+        [$marketing, $optedOut] = $purpose === ConsentPurpose::Utility
+            ? ['('.$this->latestOf('t', $channel, ConsentPurpose::Marketing).')', "status = 'revoked' or (status is null and marketing = 'revoked')"]
+            : ['null::varchar', "status = 'revoked'"];
+
         $result = new ConsentImportResult;
         foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
             [$cte, $bindings] = $this->contactsFor($chunk);
             $row = DB::selectOne(
-                $cte.', latest as (select t.id, ('.$this->latestOf('t', $channel, $purpose).') as status from t),'
+                $cte.', latest as (select t.id, ('.$this->latestOf('t', $channel, $purpose).') as status, '.$marketing.' as marketing from t),'
                 .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
-                .' select uuidv7(), ?::uuid, id, ?, ?, ?, ?, true, ?::uuid, now() from latest where status is null returning 1)'
+                ." select uuidv7(), ?::uuid, id, ?, ?, ?, ?, true, ?::uuid, now() from latest where status is null and ({$optedOut}) is not true returning 1)"
                 .' select (select count(*) from ins) as granted,'
-                ." count(*) filter (where status = 'granted') as already, count(*) filter (where status = 'revoked') as opted_out from latest",
+                ." count(*) filter (where status = 'granted') as already, count(*) filter (where {$optedOut}) as opted_out from latest",
                 [...$bindings, $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Granted->value, $source->value, $actorId],
             );
             $result = $result->plus(new ConsentImportResult((int) ($row->granted ?? 0), (int) ($row->already ?? 0), (int) ($row->opted_out ?? 0)));

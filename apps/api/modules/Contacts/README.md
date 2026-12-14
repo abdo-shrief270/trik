@@ -23,8 +23,9 @@ Rules (`Domain\ConsentRules`, defaults chosen for Campaigns v1, Abdo may change 
 - **marketing** goes only to contacts whose marketing consent is granted;
 - **utility** goes to existing customers without an opt-in, except those who opted out (an explicit utility choice
   wins; otherwise a marketing opt-out keeps them out too);
-- a **stop word** revokes marketing consent at once, with no reply; an import never grants a revoked number again,
-  only a team member can (one contact at a time, with the attestation: the customer opted in again);
+- a **stop word** revokes marketing consent at once, with no reply; an import never grants a revoked number again
+  (a utility import also skips a marketing opt-out with no utility choice: ConsentRules keeps it out of utility), only
+  a team member can (one contact at a time, with the attestation: the customer opted in again);
 - no cost estimate in v1; the audience is every contact allowed by these rules (tags later, #124).
 
 **Stop words** (`Domain\StopWords`): `stop`, `unsubscribe`, `إلغاء الاشتراك`, `الغاء الاشتراك`, `ايقاف`, `إيقاف`,
