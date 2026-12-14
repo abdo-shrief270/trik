@@ -9,6 +9,15 @@ format), created as customers write in or as the business writes to them. A What
 empty name and never overwrites one the team set. Other channels (#81, #82) will add an identities table
 that points to the same contact, so one customer keeps one conversation.
 
+## Contacts list and phone search (#91)
+
+`GET /v1/contacts` (`contacts.contacts.view`, no feature flag): newest first, cursor, `{id, name, phone, created_at}`.
+`?phone=` takes a number or its start as people type it (`010…`, `+20…`, `0020…`, Arabic-Indic or Persian digits,
+spaces, dashes): `PhoneNumber::searchPrefix()` makes it international digits (a leading 0 takes
+`whatsapp.default_country_code`) and the list matches the start of the stored digits (a whole number matches itself),
+with `contacts_contacts_phone_prefix_idx` (`varchar_pattern_ops`). Fewer than 4 digits: 422. The orders list has the
+same filter.
+
 ## Consent (#76, #127)
 
 `contacts_consents` is an append-only ledger (the app role can't update or delete it): every grant and revocation

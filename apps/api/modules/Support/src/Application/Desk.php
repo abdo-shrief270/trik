@@ -113,8 +113,10 @@ final class Desk
                     'assignee_id' => $t->assignee_id ?? $this->staff->userId(), // whoever answers first takes it
                     'updated_at' => now(),
                 ]);
-                Notification::route('mail', (string) Catalog::table('users')->where('id', $t->requester_id)->value('email'))
-                    ->notify(new TicketReplied((string) $t->id, (int) $t->number, (string) $t->subject));
+                // in the seller's language (#89)
+                $requester = Catalog::table('users')->where('id', $t->requester_id)->first(['email', 'locale']);
+                Notification::route('mail', (string) $requester?->email)
+                    ->notify((new TicketReplied((string) $t->id, (int) $t->number, (string) $t->subject))->locale((string) ($requester->locale ?? 'ar')));
             }
         });
 
