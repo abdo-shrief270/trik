@@ -244,7 +244,7 @@ export interface DrillRow { repo: number; kind: 'local' | 'offsite'; at: string 
  * The drill rows of an /admin/operations payload. During a deploy this HQ can meet the previous API, which has no
  * `drills`, only the flat `drill` (one drill, no kind): show that one as a row instead of failing on `undefined`.
  */
-export function drillRows(ops: { drills?: DrillRow[] | null; drill?: { repo: number; at: string; seconds: number | null; ok: boolean; due: boolean } | null }): DrillRow[] {
+export function drillRows(ops: { drills?: DrillRow[] | null; drill?: { repo: number; at: string | null; seconds: number | null; ok: boolean; due: boolean } | null }): DrillRow[] {
   if (Array.isArray(ops.drills)) return ops.drills
   const d = ops.drill
   return d ? [{ repo: d.repo, kind: d.repo === 1 ? 'local' : 'offsite', at: d.at, seconds: d.seconds, ok: d.ok, due: d.due }] : []
