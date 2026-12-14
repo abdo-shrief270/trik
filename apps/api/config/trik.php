@@ -61,6 +61,7 @@ return [
         'failed_jobs_search' => [
             'budget_ms' => (int) env('PLATFORM_FAILED_JOBS_SEARCH_BUDGET_MS', 2000),
             'slice_timeout_ms' => (int) env('PLATFORM_FAILED_JOBS_SLICE_TIMEOUT_MS', 1000),
+            'slice_rows' => (int) env('PLATFORM_FAILED_JOBS_SLICE_ROWS', 10000),
         ],
     ],
 

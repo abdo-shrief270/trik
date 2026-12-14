@@ -109,6 +109,27 @@ describe('failed-jobs search (#504)', function (): void {
         expect(array_slice(searchAll($this, 'job=RareSearchJob&per_page=100')[0], 0, 3))->toBe(newestFirst($late));
     });
 
+    it('bounds a slice by rows, not by time: a flood of one class in minutes, and many failures in one second, lose nothing and stall nowhere', function (): void {
+        $now = CarbonImmutable::now('UTC');
+        config(['trik.platform.failed_jobs_search.slice_rows' => 3]);
+        $rare = [searchRow(RARE_JOB, $now->subHours(5)), searchRow(RARE_JOB, $now->subHours(3)->subMinutes(2))];
+        $at = $now->subHours(3);
+        foreach ([$at, $at, $at, $at, $at, $at->subSeconds(1), $at->subSeconds(2), $at->subSeconds(2), $at->subSeconds(2), $at->subSeconds(2)] as $k => $t) {
+            $rare[] = searchRow(RARE_JOB, $t); // five in one second, then four in another: more than a slice's rows each
+            searchRow('Modules\\WhatsApp\\Application\\Jobs\\AdvanceRun', $t->subMillis(1)->subSeconds($k % 2));
+        }
+        for ($k = 0; $k < 40; $k++) { // the flood, between the matches
+            searchRow('Modules\\WhatsApp\\Application\\Jobs\\AdvanceRun', $now->subHours(4)->subSeconds($k));
+        }
+
+        [$ids, $metas] = searchAll($this, 'job=RareSearchJob&per_page=100');
+
+        expect($ids)->toBe(newestFirst($rare))->and($ids)->toHaveCount(12)
+            ->and(array_filter(array_column($metas, 'partial')))->toBe([]);
+        // and in pages of 2, across the ties
+        expect(searchAll($this, 'job=RareSearchJob&per_page=2')[0])->toBe(newestFirst($rare));
+    });
+
     it('searches ?queue= alone over the same 14 days, in slices', function (): void {
         $now = CarbonImmutable::now('UTC');
         $mail = [];
@@ -185,7 +206,7 @@ describe('failed-jobs search (#504)', function (): void {
 
         paAs($this->engineer)->getJson('/v1/admin/failed-jobs?job=RareSearchJob')->assertStatus(503)
             ->assertJsonPath('code', 'failed-jobs-filter-timeout');
-        expect($sizes)->toBe([6 * 3600, 3 * 3600, 5400, 2700, 1350, 900]); // halved down to 15 minutes, then it gives up
+        expect($sizes)->toBe([6 * 3600, 3 * 3600, 5400, 2700, 1350, 900, 900]); // halved down to 15 minutes and 250 rows, then it gives up
     });
 
     it('refuses forged cursors, keeps working with cursors from before the slices', function (): void {

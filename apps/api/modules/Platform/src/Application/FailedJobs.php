@@ -62,6 +62,21 @@ final class FailedJobs
 
     public const int SLICE_MAX_SECONDS = self::JOB_FILTER_DAYS * 86400;
 
+    /**
+     * A slice reads at most this many rows (plus those sharing the boundary second): the cost of a slice is its rows'
+     * payloads (a TOAST fetch each, about 25 µs warm), whatever the time span, and a flood puts millions of rows in
+     * minutes. The time size alone can't bound that (even 15 minutes of a flood is 80,000 rows, 2 s). Halved after a
+     * timeout, down to SLICE_MIN_ROWS. The default of `trik.platform.failed_jobs_search.slice_rows`.
+     */
+    public const int SLICE_ROWS = 10000;
+
+    public const int SLICE_MIN_ROWS = 250;
+
+    public const int SLICE_MAX_ROWS = 40000;
+
+    /** After a full slice the row cap is scaled to what would have taken this long (at most doubled or halved). */
+    private const int TARGET_SLICE_MS = 300;
+
     private const int SLOW_SLICE_MS = 500;
 
     private const int QUICK_SLICE_MS = 100;
@@ -131,6 +146,8 @@ final class FailedJobs
         $need = $perPage + 1;
         $progress = false;
         $partial = false;
+        $rowsHint = $cursor?->toArray()['rows'] ?? null;
+        $cap = is_int($rowsHint) && $rowsHint >= self::SLICE_MIN_ROWS && $rowsHint <= self::SLICE_MAX_ROWS ? $rowsHint : max(1, (int) config('trik.platform.failed_jobs_search.slice_rows', self::SLICE_ROWS));
 
         while ($upper > $floor) {
             $remaining = $budgetMs - intdiv(hrtime(true) - $started, 1_000_000);
@@ -142,15 +159,16 @@ final class FailedJobs
             $lo = $upper->subSeconds($size)->max($floor);
             $t0 = hrtime(true);
             try {
-                $found = $this->slice($job, $queue, $lo, $first ? null : $upper, $first ? $after : null, $need - count($rows), $timeout);
+                [$found, $lo, $full] = $this->slice($job, $queue, $lo, $first ? null : $upper, $first ? $after : null, $need - count($rows), $timeout, $upper, $cap);
             } catch (QueryException $e) {
                 if (($e->errorInfo[0] ?? null) !== '57014') { // query_canceled: the statement timeout
                     throw $e;
                 }
-                if (! $progress && $size <= self::SLICE_MIN_SECONDS && $timeout >= $sliceCapMs) {
+                if (! $progress && $size <= self::SLICE_MIN_SECONDS && $cap <= self::SLICE_MIN_ROWS && $timeout >= $sliceCapMs) {
                     throw Problem::make(503, 'failed-jobs-filter-timeout', 'The filter took too long over this many failed jobs. Narrow it (a queue, more of the class name) or try again later.');
                 }
                 $size = max(self::SLICE_MIN_SECONDS, intdiv($size, 2));
+                $cap = max(self::SLICE_MIN_ROWS, intdiv($cap, 2));
                 if ($progress) {
                     $partial = true;
                     break;
@@ -164,6 +182,9 @@ final class FailedJobs
             if (count($rows) >= $need) {
                 break;
             }
+            if ($full) { // the cap bounded this slice: size the next by what it took
+                $cap = max(self::SLICE_MIN_ROWS, intdiv($cap, 2), min(self::SLICE_MAX_ROWS, $cap * 2, intdiv($cap * self::TARGET_SLICE_MS, max(1, $ms))));
+            }
             $upper = $lo;
             $first = false;
             $size = $ms > self::SLOW_SLICE_MS ? max(self::SLICE_MIN_SECONDS, intdiv($size, 2))
@@ -174,13 +195,13 @@ final class FailedJobs
             $rows = array_slice($rows, 0, $perPage);
             $last = $rows[$perPage - 1];
 
-            return new FailedJobsPage($rows, $perPage, new Cursor(['failed_at' => (string) $last->failed_at, 'id' => (int) $last->id, 'slice' => $size]),
+            return new FailedJobsPage($rows, $perPage, new Cursor(['failed_at' => (string) $last->failed_at, 'id' => (int) $last->id, 'slice' => $size, 'rows' => $cap]),
                 searchedBackTo: CarbonImmutable::parse((string) $last->failed_at, 'UTC'));
         }
         if ($partial) { // out of time: go on from the oldest moment searched (or, with nothing searched, from where this page began)
             [$at, $id] = $progress ? [$upper, 0] : [$after[0] ?? $upper, $after[1] ?? 0];
 
-            return new FailedJobsPage($rows, $perPage, new Cursor(['failed_at' => $at->format('Y-m-d H:i:s'), 'id' => $id, 'slice' => $size]),
+            return new FailedJobsPage($rows, $perPage, new Cursor(['failed_at' => $at->format('Y-m-d H:i:s'), 'id' => $id, 'slice' => $size, 'rows' => $cap]),
                 searchedBackTo: $at, partial: true);
         }
 
@@ -191,17 +212,33 @@ final class FailedJobs
      * One slice, newest first, at most $limit rows: `failed_at` in [$lo, $hi) ($hi null: no upper bound), or before the
      * cursor's (failed_at, id) when $after is given.
      *
+     * With `$job`, the slice's lower bound is raised to the failed_at of the $cap-th newest row of the span (an index-only
+     * read of the failed_at index, about 1 ms for 10,000 entries) so that a slice never reads more than about $cap payloads.
+     * A queue-only search skips that: its `queue = ?` rows are found without reading the payloads.
+     *
      * @param  array{0: CarbonImmutable, 1: int}|null  $after
-     * @return list<stdClass>
+     * @return array{0: list<stdClass>, 1: CarbonImmutable, 2: bool} the rows, the slice's actual lower bound, and whether the row cap bounded it
      */
-    private function slice(?string $job, ?string $queue, CarbonImmutable $lo, ?CarbonImmutable $hi, ?array $after, int $limit, int $timeoutMs): array
+    private function slice(?string $job, ?string $queue, CarbonImmutable $lo, ?CarbonImmutable $hi, ?array $after, int $limit, int $timeoutMs, CarbonImmutable $upper, int $cap): array
     {
-        return Catalog::transaction(function (Connection $db) use ($job, $queue, $lo, $hi, $after, $limit, $timeoutMs): array {
+        return Catalog::transaction(function (Connection $db) use ($job, $queue, $lo, $hi, $after, $limit, $timeoutMs, $upper, $cap): array {
             $db->statement('set local statement_timeout = '.max(1, $timeoutMs));
             if ($this->beforeSlice !== null) {
                 ($this->beforeSlice)($db, $lo);
             }
             $at = fn (CarbonImmutable $t): string => $t->format('Y-m-d H:i:s');
+            $full = false;
+            if ($job !== null) {
+                $edge = Catalog::table('failed_jobs')->where('failed_at', '>=', $at($lo))->where('failed_at', '<=', $at($upper))
+                    ->orderByDesc('failed_at')->offset($cap - 1)->limit(1)->value('failed_at');
+                if ($edge !== null) {
+                    $full = true;
+                    $lo = $lo->max(CarbonImmutable::parse((string) $edge, 'UTC'));
+                    if ($hi !== null && $lo >= $hi) { // more than $cap rows in one second: that second's rows, no empty slice
+                        $lo = $hi->subSecond();
+                    }
+                }
+            }
             $rows = Catalog::table('failed_jobs')->select(...self::COLUMNS)
                 ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
                 ->where('failed_at', '>=', $at($lo))
@@ -214,8 +251,7 @@ final class FailedJobs
                 ->orderByDesc('failed_at')->orderByDesc('id')->limit($limit)->get();
             $db->statement('set local statement_timeout to default');
 
-            /** @var list<stdClass> */
-            return array_values($rows->all());
+            return [array_values($rows->all()), $lo, $full];
         });
     }
 
