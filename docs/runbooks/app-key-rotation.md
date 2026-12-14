@@ -121,7 +121,8 @@ Commands with `ansible-playbook` run on your machine, in `infra/ansible`. The ot
    docker compose run --rm -T migrate php artisan trik:keys:reencrypt --shard=<id>     # each shard id (1, 2, …)
    ```
    It works in batches (`--batch`) and can be stopped and run again: it skips rows already on the new key.
-   Each run must exit with code 0.
+   Each run must exit with code 0. If it stops with `Allowed memory size … exhausted` (privacy-request exports can be
+   large), run it again with a smaller batch, e.g. `--batch=20`: finished batches stay done.
 9. **Verify.** Run the dry run again. It must report **0 rows to rewrite** and 0 undecryptable. A second real run must
    change 0 rows. Compare with the numbers from step 7.
 10. **Escrow.** Mark the new key "current since <date>" and the old one "retired <date>, needed by backups until
