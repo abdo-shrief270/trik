@@ -482,11 +482,6 @@ for method, path, body, extra in [
         check(f"IDOR {method} {path.replace(CAMPAIGN, '{A-campaign}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 r = call("GET", f"/v1/campaigns/{CAMPAIGN}", B["token"], A["ws"])
 check("a non-member cannot read a workspace's campaign", r.status_code == 403, r.status_code)
-D = signup("dana")
-sql(f"insert into workspace_features (workspace_id, feature, enabled, reason) values ('{D['ws']}', 'campaigns', false, 'probe')")
-for method, path in [("GET", "/v1/campaigns"), ("POST", "/v1/campaigns"), ("GET", f"/v1/campaigns/{CAMPAIGN}"), ("POST", f"/v1/campaigns/{CAMPAIGN}/cancel")]:
-    r = call(method, path, D["token"], D["ws"], {} if method == "POST" else None)
-    check(f"campaigns are 404 where the feature is off: {method} {path.replace(CAMPAIGN, '{id}')}", r.status_code == 404, r.status_code)
 r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
 check("an owner cancels a draft campaign", r.status_code == 200 and r.json()["data"]["status"] == "cancelled", f"{r.status_code} {r.text[:120]}")
 r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
@@ -888,6 +883,14 @@ if args.redis:
     check("account actions and limit changes need a fresh step-up code", removed == 1 and set(statuses.values()) == {401}, (removed, statuses))
 else:
     print("SKIP the step-up probes (no --redis)")
+
+# campaigns behind their flag: a fresh workspace with the feature turned off (at the end: a sign-up counts against the
+# per-IP auth limit, which the two-step sign-in probes above need)
+D = signup("dana")
+sql(f"insert into workspace_features (workspace_id, feature, enabled, reason) values ('{D['ws']}', 'campaigns', false, 'probe')")
+for method, path in [("GET", "/v1/campaigns"), ("POST", "/v1/campaigns"), ("GET", f"/v1/campaigns/{CAMPAIGN}"), ("POST", f"/v1/campaigns/{CAMPAIGN}/cancel")]:
+    r = call(method, path, D["token"], D["ws"], {} if method == "POST" else None)
+    check(f"campaigns are 404 where the feature is off: {method} {path.replace(CAMPAIGN, '{id}')}", r.status_code == 404, r.status_code)
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
