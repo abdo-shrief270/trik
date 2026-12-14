@@ -114,6 +114,9 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'address_fixed':
     case 'address_flagged':
     case 'address_unflagged':
+    case 'address_requested':
+    case 'address_reply':
+    case 'address_captured':
     case 'note_changed':
     case 'owner_changed':
     case 'confirmation_sent':
@@ -134,4 +137,21 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     default:
       return { key: 'board.event.other', params: {} }
   }
+}
+
+/** Why an order needs a call, as the board's Step column says it (`board.callReason.<reason>`); unknown reasons read "Needs a call". */
+export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply'] as const
+export const isCallReason = (v: unknown): v is (typeof CALL_REASONS)[number] => typeof v === 'string' && (CALL_REASONS as readonly string[]).includes(v)
+
+/** A confirmation run's statuses and outcomes the UI has names for (`board.run.statusName`, `board.run.outcomeName`). */
+export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'failed', 'skipped'] as const
+export const RUN_OUTCOMES = ['confirmed', 'cancelled', 'change_requested', 'no_reply', 'settled_elsewhere', 'address-needs-fix', 'address_requested', 'address_unclear', 'address_no_reply', 'no_number', 'send_failed'] as const
+
+/** Optimistic move: the list without an order that just left the stage, and the stage counts after it (never below 0). */
+export function withoutOrder<T extends { id: string }>(rows: readonly T[], counts: Partial<Record<Stage, number>>, id: string, from: Stage, to: Stage | null): { rows: T[]; counts: Partial<Record<Stage, number>>; index: number } {
+  const index = rows.findIndex((o) => o.id === id)
+  if (index === -1) return { rows: [...rows], counts: { ...counts }, index }
+  const next = { ...counts, [from]: Math.max(0, (counts[from] ?? 0) - 1) }
+  if (to && to !== from) next[to] = (counts[to] ?? 0) + 1
+  return { rows: rows.filter((o) => o.id !== id), counts: next, index }
 }

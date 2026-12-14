@@ -7,7 +7,6 @@ const router = useRouter()
 const route = useRoute()
 const toast = useToast()
 const { can } = usePermissions()
-const governorates = useGovernorates()
 useHead({ title: () => `${t('create.title')} · ${t('brand.name')}` })
 
 const phone = ref(typeof route.query.phone === 'string' ? route.query.phone : '')
@@ -33,7 +32,8 @@ watch([phone, name, items, shipping, discount, method, note, address], () => {
 }, { deep: true })
 
 const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value))
-const money = (amount: number) => formatMoney({ amount, currency: 'EGP' }, locale.value)
+const { currency } = useWorkspaceSettings()
+const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 
 function addItem() {
@@ -103,7 +103,7 @@ async function submit() {
               <UiInput v-model="item.title" dir="auto" required :label="t('orders.item')" :error="err(`item.${i}.title`)" />
               <UiInput v-model="item.variant" dir="auto" :label="t('create.variant')" />
               <UiInput v-model="item.quantity" dir="ltr" required :label="t('orders.qty')" :error="err(`item.${i}.quantity`)" />
-              <UiInput v-model="item.price" dir="ltr" required :label="t('create.unitPrice')" :error="err(`item.${i}.price`)" />
+              <UiInput v-model="item.price" dir="ltr" required :label="t('create.unitPrice', { currency })" :error="err(`item.${i}.price`)" />
               <UiButton v-if="items.length > 1" variant="ghost" size="sm" class="sm:mt-7 sm:px-0" :aria-label="t('create.removeItem', { n: i + 1 })" @click="removeItem(i)"><UiIcon name="x" :size="16" /></UiButton>
             </li>
           </ul>
@@ -113,17 +113,7 @@ async function submit() {
         <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
           <h2 class="text-lg font-bold">{{ t('order.address') }} <span class="text-sm font-normal text-muted">{{ t('create.optional') }}</span></h2>
           <div class="mt-4 space-y-3">
-            <UiSelect v-model="address.governorate" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" />
-            <div class="grid grid-cols-2 gap-3">
-              <UiInput v-model="address.area" dir="auto" :label="t('orders.area')" />
-              <UiInput v-model="address.street" dir="auto" :label="t('orders.street')" />
-            </div>
-            <div class="grid grid-cols-3 gap-3">
-              <UiInput v-model="address.building" dir="auto" :label="t('order.building')" />
-              <UiInput v-model="address.floor" dir="auto" :label="t('order.floor')" />
-              <UiInput v-model="address.apartment" dir="auto" :label="t('orders.apartment')" />
-            </div>
-            <UiInput v-model="address.landmark" dir="auto" :label="t('orders.landmark')" />
+            <AddressFields v-model="address" />
             <p v-if="tried && !addressLooksComplete(address)" class="text-sm text-warning">{{ t('create.addressLater') }}</p>
           </div>
         </section>

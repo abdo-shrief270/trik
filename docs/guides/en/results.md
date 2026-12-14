@@ -15,6 +15,8 @@ the question that matters: are fewer orders refused at the door?
 Owners and admins see **Results** (custom roles need the reports permission). **Home** also shows a short card,
 **Your results with Trik**, with **See the results**.
 
+<a id="measured"></a>
+
 ## How results are measured
 
 - **Go-live**: the day Trik started confirming for you. By default it is **your first WhatsApp confirmation**. You can

@@ -84,7 +84,7 @@ function clearFilters() {
 const columns = computed<TableColumn[]>(() => [
   { id: 'order', label: t('board.col.order'), primary: true },
   { id: 'customer', label: t('board.col.customer') },
-  { id: 'items', label: t('orders.items'), class: 'md:max-w-52' },
+  { id: 'items', label: t('orders.items'), class: 'unstacked:max-w-52' },
   { id: 'amount', label: t('board.col.amount'), numeric: true },
   { id: 'status', label: t('orders.statusCol') },
   { id: 'placed', label: t('orders.placed'), class: 'whitespace-nowrap' },
@@ -97,6 +97,7 @@ const summary = (o: Order) => itemsSummary(o.items)
     <AppFilterPanel v-model="status" v-model:open="filtersOpen" heading-tag="h1" from="2xl" :title="t('nav.orders')" :groups="groups" :count="filterCount" @clear="clearFilters">
       <div class="mx-2 mt-6 border-t border-line pt-5">
         <UiCheckbox v-model="needsFix" :label="t('orders.needsFix')" :description="t('orders.needsFixHint')" />
+        <p class="mt-2 ps-8"><UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" /></p>
       </div>
     </AppFilterPanel>
 
@@ -110,11 +111,11 @@ const summary = (o: Order) => itemsSummary(o.items)
       </AppListHeader>
 
       <UiTable
-        class="md:flex md:min-h-0 md:flex-col"
         :caption="status === 'all' ? t('orders.all') : t(`order.status.${status}`)"
         :columns="columns"
         :rows="rows"
         stack
+        :stack-below="840"
         sticky
         :loading="loading && !rows.length"
         :error="!!error"
@@ -127,7 +128,7 @@ const summary = (o: Order) => itemsSummary(o.items)
       >
         <template #cell-order="{ row: o }">
           <bdi dir="ltr">#{{ orderNo(o.number) }}</bdi>
-          <span class="text-caption font-normal text-muted max-md:ms-2 md:block">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span>
+          <span class="text-caption font-normal text-muted stacked:ms-2 unstacked:block">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span>
         </template>
         <template #cell-customer="{ row: o }">
           <span class="block font-medium"><bdi>{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
@@ -139,9 +140,9 @@ const summary = (o: Order) => itemsSummary(o.items)
         </template>
         <template #cell-amount="{ row: o }"><bdi class="font-medium">{{ formatMoney(o.total, locale) }}</bdi></template>
         <template #cell-status="{ row: o }">
-          <span class="inline-flex flex-wrap items-center gap-1.5 max-md:justify-end">
+          <span class="inline-flex flex-wrap items-center gap-1.5 stacked:justify-end">
             <UiBadge :tone="orderTone(o.status)"><BrandMark v-if="o.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${o.status}`) }}</UiBadge>
-            <UiBadge v-if="o.address?.needs_fix" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.fixAddress') }}</UiBadge>
+            <UiBadge v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.needsFix') }}</UiBadge>
           </span>
         </template>
         <template #cell-placed="{ row: o }"><span class="text-muted">{{ placed(o.placed_at) }}</span></template>
@@ -163,7 +164,9 @@ const summary = (o: Order) => itemsSummary(o.items)
             :learn-more-href="helpUrl('orders', locale)"
             :learn-more-label="t('orders.empty.guide')"
           >
-            <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('orders.empty.connect') }}</UiButton>
+            <SetupHint :needs="['store']">
+              <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('orders.empty.connect') }}</UiButton>
+            </SetupHint>
             <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
           </UiEmptyState>
         </template>

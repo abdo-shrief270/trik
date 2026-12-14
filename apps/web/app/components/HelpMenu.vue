@@ -18,6 +18,7 @@ const items = computed(() => [
 ])
 // Support remembers where the user came from (the ticket carries the page they were on).
 const support = computed(() => ({ path: '/support', query: route.path.startsWith('/support') ? {} : { from: route.path } }))
+const shortcuts = useShortcutsSheet()
 const row = 'flex w-full items-center gap-3 rounded-control px-3 py-2 text-start hover:bg-paper focus:bg-paper'
 </script>
 
@@ -56,6 +57,10 @@ const row = 'flex w-full items-center gap-3 rounded-control px-3 py-2 text-start
         <UiIcon :name="item.icon" :size="18" class="text-muted" /><span class="flex-1">{{ item.label }}</span>
         <UiIcon name="externalLink" :size="14" class="text-muted" /><span class="sr-only">{{ t('ui.newTab') }}</span>
       </a>
+      <button type="button" role="menuitem" :class="row" class="min-h-11 focus:outline-none" @click="close(); shortcuts = true">
+        <UiIcon name="rules" :size="18" class="text-muted" /><span class="flex-1">{{ t('shortcuts.title') }}</span>
+        <kbd class="rounded-md border border-line-strong bg-paper px-1.5 text-sm font-semibold text-muted" aria-hidden="true">?</kbd>
+      </button>
       <NuxtLink :to="support" role="menuitem" :class="row" class="min-h-11 focus:outline-none" @click="close(false)">
         <UiIcon name="mail" :size="18" class="text-muted" />{{ t('support.contact') }}
       </NuxtLink>

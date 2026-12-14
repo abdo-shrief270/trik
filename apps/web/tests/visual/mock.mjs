@@ -158,6 +158,24 @@ function polish(pathname, body, state) {
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
     body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text } }))
   }
+  if (/^\/(orders|addresses|inbox)/.test(pathname)) {
+    // An address check that agrees with itself: the score, the line (60), "needs fixing" and the order's next step.
+    let n = 0
+    walk(body, (o, k, v) => {
+      if (k !== 'check' || !v || typeof v !== 'object' || !('low_below' in v)) return
+      const confidence = pick([42, 88, 71, 35, 93, 64, 51], n++)
+      Object.assign(v, { confidence, low: confidence < 60, low_below: 60, reasons: [
+        { code: 'governorate_matched', points: 25, ar: 'المحافظة معروفة', en: 'Governorate recognised' },
+        { code: 'street_present', points: 20, ar: 'فيه اسم شارع', en: 'Street name found' },
+        { code: 'area_unknown', points: -15, ar: 'المنطقة مش معروفة', en: 'Area not recognised' },
+      ] })
+      if ('confidence' in o) o.confidence = confidence
+      if ('needs_fix' in o) o.needs_fix = confidence < 60
+    })
+    walk(body, (o, k, v) => {
+      if (k === 'address' && v && 'next_action' in o) o.next_action = v.needs_fix ? 'fix_address' : 'confirm'
+    })
+  }
   if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
     body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
   }

@@ -38,14 +38,18 @@ export interface TableColumn {
  *   Headers: `#head-<column id>` (e.g. to add a UiHelp).
  * - `stack`: below `md` every row becomes a card (the `primary` column is its title, the others "label: value"
  *   lines), so nothing scrolls sideways on a phone. Without it the table scrolls inside its card.
+ *   `:stack-below="900"` stacks by the table's own width instead (in px): use it where the space beside a rail or a
+ *   filter column, not the window, decides whether the columns fit. In cell slots and column classes, style the two
+ *   layouts with the `stacked:` and `unstacked:` variants (they follow either rule); the root has `data-stacked`.
  * - `selectable` + `v-model:selected` (row keys): a checkbox column with "select all" (dash when partly selected).
  *   `row-label` names each row for screen readers.
  * - `row-to`: the row opens a page. The `primary` cell holds the real link (keyboard, screen readers, middle-click);
  *   a click elsewhere in the row follows it too. Buttons, links and checkboxes inside the row keep working.
  * - States: `loading` with no rows shows skeleton rows; `error` shows the `#error` slot; no rows shows `#empty`.
  * - Footer: with `loaded` it shows the count and, with `has-more`, "Load more" (UiPagination). `#footer` replaces it.
- * - `sticky`: the header stays put while the body scrolls inside the table (give `max-height`, or let the parent
- *   bound the height).
+ * - `sticky`: the header stays put while the body scrolls inside the table (give `max-height`, or put the table in
+ *   a flex column of fixed height: it fills what is left). Stacked cards scroll with the page instead.
+ * - Each row carries `data-row-key` (its key), for a page that moves focus between rows (keyboard shortcuts).
  */
 const props = withDefaults(
   defineProps<{
@@ -56,6 +60,8 @@ const props = withDefaults(
     rowKey?: (keyof Row & string) | ((row: Row) => string)
     density?: 'comfortable' | 'compact'
     stack?: boolean
+    /** With `stack`: stack when the table itself is narrower than this many px (default: when the window is below `md`). */
+    stackBelow?: number
     sticky?: boolean
     maxHeight?: string
     loading?: boolean
@@ -71,7 +77,7 @@ const props = withDefaults(
     loadingMore?: boolean
   }>(),
   {
-    rowKey: undefined, density: 'comfortable', stack: false, sticky: false, maxHeight: undefined, loading: false, skeletonRows: 5, error: false,
+    rowKey: undefined, density: 'comfortable', stack: false, stackBelow: undefined, sticky: false, maxHeight: undefined, loading: false, skeletonRows: 5, error: false,
     selectable: false, rowLabel: undefined, rowTo: undefined, clickable: false, loaded: undefined, total: undefined, hasMore: false, loadingMore: false,
   },
 )
@@ -111,25 +117,56 @@ function onRowClick(e: MouseEvent, row: Row) {
   if (to) navigateTo(to)
 }
 
+// Stack mode: are the rows cards right now? By the window (below `md`), or with `stackBelow` by the table's own width.
+// The app renders in the browser only, and the width is measured before the first paint, so there is no flash.
+const root = ref<HTMLElement | null>(null)
+const wide = import.meta.client && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 48rem)') : null
+const narrowWindow = ref(wide ? !wide.matches : false)
+const width = ref<number | null>(null)
+let observer: ResizeObserver | undefined
+const onWindow = (e: MediaQueryListEvent) => (narrowWindow.value = !e.matches)
+onMounted(() => {
+  wide?.addEventListener('change', onWindow)
+  if (!props.stack || props.stackBelow === undefined || !root.value || typeof ResizeObserver !== 'function') return
+  width.value = root.value.getBoundingClientRect().width
+  observer = new ResizeObserver((entries) => (width.value = entries[0]?.contentRect.width ?? width.value))
+  observer.observe(root.value)
+})
+onBeforeUnmount(() => {
+  wide?.removeEventListener('change', onWindow)
+  observer?.disconnect()
+})
+const stacked = computed(() => props.stack && isStacked(props.stackBelow, width.value, narrowWindow.value))
+
 const pad = computed(() => (props.density === 'compact' ? 'px-3 py-2' : 'px-3 py-3'))
 const align = (c: TableColumn) => ({ start: 'text-start', end: 'text-end', center: 'text-center' })[c.align ?? (c.numeric ? 'end' : 'start')]
-// stack mode: the table's boxes become blocks below md (roles keep the table semantics for screen readers)
-const S = computed(() => ({
-  block: props.stack ? 'max-md:block' : '',
-  head: props.stack ? 'max-md:sr-only' : '',
-  row: props.stack ? 'max-md:mb-3 max-md:block max-md:rounded-card max-md:border max-md:border-line max-md:bg-surface max-md:p-4 max-md:last:mb-0' : '',
-  cell: props.stack ? 'max-md:flex max-md:items-start max-md:justify-between max-md:gap-4 max-md:px-0 max-md:py-1.5 max-md:text-start max-md:before:shrink-0 max-md:before:text-caption max-md:before:text-muted max-md:before:content-[attr(data-label)]' : '',
-  primary: props.stack ? 'max-md:block max-md:px-0 max-md:pt-0 max-md:pb-2 max-md:text-start max-md:font-semibold' : '',
-  select: props.stack ? 'max-md:float-end max-md:block max-md:w-auto max-md:p-0' : '',
-}))
+const edge = (n: number) => [n === 0 && !props.selectable ? 'ps-5' : '', n === props.columns.length - 1 ? 'pe-5' : '']
+// Stacked, the table's boxes become blocks (roles keep the table semantics for screen readers). The two layouts
+// never share a cell's spacing classes: one set or the other, so no rule has to win over another.
+const CARD = 'mb-3 block rounded-card border p-4 last:mb-0'
+const LINE = 'flex items-start justify-between gap-4 py-1.5 text-start before:shrink-0 before:text-caption before:text-muted before:content-[attr(data-label)]'
+const TITLE = 'block pb-2 text-start font-semibold'
+const rowClass = (chosen: boolean) =>
+  stacked.value
+    ? [CARD, chosen ? 'border-indigo bg-indigo-soft' : 'border-line bg-surface']
+    : ['border-b border-line last:border-0', interactive.value ? 'cursor-pointer hover:bg-paper focus-within:bg-paper' : '', chosen ? 'bg-indigo-soft/50' : '']
+const cellClass = (c: TableColumn, n: number) =>
+  stacked.value
+    ? [c.numeric ? 'tabular-nums' : '', c.class, c.stackHidden ? 'hidden' : '', c.primary ? TITLE : LINE]
+    : ['align-middle', pad.value, align(c), c.numeric ? 'tabular-nums' : '', ...edge(n), c.class]
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-card border border-line bg-surface" :class="stack && showTable ? 'max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-transparent' : ''">
-    <div v-if="showTable" class="overflow-x-auto" :class="[sticky ? 'overflow-y-auto' : '', stack ? 'max-md:overflow-visible' : '']" :style="sticky ? { maxHeight: maxHeight ?? '100%' } : undefined">
-      <table role="table" class="w-full border-collapse text-body" :class="S.block" :aria-busy="loading || undefined">
+  <div
+    ref="root"
+    :data-stacked="stacked || undefined"
+    :data-unstacked="!stacked || undefined"
+    :class="[stacked && showTable ? '' : 'overflow-hidden rounded-card border border-line bg-surface', sticky && !stacked ? 'flex min-h-0 flex-col' : '']"
+  >
+    <div v-if="showTable" :class="stacked ? '' : ['overflow-x-auto', sticky ? 'min-h-0 overflow-y-auto' : '']" :style="sticky && !stacked ? { maxHeight: maxHeight ?? '100%' } : undefined">
+      <table role="table" class="w-full border-collapse text-body" :class="stacked ? 'block' : ''" :aria-busy="loading || undefined">
         <caption class="sr-only">{{ caption }}</caption>
-        <thead role="rowgroup" :class="S.head">
+        <thead role="rowgroup" :class="stacked ? 'sr-only' : ''">
           <tr role="row">
             <th v-if="selectable" role="columnheader" scope="col" class="w-12 border-b border-line bg-surface py-2.5 ps-5 pe-1 text-start" :class="sticky ? 'sticky top-0 z-sticky' : ''">
               <UiCheckbox
@@ -149,15 +186,15 @@ const S = computed(() => ({
               class="border-b border-line bg-surface py-2.5 text-caption font-semibold whitespace-nowrap text-muted"
               :class="[align(c), n === 0 && !selectable ? 'ps-5 pe-3' : n === columns.length - 1 ? 'ps-3 pe-5' : 'px-3', sticky ? 'sticky top-0 z-sticky' : '']"
             >
-              <span :class="{ 'sr-only': c.hideLabel }"><slot :name="`head-${c.id}`" :column="c">{{ c.label }}</slot></span>
+              <span :class="c.hideLabel ? 'sr-only' : 'inline-flex items-center gap-1'"><slot :name="`head-${c.id}`" :column="c">{{ c.label }}</slot></span>
             </th>
           </tr>
         </thead>
-        <tbody role="rowgroup" :class="S.block">
+        <tbody role="rowgroup" :class="stacked ? 'block' : ''">
           <template v-if="showSkeleton">
-            <tr v-for="r in skeletonRows" :key="r" role="row" class="border-b border-line last:border-0" :class="S.row">
-              <td v-if="selectable" role="cell" class="py-3 ps-5 pe-1" :class="S.select"><UiSkeleton class="size-5" /></td>
-              <td v-for="(c, n) in columns" :key="c.id" role="cell" :class="[pad, n === 0 && !selectable ? 'ps-5' : '', n === columns.length - 1 ? 'pe-5' : '', c.stackHidden && stack ? 'max-md:hidden' : '', c.primary ? S.primary : stack ? 'max-md:block max-md:px-0 max-md:py-1.5' : '']">
+            <tr v-for="r in skeletonRows" :key="r" role="row" :class="stacked ? [CARD, 'border-line bg-surface'] : 'border-b border-line last:border-0'">
+              <td v-if="selectable" role="cell" :class="stacked ? 'float-end block' : 'py-3 ps-5 pe-1'"><UiSkeleton class="size-5" /></td>
+              <td v-for="(c, n) in columns" :key="c.id" role="cell" :class="stacked ? [c.stackHidden ? 'hidden' : 'block', c.primary ? 'pb-2' : 'py-1.5'] : [pad, ...edge(n)]">
                 <UiSkeleton class="h-4" :class="c.primary ? 'w-40 max-w-full' : n % 2 ? 'w-24' : 'w-16'" />
               </td>
             </tr>
@@ -166,25 +203,19 @@ const S = computed(() => ({
             v-for="(row, i) in showSkeleton ? [] : rows"
             :key="keyOf(row, i)"
             role="row"
-            class="border-b border-line transition-colors duration-fast last:border-0"
-            :class="[S.row, interactive ? 'cursor-pointer hover:bg-paper' : '', selected.includes(keyOf(row, i)) ? 'bg-indigo-soft/50' : '']"
+            class="transition-colors duration-fast"
+            :class="rowClass(selected.includes(keyOf(row, i)))"
+            :data-row-key="keyOf(row, i)"
             @click="onRowClick($event, row)"
           >
-            <td v-if="selectable" role="cell" class="w-12 py-3 ps-5 pe-1 align-middle" :class="S.select">
+            <td v-if="selectable" role="cell" :class="stacked ? 'float-end block' : 'w-12 py-3 ps-5 pe-1 align-middle'">
               <UiCheckbox :model-value="selected.includes(keyOf(row, i))" :label="labelOf(row, i)" hide-label @update:model-value="selected = toggleOne(selected, keyOf(row, i))" />
             </td>
-            <td
-              v-for="(c, n) in columns"
-              :key="c.id"
-              role="cell"
-              class="align-middle"
-              :class="[pad, align(c), c.numeric ? 'tabular-nums' : '', n === 0 && !selectable ? 'ps-5' : '', n === columns.length - 1 ? 'pe-5' : '', c.class, c.stackHidden && stack ? 'max-md:hidden' : '', c.primary ? S.primary : S.cell]"
-              :data-label="c.primary || c.hideLabel ? undefined : c.label"
-            >
-              <NuxtLink v-if="c.primary && rowTo?.(row)" :to="rowTo(row)!" class="relative rounded-sm font-semibold text-indigo hit-44 hover:underline" :class="stack ? 'max-md:inline-flex max-md:min-h-11 max-md:items-center' : ''">
+            <td v-for="(c, n) in columns" :key="c.id" role="cell" :class="cellClass(c, n)" :data-label="c.primary || c.hideLabel ? undefined : c.label">
+              <NuxtLink v-if="c.primary && rowTo?.(row)" :to="rowTo(row)!" class="relative rounded-sm font-semibold text-indigo hit-44 hover:underline" :class="stacked ? 'inline-flex min-h-11 items-center' : ''">
                 <slot :name="`cell-${c.id}`" :row="row" :value="valueOf(row, c)" :index="i">{{ text(valueOf(row, c)) }}</slot>
               </NuxtLink>
-              <span v-else :class="stack && !c.primary ? 'contents max-md:block max-md:min-w-0 max-md:text-end' : 'contents'">
+              <span v-else :class="stacked && !c.primary ? 'block min-w-0 text-end' : 'contents'">
                 <slot :name="`cell-${c.id}`" :row="row" :value="valueOf(row, c)" :index="i">{{ text(valueOf(row, c)) }}</slot>
               </span>
             </td>
@@ -194,11 +225,7 @@ const S = computed(() => ({
     </div>
     <slot v-else-if="error" name="error" />
     <slot v-else name="empty" />
-    <div
-      v-if="showTable && !showSkeleton && ($slots.footer || loaded !== undefined || hasMore)"
-      class="border-t border-line px-5 py-3"
-      :class="stack ? 'max-md:border-0 max-md:px-0' : ''"
-    >
+    <div v-if="showTable && !showSkeleton && ($slots.footer || loaded !== undefined || hasMore)" :class="stacked ? 'py-3' : 'border-t border-line px-5 py-3'">
       <slot name="footer">
         <UiPagination :loaded="loaded ?? rows.length" :total="total" :has-more="hasMore" :loading="loadingMore" @load-more="emit('load-more')" />
       </slot>

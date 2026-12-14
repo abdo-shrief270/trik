@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Message, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
-import { isInboxFilter, type InboxFilter } from '../../utils/inbox'
+import { isInboxFilter, leaveByGoingBack, matchesConversation, type InboxFilter } from '../../utils/inbox'
 import type { TemplatePayload } from '../../utils/templates'
 
 // The shared inbox: filters · conversations · chat · customer and orders. State lives in the URL (?f=, ?c=).
@@ -21,6 +21,10 @@ const unreadOnly = ref(false)
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 
 const list = useConversationList(filter, unreadOnly)
+// Find in the list: narrows the conversations already loaded (the API has no search yet), by name, phone or last message.
+const search = ref('')
+const shown = computed(() => list.items.value.filter((c) => matchesConversation(c, search.value)))
+watch(filter, () => (search.value = ''))
 const chat = useConversation(selected)
 
 // Team names for assignment and "sent by" (needs workspace.members.view; agents fall back to "teammate").
@@ -128,9 +132,16 @@ async function orderAction(order: Order, action: 'confirm' | 'cancel') {
   }
 }
 
+// Leaving a view that was opened from the one before it (list → chat → customer) steps back in history, so the
+// browser's Back button is not left with a second copy of the same view; a view opened from a link is replaced.
+function leave(query: Record<string, string | undefined>) {
+  const to = { query: { ...route.query, ...query } }
+  if (leaveByGoingBack(window.history.state?.back, router.resolve(to).fullPath)) router.back()
+  else void router.replace(to)
+}
 // Keyboard: Esc closes the chat on narrow screens (the list comes back).
 function close() {
-  router.replace({ query: { ...route.query, c: undefined, p: undefined } })
+  leave({ c: undefined, p: undefined })
 }
 
 // Narrow screens show one thing at a time: the list, then the chat (?c=), then the customer and their orders
@@ -142,10 +153,50 @@ function openCustomer() {
   router.push({ query: { ...route.query, p: 'customer' } })
 }
 function closeCustomer() {
-  router.replace({ query: { ...route.query, p: undefined } })
+  leave({ p: undefined })
 }
-const chatView = ref<{ toBottom: () => void } | null>(null)
 watch(view, (v, was) => v === 'chat' && was === 'customer' && nextTick(() => chatView.value?.toBottom()))
+
+// Where one view replaces another (phones; the customer panel below `2xl`), the keyboard and screen readers follow:
+// focus goes to the new view's back button, or back in the list to the conversation that was open.
+const root = ref<HTMLElement | null>(null)
+const xxl = useBreakpoint('2xl')
+const lastOpen = ref<string | null>(null)
+watch(selected, (_, was) => (lastOpen.value = was ?? lastOpen.value))
+function focusView(v: 'list' | 'chat' | 'customer') {
+  const el = v === 'list'
+    ? (lastOpen.value && root.value?.querySelector<HTMLElement>(`[data-conversation="${CSS.escape(lastOpen.value)}"]`)) || root.value?.querySelector<HTMLElement>('[data-view-focus="list"]')
+    : root.value?.querySelector<HTMLElement>(`[data-view-focus="${v}"]`)
+  el?.focus()
+}
+const replaces = (v: string, was: string) => (!md.value && v !== was) || (!xxl.value && (v === 'customer' || was === 'customer'))
+watch(view, (v, was) => replaces(v, was) && nextTick(() => focusView(v)))
+// The chat arrives after its outline: the outline's back button had focus and is gone.
+watch(() => chat.conversation.value?.id, (id) => id && !md.value && nextTick(() => (document.activeElement === document.body || !document.activeElement) && focusView(view.value)))
+
+// Keyboard: J / K move through the conversations (Enter opens the focused one), R goes to the reply box, / to the
+// search box. Listed in the shortcuts sheet (`?`).
+const chatView = ref<{ toBottom: () => void; focusComposer: () => void } | null>(null)
+function moveConversation(delta: 1 | -1) {
+  const links = [...(root.value?.querySelectorAll<HTMLElement>('[data-conversation]') ?? [])]
+  const active = document.activeElement as HTMLElement | null
+  let at = links.findIndex((l) => l === active)
+  if (at === -1) at = links.findIndex((l) => l.dataset.conversation === selected.value)
+  const to = links[moveIndex(at, links.length, delta)]
+  if (!to) return false
+  to.focus()
+  to.scrollIntoView({ block: 'nearest' })
+}
+useShortcuts({
+  j: () => moveConversation(1),
+  k: () => moveConversation(-1),
+  r: () => (chatView.value && view.value !== 'customer' ? chatView.value.focusComposer() : false),
+  '/': () => {
+    const box = root.value?.querySelector<HTMLElement>('[data-inbox-search] input')
+    if (!box || !box.offsetParent) return false
+    box.focus()
+  },
+})
 
 // One h1 per view: the list's title, or on a phone whatever fills the screen.
 const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2'))
@@ -154,7 +205,7 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1">
+  <div ref="root" class="flex min-h-0 flex-1">
     <!-- Conversations -->
     <section
       class="flex w-full shrink-0 flex-col border-e border-line bg-surface md:w-[340px]"
@@ -163,11 +214,12 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
     >
       <header class="border-b border-line px-4 py-3">
         <div class="flex min-h-10 items-center justify-between gap-2">
-          <component :is="listTag" class="font-display text-h2 font-bold tracking-[-0.02em]">{{ t('nav.inbox') }}</component>
+          <component :is="listTag" tabindex="-1" data-view-focus="list" class="font-display text-h2 font-bold tracking-[-0.02em] outline-none">{{ t('nav.inbox') }}</component>
           <UiFilterChips v-model="unreadChip" multiple :label="t('inbox.unreadOnlyLong')" :chips="[{ id: 'unread', label: t('inbox.unreadOnly') }]" />
         </div>
         <!-- From `md` the list is a 340 px column: the queues wrap so "Closed" is never scrolled out of sight -->
         <UiFilterChips v-model="filterChip" class="mt-2" :wrap="md" :label="t('inbox.queue')" :chips="groups[0]!.items" />
+        <UiSearchField v-if="list.items.value.length > 5 || search" v-model="search" data-inbox-search class="mt-3" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" />
       </header>
 
       <div class="flex-1 overflow-y-auto">
@@ -192,12 +244,15 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
             :learn-more-href="helpUrl('inbox', locale)"
             :learn-more-label="t('inbox.empty.open.guide')"
           >
-            <UiButton v-if="can('whatsapp.numbers.manage')" to="/settings/whatsapp" size="sm">{{ t('inbox.empty.open.connect') }}</UiButton>
+            <SetupHint :needs="['whatsapp']" />
           </UiEmptyState>
           <UiEmptyState v-else :variant="filter === 'closed' ? 'default' : 'done'" :title="t(`inbox.empty.${filter}.title`)" :body="t(`inbox.empty.${filter}.body`)" />
         </template>
+        <UiEmptyState v-else-if="!shown.length" compact variant="filtered" :title="t('inbox.search.none')" :body="t(list.hasMore.value ? 'inbox.search.noneMore' : 'inbox.search.noneAll')">
+          <UiButton variant="secondary" size="sm" @click="search = ''">{{ t('inbox.search.clear') }}</UiButton>
+        </UiEmptyState>
         <ul v-else>
-          <li v-for="c in list.items.value" :key="c.id">
+          <li v-for="c in shown" :key="c.id">
             <ConversationItem :conversation="c" :active="c.id === selected" :assignee-name="nameOf(c.assignee_id)" />
           </li>
         </ul>
@@ -212,7 +267,7 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
       <!-- Loading: a chat's outline (header, a few bubbles, the reply box) -->
       <div v-if="chat.loading.value && !chat.conversation.value" class="flex min-w-0 flex-1 flex-col" aria-busy="true">
         <div class="flex items-center gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
-          <UiButton class="md:hidden" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="close" />
+          <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="close" />
           <component :is="md ? 'h2' : 'h1'" class="sr-only">{{ t('inbox.loadingChat') }}</component>
           <UiSkeleton class="size-10 !rounded-chip" /><div class="space-y-2"><UiSkeleton class="h-4 w-32" /><UiSkeleton class="h-3 w-24" /></div>
         </div>

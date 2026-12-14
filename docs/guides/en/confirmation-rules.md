@@ -79,6 +79,18 @@ Switch off **Confirm orders on WhatsApp** and choose **Save the rules**. New ord
 that already got the message carry on: their reminders and the move to **Needs a call** still happen, and a tap from
 the customer still counts. **Send reminder** on the board does nothing while confirmation is off.
 
+## Ask for the address in chat
+
+Under **Ask for the address in chat**:
+
+- **Ask the customer for the address**: on, Trik asks in the chat when the customer taps **Confirm** on an order
+  whose address needs fixing. Off, those orders go straight to **Needs a call**.
+- **Address template**: the approved template Trik sends when your team chooses **Ask for address on WhatsApp**
+  after the 24-hour window has closed. Its first variable is the customer name, the second the order number.
+  Without it, your team can ask only inside the window.
+
+See [Asking customers for their address](./address-capture.md).
+
 ## What each status means
 
 The order page and the order drawer on the board show the confirmation under **WhatsApp confirmation**:

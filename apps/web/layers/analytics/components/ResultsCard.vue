@@ -31,6 +31,7 @@ const direction = (sign: number) => (sign > 0 ? 'up' : sign < 0 ? 'down' : 'flat
 
 <template>
   <UiCard v-if="show" :title="t('results.cardTitle')" :description="t('results.cardSub')">
+    <template #help><UiHelp :title="t('help.results.title')" :text="t('help.results.body')" :href="helpUrl('results-measured', locale)" /></template>
     <template #actions><UiButton to="/results" size="sm" variant="secondary">{{ t('results.see') }}<UiIcon name="chevronRight" :size="16" /></UiButton></template>
     <div class="grid gap-3 sm:grid-cols-2">
       <UiStat

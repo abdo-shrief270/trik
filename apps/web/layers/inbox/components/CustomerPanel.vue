@@ -28,7 +28,7 @@ const stats = computed(() => {
   <aside class="shrink-0 overflow-y-auto border-s border-line bg-surface 2xl:w-[340px]" :aria-label="t('inbox.customer')">
     <!-- Below 2xl the panel takes the chat's place: a way back -->
     <div class="sticky top-0 z-sticky flex items-center gap-2 border-b border-line bg-surface px-3 py-2 2xl:hidden">
-      <UiButton variant="ghost" size="sm" @click="emit('back')"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToChat') }}</UiButton>
+      <UiButton variant="ghost" size="sm" data-view-focus="customer" @click="emit('back')"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToChat') }}</UiButton>
     </div>
     <section class="border-b border-line p-4 md:p-5">
       <div class="flex items-center gap-3">
