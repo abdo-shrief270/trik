@@ -43,8 +43,11 @@ final class OrderController
         $phone = self::phonePrefix($request);
 
         $page = Order::query()
-            // the start of the customer's stored digits (orders_orders_phone_idx); a whole number matches itself
-            ->when($phone !== null, fn ($q) => $q->where('customer_phone', 'like', $phone.'%'))
+            // the start of the customer's stored digits (orders_orders_phone_idx); a whole number matches itself.
+            // A byte-wise range, not `like`: row-level security keeps a non-leakproof `like` out of the index condition
+            // (every order of the workspace would be read), the pattern operators are leakproof. Digits only, so `:`
+            // (the byte after `9`) closes the range.
+            ->when($phone !== null, fn ($q) => $q->whereRaw('customer_phone ~>=~ ? and customer_phone ~<~ ?', [$phone, $phone.':']))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->when($request->filled('contact_id'), fn ($q) => $q->where('contact_id', $request->string('contact_id')->toString()))
             ->when($request->boolean('needs_address_fix'), fn ($q) => $q->where('address_needs_fix', true))

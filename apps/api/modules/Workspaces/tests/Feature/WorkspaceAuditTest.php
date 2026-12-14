@@ -37,6 +37,7 @@ it('filters by person, action, group and dates', function (): void {
     expect(workspaceAuditActionNames($get('actor='.$owner)))->toBe(['workspace.created', 'member.role_changed', 'role.created'])
         ->and(workspaceAuditActionNames($get('action=member.removed')))->toBe(['member.removed'])
         ->and(workspaceAuditActionNames($get('action=member.*')))->toBe(['member.removed', 'member.role_changed'])
+        ->and($get('action=membe_.*'))->toBe([]) // `_` is matched literally, not as like's any-character
         ->and(workspaceAuditActionNames($get('from=2026-12-04T00:00:00Z&to=2026-12-06T00:00:00Z')))->toBe(['member.role_changed'])
         ->and(workspaceAuditActionNames($get('from='.urlencode('2026-12-05T12:00:00+02:00').'&to=2026-12-10')))->toBe(['member.removed', 'member.role_changed'])
         ->and(workspaceAuditActionNames($get('actor='.$owner.'&action=role.*&to=2026-12-02')))->toBe(['role.created']);

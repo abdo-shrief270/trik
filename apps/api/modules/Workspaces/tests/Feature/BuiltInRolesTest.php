@@ -19,7 +19,7 @@ function roleMember(string $workspace, WorkspaceRole $role): TestCase
 }
 
 beforeEach(function (): void {
-    config(['trik.features.campaigns' => 'all', 'trik.features.commerce' => 'all']);
+    config(['trik.features.campaigns' => 'all', 'trik.features.commerce' => 'all', 'trik.features.risk' => 'all']);
     $this->owner = ownerWithWorkspace();
     $this->ws = $this->owner['workspace'];
 });
@@ -82,7 +82,47 @@ it('enforces each role on representative endpoints', function (string $method, s
     'change a member' => ['PATCH', '/v1/workspace/members/{id}', ['role' => 'agent'], ['owner', 'admin']],
     'disconnect a number' => ['DELETE', '/v1/whatsapp/numbers/{id}', [], ['owner', 'admin']],
     'see stores' => ['GET', '/v1/commerce/stores', [], ['owner', 'admin', 'supervisor', 'read_only']],
+    // the rest of the privilege boundary: team, settings, money and personal data stay with owners and admins
+    'invite someone' => ['POST', '/v1/workspace/invitations', ['email' => 'new@example.com', 'role' => 'agent'], ['owner', 'admin']],
+    'see invitations' => ['GET', '/v1/workspace/invitations', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent', 'marketer', 'read_only']],
+    'remove a member' => ['DELETE', '/v1/workspace/members/{id}', [], ['owner', 'admin']],
+    'create a role' => ['POST', '/v1/workspace/roles', [], ['owner', 'admin']],
+    'see support access' => ['GET', '/v1/workspace/support-access', [], ['owner', 'admin']],
+    'read the audit actions' => ['GET', '/v1/workspace/audit/actions', [], ['owner', 'admin', 'read_only']],
+    'cancel an order' => ['POST', '/v1/orders/{id}/cancel', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent']],
+    'confirm orders in bulk' => ['POST', '/v1/confirmation/bulk', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent']],
+    'create an order' => ['POST', '/v1/orders', [], ['owner', 'admin', 'supervisor', 'agent']],
+    'book a shipment' => ['POST', '/v1/orders/{id}/shipment', [], ['owner', 'admin']],
+    'send a campaign' => ['POST', '/v1/campaigns/{id}/send', [], ['owner', 'admin', 'marketer']],
+    'import consent' => ['POST', '/v1/contacts/consent/imports', [], ['owner', 'admin', 'marketer']],
+    'send a WhatsApp message' => ['POST', '/v1/whatsapp/numbers/{id}/messages', [], ['owner', 'admin', 'supervisor', 'agent']],
+    'read the message log' => ['GET', '/v1/whatsapp/numbers/{id}/messages', [], ['owner', 'admin', 'supervisor', 'agent', 'read_only']],
+    'manage templates' => ['POST', '/v1/whatsapp/numbers/{id}/templates', [], ['owner', 'admin']],
+    'see privacy requests' => ['GET', '/v1/compliance/requests', [], ['owner', 'admin', 'read_only']],
+    'export a customer\'s data' => ['GET', '/v1/compliance/requests/{id}/export', [], ['owner', 'admin']],
+    'see risk settings' => ['GET', '/v1/risk/settings', [], ['owner', 'admin', 'supervisor', 'read_only']],
+    'change risk settings' => ['PUT', '/v1/risk/settings', [], ['owner', 'admin']],
+    'change courier settings' => ['PUT', '/v1/couriers/settings', [], ['owner', 'admin']],
+    'change pilot targets' => ['PUT', '/v1/analytics/pilot', [], ['owner', 'admin']],
+    'connect a store' => ['POST', '/v1/commerce/shopify/install', [], ['owner', 'admin']],
 ]);
+
+it('lets no new role change its own role, or make anyone an owner or admin', function (WorkspaceRole $role): void {
+    $member = teammate($this->ws, $role);
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    $as = function () use ($member): TestCase {
+        app('auth')->forgetGuards();
+        app(PermissionGate::class)->forget();
+
+        return test()->flushHeaders()->withHeaders($member['headers']);
+    };
+
+    $as()->patchJson("/v1/workspace/members/{$member['user']->id}", ['role' => 'admin'])->assertForbidden();
+    $as()->patchJson("/v1/workspace/members/{$agent['user']->id}", ['role' => 'admin'])->assertForbidden();
+    $as()->postJson('/v1/workspace/invitations', ['email' => 'boss@example.com', 'role' => 'owner'])->assertForbidden();
+    $as()->postJson('/v1/workspace/roles', ['name' => 'Boss', 'permissions' => ['*']])->assertForbidden();
+    $as()->getJson('/v1/workspace/permissions')->assertJsonPath('data.role', $role->value);
+})->with([WorkspaceRole::Supervisor, WorkspaceRole::ConfirmationAgent, WorkspaceRole::Marketer, WorkspaceRole::ReadOnly]);
 
 it('lets an admin invite and assign the new roles, within their own permissions', function (): void {
     $admin = teammate($this->ws, WorkspaceRole::Admin);

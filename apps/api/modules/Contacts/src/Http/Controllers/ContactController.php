@@ -30,7 +30,9 @@ final class ContactController
         // rows, not models: a model's date turns into a cursor without its microseconds, and contacts created in one
         // statement share the same second
         $page = Contact::query()->toBase()
-            ->when($phone !== null, fn ($q) => $q->where('phone', 'like', $phone.'%'))
+            // a byte-wise range, not `like`: under row-level security only leakproof operators reach the index
+            // (contacts_contacts_phone_prefix_idx); digits only, so `:` (the byte after `9`) closes the range
+            ->when($phone !== null, fn ($q) => $q->whereRaw('phone ~>=~ ? and phone ~<~ ?', [$phone, $phone.':']))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), ['id', 'name', 'phone', 'created_at'], cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));

@@ -37,7 +37,7 @@ final class WorkspaceAuditController
 
         $page = Catalog::table('workspaces_audit_events')
             ->when(isset($data['actor']), fn ($q) => $q->where('actor_id', $data['actor']))
-            ->when($action !== null && str_ends_with($action, '.*'), fn ($q) => $q->where('action', 'like', substr((string) $action, 0, -1).'%'))
+            ->when($action !== null && str_ends_with($action, '.*'), fn ($q) => $q->where('action', 'like', addcslashes(substr((string) $action, 0, -1), '%_\\').'%')) // `_` is a wildcard in like
             ->when($action !== null && ! str_ends_with($action, '.*'), fn ($q) => $q->where('action', $action))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<=', $to))
