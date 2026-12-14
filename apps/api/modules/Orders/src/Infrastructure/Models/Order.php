@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Domain\Address;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\NextAction;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
@@ -52,6 +53,10 @@ use Modules\Orders\Domain\OrderStatus;
  * @property string|null $needs_call_reason
  * @property int|null $risk_score
  * @property string|null $stage
+ * @property string|null $conversation_id
+ * @property Carbon|null $items_edited_at
+ * @property DeliveryStatus|null $delivery_status
+ * @property Carbon|null $delivery_status_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -92,6 +97,9 @@ final class Order extends Model
             'returned_at' => 'datetime',
             'needs_call_at' => 'datetime',
             'risk_score' => 'integer',
+            'items_edited_at' => 'datetime',
+            'delivery_status' => DeliveryStatus::class,
+            'delivery_status_at' => 'datetime',
         ];
     }
 

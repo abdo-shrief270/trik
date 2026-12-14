@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $change_reply
  * @property bool $address_capture
  * @property string|null $address_template_name
+ * @property bool $change_options
  */
 final class ConfirmationSettings extends Model
 {
@@ -52,13 +53,14 @@ final class ConfirmationSettings extends Model
         'max_reminders' => 1,
         'escalate_after_minutes' => 120,
         'address_capture' => true,
+        'change_options' => true,
         ...self::DEFAULT_REPLIES,
     ];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['enabled' => 'boolean', 'address_capture' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
+        return ['enabled' => 'boolean', 'address_capture' => 'boolean', 'change_options' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
     }
 
     /** The workspace's settings, or the defaults (not saved) when none were set. */
@@ -89,6 +91,7 @@ final class ConfirmationSettings extends Model
             'change_reply' => $this->change_reply,
             'address_capture' => $this->address_capture,
             'address_template_name' => $this->address_template_name,
+            'change_options' => $this->change_options,
         ];
     }
 
