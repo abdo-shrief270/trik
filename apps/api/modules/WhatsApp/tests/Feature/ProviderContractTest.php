@@ -85,6 +85,40 @@ it('reads every page of a 360dialog channel\'s templates (limit and offset, unti
         ->and(end($templates)->name)->toBe('t_2003');
 });
 
+it('keeps paging 360dialog templates until `total` even when a page is shorter than the limit asked for', function (): void {
+    $offsets = [];
+    Http::fake(['waba-v2.360dialog.io/v1/configs/templates*' => function ($request) use (&$offsets) {
+        $offset = (int) ($request->data()['offset'] ?? 0);
+        $offsets[] = $offset;
+        $rows = array_map(fn (int $i): array => [...ProviderFixture::TEMPLATE, 'name' => 't_'.($offset + $i)], range(1, min(100, 250 - $offset))); // the provider caps a page at 100
+
+        return Http::response(['count' => count($rows), 'offset' => $offset, 'total' => 250, 'waba_templates' => $rows]);
+    }]);
+
+    expect(ProviderFixture::for('360dialog')->adapter()->templates())->toHaveCount(250)
+        ->and($offsets)->toBe([0, 100, 200]);
+});
+
+it('stops on a short page when 360dialog gives no `total`', function (): void {
+    $offsets = [];
+    Http::fake(['waba-v2.360dialog.io/v1/configs/templates*' => function ($request) use (&$offsets) {
+        $offsets[] = (int) ($request->data()['offset'] ?? 0);
+
+        return Http::response(['waba_templates' => [[...ProviderFixture::TEMPLATE, 'name' => 'only_one']]]);
+    }]);
+
+    expect(ProviderFixture::for('360dialog')->adapter()->templates())->toHaveCount(1)->and($offsets)->toBe([0]);
+});
+
+it('stops on an empty page even when `total` says there are more', function (): void {
+    $calls = 0;
+    Http::fake(['waba-v2.360dialog.io/v1/configs/templates*' => function () use (&$calls) {
+        return Http::response(['total' => 5000, 'waba_templates' => ++$calls === 1 ? [ProviderFixture::TEMPLATE] : []]);
+    }]);
+
+    expect(ProviderFixture::for('360dialog')->adapter()->templates())->toHaveCount(1)->and($calls)->toBe(2);
+});
+
 it('stops paging at the cap (6,000 templates) even when the provider says there are more', function (): void {
     $calls = 0;
     Http::fake(['waba-v2.360dialog.io/v1/configs/templates*' => function ($request) use (&$calls) {

@@ -209,3 +209,42 @@ it('forgets every number on the same WABA when a template is deleted (templates 
         ->and(cache()->has("whatsapp:templates:{$c->id}"))->toBeTrue();
     ($this->send)('order_followup', 'w-b', number: $b->id)->assertUnprocessable()->assertJsonPath('code', 'template-not-approved');
 });
+
+it('sends a newly approved template from two requests at once with one provider call, and a slow-provider retry sends once', function (): void {
+    ($this->approve)('fresh_one');
+    $lock = cache()->lock("whatsapp:templates:{$this->number->id}:refresh", 15);
+    expect($lock->get())->toBeTrue();
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function () use ($lock): void {
+        if (! cache()->has('whatsapp:templates:'.$this->number->id)) {
+            app(NumberTemplates::class)->fresh($this->number);
+            $lock->release();
+        }
+    });
+
+    ($this->send)('fresh_one', 'c-1')->assertStatus(202);
+    ($this->send)('fresh_one', 'c-2')->assertStatus(202); // the second reads the stored entry
+    expect($this->fake->templateListings)->toBe(1);
+    inWs($this->ws, fn () => expect(Message::query()->where('direction', 'out')->count())->toBe(2));
+});
+
+it('stores nothing for a send that timed out on a cold provider, so the retry sends exactly one message', function (): void {
+    ($this->approve)('cold_one');
+    $this->fake->templatesTakeSeconds = 12;
+    ($this->send)('cold_one', 'r-1')->assertStatus(503);
+    inWs($this->ws, fn () => expect(Message::query()->where('direction', 'out')->count())->toBe(0));
+
+    $this->fake->templatesTakeSeconds = 0;
+    $first = ($this->send)('cold_one', 'r-1')->assertStatus(202);
+    $again = ($this->send)('cold_one', 'r-1')->assertStatus(202);
+    expect($again->json('data.id') ?? $again->json('id'))->toBe($first->json('data.id') ?? $first->json('id'));
+    inWs($this->ws, fn () => expect(Message::query()->where('direction', 'out')->count())->toBe(1));
+});
+
+it('keeps template lists and deletes inside the workspace and behind permission', function (): void {
+    $stranger = ownerWithWorkspace('Other Store');
+    inboxAs($stranger['headers'])->getJson("/v1/whatsapp/numbers/{$this->number->id}/templates")->assertNotFound();
+    inboxAs($stranger['headers'])->deleteJson("/v1/whatsapp/numbers/{$this->number->id}/templates/x")->assertNotFound();
+    ($this->approve)('order_followup');
+    ($this->send)('order_followup', 'i-1', $stranger['headers'])->assertNotFound();
+});

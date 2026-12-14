@@ -63,8 +63,9 @@ final class Dialog360Provider extends CloudApiProvider
 
             $offset += count($rows);
             $total = $body['total'] ?? null;
-            // the last page: short, empty, or everything counted
-            if (count($rows) < self::TEMPLATES_PAGE || (is_int($total) && $offset >= $total)) {
+            // the last page: empty, or everything counted; a short page only ends it when `total` is absent
+            // (360dialog may cap a page below the limit asked for)
+            if ($rows === [] || (is_int($total) ? $offset >= $total : count($rows) < self::TEMPLATES_PAGE)) {
                 break;
             }
         }
