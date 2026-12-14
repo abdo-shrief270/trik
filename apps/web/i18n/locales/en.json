@@ -9,6 +9,7 @@
     "confirmations": "Confirmations",
     "orders": "Orders",
     "settings": "Settings",
+    "campaigns": "Campaigns",
     "results": "Results",
     "help": "Help",
     "more": "More",
@@ -18,6 +19,7 @@
       "inbox": "Inbox",
       "confirmations": "Confirm",
       "orders": "Orders",
+      "campaigns": "Campaigns",
       "results": "Results"
     }
   },
@@ -1359,5 +1361,400 @@
   "sessionUnavailable": {
     "title": "We can't load your account right now",
     "retry": "Try again"
+  },
+  "campaigns": {
+    "sub": "Send one approved WhatsApp template to every customer who may receive it.",
+    "new": "New campaign",
+    "backToList": "Back to campaigns",
+    "customers": "{n} customers",
+    "quietShort": "Moved past quiet hours",
+    "filter": {
+      "all": "All"
+    },
+    "status": {
+      "draft": "Draft",
+      "scheduled": "Scheduled",
+      "sending": "Sending",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "failed": "Didn't start"
+    },
+    "category": {
+      "marketing": "Marketing",
+      "utility": "Utility"
+    },
+    "col": {
+      "name": "Campaign",
+      "status": "Status",
+      "template": "Template",
+      "audience": "Customers",
+      "delivered": "Delivered",
+      "read": "Read",
+      "when": "When"
+    },
+    "when": {
+      "starts": "Starts",
+      "edited": "Edited",
+      "started": "Started",
+      "created": "Created"
+    },
+    "unavailable": {
+      "title": "Campaigns aren't on for your store yet",
+      "body": "We're opening campaigns store by store. Ask us and we'll tell you when yours is ready.",
+      "contact": "Contact support"
+    },
+    "gone": {
+      "title": "We couldn't find this campaign",
+      "body": "It may have been removed, or it belongs to another store."
+    },
+    "noPermission": {
+      "title": "Only owners and admins create campaigns",
+      "body": "Ask an owner or admin of this store."
+    },
+    "empty": {
+      "filtered": "No campaigns in this state",
+      "filteredBody": "Pick another state, or clear the filter to see every campaign.",
+      "title": "No campaigns yet",
+      "body": "A campaign sends one approved template to many customers at once: an offer, a restock, a delivery update. Results show here as WhatsApp reports them.",
+      "step1": "Get a marketing or utility template approved by WhatsApp.",
+      "step2": "Tell Trik who agreed: marketing only goes to customers who opted in. Utility goes to your customers unless they opted out.",
+      "step3": "Create the campaign, check the count, and send now or schedule it.",
+      "guide": "How campaigns and consent work",
+      "templates": "Message templates"
+    },
+    "wizard": {
+      "steps": "Steps",
+      "done": "Done",
+      "step": {
+        "template": "Template",
+        "audience": "Audience",
+        "review": "Review and send"
+      },
+      "name": "Campaign name",
+      "nameHint": "Only your team sees it.",
+      "number": "Send from",
+      "numberPick": "Choose a number",
+      "noNumber": {
+        "title": "No WhatsApp number is connected",
+        "body": "A campaign goes out from one of your connected numbers.",
+        "action": "WhatsApp settings"
+      },
+      "next": "Next",
+      "back": "Back",
+      "problem": {
+        "name": "Give the campaign a name.",
+        "name-long": "Keep the name under 120 characters.",
+        "number": "Choose the number to send from.",
+        "template": "Choose a template.",
+        "values": "Fill in this value."
+      },
+      "template": {
+        "title": "What do you want to send?",
+        "pick": "Choose a template",
+        "pickSub": "Approved marketing and utility templates of this number. The template's type decides who can receive it.",
+        "refresh": "Refresh",
+        "forbidden": "Your role can't see message templates. Ask an owner or admin.",
+        "none": "No approved marketing or utility templates yet",
+        "noneBody": "Add a template in WhatsApp settings. Meta usually approves it within minutes."
+      },
+      "message": {
+        "title": "The message",
+        "sub": "Every customer gets the same values.",
+        "preview": "What customers will see"
+      },
+      "audience": {
+        "title": "Who will receive it?",
+        "count": "Customers who can receive it now",
+        "who": {
+          "marketing": "Customers who agreed to marketing messages.",
+          "utility": "Your customers, except those who opted out."
+        },
+        "recount": "Count again",
+        "emptyTitle": "Nobody can receive this campaign yet",
+        "empty": {
+          "marketing": "Marketing needs an opt-in. Import the numbers of customers who agreed, or record it on a customer in the inbox.",
+          "utility": "Utility messages go to customers you already have. You don't have any who can receive them yet."
+        },
+        "rulesTitle": "Who gets which kind of message",
+        "rulesHelp": "WhatsApp and the law ask you to message only people who agreed. Trik keeps a record of every opt-in and opt-out.",
+        "rule": {
+          "marketing": "Marketing templates go only to customers who opted in (you recorded their agreement).",
+          "utility": "Utility templates go to your existing customers, unless they opted out."
+        },
+        "thisOne": "This campaign",
+        "stop": "A customer who writes STOP is opted out of marketing at once.",
+        "frozen": "The list is fixed when the campaign starts: customers who opt out before then are left out.",
+        "addConsent": "Import customers who agreed"
+      },
+      "review": {
+        "title": "Review and send"
+      }
+    },
+    "review": {
+      "takes": "Sending takes",
+      "cap": "Daily sending limit",
+      "capLeft": "{left} left today of {cap}",
+      "capFits": "Fits",
+      "capOver": "Not enough left today",
+      "when": "When to send",
+      "now": "Send now",
+      "later": "Schedule",
+      "sendNow": "Send now",
+      "savedDraft": "Saved as a draft",
+      "noSend": "Your role can't send campaigns. Ask an owner or admin.",
+      "schedule": {
+        "date": "Date",
+        "time": "Time",
+        "hint": "Your device's time, up to 30 days ahead.",
+        "action": "Schedule campaign",
+        "missing": "Choose the day and the time.",
+        "invalid": "That date or time doesn't look right.",
+        "past": "Choose a time in the future.",
+        "too-far": "Choose a time within the next 30 days."
+      },
+      "quiet": {
+        "deferredTitle": "It's quiet hours now: this would start at {at}",
+        "body": "Marketing never goes out between {start} and {end} ({tz} time). A start inside those hours moves to when they end."
+      },
+      "blocker": {
+        "campaign-audience-empty": {
+          "title": "Nobody to send to",
+          "body": "No customer can receive this campaign yet, so it can't be sent."
+        },
+        "broadcast-daily-cap": {
+          "title": "Over today's sending limit",
+          "body": "This campaign goes to {n} customers and only {left} messages are left today. Schedule it for another day."
+        },
+        "over-cap": {
+          "title": "Bigger than your daily limit",
+          "body": "This campaign goes to {n} customers and your limit is {cap} messages a day. Contact support to raise it."
+        }
+      },
+      "confirm": {
+        "nowTitle": "Send to {n} customers now?",
+        "laterTitle": "Schedule for {n} customers?",
+        "nowBody": "Messages start going out within a minute. You can cancel while it's sending: messages already sent stay sent.",
+        "laterBody": "It starts at {at}. You can cancel it any time before.",
+        "deferredBody": "It's quiet hours, so it starts at {at}. You can cancel it any time before."
+      }
+    },
+    "estimate": {
+      "moment": "Under a minute",
+      "minutes": "About {n} min",
+      "hours": "About {n} h"
+    },
+    "toast": {
+      "sending": "The campaign is starting",
+      "scheduled": "Campaign scheduled",
+      "deferred": "Scheduled for the end of quiet hours",
+      "cancelled": "Campaign cancelled"
+    },
+    "cancel": {
+      "title": "Cancel this campaign?",
+      "action": "Cancel campaign",
+      "keep": "Keep it",
+      "body": {
+        "draft": "The draft will never be sent. This can't be undone.",
+        "scheduled": "It will never start. This can't be undone.",
+        "sending": "The {n} messages still waiting won't be sent. Messages already sent stay sent. This can't be undone."
+      }
+    },
+    "detail": {
+      "continue": "Continue editing",
+      "failedTitle": "This campaign didn't start",
+      "openWhatsapp": "WhatsApp settings",
+      "startsAt": "Starts at {at}",
+      "deferred": "Moved to the end of quiet hours: marketing doesn't go out at night.",
+      "scheduledBody": "The list of customers is fixed when it starts. You can cancel it any time before.",
+      "draftBody": "This is a draft: nothing has been sent.",
+      "cancelledSending": "Cancelled while sending: {n} messages were not sent.",
+      "cancelledBefore": "Cancelled before it started: nothing was sent.",
+      "stalledTitle": "The numbers stopped updating",
+      "stalledBody": "We couldn't reach Trik for a while. The campaign itself keeps going.",
+      "refresh": "Refresh",
+      "progress": "Sending",
+      "updating": "Updating by itself. Last update",
+      "updated": "Last update",
+      "noStatsTitle": "Numbers appear when it starts",
+      "noStatsBody": "Sent, delivered and read counts show here as WhatsApp reports them.",
+      "message": "The message",
+      "timeline": "Timeline",
+      "audienceLater": "Counted when it starts",
+      "at": {
+        "created": "Created",
+        "scheduled": "Scheduled",
+        "started": "Started",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "failed": "Stopped"
+      }
+    },
+    "stat": {
+      "audience": "Customers",
+      "queued": "Waiting",
+      "queuedHint": "Not sent yet",
+      "failed": "Failed",
+      "failedHint": "WhatsApp couldn't deliver them",
+      "cancelled": "Cancelled"
+    },
+    "funnel": {
+      "title": "How far the messages got",
+      "sub": "Out of every customer in the campaign.",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read"
+    },
+    "failure": {
+      "broadcast-daily-cap": "Your daily sending limit was used up when it was due to start. Schedule it for another day, or ask support to raise the limit.",
+      "template-not-approved": "The template was no longer approved by WhatsApp when it was due to start (paused, rejected or removed). Check it in WhatsApp settings, then create the campaign again.",
+      "template-category-not-allowed": "WhatsApp changed this template's type to one campaigns can't send. Use a marketing or utility template.",
+      "number-disconnected": "The WhatsApp number was disconnected when it was due to start. Connect it again, then create the campaign again.",
+      "campaign-audience-empty": "Nobody could receive it when it was due to start: no customer had agreed, or they all opted out.",
+      "other": "Something stopped it from starting. Contact support and we'll look into it."
+    },
+    "errors": {
+      "template-not-approved": "WhatsApp no longer has this template approved on this number. We refreshed the list: choose another one.",
+      "template-category-not-allowed": "Campaigns send marketing and utility templates only. Choose another template.",
+      "templates-unavailable": "We couldn't check your templates with WhatsApp just now. Try again in a minute.",
+      "templates-unavailable-wait": "We couldn't check your templates with WhatsApp just now. Try again in {s} seconds.",
+      "broadcast-daily-cap": "This campaign is over what's left of your daily sending limit. Schedule it for another day.",
+      "campaign-audience-empty": "Nobody can receive this campaign yet. Import customers who agreed first.",
+      "campaign-state": "This campaign changed in the meantime, so that can't be done any more.",
+      "number-disconnected": "This campaign's WhatsApp number is disconnected. Connect it again in WhatsApp settings.",
+      "import-too-large": "This file has more than 50,000 rows. Split it into smaller files.",
+      "missing-permission": "Your role can't do that. Ask an owner or admin.",
+      "idempotency-in-progress": "We're still working on your first try. Wait a moment, then check the campaign before trying again.",
+      "idempotency-key-reused": "Something changed since your first try. Refresh the page and try again.",
+      "idempotency-replay-unavailable": "Your first try went through. Refresh the page to see the result.",
+      "idempotency-budget-exceeded": "Too many tries in a short time. Wait a few minutes and try again.",
+      "schedule-invalid": "Choose a time in the future, within the next 30 days.",
+      "number-invalid": "That WhatsApp number isn't connected any more. Choose another number.",
+      "template-invalid": "This template can't be used as it is. Choose it again and fill in its values.",
+      "name-invalid": "Give the campaign a name of up to 120 characters.",
+      "file-invalid": "We couldn't read this file. Use a CSV or text file of up to 1 MB, one phone number per row.",
+      "attestation-required": "Tick the box to confirm you have the customers' agreement.",
+      "validation-failed": "Something in the campaign needs a look. Check the template and its values.",
+      "not-found": "We couldn't find this campaign. It may have been removed."
+    }
+  },
+  "consent": {
+    "title": "Messaging consent",
+    "loadFailed": "We couldn't load the consent.",
+    "attest": "I have proof these customers agreed to receive marketing messages",
+    "attestHint": "Keep the proof (a signup form, a checkout tick box, a chat). WhatsApp or a customer may ask for it. Trik records that you confirmed it.",
+    "attestOne": "I have proof this customer agreed to receive marketing messages",
+    "purpose": {
+      "marketing": "Marketing messages",
+      "utility": "Utility messages"
+    },
+    "status": {
+      "granted": "Opted in",
+      "revoked": "Opted out",
+      "none": "Not recorded"
+    },
+    "source": {
+      "manual": "Recorded by the team",
+      "csv_import": "From an import",
+      "stop_word": "The customer wrote STOP",
+      "api": "Through the API"
+    },
+    "may": {
+      "yes": "Can receive",
+      "no": "Can't receive"
+    },
+    "explain": {
+      "granted": "This customer gets your marketing campaigns.",
+      "revoked": "This customer gets no campaigns. Only record an opt-in again if they asked for it.",
+      "none": "No marketing campaigns until an opt-in is recorded. Utility messages still reach them."
+    },
+    "grant": {
+      "action": "Record opt-in",
+      "title": "Record this customer's opt-in",
+      "body": "Only record it if the customer agreed to receive marketing messages from your store on WhatsApp.",
+      "confirm": "Record opt-in"
+    },
+    "revoke": {
+      "action": "Opt out",
+      "title": "Opt this customer out?",
+      "body": "They will get no more campaigns, marketing or utility. An import never opts them in again."
+    },
+    "history": {
+      "show": "Show history",
+      "hide": "Hide history",
+      "failed": "We couldn't load the history.",
+      "empty": "Nothing recorded yet.",
+      "title": "Consent history"
+    },
+    "entry": {
+      "granted": "Opted in",
+      "revoked": "Opted out"
+    },
+    "toast": {
+      "granted": "Opt-in recorded",
+      "revoked": "Opt-out recorded"
+    },
+    "import": {
+      "cta": "Import consent",
+      "title": "Import customers who agreed",
+      "sub": "Upload the phone numbers of customers who agreed to hear from you. Marketing campaigns go only to them.",
+      "another": "Import another file",
+      "fileTitle": "The file",
+      "fileSub": "A CSV or text file with one phone number per row.",
+      "purpose": "They agreed to",
+      "purposeHint": {
+        "marketing": "Offers, news and reminders. Needed for marketing templates.",
+        "utility": "Updates about their orders. Utility templates already reach your customers without this."
+      },
+      "attestRequired": "Tick this box to continue.",
+      "retry": "Try again",
+      "submit": "Import",
+      "file": {
+        "label": "File of phone numbers",
+        "hint": "CSV or .txt, up to 1 MB and 50,000 rows.",
+        "choose": "Choose a file",
+        "change": "Choose another file",
+        "none": "No file chosen",
+        "kb": "{n} KB",
+        "empty": "Choose a file with at least one phone number.",
+        "too-large": "This file is bigger than 1 MB. Split it into smaller files.",
+        "type": "Use a .csv or .txt file."
+      },
+      "noPermission": {
+        "title": "Only owners and admins import consent",
+        "body": "Ask an owner or admin of this store."
+      },
+      "report": {
+        "title": "Import finished",
+        "summary": "We read {rows} rows and found {accepted} valid numbers.",
+        "granted": "Newly opted in",
+        "already_granted": "Already opted in",
+        "opted_out": "Opted out, left out",
+        "duplicates": "Repeated in the file",
+        "rejected": "Rows we couldn't use",
+        "optedOutNote": "Customers who opted out are never opted in again by an import. Record it on the customer if they asked to come back."
+      },
+      "errors": {
+        "title": "Rows we couldn't use",
+        "line": "Row",
+        "value": "What it says",
+        "reason": "Why",
+        "lineN": "Row {n}",
+        "more": "Showing the first {n}.",
+        "missing-phone": "No phone number",
+        "invalid-phone": "Not a valid phone number"
+      },
+      "toast": {
+        "granted": "{n} customers opted in",
+        "unchanged": "Nothing new: these customers were already recorded",
+        "nothing": "No valid phone numbers in this file"
+      },
+      "rules": {
+        "title": "Good to know",
+        "format": "One number per row: the first column, or the column named phone, mobile or whatsapp.",
+        "normalised": "Local numbers get your country code. New numbers become customers.",
+        "optedOut": "Customers who opted out stay opted out.",
+        "repeat": "Uploading the same file twice changes nothing."
+      }
+    }
   }
 }

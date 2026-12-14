@@ -17,6 +17,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
         Route::post('read', [ConversationController::class, 'read'])->middleware('can:inbox.conversations.view')->name('read');
         Route::get('messages', [ConversationMessageController::class, 'index'])->middleware('can:inbox.conversations.view')->name('messages.index');
         Route::get('orders', [ConversationOrderController::class, 'index'])->middleware(['can:orders.orders.view', 'feature:orders'])->name('orders.index');
+        Route::get('order-draft', [ConversationOrderController::class, 'draft'])->middleware(['can:orders.orders.create', 'feature:orders'])->name('orders.draft');
+        Route::post('orders', [ConversationOrderController::class, 'store'])->middleware(['can:orders.orders.create', 'feature:orders', 'idempotency:required'])->name('orders.store');
         Route::post('messages', [ConversationMessageController::class, 'store'])->middleware(['can:inbox.conversations.reply', 'idempotency:required'])->name('messages.store');
     });
 });

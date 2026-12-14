@@ -48,6 +48,9 @@ enum LabJourney: string
             self::AddressChange => [
                 ['send', 'shopify.order_created'], ['wait', 'run_passed'], ['wait', 'template_sent'],
                 ['send', 'whatsapp.button_change'], ['wait', 'run_passed'],
+                ['wait', 'confirmation', 'awaiting_change', 'change_menu'],
+                ['send', 'whatsapp.button_change_items'], ['wait', 'run_passed'],
+                ['send', 'whatsapp.text_ar'], ['wait', 'run_passed'],
                 ['wait', 'confirmation', 'escalated', 'change_requested'],
             ],
             self::NoAnswer => [

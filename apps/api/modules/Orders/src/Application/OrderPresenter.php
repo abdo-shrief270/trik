@@ -8,33 +8,42 @@ use Illuminate\Support\Collection;
 use Modules\Addresses\Application\AddressReasons;
 use Modules\Orders\Domain\BoardStage;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Orders\Infrastructure\Models\OrderChangeRequest;
 use Modules\Orders\Infrastructure\Models\OrderItem;
 
-/** The API shape of orders (also the order card in chat). Items are loaded in one query. */
+/** The API shape of orders (also the order card in chat). Items and open change requests are loaded in one query each. */
 final class OrderPresenter
 {
+    public function __construct(private readonly OrderChangeRequests $changes) {}
+
     /**
      * @param  list<Order>  $orders
      * @return list<array<string, mixed>>
      */
     public function many(array $orders): array
     {
+        $ids = array_map(fn (Order $o): string => $o->id, $orders);
         $items = OrderItem::query()
-            ->whereIn('order_id', array_map(fn (Order $o): string => $o->id, $orders))
+            ->whereIn('order_id', $ids)
             ->orderBy('position')
             ->get()
             ->groupBy('order_id');
+        $open = $this->changes->openFor($ids);
 
-        return array_map(fn (Order $o): array => $this->one($o, $items->get($o->id) ?? collect()), $orders);
+        return array_map(fn (Order $o): array => $this->one($o, $items->get($o->id) ?? collect(), $open[$o->id] ?? null), $orders);
     }
 
     /**
      * @param  Collection<int, OrderItem>|null  $items
+     * @param  OrderChangeRequest|false|null  $change  the open change request (null: none; false: not loaded yet)
      * @return array<string, mixed>
      */
-    public function one(Order $o, ?Collection $items = null): array
+    public function one(Order $o, ?Collection $items = null, OrderChangeRequest|false|null $change = false): array
     {
         $items ??= $o->items()->get();
+        if ($change === false) {
+            $change = $this->changes->openFor([$o->id])[$o->id] ?? null;
+        }
         $money = fn (int $amount): array => ['amount' => $amount, 'currency' => $o->currency];
         $address = $o->deliveryAddress();
 
@@ -66,7 +75,11 @@ final class OrderPresenter
             ])->values()->all(),
             'address' => [...$address->toArray(), 'line' => $address->line(), 'needs_fix' => $o->address_needs_fix, 'fixed_at' => $o->address_fixed_at?->toIso8601String(),
                 'confidence' => $o->address_confidence, 'check' => self::check($o->address_check)],
-            'delivery' => ['courier' => $o->courier, 'tracking_number' => $o->tracking_number, 'tracking_url' => $o->tracking_url],
+            'delivery' => ['courier' => $o->courier, 'tracking_number' => $o->tracking_number, 'tracking_url' => $o->tracking_url,
+                'status' => $o->delivery_status?->value, 'status_at' => $o->delivery_status_at?->toIso8601String()],
+            'conversation_id' => $o->conversation_id,
+            'items_edited_at' => $o->items_edited_at?->toIso8601String(),
+            'change_request' => $change?->toApi(),
             'note' => $o->note,
             'placed_at' => $o->placed_at->toIso8601String(),
             'confirmed_at' => $o->confirmed_at?->toIso8601String(),

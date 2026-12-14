@@ -65,6 +65,17 @@ return [
         'low_confidence' => (int) env('ADDRESS_LOW_CONFIDENCE', 60),
     ],
 
+    // Couriers (#113, #114). The fake courier books shipments and takes signed tracking webhooks without calling anyone
+    // (tests, local work, the System Lab): never on in production. Delivery updates and review requests skip orders
+    // placed longer ago than max_order_age_days (a store backfill must not message old customers).
+    'couriers' => [
+        'fake' => [
+            'enabled' => (bool) env('COURIERS_FAKE_ENABLED', env('APP_ENV', 'production') !== 'production'),
+            'secret' => env('COURIERS_FAKE_SECRET'),
+        ],
+        'max_order_age_days' => (int) env('COURIERS_MAX_ORDER_AGE_DAYS', 30),
+    ],
+
     // Template sends from people (the inbox, the messages API), per workspace per minute: the `template-sends` limiter.
     // Confirmations and campaigns don't count (they have their own pacing).
     'whatsapp' => [

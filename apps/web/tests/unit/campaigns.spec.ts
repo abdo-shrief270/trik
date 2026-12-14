@@ -1,0 +1,338 @@
+import { describe, expect, it } from 'vitest'
+import ar from '../../i18n/locales/ar.json'
+import en from '../../i18n/locales/en.json'
+import { featureFromProbe, shellNav, shellSection } from '../../app/utils/shell'
+import { helpTopicForPath } from '../../app/utils/help'
+import { idempotencyKeeper } from '../../layers/inbox/utils/templates'
+import {
+  CAMPAIGN_ERROR_CODES, CAMPAIGN_ERROR_KEYS, CAMPAIGN_STATUSES, FAILURE_CODES, POLL, campaignError, campaignTemplates, campaignTone, canCancel,
+  canOpenStep, draftFromCampaign, draftPayload, draftProblems, emptyDraft, estimate, failureKey, funnel, isCampaignStatus, isFinalPollError, nextPoll,
+  pollDelay, saveAction, scheduleInstant, sendBlockers, sendProgress, stepAfter, stepBefore,
+  type BroadcastStats, type WizardDraft,
+} from '../../layers/campaigns/utils/campaigns'
+import { REPORT_ROWS, consentFor, consentStatus, consentTone, importFileProblem, importOutcome, IMPORT_MAX_BYTES } from '../../layers/campaigns/utils/consent'
+
+const get = (o: unknown, path: string): unknown => path.split('.').reduce<unknown>((n, k) => (n && typeof n === 'object' ? (n as Record<string, unknown>)[k] : undefined), o)
+const both = (key: string) => {
+  for (const [lang, l] of [['ar', ar], ['en', en]] as const) expect(get(l, key), `${lang}: ${key}`).toBeTypeOf('string')
+}
+const tpl = (name: string, category: string, body = 'Hello', status = 'APPROVED') => ({ name, language: 'ar', status, category, components: [{ type: 'BODY', text: body }] })
+const stats = (over: Partial<BroadcastStats> = {}): BroadcastStats => ({
+  total: 1000, queued: 0, sent: 100, delivered: 300, read: 500, failed: 100, cancelled: 0, reached: { sent: 900, delivered: 800, read: 500 }, updated_at: '2026-12-14T10:00:00Z', ...over,
+})
+const NOW = Date.parse('2026-12-14T10:00:00Z')
+
+describe('campaign navigation', () => {
+  const all = () => true
+  it('shows Campaigns only with the permission and the feature on', () => {
+    expect(shellNav(all, () => true).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'campaigns', 'results'])
+    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['campaigns', 'results'])
+    expect(shellNav(all, () => false).rail.map((i) => i.id)).not.toContain('campaigns')
+    expect(shellNav(all).rail.map((i) => i.id)).not.toContain('campaigns')
+    expect(shellNav((p) => p !== 'campaigns.campaigns.view', () => true).rail.map((i) => i.id)).not.toContain('campaigns')
+  })
+
+  it('reads the flag from a probe: 404 is off, a hiccup keeps the last answer', () => {
+    expect(featureFromProbe(200)).toBe(true)
+    expect(featureFromProbe(404)).toBe(false)
+    expect(featureFromProbe(403)).toBe(false)
+    expect(featureFromProbe(0)).toBe(false)
+    expect(featureFromProbe(503, true)).toBe(true)
+    expect(featureFromProbe(404, true)).toBe(false)
+  })
+
+  it('knows its section and guide', () => {
+    expect(shellSection('/campaigns')).toBe('campaigns')
+    expect(shellSection('/campaigns/new')).toBe('campaigns')
+    expect(helpTopicForPath('/campaigns/abc')).toBe('campaigns')
+    expect(helpTopicForPath('/campaigns/consent')).toBe('campaign-consent')
+  })
+})
+
+describe('campaign states', () => {
+  it('every state has a tone and a label, and none is lime', () => {
+    for (const s of CAMPAIGN_STATUSES) {
+      expect(campaignTone(s)).toMatch(/^(neutral|indigo|info|success|warning|danger)$/)
+      both(`campaigns.status.${s}`)
+    }
+    expect(isCampaignStatus('sending')).toBe(true)
+    expect(isCampaignStatus('all')).toBe(false)
+    expect(isCampaignStatus(undefined)).toBe(false)
+  })
+
+  it('can be cancelled until it ends', () => {
+    expect(CAMPAIGN_STATUSES.filter(canCancel)).toEqual(['draft', 'scheduled', 'sending'])
+  })
+})
+
+describe('templates a campaign can send', () => {
+  it('keeps approved marketing and utility templates, usable ones first', () => {
+    const list = [
+      tpl('z_offer', 'MARKETING'),
+      tpl('otp', 'AUTHENTICATION'),
+      tpl('pending', 'MARKETING', 'Hi', 'PENDING'),
+      tpl('named', 'UTILITY', 'Hi {{name}}'),
+      tpl('a_update', 'utility', 'Order {{1}}'),
+    ]
+    const out = campaignTemplates(list)
+    expect(out.map((c) => c.template.name)).toEqual(['a_update', 'z_offer', 'named'])
+    expect(out.map((c) => c.category)).toEqual(['utility', 'marketing', 'utility'])
+    expect(out[2]!.support.ok).toBe(false)
+  })
+})
+
+describe('wizard state', () => {
+  const filled = (): WizardDraft => ({ name: ' Eid offer ', numberId: 'n1', template: { name: 'offer', language: 'ar' }, count: 2, values: ['20%', ' Friday\n'] })
+
+  it('names what the first step still needs', () => {
+    expect(draftProblems(emptyDraft())).toEqual(['name', 'number', 'template'])
+    expect(draftProblems({ ...filled(), values: ['20%', '  '] })).toEqual(['values'])
+    expect(draftProblems({ ...filled(), name: 'x'.repeat(121) })).toEqual(['name-long'])
+    expect(draftProblems(filled())).toEqual([])
+    for (const p of ['name', 'name-long', 'number', 'template', 'values']) both(`campaigns.wizard.problem.${p}`)
+  })
+
+  it('builds the draft body: trimmed name, cleaned values, no components without values', () => {
+    expect(draftPayload(filled())).toEqual({
+      name: 'Eid offer',
+      number_id: 'n1',
+      template: { name: 'offer', language: 'ar', components: [{ type: 'body', parameters: [{ type: 'text', text: '20%' }, { type: 'text', text: 'Friday' }] }] },
+    })
+    expect(draftPayload({ ...filled(), count: 0, values: [] }).template.components).toEqual([])
+  })
+
+  it('creates once, then updates only when something changed', () => {
+    const body = draftPayload(filled())
+    expect(saveAction(null, null, body)).toBe('create')
+    expect(saveAction('c1', body, draftPayload(filled()))).toBe('none')
+    expect(saveAction('c1', body, draftPayload({ ...filled(), name: 'Other' }))).toBe('update')
+    expect(saveAction('c1', null, body)).toBe('update')
+  })
+
+  it('resumes a saved draft', () => {
+    const d = draftFromCampaign({ name: 'Eid', number_id: 'n1', template: { name: 'offer', language: 'ar', category: 'marketing', components: [{ type: 'body', parameters: [{ type: 'text', text: '20%' }] }] } })
+    expect(d).toEqual({ name: 'Eid', numberId: 'n1', template: { name: 'offer', language: 'ar' }, count: 1, values: ['20%'] })
+    expect(draftFromCampaign({ name: 'Eid', number_id: 'n1', template: { name: 'offer', language: 'ar', category: 'utility', components: [] } }).count).toBe(0)
+  })
+
+  it('opens a step only when the one before it is done', () => {
+    expect(canOpenStep('template', { saved: false, preview: false, dirty: false })).toBe(true)
+    expect(canOpenStep('audience', { saved: false, preview: false, dirty: false })).toBe(false)
+    expect(canOpenStep('audience', { saved: true, preview: false, dirty: false })).toBe(true)
+    expect(canOpenStep('review', { saved: true, preview: false, dirty: false })).toBe(false)
+    expect(canOpenStep('review', { saved: true, preview: true, dirty: false })).toBe(true)
+    // edited after saving: the count on the later steps is for the old draft
+    expect(canOpenStep('review', { saved: true, preview: true, dirty: true })).toBe(false)
+    expect([stepAfter('template'), stepAfter('audience'), stepAfter('review')]).toEqual(['audience', 'review', null])
+    expect([stepBefore('template'), stepBefore('review')]).toEqual([null, 'audience'])
+  })
+
+  it('blocks the send for an empty audience and for the daily cap', () => {
+    const preview = (audience_count: number, remaining: number, problems: ('campaign-audience-empty' | 'broadcast-daily-cap')[] = []) => ({
+      audience_count, problems, daily_cap: { cap: 1000, used: 1000 - remaining, remaining, fits: audience_count <= remaining },
+    })
+    expect(sendBlockers(preview(200, 500), 'now')).toEqual([])
+    expect(sendBlockers(preview(0, 500, ['campaign-audience-empty']), 'now')).toEqual(['campaign-audience-empty'])
+    expect(sendBlockers(preview(0, 500), 'later')).toEqual(['campaign-audience-empty'])
+    expect(sendBlockers(preview(600, 500, ['broadcast-daily-cap']), 'now')).toEqual(['broadcast-daily-cap'])
+    // another day has its own allowance
+    expect(sendBlockers(preview(600, 500, ['broadcast-daily-cap']), 'later')).toEqual([])
+    // bigger than the whole cap: no day fits it
+    expect(sendBlockers(preview(1500, 1000, ['broadcast-daily-cap']), 'later')).toEqual(['over-cap'])
+    expect(sendBlockers(preview(1500, 1000, ['broadcast-daily-cap']), 'now')).toEqual(['over-cap'])
+    for (const b of ['campaign-audience-empty', 'broadcast-daily-cap', 'over-cap']) {
+      both(`campaigns.review.blocker.${b}.title`)
+      both(`campaigns.review.blocker.${b}.body`)
+    }
+  })
+
+  it('accepts a schedule in the future, at most 30 days ahead', () => {
+    const now = new Date(2026, 11, 14, 10, 0).getTime()
+    expect(scheduleInstant('', '', now)).toEqual({ ok: false, reason: 'missing' })
+    expect(scheduleInstant('2026-12-15', '', now)).toEqual({ ok: false, reason: 'missing' })
+    expect(scheduleInstant('15/12/2026', '10:00', now)).toEqual({ ok: false, reason: 'invalid' })
+    expect(scheduleInstant('2026-12-14', '09:59', now)).toEqual({ ok: false, reason: 'past' })
+    expect(scheduleInstant('2026-12-14', '10:00', now)).toEqual({ ok: false, reason: 'past' })
+    expect(scheduleInstant('2027-01-14', '10:00', now)).toEqual({ ok: false, reason: 'too-far' })
+    expect(scheduleInstant('2026-12-14', '10:01', now)).toEqual({ ok: true, iso: new Date(2026, 11, 14, 10, 1).toISOString() })
+    for (const r of ['missing', 'invalid', 'past', 'too-far']) both(`campaigns.review.schedule.${r}`)
+  })
+
+  it('says how long sending takes', () => {
+    expect(estimate(0)).toEqual({ unit: 'moment', n: 0 })
+    expect(estimate(59)).toEqual({ unit: 'moment', n: 0 })
+    expect(estimate(61)).toEqual({ unit: 'minutes', n: 2 })
+    expect(estimate(5400)).toEqual({ unit: 'hours', n: 1.5 })
+    for (const u of ['moment', 'minutes', 'hours']) both(`campaigns.estimate.${u}`)
+  })
+
+  it('keeps one Idempotency-Key per send attempt and a new one for a different send', () => {
+    let n = 0
+    const keys = idempotencyKeeper(() => `key-${++n}`)
+    const first = keys.keyFor({ id: 'c1' })
+    expect(keys.keyFor({ id: 'c1' })).toBe(first) // "Try again" after a timeout
+    expect(keys.keyFor({ id: 'c1', schedule_at: '2026-12-15T08:00:00.000Z' })).not.toBe(first) // now scheduled: another request
+    keys.reset()
+    expect(keys.keyFor({ id: 'c1', schedule_at: '2026-12-15T08:00:00.000Z' })).toBe('key-3')
+  })
+})
+
+describe('counters and funnel', () => {
+  it('shows sent → delivered → read as shares of the audience', () => {
+    expect(funnel(stats())).toEqual([
+      { id: 'sent', count: 900, share: 0.9 },
+      { id: 'delivered', count: 800, share: 0.8 },
+      { id: 'read', count: 500, share: 0.5 },
+    ])
+    expect(funnel(null).map((s) => s.share)).toEqual([null, null, null])
+    expect(funnel(stats({ total: 0 })).map((s) => s.share)).toEqual([null, null, null])
+  })
+
+  it('measures progress by what is no longer waiting', () => {
+    expect(sendProgress(null)).toBeNull()
+    expect(sendProgress(stats({ total: 0 }))).toBeNull()
+    expect(sendProgress(stats({ queued: 250 }))).toBe(0.75)
+    expect(sendProgress(stats({ queued: 0 }))).toBe(1)
+  })
+})
+
+describe('polling stop conditions', () => {
+  const c = (status: string, over: Record<string, unknown> = {}) => ({ status, schedule_at: null, completed_at: null, cancelled_at: null, stats: null, ...over }) as Parameters<typeof pollDelay>[0]
+
+  it('polls fast while sending', () => {
+    expect(pollDelay(c('sending', { stats: stats({ queued: 10 }) }), NOW)).toBe(POLL.sending)
+  })
+
+  it('polls a scheduled campaign slowly, faster once it is due', () => {
+    expect(pollDelay(c('scheduled', { schedule_at: '2026-12-14T18:00:00Z' }), NOW)).toBe(POLL.scheduled)
+    expect(pollDelay(c('scheduled', { schedule_at: '2026-12-14T10:01:30Z' }), NOW)).toBe(POLL.startingSoon)
+    expect(pollDelay(c('scheduled', { schedule_at: '2026-12-14T09:59:00Z' }), NOW)).toBe(POLL.startingSoon)
+    expect(pollDelay(c('scheduled'), NOW)).toBe(POLL.scheduled)
+  })
+
+  it('never polls a draft, a failed campaign, or nothing', () => {
+    expect(pollDelay(c('draft'), NOW)).toBeNull()
+    expect(pollDelay(c('failed'), NOW)).toBeNull()
+    expect(pollDelay(null, NOW)).toBeNull()
+  })
+
+  it('keeps going after the end only while receipts can still arrive', () => {
+    const done = (over: Record<string, unknown> = {}) => c('completed', { completed_at: '2026-12-14T09:55:00Z', stats: stats(), ...over })
+    expect(pollDelay(done(), NOW)).toBe(POLL.settling)
+    // everything sent was read: nothing left to move
+    expect(pollDelay(done({ stats: stats({ reached: { sent: 900, delivered: 900, read: 900 } }) }), NOW)).toBeNull()
+    // 15 minutes after the end
+    expect(pollDelay(done({ completed_at: '2026-12-14T09:44:59Z' }), NOW)).toBeNull()
+    // cancelled before anything went out
+    expect(pollDelay(c('cancelled', { cancelled_at: '2026-12-14T09:59:00Z' }), NOW)).toBeNull()
+    expect(pollDelay(c('cancelled', { cancelled_at: '2026-12-14T09:59:00Z', stats: stats() }), NOW)).toBe(POLL.settling)
+  })
+
+  it('stops when the tab is hidden and after repeated failures, and backs off in between', () => {
+    const sending = c('sending')
+    expect(nextPoll(sending, NOW, { failures: 0, visible: true })).toBe(POLL.sending)
+    expect(nextPoll(sending, NOW, { failures: 2, visible: true })).toBe(POLL.sending * 3)
+    expect(nextPoll(sending, NOW, { failures: 0, visible: false })).toBeNull()
+    expect(nextPoll(sending, NOW, { failures: POLL.maxFailures, visible: true })).toBeNull()
+    expect(nextPoll(c('completed'), NOW, { failures: 0, visible: true })).toBeNull()
+  })
+
+  it('gives up at once when the campaign is gone or forbidden', () => {
+    expect(isFinalPollError(404)).toBe(true)
+    expect(isFinalPollError(403)).toBe(true)
+    expect(isFinalPollError(0)).toBe(false)
+    expect(isFinalPollError(503)).toBe(false)
+  })
+})
+
+describe('error mapping', () => {
+  const p = (status: number, code: string, over: Record<string, unknown> = {}) => ({ status, code, ...over })
+
+  it('has Arabic and English copy for every code and key', () => {
+    for (const key of CAMPAIGN_ERROR_KEYS) both(`campaigns.errors.${key}`)
+    for (const code of CAMPAIGN_ERROR_CODES) expect(campaignError(p(400, code)).key).toBe(`campaigns.errors.${code}`)
+    for (const code of FAILURE_CODES) both(failureKey(code))
+    both(failureKey('something-new'))
+    expect(failureKey('something-new')).toBe('campaigns.failure.other')
+    expect(failureKey(null)).toBe('campaigns.failure.other')
+  })
+
+  it('maps the create and edit refusals', () => {
+    expect(campaignError(p(422, 'template-not-approved'))).toEqual({ key: 'campaigns.errors.template-not-approved', params: undefined, effect: 'templates' })
+    expect(campaignError(p(422, 'template-category-not-allowed')).effect).toBe('templates')
+    expect(campaignError(p(503, 'templates-unavailable')).key).toBe('campaigns.errors.templates-unavailable')
+    expect(campaignError(p(503, 'templates-unavailable', { retryAfter: 30 }))).toEqual({ key: 'campaigns.errors.templates-unavailable-wait', params: { s: 30 }, effect: null })
+    expect(campaignError(p(422, 'validation-failed', { errors: { number_id: ['x'] } }))).toMatchObject({ key: 'campaigns.errors.number-invalid', effect: 'campaign' })
+    expect(campaignError(p(422, 'validation-failed', { errors: { 'template.components.0.type': ['x'] } })).key).toBe('campaigns.errors.template-invalid')
+    expect(campaignError(p(422, 'validation-failed', { errors: { name: ['x'] } })).key).toBe('campaigns.errors.name-invalid')
+    expect(campaignError(p(422, 'validation-failed')).key).toBe('campaigns.errors.validation-failed')
+  })
+
+  it('maps the send and cancel refusals, and what the screen does next', () => {
+    expect(campaignError(p(403, 'broadcast-daily-cap'))).toMatchObject({ key: 'campaigns.errors.broadcast-daily-cap', effect: 'preview' })
+    expect(campaignError(p(422, 'campaign-audience-empty'))).toMatchObject({ key: 'campaigns.errors.campaign-audience-empty', effect: 'preview' })
+    expect(campaignError(p(409, 'campaign-state'))).toMatchObject({ key: 'campaigns.errors.campaign-state', effect: 'campaign' })
+    expect(campaignError(p(409, 'number-disconnected'))).toMatchObject({ key: 'campaigns.errors.number-disconnected', effect: 'campaign' })
+    expect(campaignError(p(422, 'validation-failed', { errors: { schedule_at: ['x'] } })).key).toBe('campaigns.errors.schedule-invalid')
+    expect(campaignError(p(409, 'idempotency-in-progress')).key).toBe('campaigns.errors.idempotency-in-progress')
+    expect(campaignError(p(429, 'idempotency-budget-exceeded')).key).toBe('campaigns.errors.idempotency-budget-exceeded')
+    expect(campaignError(p(404, 'not-found'))).toMatchObject({ key: 'campaigns.errors.not-found', effect: 'campaign' })
+  })
+
+  it('maps the consent refusals', () => {
+    expect(campaignError(p(422, 'import-too-large')).key).toBe('campaigns.errors.import-too-large')
+    expect(campaignError(p(422, 'validation-failed', { errors: { file: ['x'] } })).key).toBe('campaigns.errors.file-invalid')
+    expect(campaignError(p(422, 'validation-failed', { errors: { attested: ['x'] } })).key).toBe('campaigns.errors.attestation-required')
+    expect(campaignError(p(413, 'http-413')).key).toBe('campaigns.errors.file-invalid')
+    expect(campaignError(p(403, 'missing-permission')).key).toBe('campaigns.errors.missing-permission')
+  })
+
+  it('falls back to the app-wide messages', () => {
+    expect(campaignError(p(0, 'network'))).toEqual({ key: 'errors.network', effect: null })
+    expect(campaignError(p(403, 'forbidden')).key).toBe('errors.forbidden')
+    expect(campaignError(p(429, 'rate-limited')).key).toBe('errors.rate-limited')
+    expect(campaignError(p(500, 'server-error')).key).toBe('errors.server-error')
+    expect(campaignError(p(503, 'maintenance')).key).toBe('errors.maintenance')
+  })
+})
+
+describe('consent', () => {
+  const consent = { states: [{ channel: 'whatsapp', purpose: 'marketing', status: 'revoked', source: 'stop_word', attested: false, actor_id: null, changed_at: '2026-12-01T10:00:00Z' }] } as Parameters<typeof consentFor>[0]
+
+  it('reads the state per purpose', () => {
+    expect(consentStatus(consent, 'marketing')).toBe('revoked')
+    expect(consentStatus(consent, 'utility')).toBe('none')
+    expect(consentStatus(null, 'marketing')).toBe('none')
+    expect(consentFor(consent, 'marketing')?.source).toBe('stop_word')
+    expect([consentTone('granted'), consentTone('revoked'), consentTone('none')]).toEqual(['success', 'danger', 'neutral'])
+    for (const s of ['granted', 'revoked', 'none']) {
+      both(`consent.status.${s}`)
+      both(`consent.explain.${s}`)
+    }
+    for (const s of ['manual', 'csv_import', 'stop_word', 'api']) both(`consent.source.${s}`)
+  })
+
+  it('uses the required attestation wording', () => {
+    expect(en.consent.attest).toBe('I have proof these customers agreed to receive marketing messages')
+    both('consent.attest')
+  })
+
+  it('checks the file before uploading', () => {
+    expect(importFileProblem(null)).toBe('empty')
+    expect(importFileProblem({ name: 'numbers.xlsx', size: 10 })).toBe('type')
+    expect(importFileProblem({ name: 'numbers.csv', size: 0 })).toBe('empty')
+    expect(importFileProblem({ name: 'numbers.csv', size: IMPORT_MAX_BYTES + 1 })).toBe('too-large')
+    expect(importFileProblem({ name: 'Numbers.CSV', size: IMPORT_MAX_BYTES })).toBeNull()
+    expect(importFileProblem({ name: 'numbers.txt', size: 20 })).toBeNull()
+    for (const k of ['empty', 'too-large', 'type']) both(`consent.import.file.${k}`)
+  })
+
+  it('reports what the import did', () => {
+    for (const r of REPORT_ROWS) both(`consent.import.report.${r.id}`)
+    for (const r of ['missing-phone', 'invalid-phone']) both(`consent.import.errors.${r}`)
+    expect(importOutcome({ accepted: 10, granted: 4 })).toBe('granted')
+    expect(importOutcome({ accepted: 10, granted: 0 })).toBe('unchanged')
+    expect(importOutcome({ accepted: 0, granted: 0 })).toBe('nothing')
+    for (const o of ['granted', 'unchanged', 'nothing']) both(`consent.import.toast.${o}`)
+  })
+})

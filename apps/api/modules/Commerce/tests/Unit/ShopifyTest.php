@@ -7,6 +7,7 @@ use Modules\Commerce\Application\Shopify\UnmappableOrder;
 use Modules\Commerce\Domain\Money;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderStatus;
 
 function shopifyFixture(): array
@@ -119,7 +120,18 @@ describe('ShopifyOrderMapper', function (): void {
         expect($rest->input->status)->toBe(OrderStatus::Delivered)
             ->and($transit->input->status)->toBe(OrderStatus::Shipped)
             ->and($cancelled->input->status)->toBe(OrderStatus::Cancelled)
-            ->and($graphql->input->status)->toBe(OrderStatus::Delivered);
+            ->and($graphql->input->status)->toBe(OrderStatus::Delivered)
+            // the delivery status (#113): the furthest fulfilment speaks for the order
+            ->and($rest->input->deliveryStatus)->toBe(DeliveryStatus::Delivered)
+            ->and($transit->input->deliveryStatus)->toBe(DeliveryStatus::InTransit)
+            ->and($graphql->input->deliveryStatus)->toBe(DeliveryStatus::Delivered);
+
+        $out = (new ShopifyOrderMapper)->fromWebhook([...$p, 'fulfillment_status' => 'fulfilled', 'fulfillments' => [['shipment_status' => 'out_for_delivery'], ['shipment_status' => 'label_printed']]]);
+        $attempt = (new ShopifyOrderMapper)->fromWebhook([...$p, 'fulfillments' => [['shipment_status' => 'attempted_delivery']]]);
+        $label = (new ShopifyOrderMapper)->fromWebhook([...$p, 'fulfillments' => [['shipment_status' => 'label_printed']]]);
+        expect($out->input->deliveryStatus)->toBe(DeliveryStatus::OutForDelivery)
+            ->and($attempt->input->deliveryStatus)->toBe(DeliveryStatus::FailedAttempt)
+            ->and($label->input->deliveryStatus)->toBeNull();
     });
 
     it('finds the phone wherever the checkout put it, and refuses an order without one', function (): void {
