@@ -67,7 +67,18 @@ final class SandboxWorkspaces
                 ->whereIn('id', OrganizationMember::query()->where('user_id', $ownerId)->where('role', OrganizationRole::Owner)->select('organization_id'))
                 ->value('id') ?? $this->organizations->handle(self::ORGANIZATION, $ownerId)->id;
 
-            $workspace = $this->create->handle($name, $ownerId, (string) $orgId);
+            return $this->createIn($name, $ownerId, (string) $orgId);
+        });
+    }
+
+    /**
+     * A new lab workspace in an existing organization (the demo dataset's, `trik:demo`): placed on its organization's
+     * shard like any workspace, then flagged as a sandbox, so it only ever talks to the Lab's fake provider and store.
+     */
+    public function createIn(string $name, string $ownerId, string $organizationId): WorkspaceData
+    {
+        return $this->shards->catalogTransaction(function () use ($name, $ownerId, $organizationId): WorkspaceData {
+            $workspace = $this->create->handle($name, $ownerId, $organizationId);
             Workspace::query()->whereKey($workspace->id)->update(['sandbox' => true]);
             $this->mirror->workspace($workspace->id);
             $this->known[$workspace->id] = true;
