@@ -44,7 +44,8 @@ return [
     'shard_tables' => [
         'contacts_contacts', 'contacts_consents',
         'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests',
-        'inbox_conversations', 'inbox_badge_counts',
+        'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
+        'inbox_conversation_tags', 'inbox_saved_views',
         'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats',
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
         'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests',

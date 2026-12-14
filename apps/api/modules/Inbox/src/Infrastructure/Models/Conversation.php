@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Modules\Inbox\Domain\ConversationStatus;
 use Modules\Inbox\Domain\MessagingWindow;
+use Modules\Inbox\Domain\Priority;
 
 /**
  * @property string $id
@@ -27,6 +28,9 @@ use Modules\Inbox\Domain\MessagingWindow;
  * @property Carbon|null $ad_referral_at
  * @property Carbon|null $free_until
  * @property Carbon|null $closed_at
+ * @property Priority $priority
+ * @property Carbon|null $snoozed_until
+ * @property string|null $snoozed_by
  * @property Carbon|null $created_at
  * @property string|null $team_id
  * @property string|null $assignment_source person|auto
@@ -46,6 +50,9 @@ final class Conversation extends Model
 
     protected $guarded = ['id', 'workspace_id'];
 
+    /** @var array<string, mixed> */
+    protected $attributes = ['priority' => 'none'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -63,6 +70,8 @@ final class Conversation extends Model
             'response_due_at' => 'datetime',
             'response_breached_at' => 'datetime',
             'last_message_automatic' => 'boolean',
+            'priority' => Priority::class,
+            'snoozed_until' => 'datetime',
         ];
     }
 

@@ -39,21 +39,27 @@ export function addressConfidence(a: ScoredAddress | null | undefined): Confiden
 export const CONFIDENCE_TONE = { low: 'warning', fair: 'neutral', good: 'success' } as const
 
 /**
- * Fill the form from what the normaliser read (POST /addresses/parse). Fields it found replace what was typed; the
- * ones it did not find are kept. `raw` becomes the pasted text. Returns the new form and which fields changed.
+ * Fill the form from what the normaliser read (POST /addresses/parse). By default only the empty fields are filled:
+ * what the seller typed stays (`skipped` lists the typed fields the reading disagrees with, for "Replace all").
+ * With `replace`, what it found overwrites what was typed. Fields it did not find are always kept. `raw` becomes
+ * the pasted text. Returns the new form and which fields changed.
  */
-export function applyParsed(form: AddressForm, check: AddressCheckLike | null | undefined, pasted: string): { form: AddressForm; filled: (keyof AddressForm)[] } {
+export function applyParsed(form: AddressForm, check: AddressCheckLike | null | undefined, pasted: string, replace = false): { form: AddressForm; filled: (keyof AddressForm)[]; skipped: (keyof AddressForm)[] } {
   const next: AddressForm = { ...form, raw: pasted.trim() || form.raw }
   const filled: (keyof AddressForm)[] = []
+  const skipped: (keyof AddressForm)[] = []
   const s = check?.suggestion ?? {}
   for (const k of ['governorate', 'area', 'street', 'building', 'floor', 'apartment', 'landmark'] as const) {
     const v = typeof s[k] === 'string' ? s[k]!.trim() : ''
-    if (v && v !== form[k]) {
+    if (!v || v === form[k]) continue
+    if (replace || !String(form[k] ?? '').trim()) {
       next[k] = v
       filled.push(k)
+    } else {
+      skipped.push(k)
     }
   }
-  return { form: next, filled }
+  return { form: next, filled, skipped }
 }
 
 /** The name people read for a district in the UI's language (the other language as a fallback). */

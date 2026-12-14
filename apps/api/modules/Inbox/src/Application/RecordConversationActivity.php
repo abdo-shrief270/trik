@@ -21,7 +21,7 @@ use Modules\WhatsApp\Domain\Direction;
  *
  * Runs inside the transaction that wrote the messages, with a fixed number of queries per batch:
  * contacts (2), conversations (1), and the free-entry window (1, only when the business sends).
- *  - a customer message opens (or reopens) the conversation and counts as unread;
+ *  - a customer message opens (or reopens) the conversation, wakes it if snoozed, and counts as unread;
  *  - a reply from the business marks the conversation read (not an automatic one: welcome, away);
  *  - replies go out from the number the customer last wrote to;
  *  - the response clock (#231): `awaiting_since` is the oldest customer message no person has answered; a person's
@@ -77,6 +77,8 @@ final class RecordConversationActivity
                 'assignee_id' => $r['assignee_id'],
                 'unread_count' => (int) $r['unread_count'],
                 'last_message_at' => (string) $r['last_message_at'],
+                'priority' => (string) $r['priority'],
+                'snoozed_until' => $r['snoozed_until'] === null ? null : (string) $r['snoozed_until'],
                 'team_id' => $r['team_id'],
             ],
         ], array_values($rows));
@@ -201,6 +203,9 @@ final class RecordConversationActivity
                 -- the customer writing again reopens a closed conversation (redeliveries never get here)
                 status = case when excluded.last_inbound_at is not null then 'open' else c.status end,
                 closed_at = case when excluded.last_inbound_at is not null then null else c.closed_at end,
+                -- and wakes a snoozed one (#67)
+                snoozed_until = case when excluded.last_inbound_at is not null then null else c.snoozed_until end,
+                snoozed_by = case when excluded.last_inbound_at is not null then null else c.snoozed_by end,
                 unread_count = case
                     when excluded.last_message_direction = 'out' and not excluded.last_message_automatic and excluded.last_message_at >= c.last_message_at then 0
                     else c.unread_count + excluded.unread_count
@@ -220,7 +225,7 @@ final class RecordConversationActivity
                 last_inbound_at = greatest(c.last_inbound_at, excluded.last_inbound_at),
                 ad_referral_at = greatest(c.ad_referral_at, excluded.ad_referral_at),
                 updated_at = now()
-            returning id, contact_id, status, assignee_id, unread_count, last_message_at, team_id, old.status as old_status
+            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id, old.status as old_status
             SQL;
 
         $rows = [];

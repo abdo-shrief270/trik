@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isAppLocale, resolveLocale } from '../../app/utils/language'
+import { isAppLocale, resolveLocale, shouldFollowAccountLocale } from '../../app/utils/language'
 
 const app = (file: string) => readFileSync(join(import.meta.dirname, '../..', file), 'utf8')
 
@@ -40,5 +40,19 @@ describe('the language after sign-in (#89)', () => {
     expect(app('app/composables/useLanguage.ts')).toContain('session.saveLocale(code)')
     expect(app('app/stores/session.ts')).toContain("PATCH('/auth/me', { body: { locale: code } })")
     expect(app('layers/auth/pages/sign-up.vue')).toMatch(/locale: isAppLocale\(locale\.value\)/)
+  })
+})
+
+describe('a session poll and the language', () => {
+  it('does not apply the account language while a change is pending or after it failed', () => {
+    expect(shouldFollowAccountLocale({ saving: false, unsaved: false })).toBe(true)
+    expect(shouldFollowAccountLocale({ saving: true, unsaved: false })).toBe(false)
+    expect(shouldFollowAccountLocale({ saving: false, unsaved: true })).toBe(false)
+  })
+
+  it('the session store uses it and records a failed save', () => {
+    const store = app('app/stores/session.ts')
+    expect(store).toContain('shouldFollowAccountLocale')
+    expect(store).toMatch(/catch \(e\) \{\s*this\.localeUnsaved = true/)
   })
 })

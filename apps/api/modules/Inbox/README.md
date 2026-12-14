@@ -46,6 +46,75 @@ whatever the number of customers.
 - `inbox:recount-badges` (daily 03:40) rebuilds the counters from the conversations; a test checks that
   the maintained counters equal a full recount after random assignments, closes, reads and deletes.
 
+## Notes and mentions (#62)
+
+`inbox_notes`: internal notes on a conversation, the team's only (never sent to WhatsApp, no outbound row, no job).
+`mentions` are team members who can see conversations (`mention-not-member` otherwise; yourself is dropped; up to 10).
+Each mentioned person gets a row in `inbox_mentions` (their feed, `GET /mentions`, and `GET /mentions/unread-count`)
+and `mention.created` on `user:{id}`. In the timeline, each page of `GET /conversations/{id}/messages` carries `notes`:
+the notes of that page's time span (newer than its oldest message unless it is the last page, not newer than the
+cursor), so each note shows once, between the messages by `created_at`. Only the author edits or deletes a note
+(`not-note-author`); both go to the workspace audit log. Permission `inbox.notes.create` (agents, supervisors,
+confirmation agents; read-only members read notes but don't write them).
+
+## Collision detection (#63)
+
+- **Presence:** `POST /conversations/{id}/presence {state: viewing|typing|left}` every 10 seconds while open. A Redis
+  sorted set per conversation on the cache instance (score = expiry, 20 s), so losing it costs nothing; with Redis down
+  the list is empty and nothing fails. `presence.updated` (the viewers) goes to `inbox:{workspace}` only when who or
+  their state changes. 120 heartbeats a minute per person.
+- **Reply guard:** a reply may carry `last_seen_message_id`. If a newer outbound message to that customer was sent by
+  anyone else (a teammate or an automation), the reply answers `409 conversation-changed` with that `message`; `force:
+  true` sends anyway. An id that isn't a message of this customer is 422. Without the field nothing changes.
+
+## Quick replies (#64)
+
+`inbox_quick_replies`: shared (`owner_id` null; `inbox.quick_replies.manage`, supervisors and up, audited) or personal
+(only their owner sees them: someone else's is 404). Shortcut without the slash, lower case, letters, digits, `_`, `-`
+(Arabic too), unique among the shared ones and among each person's own (`shortcut-taken`). Arabic and/or English body;
+up to 500 per workspace. `POST /conversations/{id}/quick-replies/{id}/render {language}` fills {{customer_name}},
+{{order_number}}, {{order_total}} (`900 ج.م` / `900 EGP`), {{tracking_link}} (tracking URL, else number) from the contact
+and their latest order, reports `missing` variables, counts a use (`usage_count`, `last_used_at`), and answers
+`409 window-closed` outside the 24-hour window (a template is needed then).
+
+## Tags, priority and snooze (#68, #67)
+
+- `inbox_tags` (name unique per workspace case aside, colour from a fixed palette without lime; up to 200;
+  `inbox.tags.manage`, audited, `tags.updated` on the inbox channel) and `inbox_conversation_tags` (up to 10 per
+  conversation). `PATCH /conversations/{id}` takes `tag_ids` (replaces; `unknown-tag` for another workspace's) and
+  `priority` (`none`, `low`, `high`, `urgent`).
+- Snooze: `POST /conversations/{id}/snooze {until | preset: tomorrow | next_week}`; `until` without an offset is the
+  workspace's local time (`workspaces.timezone`), presets are 09:00 local; 1 minute to 90 days. A snoozed conversation
+  leaves the default list (`snoozed=exclude`), comes back when the customer writes (the same upsert that reopens it) or
+  when `inbox:wake-snoozed` (every minute, `onOneServer`, ids from each shard's owner connection through
+  `inbox_conversations_snoozed_idx`) finds it due: the team gets `conversation.updated`, whoever snoozed it
+  `conversation.snooze_ended` on `user:{id}`. Closing ends a snooze; a closed conversation can't be snoozed (409).
+
+## Search and views (#69, #57)
+
+`GET /conversations?q=` (2–100 characters, 30 searches a minute per person) finds customers by name (contains), phone
+(the start, typed any way: #91's `PhoneNumber::searchPrefix` and the leakproof prefix range) and message text
+(contains, 3+ characters, the last 180 days), at most 200 customers per side. Text is normalised in SQL by
+`trik_search_normalize` (NFKC, lower case, diacritics and tatweel removed, أ إ آ ٱ → ا, ى → ي, ة → ه, Eastern digits →
+Western) and matched with `like` on GIN trigram indexes that also hold the workspace (btree_gin):
+`contacts_contacts_name_search_idx`, `whatsapp_messages_search_idx` (every monthly partition). Row-level security
+keeps non-leakproof operators like `like` out of index conditions, so each side runs in a narrow `SECURITY DEFINER`
+function (`contacts_search_names`, `whatsapp_search_message_phones`) that takes the workspace from the session's
+`app.workspace_id` (which must also be readable), never from a parameter, and returns ids or phones only.
+`SearchTest` checks the plans and the isolation.
+
+Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|include`, `mentioned=1` (a note mentions me),
+`team` and `overdue` (Team), with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
+for anyone else), up to 20, checked like the list's filters.
+
+## Bulk actions (#71)
+
+`POST /conversations/bulk` (Idempotency-Key): `assign`, `close`, `reopen`, `tag`, `untag`, `snooze`, `unsnooze`,
+`priority` on up to 100 conversations. Each one runs on its own transaction with the one-at-a-time rules (an agent
+can't take a colleague's conversation: `error` + `cannot-assign`), reported as `ok`, `unchanged`, `not_found` (another
+workspace's id is just not found) or `error` + `code`. One audit entry per request (`inbox.bulk_<action>`, with the
+conversations that changed).
+
 ## Teams, assignment and response times (#84 #58 #231, rules in the Team module)
 
 - `team_id` (a team's queue, `?team={id}|none`; `PATCH team_id`, which is assigning when the conversation is someone
@@ -72,7 +141,12 @@ real number.
 | Contract | Purpose |
 |---|---|
 | `ConversationPresenter` | API shape of conversations (with contacts) |
-| `ManageConversation` | assign, move to a team, close/reopen, mark read (with real-time notification) |
+| `ManageConversation` | assign, move to a team, close/reopen, mark read, priority, tags, snooze (with real-time notification) |
+| `InboxNotes` | notes and mentions |
+| `ConversationFilters`, `ConversationSearch` | the list's filters and the search |
+| `Presence` | viewing / typing heartbeats |
+| `QuickReplies` | fill a quick reply in |
+| `WakeSnoozed` | the snooze tick |
 | `ConversationRouting` | automatic assignment, release, load, response due times and overdue marks (Team module) |
 | `Channels::inbox($workspaceId)`, `Channels::user($userId)` | real-time channel names |
 | `BadgeCounts` (implements `App\Support\Inbox\WorkspaceBadges`) | badges per workspace, push to members, rebuild |
@@ -81,18 +155,28 @@ real number.
 
 | Emits | Listens to |
 |---|---|
-| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee, team, unread, last message time), `conversation.response_overdue`; on `user:{id}`: `badges.updated`; all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction) | `WhatsApp\MessagesLogged` (in transaction) |
+| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction) | `WhatsApp\MessagesLogged` (in transaction) |
 
 ## HTTP API (`/v1/inbox`, signed in, `X-Workspace-Id`)
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&team={id}\|none&overdue=1` | `inbox.conversations.view` |
+| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1` | `inbox.conversations.view` |
 | GET | `/conversations/{id}` | `inbox.conversations.view` |
-| PATCH | `/conversations/{id}` (`status`, `assignee_id`, `team_id`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
+| PATCH | `/conversations/{id}` (`status`, `assignee_id`, `team_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
+| POST | `/conversations/bulk` (Idempotency-Key) | `inbox.conversations.reply` (assigning others per conversation: `inbox.conversations.assign`) |
+| GET, POST | `/conversations/{id}/notes` (POST: Idempotency-Key) | view; `inbox.notes.create` |
+| PATCH, DELETE | `/notes/{id}` (the author) | `inbox.notes.create` |
+| GET | `/mentions?unread=1`, `/mentions/unread-count`; POST `/mentions/read` (`ids` or `all`) | `inbox.conversations.view` |
+| GET, POST | `/conversations/{id}/presence` | `inbox.conversations.view` |
+| GET, POST | `/quick-replies`; PATCH, DELETE `/quick-replies/{id}` | `inbox.conversations.reply` (shared: `inbox.quick_replies.manage`) |
+| POST | `/conversations/{id}/quick-replies/{id}/render` | `inbox.conversations.reply` |
+| GET | `/tags`; POST `/tags`, PATCH / DELETE `/tags/{id}` | view; `inbox.tags.manage` |
+| POST, DELETE | `/conversations/{id}/snooze` | `inbox.conversations.reply` |
+| GET, POST | `/views`; PATCH, DELETE `/views/{id}` (own only) | `inbox.conversations.view` |
 | POST | `/conversations/{id}/read` | `inbox.conversations.view` |
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
-| POST | `/conversations/{id}/messages` (Idempotency-Key required) | `inbox.conversations.reply` |
+| POST | `/conversations/{id}/messages` (Idempotency-Key required; `last_seen_message_id`, `force`) | `inbox.conversations.reply` |
 | GET | `/conversations/{id}/orders` (the order card, Orders) | `orders.orders.view` |
 | GET | `/conversations/{id}/order-draft` (#112: name, phone, last good address) | `orders.orders.create` |
 | POST | `/conversations/{id}/orders` (#112: create an order for this customer, Idempotency-Key) | `orders.orders.create` |
@@ -102,6 +186,12 @@ Agents get view and reply; they can take an unassigned conversation or let go of
 
 ## Not yet
 
-- Notes and mentions (#62), collision detection (#63), views (#57).
+- The web and mobile screens for notes, mentions, presence, quick replies, tags, snooze, search, views and bulk
+  actions (this module has their API).
+- The "pending" status of #68 (open / pending / closed), and views needing other modules' data: "awaiting customer",
+  "awaiting confirmation" (#57).
+- Searching orders by number from the inbox search (#69); message search older than 180 days.
+- Bulk "message many conversations" (#71: needs templates and the campaign limits).
+- Centrifugo's own presence (the heartbeat is in Redis); mentions by email or push notification.
 - Read receipts back to the customer (blue ticks) on `read`.
 - Signed Centrifugo subscription tokens (#98): set `CENTRIFUGO_API_URL` / `CENTRIFUGO_API_KEY` to publish.

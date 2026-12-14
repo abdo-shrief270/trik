@@ -651,7 +651,7 @@ export interface paths {
         };
         /**
          * The inbox: conversations, newest activity first
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listConversations"];
         put?: never;
@@ -681,7 +681,7 @@ export interface paths {
         head?: never;
         /**
          * Close or reopen; assign or unassign; move to a team
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). Moving someone else's conversation to another team is assigning too (403 `cannot-assign`); an unknown team is 422. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). `priority` and `tag_ids` (422 `unknown-tag`) need only `inbox.conversations.reply`. Closing clears a snooze. Moving someone else's conversation to another team is assigning too (403 `cannot-assign`); an unknown team is 422. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateConversation"];
         trace?: never;
@@ -715,13 +715,13 @@ export interface paths {
         };
         /**
          * The customer's messages across the workspace's numbers, newest first
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listConversationMessages"];
         put?: never;
         /**
          * Reply from the number the customer last wrote to
-         * @description Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace's `template-sends` limit (429 `rate-limited`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace's `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["replyToConversation"];
         delete?: never;
@@ -3742,6 +3742,346 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox/conversations/{conversation}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Internal notes on a conversation, newest first
+         * @description Requires the `inbox.conversations.view` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listConversationNotes"];
+        put?: never;
+        /**
+         * Write an internal note (with @mentions)
+         * @description Requires the `inbox.notes.create` permission in the workspace. Never sent to WhatsApp. `mentions` are team members who can see conversations (422 `mention-not-member` otherwise); each gets `mention.created` on their channel `user:{id}`, and the team gets `note.created` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["createConversationNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/notes/{note}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete your note
+         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). Written to the audit log (`inbox.note_deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        delete: operations["deleteInboxNote"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit your note
+         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateInboxNote"];
+        trace?: never;
+    };
+    "/inbox/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where you were mentioned, newest first
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own mentions in this workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listInboxMentions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/mentions/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many mentions you have not read
+         * @description Requires the `inbox.conversations.view` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["countUnreadInboxMentions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/mentions/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark mentions read
+         * @description Requires the `inbox.conversations.view` permission in the workspace. `ids` (up to 100 of your mentions) or `all: true`. Returns the unread count left. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["readInboxMentions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has this conversation open
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Best effort (Redis): an empty list when it is unavailable. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["getConversationPresence"];
+        put?: never;
+        /**
+         * Heartbeat: viewing, typing or left
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Send every 10 seconds while the conversation is open (each expires after 20 seconds) and `left` when closing it. The team gets `presence.updated` on `inbox:{workspace}` when the list changes. 120 a minute per person (429). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["updateConversationPresence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/quick-replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quick replies: the team's and your own
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Shared ones and your personal ones, most used first. `q` matches the start of the shortcut or the title. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listQuickReplies"];
+        put?: never;
+        /**
+         * Save a quick reply
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Personal by default; `shared: true` needs `inbox.quick_replies.manage` (403 `missing-permission`). A shortcut is unique among the team's (shared) and among yours (409 `shortcut-taken`). At least one body. Up to 500 per workspace (422 `too-many-quick-replies`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["createQuickReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/quick-replies/{quickReply}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a quick reply
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Same rules as changing it. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        delete: operations["deleteQuickReply"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a quick reply
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Your own personal ones; shared ones need `inbox.quick_replies.manage`. Another person's personal quick reply is 404. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateQuickReply"];
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/quick-replies/{quickReply}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill a quick reply in for this customer
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Variables come from the customer and their latest order. Counts as a use. Free-form text needs the 24-hour window: outside it, 409 `window-closed` (send a template). `language` picks the body (the other one when that one is empty). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["renderQuickReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's tag catalogue
+         * @description Requires the `inbox.conversations.view` permission in the workspace. By name. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listInboxTags"];
+        put?: never;
+        /**
+         * Add a tag to the catalogue
+         * @description Requires the `inbox.tags.manage` permission in the workspace. Names are unique, case aside (409 `tag-exists`); up to 200 tags (422 `too-many-tags`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["createInboxTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a tag
+         * @description Requires the `inbox.tags.manage` permission in the workspace. It comes off every conversation. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        delete: operations["deleteInboxTag"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename or recolour a tag
+         * @description Requires the `inbox.tags.manage` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateInboxTag"];
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snooze until a time
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. `until` (ISO 8601; without an offset it is read in the workspace's time zone; 1 minute to 90 days ahead) or `preset`: `tomorrow` or `next_week` (09:00 in the workspace's time zone). The conversation leaves the open list until then or until the customer writes; when it wakes, the team gets `conversation.updated` and whoever snoozed it `conversation.snooze_ended` on `user:{id}`. A closed conversation can't be snoozed (409 `conversation-closed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["snoozeConversation"];
+        /**
+         * Wake a snoozed conversation now
+         * @description Requires the `inbox.conversations.reply` permission in the workspace.  Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        delete: operations["unsnoozeConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Act on many conversations at once
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Up to 100 conversations: `assign` (`assignee_id`, null to unassign; the same rules as one at a time, per conversation), `close`, `reopen`, `tag` / `untag` (`tag_ids`), `snooze` (`until` or `preset`), `unsnooze`, `priority` (`priority`). Each conversation is handled on its own and reported back; the action is written to the audit log (`inbox.bulk_<action>`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["bulkUpdateConversations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your saved views
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Only your own, by name. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["listInboxViews"];
+        put?: never;
+        /**
+         * Save a view
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        post: operations["createInboxView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/views/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved view
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own only. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        delete: operations["deleteInboxView"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a saved view
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        patch: operations["updateInboxView"];
+        trace?: never;
+    };
     "/inbox/conversations/{conversation}/assignments": {
         parameters: {
             query?: never;
@@ -4332,6 +4672,16 @@ export interface components {
             closed_at?: string | null;
             /** Format: date-time */
             created_at?: string | null;
+            /** @enum {string} */
+            priority?: "none" | "low" | "high" | "urgent";
+            tags?: components["schemas"]["InboxTag"][];
+            /**
+             * Format: date-time
+             * @description Hidden from the open list until then, or until the customer writes again
+             */
+            snoozed_until?: string | null;
+            /** Format: uuid */
+            snoozed_by?: string | null;
         };
         /**
          * WorkspaceBadges
@@ -7113,6 +7463,137 @@ export interface components {
             created_at?: string | null;
         };
         /**
+         * InboxTag
+         * @description A label from the workspace's tag catalogue.
+         */
+        InboxTag: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description From a fixed palette (no lime: lime only means "confirmed").
+             * @enum {string}
+             */
+            color: "gray" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "indigo" | "purple" | "pink";
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        /**
+         * InboxNote
+         * @description An internal note on a conversation: seen by the team only, never sent to WhatsApp.
+         */
+        InboxNote: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /** Format: uuid */
+            author_id: string;
+            body: string;
+            /** @description Mentioned team members (user ids) */
+            mentions: string[];
+            /** Format: date-time */
+            edited_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** InboxMention */
+        InboxMention: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            note_id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /** Format: uuid */
+            author_id: string;
+            /** @description The start of the note (200 characters) */
+            excerpt: string;
+            /** Format: date-time */
+            read_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /**
+         * InboxPresence
+         * @description A team member who has the conversation open, from their heartbeat (expires 20 seconds after the last one).
+         */
+        InboxPresence: {
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            state: "viewing" | "typing";
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /**
+         * QuickReply
+         * @description A saved answer, found by typing `/` and its shortcut. Bodies may use {{customer_name}}, {{order_number}}, {{order_total}} and {{tracking_link}}.
+         */
+        QuickReply: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @description Without the slash, lower case */
+            shortcut: string;
+            body_ar?: string | null;
+            body_en?: string | null;
+            /** @description Shared with the team (false: only its owner sees it) */
+            shared: boolean;
+            /** Format: uuid */
+            owner_id?: string | null;
+            usage_count: number;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /**
+         * InboxViewFilters
+         * @description The list filters of GET /inbox/conversations, saved.
+         */
+        InboxViewFilters: {
+            /** @enum {string} */
+            status?: "open" | "closed" | "all";
+            assignee?: string;
+            unread?: boolean;
+            /** Format: uuid */
+            tag?: string;
+            /** @description Comma-separated: none, low, high, urgent */
+            priority?: string;
+            /** @enum {string} */
+            snoozed?: "exclude" | "only" | "include";
+            mentioned?: boolean;
+            q?: string;
+            /** @description A team id, or `none` (#84) */
+            team?: string;
+            /** @description Past the response target (#231) */
+            overdue?: boolean;
+        };
+        /**
+         * InboxView
+         * @description A saved list view of one team member.
+         */
+        InboxView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            filters: components["schemas"]["InboxViewFilters"];
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        /** InboxBulkResult */
+        InboxBulkResult: {
+            /** Format: uuid */
+            conversation_id: string;
+            /** @enum {string} */
+            result: "ok" | "unchanged" | "not_found" | "error";
+            /** @description The problem code when `result` is `error` (e.g. `cannot-assign`) */
+            code?: string;
+        };
+        /**
          * WeeklyHours
          * @description Opening ranges per weekday (mon…sun) in the workspace's time zone, `HH:MM`, end excluded (`24:00` = midnight), at most 4 a day, no overlaps. A missing or empty day is closed. Responses list every day.
          */
@@ -9032,6 +9513,16 @@ export interface operations {
                 assignee?: string;
                 /** @description Only conversations with unread customer messages */
                 unread?: boolean;
+                /** @description Only conversations with this tag */
+                tag?: string;
+                /** @description Comma-separated priorities: `none`, `low`, `high`, `urgent` */
+                priority?: string;
+                /** @description Snoozed conversations are hidden by default; `only` lists them (the Snoozed view) */
+                snoozed?: "exclude" | "only" | "include";
+                /** @description Only conversations where a note mentions you (the Mentions view) */
+                mentioned?: boolean;
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits) and message text (at least 3 letters, the last 180 days). Arabic letter forms (أ إ آ ا, ى ي, ة ه), diacritics and tatweel are ignored. Up to 200 matching customers; 30 searches a minute per person (429 `rate-limited`). */
+                q?: string;
                 /** @description A team id, or `none` (no team) (#84) */
                 team?: string;
                 /** @description Only conversations a person still has to answer, past their response target (#231) */
@@ -9062,6 +9553,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getConversation: {
@@ -9113,6 +9605,10 @@ export interface operations {
                     status?: "open" | "closed";
                     /** Format: uuid */
                     assignee_id?: string | null;
+                    /** @enum {string} */
+                    priority?: "none" | "low" | "high" | "urgent";
+                    /** @description Replaces the conversation's tags (tags from the catalogue) */
+                    tag_ids?: string[];
                     /**
                      * Format: uuid
                      * @description Move to a team's queue (null: no team). Unassigned, it goes through that team's assignment.
@@ -9196,6 +9692,8 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["WhatsAppMessage"][];
                         meta: components["schemas"]["CursorMeta"];
+                        /** @description Internal notes written in the time span of this page (newest first), to show between the messages by `created_at`. Never sent to the customer. */
+                        notes?: components["schemas"]["InboxNote"][];
                     };
                 };
             };
@@ -9220,7 +9718,15 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OutgoingMessage"];
+                "application/json": components["schemas"]["OutgoingMessage"] & {
+                    /**
+                     * Format: uuid
+                     * @description The newest message the agent saw. When someone else replied after it, the reply is refused with 409 `conversation-changed` (with `message`, the newer reply) unless `force` is true.
+                     */
+                    last_seen_message_id?: string;
+                    /** @default false */
+                    force?: boolean;
+                };
             };
         };
         responses: {
@@ -16810,6 +17316,893 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listConversationNotes: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxNote"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createConversationNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    mentions?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The note */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxNote"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteInboxNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                note: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateInboxNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                note: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body?: string;
+                    mentions?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxNote"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listInboxMentions: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Only unread mentions */
+                unread?: boolean;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mentions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxMention"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    countUnreadInboxMentions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            unread: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    readInboxMentions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids?: string[];
+                    all?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            unread: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getConversationPresence: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Viewers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxPresence"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateConversationPresence: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    state: "viewing" | "typing" | "left";
+                };
+            };
+        };
+        responses: {
+            /** @description Viewers, you included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxPresence"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listQuickReplies: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quick replies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QuickReply"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createQuickReply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    shortcut: string;
+                    body_ar?: string | null;
+                    body_en?: string | null;
+                    /** @default false */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The quick reply */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QuickReply"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteQuickReply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                quickReply: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateQuickReply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                quickReply: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    shortcut?: string;
+                    body_ar?: string | null;
+                    body_en?: string | null;
+                    /** @default false */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The quick reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QuickReply"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    renderQuickReply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+                quickReply: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default ar
+                     * @enum {string}
+                     */
+                    language?: "ar" | "en";
+                };
+            };
+        };
+        responses: {
+            /** @description The text to send */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description The body with its variables filled in (an unknown value is left empty) */
+                            text: string;
+                            /** @enum {string} */
+                            language: "ar" | "en";
+                            /** @description customer_name, order_number, order_total, tracking_link */
+                            variables: {
+                                [key: string]: string | null;
+                            };
+                            /** @description Variables the body uses that have no value for this customer */
+                            missing: string[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listInboxTags: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxTag"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createInboxTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @enum {string} */
+                    color: "gray" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "indigo" | "purple" | "pink";
+                };
+            };
+        };
+        responses: {
+            /** @description The tag */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxTag"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteInboxTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateInboxTag: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @enum {string} */
+                    color?: "gray" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "indigo" | "purple" | "pink";
+                };
+            };
+        };
+        responses: {
+            /** @description The tag */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxTag"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    snoozeConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description ISO 8601 date-time */
+                    until?: string;
+                    /** @enum {string} */
+                    preset?: "tomorrow" | "next_week";
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Conversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    unsnoozeConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Conversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bulkUpdateConversations: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "assign" | "close" | "reopen" | "tag" | "untag" | "snooze" | "unsnooze" | "priority";
+                    conversation_ids: string[];
+                    /** Format: uuid */
+                    assignee_id?: string | null;
+                    tag_ids?: string[];
+                    until?: string;
+                    /** @enum {string} */
+                    preset?: "tomorrow" | "next_week";
+                    /** @enum {string} */
+                    priority?: "none" | "low" | "high" | "urgent";
+                };
+            };
+        };
+        responses: {
+            /** @description One result per conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxBulkResult"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listInboxViews: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Views */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxView"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createInboxView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    filters: components["schemas"]["InboxViewFilters"];
+                };
+            };
+        };
+        responses: {
+            /** @description The view */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxView"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteInboxView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateInboxView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    filters?: components["schemas"]["InboxViewFilters"];
+                };
+            };
+        };
+        responses: {
+            /** @description The view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxView"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };

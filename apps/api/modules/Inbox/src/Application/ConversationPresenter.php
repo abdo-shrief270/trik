@@ -8,10 +8,10 @@ use App\Support\Privacy\PersonalDataMask;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
-/** The API shape of conversations, with their contacts loaded in one query. */
+/** The API shape of conversations, with their contacts and tags loaded in one query each. */
 final class ConversationPresenter
 {
-    public function __construct(private readonly ContactDirectory $contacts) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly ConversationTags $tags) {}
 
     /**
      * @param  list<Conversation>  $conversations
@@ -24,6 +24,7 @@ final class ConversationPresenter
         foreach ($contacts as $id => $contact) {
             $contacts[$id]['phone'] = PersonalDataMask::phone($contact['phone'], $reveal);
         }
+        $tags = $this->tags->forConversations(array_map(fn (Conversation $c): string => $c->id, $conversations));
 
         return array_map(fn (Conversation $c): array => [
             'id' => $c->id,
@@ -43,6 +44,10 @@ final class ConversationPresenter
             ],
             'last_inbound_at' => $c->last_inbound_at?->toIso8601String(),
             'window' => $c->window()->toArray(),
+            'priority' => $c->priority->value,
+            'tags' => $tags[$c->id] ?? [],
+            'snoozed_until' => $c->snoozed_until?->toIso8601String(),
+            'snoozed_by' => $c->snoozed_by,
             // the response-time target of the current wait (#231)
             'response' => [
                 'awaiting_since' => $c->awaiting_since?->toIso8601String(),

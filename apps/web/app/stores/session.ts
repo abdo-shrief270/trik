@@ -22,6 +22,8 @@ export const useSessionStore = defineStore('session', {
     unavailable: null as ApiProblem | null,
     /** A language change is on its way to the account: a poll must not put the old one back meanwhile. */
     savingLocale: false,
+    /** The last language change did not reach the account: the page keeps what was picked until a save works. */
+    localeUnsaved: false,
   }),
 
   getters: {
@@ -85,7 +87,7 @@ export const useSessionStore = defineStore('session', {
      * person has just picked a language on a signed-out page, which is saved to the account instead.
      */
     async followLocale(): Promise<void> {
-      if (!this.user || this.savingLocale) return
+      if (!this.user || !shouldFollowAccountLocale({ saving: this.savingLocale, unsaved: this.localeUnsaved })) return
       try {
         const i18n = useNuxtApp().$i18n as { locale: { value: string }; setLocale: (code: 'ar' | 'en') => Promise<void> }
         const { show, save } = resolveLocale({ account: this.user.locale, ui: i18n.locale.value, picked: takePickedLocale() })
@@ -103,6 +105,10 @@ export const useSessionStore = defineStore('session', {
       try {
         const res = await call(useApi().PATCH('/auth/me', { body: { locale: code } }))
         if (this.user) this.user.locale = res.user?.locale ?? code
+        this.localeUnsaved = false
+      } catch (e) {
+        this.localeUnsaved = true
+        throw e
       } finally {
         this.savingLocale = false
       }
@@ -146,6 +152,8 @@ export const useSessionStore = defineStore('session', {
       this.workspaces = []
       this.organizations = []
       this.workspaceId = null
+      this.localeUnsaved = false
+      if (import.meta.client) clearCachedFeatures(sessionStorage)
     },
   },
 })

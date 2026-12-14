@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildHelpUrl, HELP_GUIDES, HELP_TOPICS, helpTopicForPath, type HelpTopic } from '../../app/utils/help'
-import { BANNER_STYLE, CORE_FEATURES, featureEnabled, featureForPath, moreIsCurrent, orderBanners, SETTINGS_NAV, settingsNav, settingsSection, SHELL_NAV, shellNav, shellSection, switcherOrder, visibleBanners } from '../../app/utils/shell'
+import { BANNER_STYLE, CORE_FEATURES, cacheFeatures, clearCachedFeatures, readCachedFeatures, featureEnabled, featureForPath, moreIsCurrent, orderBanners, SETTINGS_NAV, settingsNav, settingsSection, SHELL_NAV, shellNav, shellSection, switcherOrder, visibleBanners } from '../../app/utils/shell'
 import { ICONS } from '../../layers/ui/utils/icons'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -247,5 +247,39 @@ describe('shell rules', () => {
   it('adds no key under ui.* (the kit owns that namespace)', () => {
     const before = ['ui']
     expect(Object.keys(ar).filter((k) => k.startsWith('ui'))).toEqual(before)
+  })
+})
+
+describe('features fallback', () => {
+  const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } }
+  it('keeps the last list per workspace', async () => {
+    const { cacheFeatures, readCachedFeatures } = await import('../../app/utils/shell')
+    const store = mem()
+    expect(readCachedFeatures(store, 'w1')).toBeNull()
+    cacheFeatures(store, 'w1', { campaigns: true, stores: false })
+    expect(readCachedFeatures(store, 'w1')).toEqual({ campaigns: true, stores: false })
+    expect(readCachedFeatures(store, 'w2')).toBeNull()
+    store.setItem('trik.features.w3', 'not json')
+    expect(readCachedFeatures(store, 'w3')).toBeNull()
+    expect(readCachedFeatures(null, 'w1')).toBeNull()
+  })
+  it('backs off between retries', async () => {
+    const { featuresRetryDelay } = await import('../../app/utils/shell')
+    expect([0, 1, 2, 3, 9].map(featuresRetryDelay)).toEqual([15, 30, 60, 120, 120])
+  })
+})
+
+describe('features cache', () => {
+  it('is kept per workspace and cleared for every workspace on sign-out', () => {
+    const m = new Map<string, string>([['other', 'x']])
+    const store = { get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+    cacheFeatures(store, 'w1', { risk: false })
+    cacheFeatures(store, 'w2', { risk: true })
+    expect(readCachedFeatures(store, 'w1')).toEqual({ risk: false })
+    expect(readCachedFeatures(store, 'w2')).toEqual({ risk: true })
+    clearCachedFeatures(store)
+    expect(readCachedFeatures(store, 'w1')).toBeNull()
+    expect(readCachedFeatures(store, 'w2')).toBeNull()
+    expect(m.get('other')).toBe('x')
   })
 })

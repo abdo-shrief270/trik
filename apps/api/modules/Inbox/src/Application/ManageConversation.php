@@ -10,13 +10,16 @@ use App\Support\Http\Problem;
 use App\Support\Inbox\TeamDirectory;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
+use DateTimeInterface;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Domain\ConversationStatus;
+use Modules\Inbox\Domain\Priority;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
-/** Status, assignment and read state of a conversation. */
+/** Status, assignment, read state, priority, tags and snooze of a conversation. */
 final class ManageConversation
 {
     public function __construct(
@@ -27,6 +30,7 @@ final class ManageConversation
         private readonly BadgeCounts $badges,
         private readonly Dispatcher $events,
         private readonly TeamDirectory $teams,
+        private readonly ConversationTags $tags,
     ) {}
 
     /**
@@ -72,6 +76,7 @@ final class ManageConversation
         return $this->save($conversation, ['team_id' => $teamId], $actorId);
     }
 
+    /** Closing also ends a snooze: a closed conversation leaves the open list anyway. */
     public function setStatus(Conversation $conversation, ConversationStatus $status): Conversation
     {
         $closing = $status === ConversationStatus::Closed;
@@ -79,14 +84,90 @@ final class ManageConversation
         return $this->save($conversation, [
             'status' => $status,
             'closed_at' => $closing ? ($conversation->closed_at ?? now()) : null,
-            // a closed conversation waits for nobody (#231); the customer writing again starts a new wait
-            ...($closing ? ['awaiting_since' => null, 'response_due_at' => null, 'response_breached_at' => null] : []),
+            // a closed conversation waits for nobody (#231) and ends a snooze; the customer writing again starts a new wait
+            ...($closing ? ['snoozed_until' => null, 'snoozed_by' => null, 'awaiting_since' => null, 'response_due_at' => null, 'response_breached_at' => null] : []),
         ]);
     }
 
     public function markRead(Conversation $conversation): Conversation
     {
         return $conversation->unread_count === 0 ? $conversation : $this->save($conversation, ['unread_count' => 0]);
+    }
+
+    public function setPriority(Conversation $conversation, Priority $priority): Conversation
+    {
+        return $this->save($conversation, ['priority' => $priority]);
+    }
+
+    /** @param list<string> $tagIds */
+    public function setTags(Conversation $conversation, array $tagIds): Conversation
+    {
+        return DB::transaction(fn (): Conversation => $this->tags->replace($conversation->id, $this->tags->known($tagIds))
+            ? $this->touched($conversation) : $conversation);
+    }
+
+    /** @param list<string> $tagIds known tags */
+    public function addTags(Conversation $conversation, array $tagIds): bool
+    {
+        return DB::transaction(function () use ($conversation, $tagIds): bool {
+            if (! $this->tags->add($conversation->id, $tagIds)) {
+                return false;
+            }
+            $this->touched($conversation);
+
+            return true;
+        });
+    }
+
+    /** @param list<string> $tagIds */
+    public function removeTags(Conversation $conversation, array $tagIds): bool
+    {
+        return DB::transaction(function () use ($conversation, $tagIds): bool {
+            if (! $this->tags->remove($conversation->id, $tagIds)) {
+                return false;
+            }
+            $this->touched($conversation);
+
+            return true;
+        });
+    }
+
+    public function snooze(Conversation $conversation, DateTimeInterface $until, string $actorId): Conversation
+    {
+        if ($conversation->status === ConversationStatus::Closed) {
+            throw Problem::conflict('conversation-closed', 'A closed conversation can\'t be snoozed. Reopen it first.');
+        }
+
+        // in UTC: timestamps are written without their offset
+        return $this->save($conversation, ['snoozed_until' => Carbon::instance($until)->utc(), 'snoozed_by' => $actorId]);
+    }
+
+    public function unsnooze(Conversation $conversation): Conversation
+    {
+        return $this->save($conversation, ['snoozed_until' => null, 'snoozed_by' => null]);
+    }
+
+    /**
+     * The real-time notice for a conversation (small on purpose: clients refetch it).
+     *
+     * @return array{channel: string, data: array<string, mixed>}
+     */
+    public static function event(Conversation $conversation): array
+    {
+        return [
+            'channel' => Channels::inbox($conversation->workspace_id),
+            'data' => [
+                'type' => 'conversation.updated',
+                'id' => $conversation->id,
+                'status' => $conversation->status->value,
+                'assignee_id' => $conversation->assignee_id,
+                'unread_count' => $conversation->unread_count,
+                'last_message_at' => $conversation->last_message_at->toIso8601String(),
+                'priority' => $conversation->priority->value,
+                'snoozed_until' => $conversation->snoozed_until?->toIso8601String(),
+                'team_id' => $conversation->team_id,
+            ],
+        ];
     }
 
     /**
@@ -113,18 +194,21 @@ final class ManageConversation
                 ));
             }
         });
-        $payload = [[
-            'channel' => Channels::inbox($conversation->workspace_id),
-            'data' => [
-                'type' => 'conversation.updated',
-                'id' => $conversation->id,
-                'status' => $conversation->status->value,
-                'assignee_id' => $conversation->assignee_id,
-                'unread_count' => $conversation->unread_count,
-                'last_message_at' => $conversation->last_message_at->toIso8601String(),
-                'team_id' => $conversation->team_id,
-            ],
-        ]];
+
+        return $this->notify($conversation);
+    }
+
+    /** A change outside the row (its tags): the row's updated_at moves, and the team is told. */
+    private function touched(Conversation $conversation): Conversation
+    {
+        $conversation->touch();
+
+        return $this->notify($conversation);
+    }
+
+    private function notify(Conversation $conversation): Conversation
+    {
+        $payload = [self::event($conversation)];
         DB::afterCommit(function () use ($payload): void {
             $this->realtime->publish($payload);
             $this->badges->push();
