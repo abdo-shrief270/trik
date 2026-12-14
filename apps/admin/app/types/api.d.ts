@@ -4841,9 +4841,9 @@ export interface components {
     parameters: {
         /** @description The workspace to act in. The caller must be a member. */
         WorkspaceId: string;
-        /** @description Any write may send one; retries with the same key replay the first response for 24 h. */
+        /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx and 409 responses are kept: after any other 4xx (validation, permission, not found, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. */
         IdempotencyKey: string;
-        /** @description Required here. Use a new UUID per action and reuse it on retries. */
+        /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
         IdempotencyKeyRequired: string;
         PerPage: number;
         /** @description meta.next_cursor or meta.prev_cursor from the previous page */
@@ -5769,7 +5769,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
@@ -6429,7 +6429,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
@@ -6504,7 +6504,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -6941,7 +6941,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -7172,7 +7172,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
@@ -7506,7 +7506,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -10763,7 +10763,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -11118,7 +11118,7 @@ export interface operations {
             query?: never;
             header: {
                 "X-Workspace-Id"?: string;
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -11185,7 +11185,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {

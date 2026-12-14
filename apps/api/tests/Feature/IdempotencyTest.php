@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use App\Support\Http\Idempotency;
+use App\Support\Http\Problem;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Modules\Identity\Infrastructure\Models\User;
 
 beforeEach(function (): void {
@@ -17,6 +20,28 @@ beforeEach(function (): void {
     Route::middleware('api')->post('/v1/_fails', function () {
         $this->calls++;
         abort(503);
+    });
+    // a write that validates its body: 422 until `ok` is true
+    Route::middleware('api')->post('/v1/_validated', function () {
+        $this->calls++;
+        request()->validate(['ok' => ['required', 'accepted']]);
+
+        return response()->json(['call' => $this->calls], 201);
+    });
+    // a write whose outcome is a settled conflict
+    Route::middleware('api')->post('/v1/_conflict', function () {
+        $this->calls++;
+        throw Problem::conflict('invalid-transition', 'Call '.$this->calls.' conflicts.');
+    });
+    Route::middleware('api')->post('/v1/_status/{status}', function (int $status) {
+        $this->calls++;
+
+        return response()->json(['call' => $this->calls], $status);
+    });
+    Route::middleware('api')->post('/v1/_large', function () {
+        $this->calls++;
+
+        return response()->json(['call' => $this->calls, 'pad' => str_repeat('x', 2000)], 201);
     });
     $this->token = User::factory()->create()->createToken('t')->plainTextToken;
 });
@@ -71,4 +96,117 @@ it('refuses a retry while the first request is still running', function (): void
 it('requires a key where the route says so', function (): void {
     $this->withToken($this->token)->postJson('/v1/_strict')->assertStatus(400)->assertJsonPath('code', 'idempotency-key-required');
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-1')->postJson('/v1/_strict')->assertOk();
+});
+
+it('does not keep a 4xx other than 409: a 422 then a corrected request with the same key succeeds', function (): void {
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-fix')->postJson('/v1/_validated', ['ok' => false])
+        ->assertUnprocessable()->assertJsonPath('code', 'validation-failed');
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-fix')->postJson('/v1/_validated', ['ok' => true])
+        ->assertCreated()->assertHeaderMissing(Idempotency::REPLAYED_HEADER);
+    // and now the success is what a retry replays
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-fix')->postJson('/v1/_validated', ['ok' => true])
+        ->assertCreated()->assertHeader(Idempotency::REPLAYED_HEADER, 'true')->assertJsonPath('call', 2);
+
+    expect($this->calls)->toBe(2);
+});
+
+it('evaluates afresh a retry after 400, 401, 403, 404 or 429', function (int $status): void {
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")->assertStatus($status);
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")
+        ->assertStatus($status)->assertHeaderMissing(Idempotency::REPLAYED_HEADER);
+
+    expect($this->calls)->toBe(2);
+})->with([400, 401, 403, 404, 429]);
+
+it('keeps every 2xx', function (int $status): void {
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")->assertStatus($status);
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")
+        ->assertStatus($status)->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+
+    expect($this->calls)->toBe(1);
+})->with([200, 201, 202]);
+
+it('keeps a 409 conflict: a retry gets the same conflict without running again', function (): void {
+    $first = $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-409')->postJson('/v1/_conflict', ['a' => 1])
+        ->assertConflict()->assertJsonPath('code', 'invalid-transition');
+    $again = $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-409')->postJson('/v1/_conflict', ['a' => 1])
+        ->assertConflict()->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+
+    expect($this->calls)->toBe(1)
+        ->and($again->json('detail'))->toBe($first->json('detail'))
+        ->and($again->headers->get('Content-Type'))->toBe('application/problem+json');
+});
+
+it('evaluates afresh a 422 an older release kept', function (): void {
+    $slot = 'idempotency:'.hash('sha256', implode('|', ['user:'.User::query()->first()->id, '-', 'POST', 'v1/_validated', 'k-old']));
+    cache()->put($slot, ['fingerprint' => hash('sha256', '{"ok":true}'), 'status' => 422, 'content_type' => 'application/problem+json', 'body' => '{}'], 60);
+
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-old')->postJson('/v1/_validated', ['ok' => true])
+        ->assertCreated()->assertHeaderMissing(Idempotency::REPLAYED_HEADER);
+});
+
+describe('a response over the size cap', function (): void {
+    beforeEach(fn () => config(['trik.idempotency.max_body_bytes' => 1024]));
+
+    it('is not kept, yet a retry never runs the write twice', function (): void {
+        $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-big')->postJson('/v1/_large', ['a' => 1])->assertCreated();
+        $slot = 'idempotency:'.hash('sha256', implode('|', ['user:'.User::query()->first()->id, '-', 'POST', 'v1/_large', 'k-big']));
+        expect(cache()->get($slot))->toMatchArray(['status' => 201, 'body' => null]);
+
+        $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-big')->postJson('/v1/_large', ['a' => 1])
+            ->assertConflict()->assertJsonPath('code', 'idempotency-replay-unavailable')->assertJsonPath('original_status', 201)
+            ->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+        $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-big')->postJson('/v1/_large', ['a' => 2])
+            ->assertUnprocessable()->assertJsonPath('code', 'idempotency-key-reused');
+
+        expect($this->calls)->toBe(1);
+    });
+
+    it('still replays a response under the cap', function (): void {
+        $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-small')->postJson('/v1/_probe')->assertCreated();
+        $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-small')->postJson('/v1/_probe')
+            ->assertCreated()->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+
+        expect($this->calls)->toBe(1);
+    });
+});
+
+describe('on the durable Redis store (the never-evicting queue instance)', function (): void {
+    beforeEach(function (): void {
+        config(['cache.durable' => 'redis-durable']);
+        app('cache')->forgetDriver(['redis-durable']);
+    });
+
+    afterEach(fn () => app('cache')->forgetDriver(['redis-durable']));
+
+    // security review of #513: every 4xx was kept for 24 h, one entry per new key, on an instance that never evicts
+    it('does not keep a 24 h idempotency entry on the queue instance for a request that failed validation', function (): void {
+        $durable = Redis::connection('durable');
+        $before = (int) $durable->dbsize();
+        $token = User::factory()->create()->createToken('t')->plainTextToken;
+        for ($i = 0; $i < 50; $i++) {
+            $this->withToken($token)->withHeader('Idempotency-Key', Str::uuid()->toString())
+                ->postJson('/v1/workspaces', ['name' => str_repeat('x', 5000)])->assertStatus(422);
+        }
+        expect((int) $durable->dbsize() - $before)->toBe(0);
+    });
+
+    it('keeps a success there, at most the size cap per entry', function (): void {
+        config(['trik.idempotency.max_body_bytes' => 1024]);
+        $key = 'k-'.Str::random(12);
+        $slot = 'idempotency:'.hash('sha256', implode('|', ['user:'.User::query()->first()->id, '-', 'POST', 'v1/_large', $key]));
+        $redisKey = config('cache.prefix').$slot;
+
+        try {
+            $this->withToken($this->token)->withHeader(Idempotency::HEADER, $key)->postJson('/v1/_large')->assertCreated();
+            expect((int) Redis::connection('durable')->exists($redisKey))->toBe(1)
+                ->and(strlen((string) Redis::connection('durable')->get($redisKey)))->toBeLessThan(1024);
+
+            $this->withToken($this->token)->withHeader(Idempotency::HEADER, $key)->postJson('/v1/_large')
+                ->assertConflict()->assertJsonPath('code', 'idempotency-replay-unavailable');
+            expect($this->calls)->toBe(1);
+        } finally {
+            Redis::connection('durable')->del($redisKey);
+        }
+    });
 });

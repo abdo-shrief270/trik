@@ -19,9 +19,15 @@ use Symfony\Component\HttpFoundation\Response;
  *
  *  - Only for signed-in callers. Keys are scoped to the caller, workspace, method and path.
  *  - The same key with a different body is refused (422); a retry while the first is still
- *    running is refused (409). Server errors (5xx) are not stored, so they can be retried.
+ *    running is refused (409).
+ *  - Only responses that changed (or settled) something are kept: 2xx and 409 conflicts. Other 4xx (validation,
+ *    auth, permission, not found, 429) and 5xx are not stored: the write did not happen, so a retry with the same key
+ *    is evaluated afresh (a corrected body succeeds). Storing them let anyone fill the store with one entry per new key.
+ *  - A response body over `trik.idempotency.max_body_bytes` is not kept, only its fingerprint and status: a retry with
+ *    the same body gets 409 `idempotency-replay-unavailable` (the write never runs twice; read the result with a GET).
  *  - Stored in the durable store (`cache.durable`: the Redis queue instance in production, #361), never in the
- *    evictable cache: an evicted response would let a retry run the write twice.
+ *    evictable cache: an evicted response would let a retry run the write twice. That instance never evicts and a
+ *    full one stops the queues, hence the two rules above.
  *
  * Use the `idempotency.required` middleware on routes where a missing key is an error.
  */
@@ -32,6 +38,8 @@ final class Idempotency
     public const REPLAYED_HEADER = 'Idempotent-Replayed';
 
     public const TTL_SECONDS = 86400;
+
+    public const DEFAULT_MAX_BODY_BYTES = 65536;
 
     private const METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -92,12 +100,14 @@ final class Idempotency
 
             $response = $next($request);
 
-            if ($response->getStatusCode() < 500) {
+            if (self::keeps($response->getStatusCode())) {
+                $body = (string) $response->getContent();
+                $tooLarge = strlen($body) > $this->maxBodyBytes();
                 $store->put($slot, [
                     'fingerprint' => $fingerprint,
                     'status' => $response->getStatusCode(),
                     'content_type' => (string) $response->headers->get('Content-Type', 'application/json'),
-                    'body' => (string) $response->getContent(),
+                    'body' => $tooLarge ? null : $body,
                 ], self::TTL_SECONDS);
             }
 
@@ -114,7 +124,10 @@ final class Idempotency
      */
     private function saved(Repository $store, string $slot): mixed
     {
-        return $store->get($slot);
+        $saved = $store->get($slot);
+
+        // an entry an older release kept for a status no longer kept (a 422…) is evaluated afresh
+        return is_array($saved) && ! self::keeps(is_numeric($saved['status'] ?? null) ? (int) $saved['status'] : 0) ? null : $saved;
     }
 
     private function replay(mixed $saved, string $fingerprint): Response
@@ -123,10 +136,32 @@ final class Idempotency
             throw Problem::unprocessable('idempotency-key-reused', 'This '.self::HEADER.' was already used for a different request.');
         }
 
-        return new Response((string) $saved['body'], (int) $saved['status'], [
+        if (! is_string($saved['body'] ?? null)) {
+            throw new Problem(409, 'idempotency-replay-unavailable', 'Conflict',
+                'The first request with this '.self::HEADER.' already completed, but its response is too large to replay. Read the result instead of retrying.',
+                ['original_status' => (int) $saved['status']], [self::REPLAYED_HEADER => 'true']);
+        }
+
+        return new Response($saved['body'], (int) $saved['status'], [
             'Content-Type' => (string) $saved['content_type'],
             self::REPLAYED_HEADER => 'true',
         ]);
+    }
+
+    /**
+     * The responses kept for replay: successes, and 409 conflicts (the request was understood and its outcome is
+     * settled). Every other 4xx means nothing was written: the same key may be retried and is evaluated afresh.
+     */
+    public static function keeps(int $status): bool
+    {
+        return ($status >= 200 && $status < 300) || $status === 409;
+    }
+
+    private function maxBodyBytes(): int
+    {
+        $max = config('trik.idempotency.max_body_bytes');
+
+        return is_numeric($max) && (int) $max >= 0 ? (int) $max : self::DEFAULT_MAX_BODY_BYTES;
     }
 
     private function caller(Request $request): string
@@ -138,7 +173,7 @@ final class Idempotency
 
     private function store(): Repository
     {
-        $name = config('trik.idempotency_store');
+        $name = config('trik.idempotency.store');
         $name = is_string($name) && $name !== '' ? $name : config('cache.durable');
 
         return $this->cache->store(is_string($name) && $name !== '' ? $name : null);
