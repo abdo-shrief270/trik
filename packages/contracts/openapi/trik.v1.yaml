@@ -3964,7 +3964,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.audit.view
-      description: Every admin request and action, newest first (ADR 0013 §7). Append-only. Requires `platform.audit.view`.
+      description: 'Every admin request and action, newest first (ADR 0013 §7). Append-only. Requires `platform.audit.view`. Filter by `target_type` and `target_id` (e.g. `user` and a user id) to see what was done to one account or workspace. Each row carries `data_summary`: a short, allow-listed summary of `data` (plain strings), for display.'
       parameters:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
@@ -3982,6 +3982,18 @@ paths:
         name: action
         schema:
           type: string
+      - in: query
+        name: target_type
+        schema:
+          type: string
+          maxLength: 40
+        description: 'The target''s kind: `user`, `workspace`, `whatsapp_number`, `store`, `workspace_deletion`…'
+      - in: query
+        name: target_id
+        schema:
+          type: string
+          maxLength: 64
+        description: The target's id (a user or workspace id, usually a uuid).
       responses:
         '200':
           description: Events
@@ -5155,7 +5167,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.users.view
-      description: 'Verification, two-step sign-in, staff role, workspaces and organizations with roles, recent sessions (device and network, never the full IP), token names and use (never a token), and the account-wide sign-in lock. Never passwords, two-step secrets or recovery codes. #420.'
+      description: 'Verification, two-step sign-in, staff role, workspaces and organizations with roles, recent sessions (device and network, never the full IP), token names and use (never a token), and the account-wide sign-in lock. Never passwords, two-step secrets or recovery codes. The last password reset, email change and two-step sign-in reset (from the platform audit log; null when none). #420, #515.'
       parameters:
       - in: path
         name: user
@@ -5181,6 +5193,62 @@ paths:
           description: '`admin-session-expired`, or `step-up-required` where noted.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/users/{user}/audit:
+    get:
+      operationId: adminUserAudit
+      summary: One user's security changes
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.users.audit
+      description: 'Security changes to this user, newest first, from the platform audit log: password resets, email changes, two-step sign-in resets, sessions revoked, suspended or reactivated, verification resent. Only rows whose target is this user; no request details and no raw data. For support staff, who can''t read the full audit log (`platform.users.audit`). #515.'
+      parameters:
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: action
+        schema:
+          type: string
+          enum:
+          - user.password_reset
+          - user.email_changed
+          - user.two_factor_reset
+          - user.sessions_revoked
+          - user.suspended
+          - user.reactivated
+          - user.verification_resent
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminSecurityEvent'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown user.'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/workspaces/{workspace}/timeline:
     get:
       operationId: adminWorkspaceTimeline
@@ -7904,7 +7972,7 @@ components:
             status: 404
             code: not-found
     Conflict:
-      description: Conflicts with the current state (e.g. last owner, idempotency key in use)
+      description: 'Conflicts with the current state (e.g. last owner, idempotency key in use). Any route that reads a saved secret (a number''s or store''s credentials, two-step sign-in, a lab environment) may answer `secret-unreadable` when no key can decrypt it any more (an APP_KEY rotation missed the row, #362): connect the number or store again.'
       content:
         application/problem+json:
           schema:
@@ -7952,6 +8020,7 @@ components:
           type: string
         code:
           type: string
+          description: 'Stable machine-readable code. Cross-cutting codes any route may answer: `secret-unreadable` (409, a saved secret no key can decrypt, #362).'
         instance:
           type: string
         request_id:
@@ -9643,6 +9712,23 @@ components:
         data:
           type: object
           additionalProperties: true
+        data_summary:
+          type:
+          - object
+          - 'null'
+          description: 'An allow-listed summary of `data` for display: only these keys, plain strings (never HTML), null when none apply. `identity_checks` lists the confirmed checks, comma-separated.'
+          additionalProperties: false
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+            identity_checks:
+              type: string
+            role:
+              type: string
+            status:
+              type: string
     LabScenario:
       type: object
       properties:
@@ -9689,13 +9775,24 @@ components:
           type: string
           description: The lab customer every WhatsApp and store scenario uses.
         whatsapp_number_id:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uuid
+          description: Null when its secrets can no longer be read (`secrets_readable` false).
         shopify_domain:
-          type: string
-          description: '`trik-lab-<12 hex>.myshopify.com`'
+          type:
+          - string
+          - 'null'
+          description: '`trik-lab-<12 hex>.myshopify.com`. Null when its secrets can no longer be read (`secrets_readable` false).'
         easyorders_store_id:
-          type: string
+          type:
+          - string
+          - 'null'
+          description: Null when its secrets can no longer be read (`secrets_readable` false).
+        secrets_readable:
+          type: boolean
+          description: 'False when no key can decrypt its secrets (an APP_KEY rotation left the row behind, #362): it can still be deleted, but running anything on it answers 409 `secret-unreadable`.'
         has:
           type: object
           properties:
@@ -9712,6 +9809,7 @@ components:
       - whatsapp_number_id
       - shopify_domain
       - easyorders_store_id
+      - secrets_readable
       - has
     LabRun:
       type: object
@@ -10969,6 +11067,24 @@ components:
           type:
           - string
           - 'null'
+        password_reset_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the user last reset their password (`user.password_reset`), null if never recorded.
+        email_changed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When staff last changed the email (`user.email_changed`).
+        two_factor_reset_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When staff last reset two-step sign-in (`user.two_factor_reset`).
       required:
       - id
       - name
@@ -10979,6 +11095,9 @@ components:
       - sessions
       - tokens
       - sign_in
+      - password_reset_at
+      - email_changed_at
+      - two_factor_reset_at
     AdminOverview:
       type: object
       properties:
@@ -13497,3 +13616,54 @@ components:
           - string
           - 'null'
           description: maxmemory-policy
+    AdminSecurityEvent:
+      type: object
+      description: A security change to one user, from the platform audit log (#515). No request details (IP, user agent) and no raw `data`.
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - reason
+      - data_summary
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The staff member's email, or `system` (e.g. a password reset by the user).
+        action:
+          type: string
+          enum:
+          - user.password_reset
+          - user.email_changed
+          - user.two_factor_reset
+          - user.sessions_revoked
+          - user.suspended
+          - user.reactivated
+          - user.verification_resent
+        reason:
+          type:
+          - string
+          - 'null'
+        data_summary:
+          type:
+          - object
+          - 'null'
+          description: 'An allow-listed summary of `data` for display: only these keys, plain strings (never HTML), null when none apply. `identity_checks` lists the confirmed checks, comma-separated.'
+          additionalProperties: false
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+            identity_checks:
+              type: string
+            role:
+              type: string
+            status:
+              type: string

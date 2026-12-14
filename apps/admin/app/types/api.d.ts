@@ -1414,7 +1414,7 @@ export interface paths {
         };
         /**
          * The platform audit log
-         * @description Every admin request and action, newest first (ADR 0013 §7). Append-only. Requires `platform.audit.view`.
+         * @description Every admin request and action, newest first (ADR 0013 §7). Append-only. Requires `platform.audit.view`. Filter by `target_type` and `target_id` (e.g. `user` and a user id) to see what was done to one account or workspace. Each row carries `data_summary`: a short, allow-listed summary of `data` (plain strings), for display.
          */
         get: operations["adminAudit"];
         put?: never;
@@ -1910,9 +1910,29 @@ export interface paths {
         };
         /**
          * A user
-         * @description Verification, two-step sign-in, staff role, workspaces and organizations with roles, recent sessions (device and network, never the full IP), token names and use (never a token), and the account-wide sign-in lock. Never passwords, two-step secrets or recovery codes. #420.
+         * @description Verification, two-step sign-in, staff role, workspaces and organizations with roles, recent sessions (device and network, never the full IP), token names and use (never a token), and the account-wide sign-in lock. Never passwords, two-step secrets or recovery codes. The last password reset, email change and two-step sign-in reset (from the platform audit log; null when none). #420, #515.
          */
         get: operations["adminUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One user's security changes
+         * @description Security changes to this user, newest first, from the platform audit log: password resets, email changes, two-step sign-in resets, sessions revoked, suspended or reactivated, verification resent. Only rows whose target is this user; no request details and no raw data. For support staff, who can't read the full audit log (`platform.users.audit`). #515.
+         */
+        get: operations["adminUserAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2781,6 +2801,7 @@ export interface components {
             title: string;
             status: number;
             detail?: string;
+            /** @description Stable machine-readable code. Cross-cutting codes any route may answer: `secret-unreadable` (409, a saved secret no key can decrypt, #362). */
             code: string;
             instance?: string;
             request_id?: string;
@@ -3545,6 +3566,14 @@ export interface components {
             data?: {
                 [key: string]: unknown;
             };
+            /** @description An allow-listed summary of `data` for display: only these keys, plain strings (never HTML), null when none apply. `identity_checks` lists the confirmed checks, comma-separated. */
+            data_summary?: {
+                from?: string;
+                to?: string;
+                identity_checks?: string;
+                role?: string;
+                status?: string;
+            } | null;
         };
         LabScenario: {
             key: string;
@@ -3566,11 +3595,17 @@ export interface components {
             created_at: string;
             /** @description The lab customer every WhatsApp and store scenario uses. */
             customer_phone: string;
-            /** Format: uuid */
-            whatsapp_number_id: string;
-            /** @description `trik-lab-<12 hex>.myshopify.com` */
-            shopify_domain: string;
-            easyorders_store_id: string;
+            /**
+             * Format: uuid
+             * @description Null when its secrets can no longer be read (`secrets_readable` false).
+             */
+            whatsapp_number_id: string | null;
+            /** @description `trik-lab-<12 hex>.myshopify.com`. Null when its secrets can no longer be read (`secrets_readable` false). */
+            shopify_domain: string | null;
+            /** @description Null when its secrets can no longer be read (`secrets_readable` false). */
+            easyorders_store_id: string | null;
+            /** @description False when no key can decrypt its secrets (an APP_KEY rotation left the row behind, #362): it can still be deleted, but running anything on it answers 409 `secret-unreadable`. */
+            secrets_readable: boolean;
             has: {
                 shopify_order?: boolean;
                 easyorders_order?: boolean;
@@ -4052,6 +4087,21 @@ export interface components {
             /** Format: date-time */
             suspended_at?: string | null;
             suspended_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When the user last reset their password (`user.password_reset`), null if never recorded.
+             */
+            password_reset_at: string | null;
+            /**
+             * Format: date-time
+             * @description When staff last changed the email (`user.email_changed`).
+             */
+            email_changed_at: string | null;
+            /**
+             * Format: date-time
+             * @description When staff last reset two-step sign-in (`user.two_factor_reset`).
+             */
+            two_factor_reset_at: string | null;
         };
         AdminOverview: {
             days: number;
@@ -4986,6 +5036,26 @@ export interface components {
             /** @description maxmemory-policy */
             policy?: string | null;
         };
+        /** @description A security change to one user, from the platform audit log (#515). No request details (IP, user agent) and no raw `data`. */
+        AdminSecurityEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The staff member's email, or `system` (e.g. a password reset by the user). */
+            actor: string;
+            /** @enum {string} */
+            action: "user.password_reset" | "user.email_changed" | "user.two_factor_reset" | "user.sessions_revoked" | "user.suspended" | "user.reactivated" | "user.verification_resent";
+            reason: string | null;
+            /** @description An allow-listed summary of `data` for display: only these keys, plain strings (never HTML), null when none apply. `identity_checks` lists the confirmed checks, comma-separated. */
+            data_summary: {
+                from?: string;
+                to?: string;
+                identity_checks?: string;
+                role?: string;
+                status?: string;
+            } | null;
+        };
     };
     responses: {
         /** @description Bad request */
@@ -5057,7 +5127,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Conflicts with the current state (e.g. last owner, idempotency key in use) */
+        /** @description Conflicts with the current state (e.g. last owner, idempotency key in use). Any route that reads a saved secret (a number's or store's credentials, two-step sign-in, a lab environment) may answer `secret-unreadable` when no key can decrypt it any more (an APP_KEY rotation missed the row, #362): connect the number or store again. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -8337,6 +8407,10 @@ export interface operations {
                 staff_user_id?: string;
                 workspace_id?: string;
                 action?: string;
+                /** @description The target's kind: `user`, `workspace`, `whatsapp_number`, `store`, `workspace_deletion`… */
+                target_type?: string;
+                /** @description The target's id (a user or workspace id, usually a uuid). */
+                target_id?: string;
             };
             header?: never;
             path?: never;
@@ -9577,6 +9651,52 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    adminUserAudit: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                action?: "user.password_reset" | "user.email_changed" | "user.two_factor_reset" | "user.sessions_revoked" | "user.suspended" | "user.reactivated" | "user.verification_resent";
+            };
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSecurityEvent"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     adminWorkspaceTimeline: {

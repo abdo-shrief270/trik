@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application\Lab;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Application\LabStores;
@@ -62,9 +63,21 @@ final class LabEnvironments
         $this->sandbox->delete($env->workspace_id);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Its secrets unreadable (an APP_KEY rotation left the row behind, #362): listed with `secrets_readable: false` and
+     * no number or stores, so one such row doesn't break the list. Using it still fails closed (409 secret-unreadable).
+     *
+     * @return array<string, mixed>
+     */
     public static function present(LabEnvironment $env): array
     {
+        try {
+            $secrets = $env->labSecrets();
+        } catch (UnreadableSecret $e) {
+            report($e);
+            $secrets = null;
+        }
+
         return [
             'id' => $env->id,
             'name' => $env->name,
@@ -72,9 +85,10 @@ final class LabEnvironments
             'created_by' => $env->created_by,
             'created_at' => $env->created_at->toIso8601String(),
             'customer_phone' => '+'.($env->state['customer'] ?? ''),
-            'whatsapp_number_id' => $env->secrets['number_id'],
-            'shopify_domain' => $env->secrets['shopify_domain'],
-            'easyorders_store_id' => $env->secrets['easyorders_store_uuid'],
+            'whatsapp_number_id' => $secrets === null ? null : $secrets['number_id'],
+            'shopify_domain' => $secrets === null ? null : $secrets['shopify_domain'],
+            'easyorders_store_id' => $secrets === null ? null : $secrets['easyorders_store_uuid'],
+            'secrets_readable' => $secrets !== null,
             'has' => [
                 'shopify_order' => isset($env->state['shopify_order']),
                 'easyorders_order' => isset($env->state['easyorders_order']),

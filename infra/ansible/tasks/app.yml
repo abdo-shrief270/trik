@@ -61,6 +61,8 @@
   ansible.builtin.slurp: { src: "{{ app_dir }}/infra/production/.env" }
   register: live_env
   failed_when: false
+  # its content is every database, Redis and backup password: keep it out of -v output
+  no_log: true
 
 # The off-server bucket (repo2) is all or nothing: half a set of settings would silently leave backups on this server
 # only, or fail every backup. Only the names of the empty settings leave this task (no_log hides the values).

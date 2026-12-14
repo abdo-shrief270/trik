@@ -28,11 +28,16 @@ passes both checks, so these come first.
 
 | Change | Where to look in HQ |
 |---|---|
-| the email changed | the audit log (Audit → action `user.email_changed`). **HQ doesn't show an entry's target yet (gap, #515):** if any `user.email_changed` row exists in the last 7 days, ask an engineer to check whether its target is this user before you go on |
-| the password was reset | **not shown in HQ yet (gap, #515).** HQ doesn't show tokens' creation dates either, so ask an engineer to check the user's last password reset and token creation times before you go on |
-| the account's phone changed | **Trik keeps no personal phone for a user yet (gap).** The only numbers on an account are its workspaces' WhatsApp numbers: open each workspace the user owns (the user's page lists them) and check its timeline for `number.connected` or `number.disconnected` |
-| the workspace owner's number changed | **there is no owner contact number on a workspace yet (gap)**: the same timeline check as above |
-| two-step sign-in was already reset | the audit log (Audit → action `user.two_factor_reset`); as above, HQ doesn't show the target yet, so ask an engineer to confirm it's this user (gap, #515). A second reset within 7 days goes to the owner |
+| the email changed | the user's page, **Recent security changes** → "Email changed" (`email_changed_at`). The list under it (`GET /v1/admin/users/{user}/audit`) shows each change with its time, the staff member, the reason and **from → to** |
+| the password was reset | the user's page, **Recent security changes** → "Password reset" (`password_reset_at`, the `user.password_reset` audit row; actor `system`, since the user did it from the reset email). Also look at the **Tokens** table: a token **created** in the last 7 days on a device the person doesn't recognise is a stop too |
+| the account's phone changed | **Trik keeps no personal phone for a user yet (gap).** The only numbers on an account are its workspaces' WhatsApp numbers: open each workspace the user owns (the user's page lists them) and check its **Numbers** table's **Connected** date (and the Timeline for `number.disconnected`) |
+| the workspace owner's number changed | **there is no owner contact number on a workspace yet (gap)**: the same Numbers and Timeline check as above |
+| two-step sign-in was already reset | the user's page, **Recent security changes** → "Two-step sign-in reset" (`two_factor_reset_at`). A second reset within 7 days goes to the owner |
+
+Who sees what: **support** staff see the user's page and its Recent security changes (`platform.users.audit`: this user's
+security rows only, never the full audit log); **admin** and **owner** can also open the full audit log filtered to the
+user (Audit → target = this user, `GET /v1/admin/audit?target_type=user&target_id=<user id>`), which also shows
+the other staff actions on the account (notes, limits, flags) and the request details.
 
 When in doubt, stop. A real seller can wait a day; a stolen account can't be given back.
 
@@ -55,7 +60,7 @@ php -r 'echo random_int(100000, 999999), PHP_EOL;'
    code from the support mailbox to that address and ask the person to read it back. Proves they control the
    account's email.
 2. **WhatsApp code.** Send the second code from Trik's support WhatsApp number to a number already on the account: a
-   WhatsApp number of a workspace the user owns, connected more than 7 days ago (HQ → the workspace → Timeline: its `number.connected` event; the Numbers table has no connected date yet). Ask
+   WhatsApp number of a workspace the user owns, connected more than 7 days ago (HQ → the workspace → Numbers: its **Connected** date, or the Timeline's `number.connected` event). Ask
    them to read it back. If that number can't receive the message outside Trik (a number on the WhatsApp Business
    Platform without the WhatsApp Business app shows messages only in Trik's inbox, which the person can't open while
    locked out), the check can't be done: **stop** and escalate to the owner.

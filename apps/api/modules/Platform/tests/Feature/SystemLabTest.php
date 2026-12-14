@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Sharding\Catalog;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -243,6 +244,24 @@ it('is for staff with the lab permission only, and deleting an environment needs
     // and it never deletes a real workspace
     expect(fn () => app(SandboxWorkspaces::class)->delete($seller['workspace']))->toThrow(InvalidArgumentException::class);
     expect(Catalog::table('workspaces')->where('id', $seller['workspace'])->exists())->toBeTrue();
+});
+
+it('still lists the environments when one has secrets no key can read, and refuses to run on that one (#362)', function (): void {
+    $broken = labEnv($this->admin, 'Left behind');
+    $fine = labEnv($this->admin, 'Fine');
+    // what an APP_KEY rotation leaves behind once the old key is gone: a value encrypted with a key Trik no longer has
+    $stranger = new Encrypter(random_bytes(32), (string) config('app.cipher'));
+    Catalog::table('platform_lab_environments')->where('id', $broken['id'])->update(['secrets' => $stranger->encrypt('{"number_id":"x"}', false)]);
+
+    $list = collect(paAs($this->admin)->getJson('/v1/admin/lab/environments')->assertOk()->assertJsonCount(2, 'data')->json('data'))->keyBy('id');
+    expect($list[$broken['id']])->toMatchArray(['name' => 'Left behind', 'secrets_readable' => false, 'whatsapp_number_id' => null, 'shopify_domain' => null, 'easyorders_store_id' => null])
+        ->and($list[$fine['id']])->toMatchArray(['secrets_readable' => true, 'whatsapp_number_id' => $fine['whatsapp_number_id'], 'shopify_domain' => $fine['shopify_domain']]);
+
+    // fails closed for using it; the healthy one still runs; the broken one can be deleted
+    paAs($this->admin)->postJson('/v1/admin/lab/runs', ['environment_id' => $broken['id'], 'scenario' => 'whatsapp.text_ar'])
+        ->assertStatus(409)->assertJsonPath('code', 'secret-unreadable');
+    expect(labRun($this->admin, $fine['id'], 'whatsapp.text_ar')['status'])->toBe('passed');
+    paAs($this->admin)->deleteJson("/v1/admin/lab/environments/{$broken['id']}")->assertNoContent();
 });
 
 it('records every lab action in the platform audit log', function (): void {

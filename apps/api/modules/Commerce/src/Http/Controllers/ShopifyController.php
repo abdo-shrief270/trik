@@ -173,7 +173,7 @@ final class ShopifyController
         if (ShopifySignature::verifyWebhook($body, $signature, ShopifyInstall::secrets())) {
             return false;
         }
-        if (ShopifySignature::verifyWebhook($body, $signature, [ShopifyInstall::labSecret()])) {
+        if (ShopifySignature::verifyWebhook($body, $signature, ShopifyInstall::labSecrets())) {
             return true;
         }
 
