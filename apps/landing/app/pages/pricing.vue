@@ -37,7 +37,7 @@ const open = ref<number | null>(0)
     </section>
 
     <section class="px-5 py-16 sm:px-8">
-      <ul class="mx-auto grid max-w-7xl gap-5 lg:grid-cols-3">
+      <ul class="mx-auto grid grid-cols-1 max-w-7xl gap-5 lg:grid-cols-3">
         <li
           v-for="(p, i) in plans"
           :key="i"
@@ -70,7 +70,7 @@ const open = ref<number | null>(0)
 
     <!-- FAQ -->
     <section class="bg-white px-5 py-24 sm:px-8">
-      <div class="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1fr_2fr]">
+      <div class="mx-auto grid grid-cols-1 max-w-7xl gap-10 lg:grid-cols-[1fr_2fr]">
         <h2 v-reveal class="font-display text-[clamp(32px,4vw,52px)] font-bold tracking-[-0.03em]">{{ t('pricing.faqTitle') }}</h2>
         <ul class="divide-y divide-line border-y border-line">
           <li v-for="(f, i) in faq" :key="i" v-reveal="i * 60">

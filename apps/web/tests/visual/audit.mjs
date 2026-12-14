@@ -1,0 +1,81 @@
+// The checks every screenshot is held to. `audit` runs inside the page (Playwright serialises it), so it must not
+// use anything from this module's scope.
+
+/** Runs in the browser. Returns what the page looks like to a phone, a keyboard and a screen reader. */
+export function audit() {
+  const de = document.documentElement
+  // clientWidth, not innerWidth: innerWidth includes a classic scrollbar, which would hide a 15 px overflow.
+  const vw = de.clientWidth
+  const style = (el) => getComputedStyle(el)
+  const visible = (el) => {
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0 && el.checkVisibility({ visibilityProperty: true })
+  }
+  const text = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const byIds = (ids) => (ids ?? '').split(/\s+/).filter(Boolean).map((id) => text(document.getElementById(id))).join(' ').trim()
+  const describe = (el) => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${String(el.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.')}`
+
+  // 1. Horizontal overflow: the page scrolls sideways…
+  const overflowX = Math.max(de.scrollWidth, document.body.scrollWidth) - vw
+  // …or it does not scroll but content is cut off at the edge (the landing clips its overflow so decorative glows
+  // cannot widen the page; real content pushed past the edge is then silently lost). Elements inside their own
+  // scroller or clipping box, and decoration (aria-hidden, pointer-events: none), are left out.
+  const managed = (el) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (['auto', 'scroll', 'hidden', 'clip'].includes(style(p).overflowX)) return true
+    }
+    return false
+  }
+  const past = (el) => {
+    const r = el.getBoundingClientRect()
+    return r.width > 1 && (r.right > vw + 1 || r.left < -1)
+  }
+  const offenders = [...document.querySelectorAll('body *')].filter(
+    (el) => past(el) && visible(el) && !el.closest('[aria-hidden="true"]') && style(el).pointerEvents !== 'none' && !managed(el),
+  )
+  const clipped = offenders.filter((el) => !offenders.includes(el.parentElement)).map(describe)
+
+  // 2. Controls without an accessible name.
+  const name = (el) =>
+    el.getAttribute('aria-label')?.trim() || byIds(el.getAttribute('aria-labelledby')) || text(el) || el.getAttribute('title')?.trim() ||
+    [...el.querySelectorAll('img[alt], svg[aria-label]')].map((i) => i.getAttribute('alt') || i.getAttribute('aria-label')).join(' ').trim() ||
+    (el.matches('input') ? el.value : '')
+  const controls = [...document.querySelectorAll('a[href], button, summary, input[type=submit], input[type=button], [role=button], [role=link], [role=tab], [role=menuitem], [role=switch]')].filter(visible)
+  const unnamed = controls.filter((el) => !name(el)).map(describe)
+
+  // 3. Form fields without a label (a placeholder is not a label).
+  const labelled = (el) =>
+    el.getAttribute('aria-label')?.trim() || byIds(el.getAttribute('aria-labelledby')) || (el.id && text(document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) ||
+    text(el.closest('label')) || el.getAttribute('title')?.trim()
+  const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea, [role=combobox], [role=textbox], [role=slider], [role=spinbutton]')].filter(visible)
+  const unlabelled = fields.filter((el) => !labelled(el)).map(describe)
+
+  const active = document.activeElement
+  return {
+    overflowX,
+    clipped,
+    unnamed,
+    unlabelled,
+    // not failures: for reading the report
+    h1: document.querySelectorAll('h1').length,
+    smallTargets: controls.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 32 || r.height < 32 }).length,
+    focus: active && active !== document.body ? { el: describe(active), invalid: active.getAttribute('aria-invalid') === 'true' } : null,
+    alerts: [...document.querySelectorAll('[role=alert]')].filter(visible).length,
+    dir: de.dir,
+    lang: de.lang,
+    title: document.title,
+  }
+}
+
+/** What fails the run, as a list of sentences (empty: the page passes). */
+export function failures(result) {
+  if (result.failed) return [`did not load: ${result.failed}`]
+  const out = []
+  if (result.overflowX > 0) out.push(`scrolls sideways by ${result.overflowX} px`)
+  else if (result.clipped.length) out.push(`content cut off at the edge: ${result.clipped.slice(0, 3).join(', ')}`)
+  if (result.unnamed.length) out.push(`${result.unnamed.length} control(s) without a name: ${result.unnamed.slice(0, 3).join(', ')}`)
+  if (result.unlabelled.length) out.push(`${result.unlabelled.length} field(s) without a label: ${result.unlabelled.slice(0, 3).join(', ')}`)
+  if (result.expectFocusInvalid && !result.focus?.invalid) out.push('after a failed submit the keyboard is not on the first invalid field')
+  if (result.expectFocusInvalid && result.alerts !== 1) out.push(`a failed submit should raise exactly one alert, found ${result.alerts}`)
+  return out
+}

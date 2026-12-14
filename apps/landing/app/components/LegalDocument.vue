@@ -34,11 +34,11 @@ const contact = computed(() => startLink())
     </section>
 
     <section class="px-5 pb-24 sm:px-8">
-      <div class="mx-auto grid max-w-4xl gap-12 lg:max-w-6xl lg:grid-cols-[240px_1fr]">
+      <div class="mx-auto grid grid-cols-1 max-w-4xl gap-12 lg:max-w-6xl lg:grid-cols-[240px_1fr]">
         <!-- the contents sit beside the text on wide screens; on phones they'd push it off the first screen -->
         <nav :aria-label="t('legal.contents')" class="hidden lg:sticky lg:top-28 lg:block lg:self-start">
           <h2 class="text-sm font-semibold text-muted">{{ t('legal.contents') }}</h2>
-          <ol class="mt-4 space-y-2 text-[15px]">
+          <ol class="mt-4 space-y-2 text-body">
             <li v-for="(s, i) in sections" :key="i">
               <a :href="`#${anchor(i)}`" class="text-muted transition-colors hover:text-ink">{{ s.title }}</a>
             </li>

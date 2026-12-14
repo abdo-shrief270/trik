@@ -67,14 +67,14 @@ async function switchAccount() {
     </div>
 
     <div v-else-if="error || !invitation">
-      <h1 class="font-display text-4xl font-bold tracking-[-0.03em]">{{ t('invite.notFoundTitle') }}</h1>
+      <h1 class="font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">{{ t('invite.notFoundTitle') }}</h1>
       <p class="mt-3 text-muted">{{ t('invite.notFoundBody') }}</p>
       <UiButton to="/" size="lg" class="mt-8">{{ t('invite.home') }}</UiButton>
     </div>
 
     <div v-else>
       <p class="text-sm font-semibold tracking-wide text-indigo uppercase">{{ t('invite.kicker') }}</p>
-      <h1 class="mt-2 font-display text-4xl font-bold tracking-[-0.03em]">
+      <h1 class="mt-2 font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">
         {{ t('invite.join', { workspace: invitation.workspace.name }) }}
       </h1>
       <p class="mt-3 text-muted">
@@ -85,22 +85,14 @@ async function switchAccount() {
         }}
       </p>
 
-      <p
-        v-if="failure"
-        role="alert"
-        class="mt-6 flex items-start gap-2 rounded-xl bg-danger-bg px-4 py-3 text-[15px] text-danger"
-      >
-        <UiIcon name="alert" :size="18" class="mt-0.5" />{{ failure }}
-      </p>
+      <UiAlert v-if="failure" tone="danger" live="assertive" class="mt-6">{{ failure }}</UiAlert>
 
       <template v-if="alreadyIn">
-        <p class="mt-6 text-[15px]">{{ t('invite.alreadyIn') }}</p>
+        <p class="mt-6 text-body">{{ t('invite.alreadyIn') }}</p>
         <UiButton to="/" size="lg" class="mt-6">{{ t('invite.open') }}</UiButton>
       </template>
 
-      <div v-else-if="invitation.status !== 'pending'" class="mt-6 rounded-xl bg-warning-bg px-4 py-3 text-[15px]">
-        {{ t(`invite.closed.${invitation.status}`) }}
-      </div>
+      <UiAlert v-else-if="invitation.status !== 'pending'" tone="warning" class="mt-6">{{ t(`invite.closed.${invitation.status}`) }}</UiAlert>
 
       <template v-else-if="mine">
         <UiButton size="lg" block class="mt-8" :loading="joining" @click="join">{{
@@ -109,17 +101,15 @@ async function switchAccount() {
       </template>
 
       <template v-else-if="session.user">
-        <p class="mt-6 rounded-xl bg-warning-bg px-4 py-3 text-[15px]">
-          {{ t('invite.otherAccount', { invited: invitation.email, current: session.user.email }) }}
-        </p>
+        <UiAlert tone="warning" class="mt-6">{{ t('invite.otherAccount', { invited: invitation.email, current: session.user.email }) }}</UiAlert>
         <UiButton variant="secondary" size="lg" block class="mt-6" @click="switchAccount">{{
           t('invite.switchAccount')
         }}</UiButton>
       </template>
 
       <template v-else>
-        <p class="mt-6 text-[15px]">
-          {{ t('invite.forEmail') }} <strong dir="ltr">{{ invitation.email }}</strong>
+        <p class="mt-6 text-body">
+          {{ t('invite.forEmail') }} <bdi class="font-bold break-all">{{ invitation.email }}</bdi>
         </p>
         <div class="mt-8 space-y-3">
           <UiButton :to="{ path: '/sign-up', query: { invitation: token, email: invitation.email } }" size="lg" block>{{

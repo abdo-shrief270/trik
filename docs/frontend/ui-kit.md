@@ -1,12 +1,15 @@
 # The Trik UI kit
 
 The shared design system of the seller app (`apps/web`) and Trik HQ (`apps/admin`): tokens, formatters and the
-`Ui*` components. Read this before building a screen. The landing site (`apps/landing`) shares the tokens only.
+`Ui*` components. Read this before building a screen. The landing site (`apps/landing`) shares the tokens and the
+Tailwind theme (the same class names), not the components: its own `UiButton` and `BrandMark` are drawn from the
+same tokens, with what only a marketing page needs (the arrow, the magnetic hover, the tick animation).
 
 | What | Where |
 |---|---|
 | Tokens (source of truth) | `packages/design-tokens/tokens.json` → `node packages/design-tokens/build.mjs` → `tokens.css` |
-| Tailwind theme (maps tokens to classes) | `apps/web/app/assets/css/main.css` (`apps/admin` imports it) |
+| Tailwind theme (maps tokens to classes) | `packages/design-tokens/theme.css`, imported by `apps/web/app/assets/css/main.css` (`apps/admin` imports that) and by `apps/landing/app/assets/css/main.css` |
+| Visual checks (screenshots, overflow, names, labels) | `pnpm visual` in `apps/web`: [visual-checks.md](visual-checks.md) |
 | Components (auto-imported) | `apps/web/layers/ui/components/Ui*.vue` |
 | Composables | `apps/web/layers/ui/composables/` (`useToast`, `useConfirm`, `useDialog`, `usePopover`, `useOverflowFade`) |
 | Formatters and pure logic | `apps/web/layers/ui/utils/` (`format.ts`, `kit.ts`, `icons.ts`, `avatar.ts`) |
@@ -32,14 +35,14 @@ available in HQ with no import. Both apps need the `ui.*` keys in their locale f
 4. **Every string through i18n**, in `ar.json` and `en.json` together. The kit's own strings are under `ui.*`.
 5. **Tokens only.** No hex colours, no `text-[15px]`, no ad-hoc shadows in components or pages
    (`kit.spec.ts` enforces this inside `layers/ui`). Need a new value? Add it to `tokens.json`, rebuild, map it in
-   `main.css`, document it here.
+   `theme.css`, document it here.
 6. **Live regions:** never wrap text that changes on a poll (counts, relative times) in `role="alert"` /
    `aria-live`. Toasts announce through one polite region; `UiErrorState` announces its message once; `UiAlert`
    is silent unless you set `live`.
 
 ## Tokens
 
-Classes come from the `@theme` block in `main.css`; CSS variables are `--trik-<group>-<name>`.
+Classes come from the `@theme` block in `packages/design-tokens/theme.css`; CSS variables are `--trik-<group>-<name>`.
 
 ### Colour
 
@@ -89,6 +92,12 @@ follow without edits. So: prefer `bg-surface` over `bg-white` in new code.
 
 Fonts: `font-display` (Space Grotesk) for titles and big numbers, `font-sans` (Inter) for the rest; in Arabic
 everything is IBM Plex Sans Arabic. Numbers that line up use `tabular-nums`.
+
+Only these are loaded (`fonts` in each app's `nuxt.config.ts`): upright styles, the Latin and Arabic subsets, weights
+400 / 500 / 600 / 700 (`font-normal`, `font-medium`, `font-semibold`, `font-bold`), and the display face in bold
+only: always write `font-display font-bold`. There is no italic and no light weight; a new weight costs every
+seller a download, so add it to the config only with a use for it. `<html lang dir>` is set before the first paint
+(`layers/ui/plugins/html-dir.client.ts`), so an Arabic page never starts left-to-right in the Latin fonts.
 
 ### Radius, elevation, layout, motion
 
@@ -177,7 +186,7 @@ column `primary` (the card title in stack mode and the row's link). `rowKey` def
 
 | Component | Purpose | Example |
 |---|---|---|
-| `UiInput` | Text field: label, hint, error, `prefix` / `suffix`, `type="number"`, password toggle, `#help` | `<UiInput v-model="price" type="number" inputmode="decimal" :label="…" suffix="EGP" dir="ltr" />` |
+| `UiInput` | Text field: label, hint, error, `prefix` / `suffix`, `type="number"`, password toggle, `#help`, `describedby` (the id of something outside the field that also describes it) | `<UiInput v-model="price" type="number" inputmode="decimal" :label="…" suffix="EGP" dir="ltr" />` |
 | `UiTextarea` | Multi-line field with an optional counter | `<UiTextarea v-model="note" :label="…" :maxlength="500" />` |
 | `UiSelect` | Native select: `error`, `disabled`, `required`, `placeholder` | `<UiSelect v-model="role" :label="…" :options="roles" />` |
 | `UiCheckbox` | Checkbox with label and description; `indeterminate`; `hide-label` in tables | `<UiCheckbox v-model="agree" :label="…" />` |
@@ -231,13 +240,15 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 - Touch targets are 44 px (kit controls already are; use `hit-44` on your own small ones).
 - Colour is never the only signal: pair it with text or an icon (`UiStat` deltas have an arrow, risk has a word).
 - At 390 px nothing scrolls sideways: tables use `stack`, tab and chip strips scroll inside themselves.
+- Run `pnpm visual` ([visual-checks.md](visual-checks.md)): it fails on sideways scrolling, cut-off content,
+  unnamed controls and unlabelled fields, in both languages at 1440 and 390 px. CI does not run it yet.
 
 ## Adding to the kit
 
-1. Token first (`tokens.json` → `node packages/design-tokens/build.mjs` → map in `main.css` → table above).
+1. Token first (`tokens.json` → `node packages/design-tokens/build.mjs` → map in `theme.css` → table above).
 2. Component in `layers/ui/components/Ui<Name>.vue` with a usage comment; logic in `layers/ui/utils/kit.ts` with a
    test in `tests/unit/kit.spec.ts`; strings under `ui.*` in **both** apps' locale files.
-3. Add it to `/dev/kit` and to this file. Check Arabic and English at 1440 and 390 px.
+3. Add it to `/dev/kit` and to this file. Check Arabic and English at 1440 and 390 px (`pnpm visual`).
 4. Run lint, typecheck, tests and build in `apps/web` **and** `apps/admin` (HQ type-checks the shared layer).
 
 ## The seller app shell (`apps/web/app/layouts/default.vue`)
@@ -271,3 +282,23 @@ inside `<main>` and are never wider than it (wide content scrolls inside the pag
 - Empty lists say why: `filtered` (with "Clear filters"), `first-run` (what will appear, the steps, a button, the
   guide through `helpUrl()`), `done` (a queue that is finished). Failed loads are `UiErrorState` with retry and the
   request reference. Skeletons have the shape of what is loading.
+
+## Sign-in and sign-up forms (`apps/web/layers/auth`)
+
+The pattern for a form that is submitted as a whole (the settings forms follow it too):
+
+- **Placeholders are examples, never labels** (`auth.placeholders.*`): every field keeps its visible label.
+- **Autofill:** `autocomplete="email"`, `current-password` (sign-in), `new-password` (sign-up, reset, both fields),
+  `one-time-code` (the 6-digit code), `name`, `organization`. The reset form carries the account's email in a hidden
+  `autocomplete="username"` field so a password manager saves the new password under it.
+- **Password rules** are a live checklist (`PasswordRules.vue`, from `passwordRules()` in `app/utils/forms.ts`),
+  tied to the field with `describedby`. It is not a live region: it changes on every key press.
+- **Errors are announced once.** On a failed submit: each field shows its message, one `UiAlert live="assertive"`
+  says how many fields need fixing (`forms.summary`) or what the server refused, and the keyboard moves to the first
+  invalid field (`focusFirstInvalid()` after `await nextTick()`). Field messages are not live regions: the summary
+  is the announcement (the keyboard is often in the invalid field already, so moving focus alone reads nothing),
+  and the field's own message is read when the reader lands on it. `pnpm visual` checks both on the `*.invalid`
+  screenshots: one alert, focus on an invalid field.
+- Emails and other LTR data inside an Arabic sentence go in `<bdi>` with `break-all`, so a long address wraps at
+  390 px instead of widening the page.
+

@@ -6,6 +6,7 @@ One source for colours, surfaces, type, radius, elevation, layout and motion, us
 |---|---|
 | `tokens.json` | Source of truth |
 | `tokens.css` | CSS variables for the web apps (`var(--trik-color-indigo)`), generated |
+| `theme.css` | The Tailwind theme of the web apps: maps the variables to classes (`bg-indigo`, `text-body`, `rounded-control`…). Imported by `apps/web` (and through it `apps/admin`) and by `apps/landing`, so the three share one set of class names |
 | `build.mjs` | `node packages/design-tokens/build.mjs` regenerates `tokens.css`; `--check` fails when it is stale |
 
 Brand rules (from the brand book):

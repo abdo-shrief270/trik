@@ -33,8 +33,10 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
   error state with a retry (`UiTable` + `UiEmptyState` / `UiErrorState`). A background refresh that fails keeps the
   list and adds a quiet note. Pages never set `role="alert"` / `aria-live` themselves: toasts and the kit's error
   state own the live regions, so text that changes on a poll is never announced.
-- **Screenshots:** there is no e2e suite yet. Check a screen with Playwright against a `pnpm generate` build with the
-  API route-mocked from the contract, in Arabic and English, at 1440 and 390 px.
+- **Screenshots:** there is no e2e suite yet. `pnpm visual admin` in `apps/web` screenshots every HQ page from a
+  `pnpm generate` build with the API mocked from the contract, in Arabic and English, at 1440 and 390 px, and fails
+  on sideways scrolling, unnamed controls and unlabelled fields (`docs/frontend/visual-checks.md`). CI does not run
+  it yet.
 
 ## Design system
 
