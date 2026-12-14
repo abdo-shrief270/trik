@@ -14,6 +14,7 @@ use Modules\Confirmation\Domain\RunStatus;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
 use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderChangeRequests;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
@@ -80,13 +81,20 @@ final class ConfirmationEngine
             /** @var ConfirmationRun|null $run */
             $run = ConfirmationRun::query()->lockForUpdate()->find($runId);
 
-            if ($run === null || ! $run->status->isOpen() || ($run->next_action_at !== null && $run->next_action_at->isFuture())) {
+            $waitingForChange = $run?->status === RunStatus::AwaitingChange;
+            if ($run === null || (! $run->status->isOpen() && ! $waitingForChange) || ($run->next_action_at !== null && $run->next_action_at->isFuture())) {
                 return; // settled meanwhile, or not due (a duplicate job)
             }
 
             $order = $this->orders->find($run->order_id);
             if ($order === null || ! $order->status->isPendingConfirmation()) {
                 $this->close($run, RunStatus::Resolved, 'settled_elsewhere');
+
+                return;
+            }
+
+            if ($waitingForChange) {
+                app(ChangeFlow::class)->expire($run, $order); // the customer didn't say what to change (#111)
 
                 return;
             }
@@ -120,17 +128,33 @@ final class ConfirmationEngine
                 return;
             }
 
-            if (! $run->status->isOpen() && $run->status !== RunStatus::Escalated) {
+            if (! $run->status->isOpen() && ! in_array($run->status, [RunStatus::Escalated, RunStatus::AwaitingChange], true)) {
                 return; // already settled (or waiting for the address): a second tap does nothing
+            }
+            if ($action->isChangeOption() && $run->status !== RunStatus::AwaitingChange) {
+                return; // an option from an old menu
             }
 
             OrderTimeline::add($order->id, 'confirmation_reply', null, ['action' => $action->value]);
 
             if ($action === ReplyAction::Change) {
-                $this->escalate($run, $order, 'change_requested');
-                $this->acknowledge($run, $order, ConfirmationSettings::current()->change_reply);
+                // what to change (#111): a menu, or straight to a person when that is off
+                if (! app(ChangeFlow::class)->offer($run, $order)) {
+                    $this->escalate($run, $order, 'change_requested');
+                    $this->acknowledge($run, $order, ConfirmationSettings::current()->change_reply);
+                }
 
                 return;
+            }
+
+            if ($action->isChangeOption()) {
+                app(ChangeFlow::class)->choose($run, $order, $action);
+
+                return;
+            }
+
+            if ($run->status === RunStatus::AwaitingChange) {
+                app(OrderChangeRequests::class)->cancelForOrder($order->id, 'customer_'.$action->value); // they decided after all
             }
 
             // Confirm on an order whose address needs a fix (flagged, missing, or a low confidence, #110): ask the
@@ -209,7 +233,7 @@ final class ConfirmationEngine
         DB::transaction(function () use ($orderId): void {
             $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
 
-            if ($run !== null && ($run->status->isOpen() || $run->status === RunStatus::AwaitingAddress)) {
+            if ($run !== null && ($run->status->isOpen() || in_array($run->status, [RunStatus::AwaitingAddress, RunStatus::AwaitingChange], true))) {
                 $this->close($run, RunStatus::Resolved, 'settled_elsewhere');
             }
             app(AddressCapture::class)->cancelForOrder($orderId, 'settled_elsewhere');
@@ -256,13 +280,19 @@ final class ConfirmationEngine
         return true;
     }
 
+    /** Asks again with the confirmation template, not as a reminder (a change applied outside the window, #111). */
+    public function resend(ConfirmationRun $run, OrderSnapshot $order): void
+    {
+        $this->sendTemplate($run, $order, ConfirmationSettings::current(), first: false, reminder: false);
+    }
+
     /** The address could not be captured (AddressCapture): a person calls. */
     public function escalateRun(ConfirmationRun $run, OrderSnapshot $order, string $reason): void
     {
         $this->escalate($run, $order, $reason);
     }
 
-    private function sendTemplate(ConfirmationRun $run, OrderSnapshot $order, ConfirmationSettings $settings, bool $first): void
+    private function sendTemplate(ConfirmationRun $run, OrderSnapshot $order, ConfirmationSettings $settings, bool $first, bool $reminder = true): void
     {
         $numberId = $run->number_id ?? $this->numberFor($settings);
 
@@ -273,7 +303,8 @@ final class ConfirmationEngine
             return;
         }
 
-        $template = $first ? $settings->template_name : ($settings->reminder_template_name ?? $settings->template_name);
+        $reminder = $reminder && ! $first;
+        $template = $reminder ? ($settings->reminder_template_name ?? $settings->template_name) : $settings->template_name;
 
         try {
             $message = $this->send->fromNumber($numberId, PhoneNumber::fromString($order->customerPhone), new TemplateMessage(
@@ -293,7 +324,7 @@ final class ConfirmationEngine
             $this->manage->moveById($order->id, OrderStatus::Confirming, null, 'whatsapp');
         }
 
-        $reminders = $run->reminders_sent + ($first ? 0 : 1);
+        $reminders = $run->reminders_sent + ($reminder ? 1 : 0);
         $run->fill([
             'status' => RunStatus::Sent,
             'number_id' => $numberId,
@@ -304,7 +335,7 @@ final class ConfirmationEngine
         ])->save();
 
         // the message's cost follows from its status webhook (pricing), keyed by message_id
-        OrderTimeline::add($order->id, $first ? 'confirmation_sent' : 'confirmation_reminder', null, [
+        OrderTimeline::add($order->id, $first ? 'confirmation_sent' : ($reminder ? 'confirmation_reminder' : 'confirmation_reask'), null, [
             'message_id' => $message->id, 'template' => $template, 'attempt' => $run->messages_sent,
         ]);
     }

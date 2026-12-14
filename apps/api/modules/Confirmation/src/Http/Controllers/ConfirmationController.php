@@ -36,6 +36,7 @@ final class ConfirmationController
             'change_reply' => ['sometimes', 'nullable', 'string', 'max:1024'],
             'address_capture' => ['sometimes', 'boolean'],
             'address_template_name' => ['sometimes', 'nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'],
+            'change_options' => ['sometimes', 'boolean'],
         ]);
 
         if (($data['number_id'] ?? null) !== null && ! $numbers->isActive($data['number_id'])) {

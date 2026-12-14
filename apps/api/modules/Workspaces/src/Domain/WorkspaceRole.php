@@ -34,6 +34,7 @@ enum WorkspaceRole: string
                 'orders.orders.update',
                 'orders.orders.confirm',
                 'confirmation.settings.view',
+                'couriers.settings.view',
                 'contacts.consent.view',
             ],
             self::Custom => [],

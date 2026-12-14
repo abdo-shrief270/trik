@@ -46,6 +46,44 @@ chat, #108) fixes it. Scored again when the store changes the address, and when 
 threshold (`ADDRESS_LOW_CONFIDENCE`, 60), `next_action` is `fix_address`; an address a person fixed is trusted.
 Redaction clears the check.
 
+## Create an order from chat (#112)
+
+`GET /v1/inbox/conversations/{id}/order-draft` gives the form's starting point: the customer's name and phone from the
+contact, and their last address worth reusing (`address_source`: `fixed` when it was captured in chat or fixed by a
+person, `previous_order` when the normaliser was confident in it). `POST /v1/inbox/conversations/{id}/orders`
+(Idempotency-Key) creates the order through `RecordOrder` (`ChatOrders`): name and address default to the draft
+(`meta.prefilled`), the order carries `conversation_id` (also on the `created` timeline entry), shows on the order card and
+is pushed as `order.updated`. A COD order's customer is asked to confirm it, with the summary, when the confirmation
+engine is on. Without an address the order asks for a fix and "ask for the address" (#108) works on it.
+
+## Edit an order in chat (#111)
+
+The customer taps Change on the confirmation template and picks what to change (Confirmation module):
+- **the address** → the address capture (#108); once read, the customer is asked to confirm with it. No approval.
+- **items or something else** → `orders_change_requests` (`OrderChangeRequests`): `collecting` until the customer writes
+  what they want, then `pending` for a person (needs a call, `change_requested`). One open request per order.
+
+`GET /v1/orders/{id}/change-requests` lists them; the open one is on the order (`change_request`). A person decides:
+- `POST …/change-requests/{request}/approve` (Idempotency-Key): `items` (or the request's `proposed` items), optional
+  `shipping` and `discount`, `notify` (default true, then `inbox.conversations.reply` is needed too). The items are replaced
+  and the totals computed again (`ManageOrder::editItems`, timeline `items_changed` with before and after), only before the
+  order ships (409 `order-not-editable`). `OrderChangeDecided` then tells the customer (Confirmation).
+- `POST …/reject` with an optional `reason`: nothing is sent, the agent explains in the chat.
+
+Items a person changed (`items_edited_at`) are kept, with their totals, when the store updates the order later, like a
+fixed address: the agent's version wins until it is written back to the store. A request left open is cancelled when the
+order ships or closes. The customer's words are in privacy exports and cleared on redaction.
+
+## Delivery status (#113)
+
+`delivery_status` (`Domain\DeliveryStatus`): `picked_up`, `in_transit`, `out_for_delivery`, `failed_attempt`,
+`delivered`, `returned`, on the order as `delivery.status` / `delivery.status_at`. It only moves forward (out for delivery
+and a failed attempt may alternate). Set by a courier's tracking (`ManageOrder::recordDelivery`, which moves the order to
+shipped / delivered / returned too), by the store's fulfilment (`OrderInput::$deliveryStatus`, Shopify), or derived when a
+person or a store moves the order to shipped (picked up), delivered or returned. Each change publishes
+`OrderDeliveryChanged` (not for an order that arrives already delivered: a backfill), which sends the customer's updates
+(Couriers module).
+
 ## Cancellation reasons (#142)
 
 Cancelling (`POST /orders/{id}/cancel`, or the board's bulk cancel) takes an optional `reason_code`
@@ -74,14 +112,19 @@ filters (one grouped query).
 | Contract | Purpose |
 |---|---|
 | `RecordOrder` + `OrderInput` / `OrderItemInput` | the intake for every source (idempotent) |
-| `ManageOrder` | confirm / cancel / move status, fix or flag the address, note, owner, needs-a-call (all on the timeline) |
+| `ManageOrder` | confirm / cancel / move status, fix or flag the address, note, owner, needs-a-call, change items, record delivery, set tracking (all on the timeline) |
+| `ChatOrders` | the draft and the creation of an order from a conversation (#112) |
+| `OrderChangeRequests` | customers' change requests: open, collect their words, approve (apply) or reject (#111) |
 | `OrderPresenter` | API shape; `forContact()` for the order card |
 
 ## Events
 
 | Emits | Listens to |
 |---|---|
-| `OrderChanged` (created, updated, status_changed, address_fixed), after commit | — |
+| `OrderChanged` (created, updated, status_changed, address_fixed), after commit | `OrderChanged` (cancels an open change request when the order ships or closes) |
+| `OrderDeliveryChanged` (#113) | — |
+| `OrderChangeDecided` (#111: approved or rejected, notify) | — |
+| real time: `change_request.updated` on `inbox:{workspace}` | — |
 | `OrderConfirmed` → `order.confirmed.v1` (through the outbox once #29 lands) | — |
 | real time: `order.updated` on `inbox:{workspace}` | — |
 
@@ -95,10 +138,15 @@ filters (one grouped query).
 | POST | `/orders/{id}/confirm`, `/orders/{id}/cancel` | `orders.orders.confirm` |
 | GET | `/orders/{id}/timeline` | `orders.orders.view` |
 | GET / POST | `/orders/{id}/address-request` (ask the customer for the address in chat, Confirmation module) | `orders.orders.view` / `orders.orders.update` |
+| GET | `/orders/{id}/change-requests` | `orders.orders.view` |
+| POST | `/orders/{id}/change-requests/{request}/approve` (Idempotency-Key), `/reject` | `orders.orders.update` (+ `inbox.conversations.reply` to notify) |
+| GET / POST | `/orders/{id}/shipment` (Couriers module) | `orders.orders.view` / `couriers.shipments.create` |
+| GET / POST | `/inbox/conversations/{id}/order-draft`, `/inbox/conversations/{id}/orders` (Idempotency-Key) | `orders.orders.create` |
 
 Agents have all four.
 
 ## Not yet
 
-- The confirmation engine (#106): the template with Confirm / Change / Cancel, reminders, escalation.
-- Writing statuses and fixed addresses back to the store (with the connectors, #332 #117).
+- Writing statuses, fixed addresses and changed items back to the store (with the connectors, #332 #117).
+- Picking items from the store's catalogue and shipping fees by zone when creating an order from chat (#112).
+- Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).

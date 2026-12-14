@@ -11,6 +11,7 @@ use Modules\Addresses\Domain\Governorate;
 use Modules\Commerce\Domain\Money;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -49,8 +50,10 @@ final class ShopifyOrderMapper
 
         $tracking = null;
         $delivered = false;
+        $shipment = null;
         foreach ($this->list($p['fulfillments'] ?? null) as $f) {
             $delivered = $delivered || strtolower((string) $this->str($f['shipment_status'] ?? null)) === 'delivered';
+            $shipment = self::furthest($shipment, self::shipmentStatus($this->str($f['shipment_status'] ?? null)));
             $numbers = is_array($f['tracking_numbers'] ?? null) ? array_values($f['tracking_numbers']) : [];
             $number = $this->str($f['tracking_number'] ?? null) ?? $this->str($numbers[0] ?? null);
             if ($number !== null || $this->str($f['tracking_company'] ?? null) !== null) {
@@ -67,6 +70,7 @@ final class ShopifyOrderMapper
             'financial' => strtolower((string) $this->str($p['financial_status'] ?? null)),
             'fulfillment' => strtolower((string) $this->str($p['fulfillment_status'] ?? null)),
             'delivered' => $delivered,
+            'shipment' => $shipment,
             'currency' => $this->str($p['currency'] ?? null),
             'total' => $this->scalar($p['current_total_price'] ?? $p['total_price'] ?? null),
             'shipping' => $this->scalar(data_get($p, 'total_shipping_price_set.shop_money.amount')),
@@ -110,8 +114,10 @@ final class ShopifyOrderMapper
 
         $tracking = null;
         $delivered = false;
+        $shipment = null;
         foreach ($this->list($node['fulfillments'] ?? null) as $f) {
             $delivered = $delivered || strtoupper((string) $this->str($f['displayStatus'] ?? null)) === 'DELIVERED';
+            $shipment = self::furthest($shipment, self::shipmentStatus($this->str($f['displayStatus'] ?? null)));
             foreach ($this->list($f['trackingInfo'] ?? null) as $t) {
                 if ($this->str($t['number'] ?? null) !== null || $this->str($t['company'] ?? null) !== null) {
                     $tracking = ['company' => $this->str($t['company'] ?? null), 'number' => $this->str($t['number'] ?? null), 'url' => $this->str($t['url'] ?? null)];
@@ -128,6 +134,7 @@ final class ShopifyOrderMapper
             'financial' => strtolower((string) $this->str($node['displayFinancialStatus'] ?? null)),
             'fulfillment' => strtolower((string) $this->str($node['displayFulfillmentStatus'] ?? null)),
             'delivered' => $delivered,
+            'shipment' => $shipment,
             'currency' => $this->str($node['currencyCode'] ?? null),
             'total' => $this->scalar(data_get($node, 'currentTotalPriceSet.shopMoney.amount') ?? data_get($node, 'totalPriceSet.shopMoney.amount')),
             'shipping' => $this->scalar(data_get($node, 'totalShippingPriceSet.shopMoney.amount')),
@@ -207,6 +214,7 @@ final class ShopifyOrderMapper
                 courier: $tracking['company'] ?? null,
                 trackingNumber: $tracking['number'] ?? null,
                 trackingUrl: $tracking['url'] ?? null,
+                deliveryStatus: $o['shipment'] instanceof DeliveryStatus ? $o['shipment'] : null,
             ),
             $id,
             $this->date($o['updated_at']) ?? $this->date($o['created_at']) ?? new DateTimeImmutable,
@@ -308,5 +316,31 @@ final class ShopifyOrderMapper
     private function list(mixed $v): array
     {
         return is_array($v) ? array_values(array_filter($v, 'is_array')) : [];
+    }
+
+    /**
+     * A fulfilment's shipment status (REST `shipment_status`, GraphQL `displayStatus`) as a delivery status (#113).
+     * Label and confirmation states say nothing about the parcel yet: null.
+     */
+    private static function shipmentStatus(?string $status): ?DeliveryStatus
+    {
+        return match (strtolower((string) $status)) {
+            'picked_up', 'carrier_picked_up' => DeliveryStatus::PickedUp,
+            'in_transit' => DeliveryStatus::InTransit,
+            'out_for_delivery' => DeliveryStatus::OutForDelivery,
+            'attempted_delivery', 'failure', 'not_delivered' => DeliveryStatus::FailedAttempt,
+            'delivered' => DeliveryStatus::Delivered,
+            default => null,
+        };
+    }
+
+    /** Several fulfilments: the parcel furthest along speaks for the order. */
+    private static function furthest(?DeliveryStatus $a, ?DeliveryStatus $b): ?DeliveryStatus
+    {
+        if ($a === null || $b === null) {
+            return $a ?? $b;
+        }
+
+        return $b->rank() > $a->rank() ? $b : $a;
     }
 }

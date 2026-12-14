@@ -9,10 +9,11 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Orders\Application\Events\OrderDeliveryChanged;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
-use Modules\Orders\Infrastructure\Models\OrderItem;
 use Modules\WhatsApp\Domain\PhoneNumber;
 
 /**
@@ -20,7 +21,8 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  * again updates the order instead of duplicating it, so store webhooks can be redelivered freely.
  *
  * On an update from a store: items, totals, courier and tracking follow the store; the status only
- * moves forward; an address an agent already fixed is kept (the agent's version wins until written back).
+ * moves forward; an address an agent already fixed is kept (the agent's version wins until written back), and so are
+ * items a person changed at the customer's request (#111). The delivery status (#113) only moves forward too.
  */
 final class RecordOrder
 {
@@ -36,7 +38,7 @@ final class RecordOrder
     {
         $phone = PhoneNumber::fromString($input->customerPhone, (string) config('whatsapp.default_country_code', '20'))->digits;
 
-        [$order, $change, $from] = DB::transaction(function () use ($input, $phone, $actorId): array {
+        [$order, $change, $from, $delivery] = DB::transaction(function () use ($input, $phone, $actorId): array {
             $contactId = $this->contacts->resolve([$phone => $input->customerName])[$phone];
             $externalId = $input->externalId ?? $this->nextChatNumber();
 
@@ -44,6 +46,7 @@ final class RecordOrder
             $existing = Order::query()->where('source', $input->source)->where('external_id', $externalId)->lockForUpdate()->first();
 
             if ($existing === null) {
+                $delivery = $input->deliveryStatus ?? DeliveryStatus::fromOrderStatus($input->status ?? OrderStatus::New);
                 $order = Order::query()->create([
                     'contact_id' => $contactId,
                     'source' => $input->source,
@@ -56,17 +59,25 @@ final class RecordOrder
                     ...$this->score->columns($input->address),
                     'placed_at' => $input->placedAt,
                     'note' => $input->note,
+                    'conversation_id' => $input->conversationId,
+                    'delivery_status' => $delivery,
+                    'delivery_status_at' => $delivery === null ? null : now(),
                     ...$this->money($input),
                     ...$this->delivery($input),
                 ]);
-                $this->replaceItems($order, $input);
-                OrderTimeline::add($order->id, 'created', $actorId, ['source' => $input->source->value, 'total' => $order->total]);
+                OrderItems::replace($order->id, $input->items);
+                OrderTimeline::add($order->id, 'created', $actorId, array_filter([
+                    'source' => $input->source->value, 'total' => $order->total, 'conversation_id' => $input->conversationId,
+                ], fn (mixed $v): bool => $v !== null));
 
-                return [$order, 'created', null];
+                // recorded, but no "delivered" message for an order that arrives already delivered (a store backfill)
+                return [$order, 'created', null, null];
             }
 
             $from = $existing->status;
-            $existing->fill([...$this->money($input), ...$this->delivery($input)]);
+            // items a person changed at the customer's request (#111) are kept, with their totals, like a fixed address
+            $keepItems = $existing->items_edited_at !== null;
+            $existing->fill([...($keepItems ? [] : $this->money($input)), ...$this->delivery($input)]);
             // compared as values: jsonb hands keys back in its own order, which is not a change
             if ($existing->address_fixed_at === null && $existing->deliveryAddress()->toArray() != $input->address->toArray()) {
                 $existing->address = $input->address->toArray();
@@ -80,26 +91,48 @@ final class RecordOrder
                 }
             }
 
+            $delivery = $this->deliveryStatus($existing, $input->deliveryStatus ?? ($existing->status !== $from ? DeliveryStatus::fromOrderStatus($existing->status) : null));
+
             if (! $existing->isDirty()) {
-                return [$existing, null, null];
+                return [$existing, null, null, null];
             }
 
             $existing->save();
-            $this->replaceItems($existing, $input);
+            if (! $keepItems) {
+                OrderItems::replace($existing->id, $input->items);
+            }
             $statusChanged = $existing->status !== $from;
             OrderTimeline::add($existing->id, $statusChanged ? 'status_changed' : 'updated', $actorId, $statusChanged
                 ? ['from' => $from->value, 'to' => $existing->status->value, 'by' => $input->source->value]
                 : ['by' => $input->source->value]);
+            if ($delivery !== null) {
+                OrderTimeline::add($existing->id, 'delivery_status', null, ['status' => $delivery->value, 'by' => $input->source->value]);
+            }
 
-            return [$existing, $statusChanged ? 'status_changed' : 'updated', $statusChanged ? $from : null];
+            return [$existing, $statusChanged ? 'status_changed' : 'updated', $statusChanged ? $from : null, $delivery];
         });
 
         if ($change !== null) {
             $this->events->publish(new OrderChanged($order->workspace_id, $order->id, $change, $from, $from !== null ? $order->status : null, $actorId, $input->source === OrderSource::Chat ? null : $input->source->value));
+            if ($delivery !== null) {
+                $this->events->publish(new OrderDeliveryChanged($order->workspace_id, $order->id, $delivery, $input->source->value));
+            }
             $this->notifier->changed($order);
         }
 
         return $order;
+    }
+
+    /** Moves the delivery status forward when $to follows the current one; returns it when it changed. */
+    private function deliveryStatus(Order $order, ?DeliveryStatus $to): ?DeliveryStatus
+    {
+        if ($to === null || ! $to->follows($order->delivery_status)) {
+            return null;
+        }
+        $order->delivery_status = $to;
+        $order->delivery_status_at = now();
+
+        return $to;
     }
 
     /** Chat orders are numbered per workspace: 1001, 1002, … (serialised per workspace). */
@@ -109,24 +142,6 @@ final class RecordOrder
         $last = Order::query()->where('source', OrderSource::Chat)->max(DB::raw('external_id::bigint'));
 
         return (string) (max(1000, is_numeric($last) ? (int) $last : 1000) + 1);
-    }
-
-    private function replaceItems(Order $order, OrderInput $input): void
-    {
-        OrderItem::query()->where('order_id', $order->id)->delete();
-        foreach ($input->items as $i => $item) {
-            OrderItem::query()->create([
-                'order_id' => $order->id,
-                'external_id' => $item->externalId,
-                'sku' => $item->sku,
-                'title' => $item->title,
-                'variant' => $item->variant,
-                'quantity' => $item->quantity,
-                'unit_price' => $item->unitPrice,
-                'total' => $item->total(),
-                'position' => $i,
-            ]);
-        }
     }
 
     /** @return array<string, int|string> */
