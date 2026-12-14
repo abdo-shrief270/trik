@@ -51,7 +51,14 @@ watch(() => route.path, async () => {
 onRealtime((e) => {
   if (e.type === 'badges.updated') session.setBadges(e.workspace_id, { unread: e.unread, assigned_to_me: e.assigned_to_me })
   if (e.type === 'resync') session.load().catch(() => {})
+  // A customer answered a review request with "bad" (#114): tell the team now, and mark their conversation in the
+  // inbox (the conversation is open and unread already).
+  if (e.type === 'review.unhappy') {
+    if (e.contact_id && !unhappy.value.includes(e.contact_id)) unhappy.value = [...unhappy.value, e.contact_id]
+    toast.error(t('ops.review.unhappyToast'), { action: { label: t('ops.review.openOrder'), onClick: () => void navigateTo(`/orders/${e.order_id}`) } })
+  }
 })
+const unhappy = useUnhappyReviews()
 let timer: ReturnType<typeof setInterval> | undefined
 function poll() {
   if (document.visibilityState === 'visible' && !realtimeConnected.value) session.load().catch(() => {})

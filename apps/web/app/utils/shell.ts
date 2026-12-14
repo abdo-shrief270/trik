@@ -167,6 +167,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
     items: [
       { id: 'confirmation', to: '/confirmations/settings', permission: 'confirmation.settings.view' },
       { id: 'risk', to: '/settings/risk', permission: 'risk.settings.view', feature: 'risk' },
+      { id: 'shipping', to: '/settings/shipping', permission: 'couriers.settings.view' },
     ],
   },
   { id: 'privacy', items: [{ id: 'privacy', to: '/settings/privacy', permission: 'compliance.requests.view' }] },

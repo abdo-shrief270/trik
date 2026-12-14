@@ -295,6 +295,10 @@ inside `<main>` and are never wider than it (wide content scrolls inside the pag
   someone types, inside a dialog, sheet, menu or help popover, or with Ctrl / Cmd / Alt; keys are matched by
   position, so they work with an Arabic layout. Move real focus (so Enter and screen readers follow), and list
   every binding in `SHORTCUT_GROUPS` (`app/utils/shortcuts.ts`): the `?` sheet and Help › Keyboard shortcuts show it.
+- A write that sends or creates (an order from a chat, a change approval, a shipment) goes through `useAttempt()`
+  (`layers/orders/composables/useOrderOps.ts`): one call at a time, the same Idempotency-Key when the same payload is
+  retried after a network or gateway failure, a new one after a definite answer. Its errors read through
+  `useOpsError()` (`opsErrorKeys()` → `ops.errors.<code>`), never the server's English text.
 - A term a new seller may not know gets a `UiHelp` right after it, with the matching guide through `helpUrl()`.
 - Counted words ("2 hours", "ساعتين", "7 أيام") use one message per form and `pluralForm(n, locale)`.
 - Before adding a side column, add up the fixed widths (rail 240, filters 256, a list 340): what is left for the

@@ -58,6 +58,14 @@ Choose the order number (or the row) to open the order on the side: its details,
      confirm with **Cancel the order**;
    - the address is incomplete → **Fix address**, which opens the order page (see [Orders](./orders.md)).
 
+## Decide a change request from the board
+
+An order whose customer asked for a change shows **Change requested** in the **Step** column. Choose
+**Review the change**: the order opens with the **Change request** card, where you set the new items and choose
+**Approve and notify** or **Reject**. The steps are in [Orders](./orders.md#change-requests). The same panel shows
+**Shipping** (the courier, the tracking number and **Book shipment**) once the order is confirmed, and
+**Resend confirmation** sends the confirmation message again while the customer has not answered.
+
 ## Confirm or cancel one order
 
 - **Confirm** on the row confirms it straight away: Trik shows "Order #… is Trik'd."

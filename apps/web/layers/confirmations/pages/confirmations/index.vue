@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
@@ -47,7 +48,37 @@ const canUpdate = computed(() => can('orders.orders.update'))
 const busyRow = ref<string | null>(null)
 const busyBulk = ref<'confirm' | 'cancel' | 'remind' | null>(null)
 const drawer = ref<BoardOrder | null>(null)
-const drawerBusy = ref<'confirm' | 'cancel' | null>(null)
+const drawerBusy = ref<'confirm' | 'cancel' | 'resend' | null>(null)
+const explainOps = useOpsError()
+
+// A change was approved or rejected, or a shipment booked, in the drawer: show the order as it is now.
+async function drawerChanged(o: BoardOrder) {
+  void board.refresh()
+  try {
+    const res = await call(useApi().GET('/orders/{order}', { params: { ...inWorkspace(), path: { order: o.id } } }))
+    if (res.data && drawer.value?.id === o.id) drawer.value = { ...drawer.value, ...res.data }
+  } catch {
+    // the board's own refresh shows it
+  }
+}
+// The same when it changes elsewhere (the customer wrote what to change, a teammate decided it).
+onRealtime((e) => e.type === 'change_request.updated' && drawer.value?.id === e.order_id && void drawerChanged(drawer.value))
+
+// "Resend confirmation" (#105): the confirmation message again, now.
+async function resendOne(o: BoardOrder) {
+  if (drawerBusy.value) return
+  drawerBusy.value = 'resend'
+  try {
+    const result = await resendConfirmation(o.id)
+    if (result === 'sent') toast.success(t('ops.next.resent', { n: orderNo(o.number) }))
+    else if (result === 'skipped') toast.info(t('ops.next.resendSkipped'))
+    else toast.error(explainOps(new ApiError({ status: 409, code: result.code })))
+  } catch (e) {
+    toast.error(explainOps(e))
+  } finally {
+    drawerBusy.value = null
+  }
+}
 
 function explain(e: unknown) {
   if (!(e instanceof ApiError)) return t('errors.generic')
@@ -252,7 +283,7 @@ useShortcuts({
       </div>
     </section>
 
-    <OrderDrawer :order="drawer" :can-confirm="canConfirm" :can-update="canUpdate" :busy="drawerBusy" @close="drawer = null" @confirm="confirmOne($event, true)" @cancel="cancelTarget = $event" />
+    <OrderDrawer :order="drawer" :can-confirm="canConfirm" :can-update="canUpdate" :can-reply="can('inbox.conversations.reply')" :can-book="can('couriers.shipments.create')" :busy="drawerBusy" @close="drawer = null" @confirm="confirmOne($event, true)" @cancel="cancelTarget = $event" @resend="resendOne" @changed="drawerChanged" />
 
     <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
       <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>

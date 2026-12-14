@@ -106,13 +106,16 @@ const confidence = (o: BoardOrder) => (o.next_action === 'fix_address' ? address
     </template>
     <template #cell-step="{ row: o }">
       <UiBadge :tone="step(o).tone"><BrandMark v-if="step(o).tone === 'ink'" tone="ink" :size="18" />{{ step(o).text }}</UiBadge>
+      <UiBadge v-if="o.change_request?.status === 'pending'" tone="warning" class="ms-1">{{ t('ops.change.badge') }}</UiBadge>
+      <DeliveryChip :status="o.delivery?.status" class="ms-1" />
       <span v-if="confidence(o)" class="mt-1 block text-caption text-muted">{{ t('orders.confidence.short', { n: confidence(o)!.score }) }} · {{ t(`orders.confidence.level.${confidence(o)!.level}`) }}</span>
       <span class="mt-1 block text-caption whitespace-nowrap" :class="waitTone[waited(o).tone]">
         <UiIcon name="clock" :size="12" class="me-1 inline-block align-[-1px]" :label="t('board.col.waiting')" />{{ waited(o).parts.map((p) => t(`board.unit.${p.unit}`, { n: p.n })).join(' ') }}
       </span>
     </template>
     <template #cell-actions="{ row: o }">
-      <UiButton v-if="o.next_action === 'fix_address' && canUpdate" :to="{ path: `/orders/${o.id}`, query: { edit: 'address' } }" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.fixOne', { n: orderNo(o.number) })">{{ t('orders.fixAddress') }}</UiButton>
+      <UiButton v-if="o.change_request?.status === 'pending'" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.reviewOne', { n: orderNo(o.number) })" @click="emit('open', o)">{{ t('ops.change.review') }}</UiButton>
+      <UiButton v-else-if="o.next_action === 'fix_address' && canUpdate" :to="{ path: `/orders/${o.id}`, query: { edit: 'address' } }" size="sm" variant="secondary" class="stacked:w-full" :aria-label="t('board.fixOne', { n: orderNo(o.number) })">{{ t('orders.fixAddress') }}</UiButton>
       <UiButton
         v-else-if="o.next_action !== 'fix_address' && canConfirm"
         size="sm"

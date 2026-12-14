@@ -6,14 +6,18 @@ const props = defineProps<{
   orders: Order[] | null
   ordersHidden: boolean
   canConfirm: boolean
-  busyOrder: { id: string; action: 'confirm' | 'cancel' } | null
+  canUpdate?: boolean
+  canCreateOrder?: boolean
+  busyOrder: { id: string; action: 'confirm' | 'cancel' | 'resend' } | null
   /** `h1` when the panel is the whole screen (a phone), else `h2`. */
   headingTag?: 'h1' | 'h2'
 }>()
-const emit = defineEmits<{ orderAction: [Order, 'confirm' | 'cancel']; back: [] }>()
+const emit = defineEmits<{ orderAction: [Order, 'confirm' | 'cancel' | 'resend']; back: []; createOrder: [] }>()
 const { t } = useI18n()
 
 const name = computed(() => props.conversation.contact?.name || formatPhone(props.conversation.contact?.phone))
+const unhappy = useUnhappyReviews()
+const isUnhappy = computed(() => !!props.conversation.contact?.id && unhappy.value.includes(props.conversation.contact.id))
 const stats = computed(() => {
   const list = props.orders ?? []
   return {
@@ -45,10 +49,15 @@ const stats = computed(() => {
       </dl>
     </section>
 
+    <UiAlert v-if="isUnhappy" tone="danger" class="m-4" :title="t('ops.review.unhappyTitle')">{{ t('ops.review.unhappyBody') }}</UiAlert>
+
     <ContactConsent :contact-id="conversation.contact?.id" />
 
     <section class="space-y-3 p-4 md:p-5" :aria-label="t('inbox.orders')">
-      <h3 class="text-sm font-semibold text-muted">{{ t('inbox.orders') }}</h3>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-semibold text-muted">{{ t('inbox.orders') }}</h3>
+        <UiButton v-if="canCreateOrder" size="sm" variant="secondary" @click="emit('createOrder')"><UiIcon name="plus" :size="15" />{{ t('ops.chatOrder.action') }}</UiButton>
+      </div>
       <p v-if="ordersHidden" class="text-body text-muted">{{ t('inbox.ordersHidden') }}</p>
       <template v-else-if="orders === null">
         <UiSkeleton class="h-40 w-full !rounded-card" />
@@ -59,10 +68,12 @@ const stats = computed(() => {
         :key="o.id"
         :order="o"
         :can-confirm="canConfirm"
+        :can-update="canUpdate"
         :compact="i > 0"
         :busy="busyOrder?.id === o.id ? busyOrder.action : null"
         @confirm="emit('orderAction', $event, 'confirm')"
         @cancel="emit('orderAction', $event, 'cancel')"
+        @resend="emit('orderAction', $event, 'resend')"
       />
     </section>
   </aside>

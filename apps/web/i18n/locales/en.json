@@ -331,7 +331,9 @@
     "next": {
       "confirm": "Waiting for confirmation",
       "fix_address": "The address needs fixing before confirming",
-      "resend_deposit_link": "Waiting for the deposit"
+      "resend_deposit_link": "Waiting for the deposit",
+      "review_change": "The customer asked for a change: decide it before confirming",
+      "book_shipment": "Confirmed: ready to book the shipment"
     },
     "confirmedDone": "Order #{n} is Trik'd.",
     "cancelledDone": "Order #{n} cancelled.",
@@ -635,7 +637,8 @@
         "escalated": "Needs a call",
         "failed": "Failed",
         "skipped": "Skipped",
-        "awaiting_address": "Waiting for the customer's address"
+        "awaiting_address": "Waiting for the customer's address",
+        "awaiting_change": "Waiting for what the customer wants to change"
       },
       "outcomeName": {
         "confirmed": "Customer confirmed",
@@ -675,7 +678,31 @@
       "risk_flagged": "Flagged: refusal risk {score}",
       "address_requested": "Customer asked for the address on WhatsApp",
       "address_reply": "Customer replied about the address",
-      "address_captured": "Address saved from the customer's reply"
+      "address_captured": "Address saved from the customer's reply",
+      "confirmation_reask": "Customer was asked to confirm again",
+      "items_changed": "Items changed",
+      "change_requested": "Customer asked for a change",
+      "change_request_details": "Customer wrote what to change",
+      "change_menu_sent": "Customer was asked what to change",
+      "change_approved": "Change approved",
+      "change_rejected": "Change rejected",
+      "change_notice_sent": "Customer was told about the change",
+      "change_notice_skipped": "Customer was not told about the change (the 24-hour window was closed)",
+      "shipment_created": "Shipment booked",
+      "shipping_update_sent": "Delivery update sent to the customer",
+      "shipping_update_skipped": "Delivery update not sent",
+      "review_requested": "Review request sent",
+      "review_answered": "Customer answered the review request",
+      "review_skipped": "Review request not sent",
+      "delivery": {
+        "picked_up": "Courier picked up the parcel",
+        "in_transit": "Parcel in transit",
+        "out_for_delivery": "Parcel out for delivery",
+        "failed_attempt": "Delivery attempt failed",
+        "delivered": "Parcel delivered",
+        "returned": "Parcel returned",
+        "other": "Delivery status changed"
+      }
     },
     "rowLabel": "order #{n}",
     "openOrder": "Open order #{n}",
@@ -689,7 +716,8 @@
       "guide": "How the confirmation board works",
       "connect": "Connect a store"
     },
-    "fixOne": "Fix address of order #{n}"
+    "fixOne": "Fix address of order #{n}",
+    "reviewOne": "Review the change requested on order {n}"
   },
   "rules": {
     "title": "Confirmation rules",
@@ -745,6 +773,13 @@
       "template": "Address template",
       "noTemplate": "None: ask only inside the 24-hour window",
       "templateHint": "Used when your team asks for the address after the 24-hour window has closed. An approved utility template: its first variable is the customer name, the second the order number."
+    },
+    "change": {
+      "title": "Change requests",
+      "sub": "When the customer taps Change on the confirmation message.",
+      "help": "Trik asks the customer what they want to change: the address, the items or something else. An address change is saved from the chat. An items change waits for your team to approve it on the order.",
+      "options": "Ask the customer what to change",
+      "optionsHint": "Off: every Change goes straight to \"Needs a call\" for your team."
     }
   },
   "orders": {
@@ -902,7 +937,8 @@
     "groups": {
       "workspace": "Workspace",
       "orders": "Orders"
-    }
+    },
+    "shipping": "Shipping updates"
   },
   "stores": {
     "title": "Connected stores",
@@ -1812,6 +1848,21 @@
     "results": {
       "title": "Before and with Trik",
       "body": "\"Before\" is your orders in the days before your go-live date; \"With Trik\" is everything since. Both are counted the same way, from the orders' own statuses."
+    },
+    "changeRequest": {
+      "body": "The customer tapped Change and wrote what they want. Set the order's new items and approve: Trik computes the total again and tells the customer. Reject if it can't be done, then explain in the chat."
+    },
+    "shipment": {
+      "body": "Where the parcel is, from the courier or your store. A confirmed order can be booked with a connected courier; the tracking number and link then show here and on the order card."
+    },
+    "shippingUpdates": {
+      "body": "Trik sends the customer a WhatsApp message when the delivery status changes, for the statuses you turned on. A message that was not sent shows why."
+    },
+    "chatOrder": {
+      "body": "Take an order without leaving the chat. Trik fills in the customer's name and their last good address; check them, add the items and create it."
+    },
+    "reviewRequest": {
+      "body": "Some hours after delivery Trik asks the customer how it went: Good, Okay or Bad. A Bad answer comes to your team at once. The review link is added to the thanks after every answer."
     }
   },
   "shortcuts": {
@@ -1836,7 +1887,8 @@
       "move": "Next or previous conversation",
       "open": "Open the conversation",
       "reply": "Write a reply",
-      "search": "Search the list"
+      "search": "Search the list",
+      "newOrder": "Create an order for the customer"
     }
   },
   "campaigns": {
@@ -2232,6 +2284,225 @@
         "optedOut": "Customers who opted out stay opted out.",
         "repeat": "Uploading the same file twice changes nothing."
       }
+    }
+  },
+  "ops": {
+    "removeItem": "Remove",
+    "errors": {
+      "order-not-editable": "This order has shipped or closed, so its items can't change any more.",
+      "change-request-closed": "This change request was already decided. Refresh to see what happened.",
+      "items-required": "Enter the order's new items to approve this change.",
+      "discount-too-large": "The discount can't be more than the items and shipping together.",
+      "order-not-ready": "Confirm the order first: a shipment can be booked only for a confirmed order.",
+      "courier-unavailable": "The courier isn't answering right now. Try again in a minute.",
+      "idempotency-in-progress": "Your first try is still running. Wait a few seconds and try again.",
+      "idempotency-key-reused": "This was already sent with different details. Close the form and start again.",
+      "unknown-provider": "This courier isn't available for your workspace.",
+      "items-invalid": "Check the items: each needs a name, a quantity of 1 or more and a price.",
+      "review-link": "The review link must start with https://.",
+      "template-name": "Choose one of your approved templates."
+    },
+    "delivery": {
+      "picked_up": "Picked up",
+      "in_transit": "In transit",
+      "out_for_delivery": "Out for delivery",
+      "failed_attempt": "Delivery attempt failed",
+      "delivered": "Delivered",
+      "returned": "Returned"
+    },
+    "change": {
+      "title": "Change request",
+      "badge": "Change requested",
+      "review": "Review the change",
+      "status": {
+        "collecting": "Waiting for the customer",
+        "pending": "Needs your decision",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Closed",
+        "other": "Other"
+      },
+      "kind": {
+        "items": "Change the items",
+        "address": "Change the address",
+        "other": "Something else"
+      },
+      "customerSaid": "The customer wrote",
+      "collecting": "The customer tapped Change. Trik asked what they want to change and is waiting for their message.",
+      "proposed": "What the customer asked for",
+      "addressNote": "Address changes are handled in the chat: Trik asks for the new address and saves it. Nothing to approve here.",
+      "newItems": "The order's new items",
+      "oldTotal": "Total now",
+      "newTotal": "Total after the change",
+      "editItems": "Change the items",
+      "notify": "Tell the customer",
+      "notifyHint": "Trik sends the new summary on WhatsApp. If the order is not confirmed yet, the customer confirms it again.",
+      "notifyDenied": "Your role can't send messages, so the customer won't be told. Ask a teammate to write to them.",
+      "reason": "Reason",
+      "reasonHint": "For your team only. Nothing is sent: explain to the customer in the chat.",
+      "keepOpen": "Back",
+      "rejectYes": "Reject the change",
+      "approveNotify": "Approve and notify",
+      "approve": "Approve",
+      "reject": "Reject",
+      "readOnly": "Your role can't decide change requests. Ask an owner or admin.",
+      "history": "Earlier requests",
+      "approvedNotified": "Change approved. The customer is being told.",
+      "approved": "Change approved.",
+      "rejected": "Change rejected."
+    },
+    "shipment": {
+      "title": "Shipping",
+      "courier": "Courier",
+      "unknownCourier": "Not named",
+      "tracking": "Tracking number",
+      "noTracking": "None yet",
+      "track": "Track the parcel",
+      "steps": "Delivery steps",
+      "stepState": {
+        "done": "done",
+        "current": "now",
+        "upcoming": "not yet",
+        "problem": "problem"
+      },
+      "messages": "Messages to the customer",
+      "noMessages": "No delivery message for this order yet.",
+      "kind": {
+        "picked_up": "Picked up",
+        "in_transit": "In transit",
+        "out_for_delivery": "Out for delivery",
+        "failed_attempt": "Delivery attempt failed",
+        "delivered": "Delivered",
+        "returned": "Returned",
+        "review": "Review request",
+        "other": "Message"
+      },
+      "messageStatus": {
+        "scheduled": "Scheduled",
+        "sent": "Sent",
+        "skipped": "Not sent",
+        "failed": "Failed",
+        "answered": "Answered",
+        "other": "Other"
+      },
+      "reason": {
+        "opted_out": "The customer opted out of messages",
+        "window_closed": "The 24-hour window was closed and no template is set",
+        "no_number": "No WhatsApp number to send from",
+        "disabled": "This update is turned off",
+        "not_delivered": "The order was no longer delivered",
+        "no_marketing_consent": "The template is marketing and the customer did not opt in",
+        "template-not-approved": "The template is not approved",
+        "send_failed": "WhatsApp could not send it",
+        "other": "Another reason"
+      },
+      "rating": {
+        "good": "Good",
+        "okay": "Okay",
+        "bad": "Bad"
+      },
+      "none": "No shipment yet.",
+      "notReady": "A shipment can be booked once the order is confirmed.",
+      "book": "Book shipment",
+      "bookWith": "Book with {courier}",
+      "booked": "Shipment booked. Tracking number {n}.",
+      "noProviders": "No courier is connected to this workspace yet, so shipments are tracked from your store.",
+      "provider": {
+        "fake": "Test courier"
+      }
+    },
+    "chatOrder": {
+      "title": "New order for this customer",
+      "action": "Create order",
+      "sub": "The order is linked to this conversation and joins the confirmation board.",
+      "done": "Order #{n} created.",
+      "mark": "Order #{n} created from this chat",
+      "addressFixed": "Filled in with the address your team last fixed or the customer sent in chat.",
+      "addressPrevious": "Filled in with the address of the customer's last order.",
+      "fromOrder": "From order",
+      "confidence": "Address confidence: {n} of 100."
+    },
+    "next": {
+      "resend": "Resend confirmation",
+      "resent": "Confirmation sent again for order #{n}.",
+      "resendSkipped": "Nothing to send: this order has moved on."
+    },
+    "review": {
+      "unhappyTitle": "Unhappy review",
+      "unhappyBody": "This customer answered the review request with \"Bad\". Reply before it becomes a public complaint.",
+      "unhappyBadge": "Unhappy review",
+      "unhappyToast": "A customer answered a review with \"Bad\". Their conversation is waiting in the inbox.",
+      "openOrder": "Open the order"
+    }
+  },
+  "shipping": {
+    "title": "Shipping updates",
+    "sub": "What Trik tells the customer on WhatsApp while the order is on its way, and the review request after delivery.",
+    "saved": "Shipping updates saved.",
+    "save": "Save changes",
+    "readOnly": "You can see these settings. Only an owner or admin can change them.",
+    "unavailable": {
+      "title": "Not available yet",
+      "body": "Shipping updates are not turned on for this workspace yet."
+    },
+    "noNumber": {
+      "title": "No WhatsApp number connected",
+      "body": "Updates are sent from your WhatsApp number. Connect one first."
+    },
+    "sending": {
+      "title": "How they are sent",
+      "sub": "Inside the 24-hour window Trik writes a normal message. Outside it, the template you choose for each status."
+    },
+    "number": "Send from",
+    "numberAuto": "The number the customer last wrote to",
+    "numberHint": "If they never wrote, the default number of the workspace.",
+    "language": "Language",
+    "languageHint": "The language of the messages and of the templates listed below.",
+    "lang": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "noTemplate": "None: send only inside the 24-hour window",
+    "template": "Template for \"{status}\"",
+    "updates": {
+      "title": "Delivery statuses",
+      "sub": "Turn on the statuses your customers should hear about.",
+      "help": "Without a template, an update is sent only while the 24-hour window is open; otherwise it is skipped and the order says why.",
+      "variables": "Templates: the first variable is the customer name, the second the order number, the third the tracking link (not for delivered and returned).",
+      "when": {
+        "picked_up": "The courier collected the parcel.",
+        "in_transit": "The parcel is moving between cities.",
+        "out_for_delivery": "The courier is on the way to the customer today.",
+        "failed_attempt": "The courier could not hand it over.",
+        "delivered": "The customer received the order.",
+        "returned": "The parcel is going back to you."
+      }
+    },
+    "review": {
+      "title": "Review request",
+      "sub": "Ask the customer how the order went, after it is delivered.",
+      "enabled": "Ask for a review after delivery",
+      "enabledHint": "Three answers: Good, Okay, Bad. A Bad answer goes to your team at once.",
+      "delay": "Ask after",
+      "hours": "hours",
+      "delayHint": "From 1 to 168 hours (7 days).",
+      "after": {
+        "one": "Sent {n} hour after delivery.",
+        "two": "Sent {n} hours after delivery.",
+        "few": "Sent {n} hours after delivery.",
+        "many": "Sent {n} hours after delivery.",
+        "other": "Sent {n} hours after delivery."
+      },
+      "template": "Review template",
+      "templateHint": "For outside the 24-hour window: the customer name, the order number, then three quick-reply buttons (good, okay, bad).",
+      "link": "Review page link",
+      "linkHint": "Optional. Added to the thanks after every answer, good or bad."
+    },
+    "err": {
+      "delayRange": "A whole number from 1 to 168.",
+      "https": "Enter a link that starts with https://.",
+      "language": "Choose a language.",
+      "template": "Choose one of your approved templates."
     }
   }
 }

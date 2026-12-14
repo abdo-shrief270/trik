@@ -144,7 +144,7 @@ export function useBoard(filters: Ref<BoardFilters>) {
 
   // orders move live (order.updated, confirmation.escalated on inbox:{workspace}); poll only while that's down
   const soon = settle(refresh, 500)
-  onRealtime((e) => (e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'resync') && soon())
+  onRealtime((e) => (e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'change_request.updated' || e.type === 'resync') && soon())
   let timer: ReturnType<typeof setInterval> | undefined
   onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && refresh(), 20_000)))
   onBeforeUnmount(() => {

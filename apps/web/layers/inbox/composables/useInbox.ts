@@ -278,6 +278,12 @@ export function useConversation(id: Ref<string | null>) {
     return updated
   }
 
+  /** An order just created from this conversation: on the card at once (the live update follows). */
+  function addOrder(order: Order) {
+    orders.value = [order, ...(orders.value ?? []).filter((o) => o.id !== order.id)]
+    ordersSoon()
+  }
+
   watch(id, (cid) => {
     conversation.value = null
     messages.value = []
@@ -291,12 +297,15 @@ export function useConversation(id: Ref<string | null>) {
     if (e.type === 'resync') return soon()
     if (e.type === 'conversation.updated' && e.id === id.value) soon()
     const contact = conversation.value?.contact?.id
-    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated') && contact && e.contact_id === contact) ordersSoon()
+    if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) ordersSoon()
+    // a change request carries its order, not the contact: refetch when it is one of this customer's
+    if (e.type === 'change_request.updated' && orders.value?.some((o) => o.id === e.order_id)) ordersSoon()
   })
 
   return {
     conversation, messages, loading, loadingOlder, error, orders, ordersHidden,
     hasOlder: computed(() => !!older.value),
-    loadOlder, refresh, send, sendTemplate, markWindowClosed, discard, update, orderAction,
+    loadOlder, refresh, send, sendTemplate, markWindowClosed, discard, update, orderAction, addOrder,
+    reloadOrders: () => ordersSoon(),
   }
 }

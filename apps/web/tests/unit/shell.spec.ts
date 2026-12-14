@@ -62,6 +62,7 @@ describe('help links', () => {
     expect(helpTopicForPath('/settings/audit')).toBe('audit-log')
     expect(helpTopicForPath('/settings/workspace')).toBe('workspace-settings')
     expect(helpTopicForPath('/settings/organisation')).toBe('organisation')
+    expect(helpTopicForPath('/settings/shipping')).toBe('shipping-updates')
     expect(helpTopicForPath('/settings')).toBeNull()
     expect(helpTopicForPath('/')).toBe('getting-started')
   })
@@ -164,7 +165,7 @@ describe('shell navigation', () => {
 describe('settings navigation', () => {
   it('groups the sections and keeps every existing route', () => {
     expect(SETTINGS_NAV.flatMap((g) => g.items.map((i) => i.to))).toEqual([
-      '/settings', '/settings/workspace', '/settings/team', '/settings/audit', '/settings/whatsapp', '/settings/stores', '/confirmations/settings', '/settings/risk', '/settings/privacy', '/settings/organisation',
+      '/settings', '/settings/workspace', '/settings/team', '/settings/audit', '/settings/whatsapp', '/settings/stores', '/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/privacy', '/settings/organisation',
     ])
     for (const item of SETTINGS_NAV.flatMap((g) => g.items)) {
       for (const locale of [ar, en]) expect((locale.settingsNav as Record<string, unknown>)[item.id], item.id).toBeTypeOf('string')
@@ -180,7 +181,7 @@ describe('settings navigation', () => {
 
   it('hides Stores and Refusal risk where the feature is off, and Organisation from someone outside it', () => {
     const ids = (groups: ReturnType<typeof settingsNav>) => groups.flatMap((g) => g.items.map((i) => i.id))
-    expect(ids(settingsNav(all, () => false))).toEqual(['account', 'workspace', 'team', 'audit', 'whatsapp', 'confirmation', 'privacy'])
+    expect(ids(settingsNav(all, () => false))).toEqual(['account', 'workspace', 'team', 'audit', 'whatsapp', 'confirmation', 'shipping', 'privacy'])
     expect(ids(settingsNav(all, (f) => f === 'commerce'))).toContain('stores')
     expect(ids(settingsNav(all))).not.toContain('organisation')
     expect(ids(settingsNav(all, () => true, true)).at(-1)).toBe('organisation')

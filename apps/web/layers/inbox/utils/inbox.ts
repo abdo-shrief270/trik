@@ -147,3 +147,22 @@ export function matchesConversation(c: { contact?: { name?: string | null; phone
   if (digits.length >= 3 && (c.contact?.phone ?? '').replace(/\D/g, '').includes(digits.replace(/^0+/, ''))) return true
   return (c.contact?.name ?? '').toLowerCase().includes(q) || (c.last_message?.preview ?? '').toLowerCase().includes(q)
 }
+
+export interface OrderMark { id: string; created_at: string; order: { id: string; number?: string; total?: unknown } }
+
+/**
+ * The orders created from this conversation (#112) as entries of the chat timeline, newest first with the messages.
+ * An order older than the oldest loaded message waits until that page of history is loaded (`hasOlder`).
+ */
+export function withOrderMarks<M extends { id?: string; created_at?: string }, O extends { id: string; number?: string; conversation_id?: string | null; placed_at?: string }>(
+  messages: readonly M[], orders: readonly O[] | null | undefined, conversationId: string | null | undefined, hasOlder: boolean,
+): (M | (OrderMark & { order: O }))[] {
+  const oldest = messages.at(-1)?.created_at ?? ''
+  const marks = (orders ?? [])
+    .filter((o) => !!conversationId && o.conversation_id === conversationId && !!o.placed_at && (!hasOlder || (o.placed_at ?? '') >= oldest))
+    .map((o) => ({ id: `order-${o.id}`, created_at: o.placed_at as string, order: o }))
+  if (!marks.length) return [...messages]
+  return [...messages, ...marks].sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? ''))
+}
+
+export const isOrderMark = (e: unknown): e is OrderMark => !!e && typeof e === 'object' && 'order' in e && String((e as { id?: unknown }).id).startsWith('order-')
