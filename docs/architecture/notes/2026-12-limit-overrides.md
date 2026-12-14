@@ -50,8 +50,11 @@ Implemented by `Platform\Application\PlatformAccountLimits` (bound, not a single
 `Platform\Application\LimitOverrides` (`list()`, `set()`, with `PlatformAudit` and `StaffContext`). Other modules see
 only the contract.
 
-**Cache:** `limits:{scope}:{id}` → `array<key, int>` (the overrides only; defaults come from config at read time), 300 s,
-forgotten in the write's transaction and again in `Catalog::afterCommit`. **Redis down:** catch, `report()`, read the
+**Cache:** `limits:{scope}:{id}:{gen}` → `array<key, int>` (the overrides only; defaults come from config at read time),
+300 s. `limits:gen:{scope}:{id}` is a generation counter (24 h, restarted at a random value when missing) that the write
+increments in its transaction and again in `Catalog::afterCommit`; readers read it before the catalog. Plain
+forget-on-change (the flags' pattern) lets a reader that loaded the catalog before the commit put the old value back
+after the forget, for up to 300 s (security review of #502); with the generation it can only refill an entry nobody reads. **Redis down:** catch, `report()`, read the
 catalog directly; never fall back to the config default (an account lowered for abuse must not get its limit back while
 the cache is out). A write with Redis down fails and rolls back. **Catalog down:** 5xx.
 

@@ -94,12 +94,12 @@ final class LimitOverrides
                 ]);
             }
 
-            // forgotten now (a failure rolls the change back) and again once committed, so a read between the two
-            // can't leave the old value in the cache
-            PlatformAccountLimits::forget($scope, $subjectId);
+            // a new cache generation now (Redis down: the change rolls back) and again once committed, so a read
+            // that loaded the old value before the commit can't be cached where readers look next
+            PlatformAccountLimits::invalidate($scope, $subjectId);
             Catalog::afterCommit(function () use ($scope, $subjectId): void {
                 try {
-                    PlatformAccountLimits::forget($scope, $subjectId);
+                    PlatformAccountLimits::invalidate($scope, $subjectId);
                 } catch (Throwable $e) {
                     report($e);
                 }

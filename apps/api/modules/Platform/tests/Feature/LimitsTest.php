@@ -8,6 +8,7 @@ use App\Support\Limits\Limit;
 use App\Support\Limits\LimitScope;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -17,6 +18,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Platform\Application\LimitOverrides;
 use Modules\Platform\Application\PlatformAccountLimits;
+use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\SendBroadcast;
@@ -130,7 +132,8 @@ describe('reading and setting', function (): void {
 
     it('refuses the change, and keeps nothing, when the cache can\'t be cleared', function (): void {
         // with Redis down a change can't be seen by every worker: better a 5xx than a value the cache contradicts
-        Cache::shouldReceive('forget')->andThrow(new RedisException('Connection refused'));
+        Cache::shouldReceive('add')->andThrow(new RedisException('Connection refused'));
+        Cache::shouldReceive('increment')->andThrow(new RedisException('Connection refused'));
 
         expect(fn () => app(LimitOverrides::class)->set(Limit::BroadcastDailyCap, $this->ws, 5, 'abuse', false))->toThrow(RedisException::class);
         expect(Catalog::table('platform_limit_overrides')->count())->toBe(0)
@@ -140,20 +143,56 @@ describe('reading and setting', function (): void {
 
 describe('the cache', function (): void {
     it('is cleared by every change: a read right after a PUT sees the new value', function (): void {
+        // the entry readers use now: under the subject's current generation
+        $current = fn (): string => PlatformAccountLimits::cacheKey(LimitScope::Workspace, $this->ws, (int) Cache::get(PlatformAccountLimits::generationKey(LimitScope::Workspace, $this->ws)));
         $limits = app(AccountLimits::class);
         expect($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(100)
-            ->and(Cache::get("limits:workspace:{$this->ws}"))->toBe([]);
+            ->and(Cache::get($current()))->toBe([]);
+        $before = $current();
 
         paAs($this->admin)->putJson("/v1/admin/workspaces/{$this->ws}/limits/max_open_invitations", ['value' => 7, 'reason' => 'abuse'])->assertOk();
-        expect(Cache::has("limits:workspace:{$this->ws}"))->toBeFalse()
+        expect($current())->not->toBe($before)
+            ->and(Cache::has($current()))->toBeFalse()
             ->and($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(7)
-            ->and(Cache::get("limits:workspace:{$this->ws}"))->toBe(['max_open_invitations' => 7]);
+            ->and(Cache::get($current()))->toBe(['max_open_invitations' => 7]);
 
-        // a direct write isn't seen while cached: the HQ write path is what clears it
+        // a direct write isn't seen while cached: the HQ write path is what invalidates it
         Catalog::table('platform_limit_overrides')->where('workspace_id', $this->ws)->update(['value' => 9]);
         expect($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(7);
-        PlatformAccountLimits::forget(LimitScope::Workspace, $this->ws);
+        PlatformAccountLimits::invalidate(LimitScope::Workspace, $this->ws);
         expect($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(9);
+    });
+
+    it('a read that loads before a change commits must not refill the cache with the old value', function (): void {
+        $staff = paUser(PlatformRole::Admin);
+        app(StaffContext::class)->set((string) $staff['user']->id, PlatformRole::Admin, (string) $staff['user']->email, 1);
+        $fired = false;
+        // the change lands while the read is between its catalog query and its cache write
+        DB::listen(function (QueryExecuted $q) use (&$fired): void {
+            if (! $fired && str_contains($q->sql, 'from "platform_limit_overrides"') && ! str_contains($q->sql, 'for update')) {
+                $fired = true;
+                app(LimitOverrides::class)->set(Limit::MaxOpenInvitations, $this->ws, 1, 'abuse', false);
+            }
+        });
+
+        expect(app(AccountLimits::class)->value(Limit::MaxOpenInvitations, $this->ws))->toBe(100) // in flight: the old value
+            ->and($fired)->toBeTrue()
+            ->and(app(AccountLimits::class)->value(Limit::MaxOpenInvitations, $this->ws))->toBe(1);
+    });
+
+    it('restarts a lost generation at random, never where an earlier run of generations left entries', function (): void {
+        $limits = app(AccountLimits::class);
+        expect($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(100);
+        $genKey = PlatformAccountLimits::generationKey(LimitScope::Workspace, $this->ws);
+        $first = (int) Cache::get($genKey);
+
+        app(LimitOverrides::class)->set(Limit::MaxOpenInvitations, $this->ws, 4, 'abuse', false);
+        expect($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(4);
+        Cache::forget($genKey); // expired or evicted
+        Catalog::table('platform_limit_overrides')->where('workspace_id', $this->ws)->update(['value' => 5]);
+
+        expect($limits->value(Limit::MaxOpenInvitations, $this->ws))->toBe(5)
+            ->and((int) Cache::get($genKey))->not->toBe($first)->not->toBe($first + 2);
     });
 
     it('reads the catalog when Redis is down, never the config default', function (): void {
@@ -169,6 +208,7 @@ describe('the cache', function (): void {
     it('still answers when the cache can be read but not written', function (): void {
         Exceptions::fake();
         Cache::shouldReceive('get')->andReturn(null);
+        Cache::shouldReceive('add')->andReturn(true);
         Cache::shouldReceive('put')->andThrow(new RedisException('READONLY'));
 
         expect(app(AccountLimits::class)->value(Limit::BroadcastDailyCap, $this->ws))->toBe(10000);
