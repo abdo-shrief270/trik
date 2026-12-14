@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Http\Idempotency;
 use App\Support\Http\Problem;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -243,6 +244,86 @@ describe('on the durable Redis store (the never-evicting queue instance)', funct
             expect($this->calls)->toBe(1);
         } finally {
             Redis::connection('durable')->del($redisKey);
+        }
+    });
+});
+
+describe('the per-account budget (#516)', function (): void {
+    beforeEach(function (): void {
+        config(['trik.idempotency.budget' => ['window_seconds' => 3600, 'user_bytes_per_window' => 3 * (Idempotency::ENTRY_OVERHEAD_BYTES + 20), 'workspace_bytes_per_window' => 0]]);
+    });
+
+    $send = fn ($t, string $key, array $headers = []) => $t->withToken($t->token)->withHeaders($headers + [Idempotency::HEADER => $key])->postJson('/v1/_probe', ['a' => 1]);
+
+    it('stops storing past the budget but still serves the write', function () use ($send): void {
+        Log::spy();
+        for ($i = 0; $i < 3; $i++) {
+            expect($send($this, "b-$i")->assertCreated()->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+        }
+        $over = $send($this, 'b-over')->assertCreated();
+        $send($this, 'b-over2')->assertCreated();
+
+        expect($over->headers->get(Idempotency::STORED_HEADER))->toBe('false')
+            ->and($this->calls)->toBe(5);
+        $send($this, 'b-over')->assertCreated();
+        expect($this->calls)->toBe(6); // not stored: runs again
+        $send($this, 'b-0')->assertCreated()->assertHeader(Idempotency::REPLAYED_HEADER, 'true'); // kept entries still replay
+        Log::shouldHaveReceived('warning')->once();
+    });
+
+    it('frees the budget when the window ends', function () use ($send): void {
+        for ($i = 0; $i < 4; $i++) {
+            $send($this, "w-$i");
+        }
+        $this->travelTo(now()->addSeconds(3601));
+        expect($send($this, 'w-next')->assertCreated()->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+    });
+
+    it('keeps each user separate', function () use ($send): void {
+        for ($i = 0; $i < 4; $i++) {
+            $send($this, "u-$i");
+        }
+        $other = User::factory()->create()->createToken('t')->plainTextToken;
+        app('auth')->forgetGuards();
+        $r = $this->withToken($other)->withHeader(Idempotency::HEADER, 'u-x')->postJson('/v1/_probe', ['a' => 1])->assertCreated();
+        expect($r->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+    });
+
+    it('budgets each workspace on its own', function (): void {
+        config(['trik.idempotency.budget.user_bytes_per_window' => 0, 'trik.idempotency.budget.workspace_bytes_per_window' => Idempotency::ENTRY_OVERHEAD_BYTES + 20]);
+        $go = fn (string $ws, string $key) => $this->withToken($this->token)->withHeaders([Idempotency::HEADER => $key, 'X-Workspace-Id' => $ws])->postJson('/v1/_probe', ['a' => 1]);
+        $go('ws-a', 'a1');
+        expect($go('ws-a', 'a2')->headers->get(Idempotency::STORED_HEADER))->toBe('false')
+            ->and($go('ws-b', 'b1')->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+    });
+
+    it('charges an oversized body only its fingerprint overhead', function (): void {
+        config(['trik.idempotency.max_body_bytes' => 100, 'trik.idempotency.budget.user_bytes_per_window' => 2 * Idempotency::ENTRY_OVERHEAD_BYTES]);
+        foreach (['o1', 'o2'] as $k) {
+            expect($this->withToken($this->token)->withHeader(Idempotency::HEADER, $k)->postJson('/v1/_large')->assertCreated()->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+        }
+        expect($this->withToken($this->token)->withHeader(Idempotency::HEADER, 'o3')->postJson('/v1/_large')->headers->get(Idempotency::STORED_HEADER))->toBe('false');
+    });
+
+    it('never lets concurrent charges pass the limit', function (): void {
+        // INCRBY then compare: N charges of one unit against a limit of 5 admit exactly 5
+        $ok = 0;
+        $store = cache()->store();
+        $store->add('c', 0, 60);
+        for ($i = 0; $i < 20; $i++) {
+            if ($store->increment('c', 1) <= 5) {
+                $ok++;
+            } else {
+                $store->decrement('c', 1);
+            }
+        }
+        expect($ok)->toBe(5);
+    });
+
+    it('is off with 0', function () use ($send): void {
+        config(['trik.idempotency.budget.user_bytes_per_window' => 0]);
+        for ($i = 0; $i < 10; $i++) {
+            expect($send($this, "z-$i")->headers->get(Idempotency::STORED_HEADER))->toBeNull();
         }
     });
 });

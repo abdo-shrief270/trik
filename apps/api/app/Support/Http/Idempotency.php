@@ -10,6 +10,7 @@ use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -26,6 +27,12 @@ use Symfony\Component\HttpFoundation\Response;
  *    anyone fill the store with one free entry per new key.
  *  - A response body over `trik.idempotency.max_body_bytes` is not kept, only its fingerprint and status: a retry with
  *    the same body gets 409 `idempotency-replay-unavailable` (the write never runs twice; read the result with a GET).
+ *  - A budget per account (#516): the stored bytes (body + a fixed overhead per entry) are counted per user and per
+ *    workspace in fixed windows (`trik.idempotency.budget`: 4 MiB per user and 16 MiB per workspace per hour by
+ *    default; 0 turns a limit off). One atomic INCRBY per scope (O(1)), a counter that expires with its window. A
+ *    response that would exceed it is NOT stored and is still returned normally (the write is never failed for the
+ *    budget) with `Idempotency-Stored: false`; a retry with that key therefore runs again, as for a key that was never
+ *    stored. One warning per scope and window is logged. The counters live on the same store as the entries.
  *  - Stored in the durable store (`cache.durable`: the Redis queue instance in production, #361), never in the
  *    evictable cache: an evicted response would let a retry run the write twice. That instance never evicts and a
  *    full one stops the queues, hence the two rules above.
@@ -37,6 +44,11 @@ final class Idempotency
     public const HEADER = 'Idempotency-Key';
 
     public const REPLAYED_HEADER = 'Idempotent-Replayed';
+
+    public const STORED_HEADER = 'Idempotency-Stored';
+
+    /** Bytes counted per entry on top of its body: the fingerprint, status, content type and the Redis key. */
+    public const ENTRY_OVERHEAD_BYTES = 512;
 
     public const TTL_SECONDS = 86400;
 
@@ -104,6 +116,13 @@ final class Idempotency
             if (self::keeps($response->getStatusCode())) {
                 $body = (string) $response->getContent();
                 $tooLarge = strlen($body) > $this->maxBodyBytes();
+
+                if (! $this->withinBudget($store, $request, ($tooLarge ? 0 : strlen($body)) + self::ENTRY_OVERHEAD_BYTES)) {
+                    $response->headers->set(self::STORED_HEADER, 'false');
+
+                    return $response;
+                }
+
                 $store->put($slot, [
                     'fingerprint' => $fingerprint,
                     'status' => $response->getStatusCode(),
@@ -116,6 +135,68 @@ final class Idempotency
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Charges the entry to the caller's and the workspace's budget for the current window; false (and nothing kept
+     * charged) when either is exhausted. Check-after-INCRBY, so concurrent requests never both fit the last bytes.
+     */
+    private function withinBudget(Repository $store, Request $request, int $cost): bool
+    {
+        $window = self::budgetWindow();
+        $now = time();
+        $bucket = intdiv($now, $window);
+        $ttl = $window - ($now % $window) + 1;
+        $charged = [];
+        $workspace = (string) $request->header('X-Workspace-Id', '');
+        $scopes = [
+            ['user', $this->caller($request), self::budgetLimit('user_bytes_per_window', 4 * 1024 * 1024)],
+            ['workspace', $workspace, self::budgetLimit('workspace_bytes_per_window', 16 * 1024 * 1024)],
+        ];
+
+        foreach ($scopes as [$scope, $id, $limit]) {
+            if ($limit === 0 || $id === '') {
+                continue;
+            }
+
+            $counter = 'idempotency-budget:'.$scope.':'.hash('sha256', $id).':'.$bucket;
+            $store->add($counter, 0, $ttl);
+            $used = $store->increment($counter, $cost);
+            $charged[] = $counter;
+
+            if (! is_int($used) || $used <= $limit) {
+                continue;
+            }
+
+            foreach ($charged as $c) {
+                $store->decrement($c, $cost);
+            }
+
+            // once per scope and window
+            if ($store->add($counter.':warned', 1, $ttl)) {
+                Log::warning('Idempotency budget exhausted: responses are no longer stored for this '.$scope.' until the window ends.', [
+                    'scope' => $scope, 'id' => $id, 'limit_bytes' => $limit, 'window_seconds' => $window,
+                ]);
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private static function budgetWindow(): int
+    {
+        $window = config('trik.idempotency.budget.window_seconds');
+
+        return is_numeric($window) && (int) $window > 0 ? (int) $window : 3600;
+    }
+
+    private static function budgetLimit(string $name, int $default): int
+    {
+        $limit = config('trik.idempotency.budget.'.$name);
+
+        return is_numeric($limit) && (int) $limit >= 0 ? (int) $limit : $default;
     }
 
     /**
