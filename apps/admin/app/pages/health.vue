@@ -81,6 +81,22 @@ const announcement = computed(() => {
   return keys.map((k) => t(`health.watch.say.${k}`)).join(' ')
 })
 const tones = { warning: 'border-warning/20 bg-warning-bg text-warning', danger: 'border-danger/20 bg-danger-bg text-danger' } as const
+
+// the watch's other signals (#100): queue lag, webhook backlog, late tasks, backups, Redis memory
+const ops = computed(() => opsAlertLines(health.value?.alerts, locale.value))
+const opsTones = { ...tones, neutral: 'border-line bg-white text-ink' } as const
+const opsTitle = (l: { title: string; subject: string }) => t(`health.alerts.title.${l.title}`, { name: l.subject })
+const opsSaid = ref(false) // like the failed-jobs region: 'all clear' only after something else was spoken
+const opsKeys = computed(() => (health.value ? opsAnnouncement(ops.value) : []))
+watchEffect(() => {
+  if (opsKeys.value.some((k) => k.key !== 'ok')) opsSaid.value = true
+})
+const opsAnnounced = computed(() => {
+  const lines = ops.value.lines
+  if (!opsSaid.value) return ''
+  const list = new Intl.ListFormat(intlLocale(locale.value), { type: 'conjunction', style: 'narrow' })
+  return opsKeys.value.map((k) => t(`health.alerts.say.${k.key}`, { list: list.format(k.titles.map((key) => opsTitle(lines.find((l) => l.key === key)!))) })).join(' ')
+})
 const failedCapped = computed(() => (health.value ? failed24hCapped(health.value.queues) : false))
 
 function act(action: 'retry' | 'forget') {
@@ -111,6 +127,7 @@ function act(action: 'retry' | 'forget') {
     <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
     <!-- present before the first reading, so the first state is announced too; the banners below are not live regions -->
     <p role="status" class="sr-only" data-test="failed-jobs-announce">{{ announcement }}</p>
+    <p role="status" class="sr-only" data-test="ops-alerts-announce">{{ opsAnnounced }}</p>
     <UiSpinner v-if="!health && !failed" class="mt-8" />
 
     <template v-if="health">
@@ -160,6 +177,44 @@ function act(action: 'retry' | 'forget') {
           </div>
         </template>
       </div>
+
+      <!-- the watch's other signals: alert, unknown, warn; the quiet ones are one line. Not live regions (see above) -->
+      <section class="mt-3 space-y-3" :aria-label="t('health.alerts.heading')" data-test="ops-alerts">
+        <div v-if="ops.stale" class="flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px]" :class="opsTones.danger" data-test="ops-alerts-stale">
+          <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+          <p class="min-w-0 flex-1 font-semibold">{{ t('health.alerts.stale', { when: ago(ops.checkedAt) }) }}</p>
+        </div>
+        <ul v-if="ops.lines.length" class="space-y-3">
+          <li v-for="line in ops.lines" :key="line.key" class="flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px]" :class="opsTones[line.tone]" :data-test="`ops-alert-${line.key}`" :data-state="line.state">
+            <UiIcon :name="line.state === 'unknown' ? 'info' : 'alert'" :size="18" class="mt-0.5 shrink-0" />
+            <div class="min-w-0 flex-1">
+              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <UiBadge :tone="line.tone">{{ t(`health.alerts.state.${line.held ? 'held' : line.state}`) }}</UiBadge>
+                <span class="font-semibold">{{ opsTitle(line) }}</span>
+              </p>
+              <ul v-if="line.facts.length" class="mt-2 space-y-0.5 text-sm">
+                <li v-for="(f, i) in line.facts" :key="i" class="flex flex-wrap items-baseline gap-x-2">
+                  <span>{{ t(`health.alerts.fact.${f.key}`, f.params) }}</span>
+                  <span v-if="f.code" class="font-mono break-all" dir="ltr">{{ f.code }}</span>
+                  <span v-for="item in f.items ?? []" :key="item" class="font-mono break-all" dir="ltr">{{ item }}</span>
+                </li>
+              </ul>
+              <p v-if="line.held" class="mt-2 text-sm">{{ line.closesAfter ? t('health.alerts.held', { time: clockTime(line.closesAfter, locale) }) : t('health.alerts.heldNoTime') }}</p>
+              <p v-if="line.state === 'unknown'" class="mt-2 text-sm text-muted">{{ t('health.alerts.unknownHint') }}</p>
+              <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span>{{ t('health.alerts.since', { when: ago(line.since) }) }}</span>
+                <span v-if="line.state === 'alert'">{{ line.notifiedAt ? t('health.watch.notified', { when: ago(line.notifiedAt) }) : t('health.watch.notNotified') }}</span>
+                <a :href="line.runbook" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold underline underline-offset-2">
+                  <UiIcon name="link" :size="14" />{{ t('health.alerts.runbook') }}
+                </a>
+              </p>
+            </div>
+          </li>
+        </ul>
+        <p v-if="!ops.total" class="text-sm text-muted" data-test="ops-alerts-never">{{ t('health.alerts.never') }}</p>
+        <p v-else-if="!ops.lines.length" class="text-sm text-muted" data-test="ops-alerts-ok">{{ t('health.alerts.allOk', { when: ago(ops.checkedAt) }) }}</p>
+        <p v-else-if="ops.ok" class="text-sm text-muted" data-test="ops-alerts-others">{{ t('health.alerts.othersOk', { n: num(ops.ok), when: ago(ops.checkedAt) }) }}</p>
+      </section>
 
       <!-- infrastructure -->
       <dl class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
