@@ -127,10 +127,7 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <h1 class="mb-6 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('nav.settings') }}</h1>
-    <SettingsNav />
-
+  <SettingsFrame>
     <UiEmptyState v-if="unavailable" icon="store" :title="t('stores.unavailable.title')" :body="t('stores.unavailable.body')" />
 
     <template v-else>
@@ -238,5 +235,5 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
         <UiButton variant="danger" @click="disconnect">{{ t('stores.disconnect') }}</UiButton>
       </template>
     </UiModal>
-  </div>
+  </SettingsFrame>
 </template>

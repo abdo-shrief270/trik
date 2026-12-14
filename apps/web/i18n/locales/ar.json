@@ -9,7 +9,17 @@
     "confirmations": "التأكيدات",
     "orders": "الطلبات",
     "settings": "الإعدادات",
-    "results": "النتايج"
+    "results": "النتايج",
+    "help": "المساعدة",
+    "more": "المزيد",
+    "account": "الحساب",
+    "short": {
+      "home": "الرئيسية",
+      "inbox": "الرسايل",
+      "confirmations": "التأكيد",
+      "orders": "الطلبات",
+      "results": "النتايج"
+    }
   },
   "shell": {
     "skip": "روح للمحتوى",
@@ -18,7 +28,19 @@
     "workspaceLabel": "مساحة الشغل: {name}. غيّرها",
     "unreadCount": "{n} متقريتش",
     "account": "حسابك",
-    "sharedWithYou": "متشاركة معاك"
+    "sharedWithYou": "متشاركة معاك",
+    "workspace": "مساحة الشغل",
+    "collapse": "صغّر القائمة",
+    "expand": "كبّر القائمة",
+    "notices": "تنبيهات",
+    "noticesMore": "اعرض {n} تنبيهات كمان",
+    "noticesLess": "اعرض أقل",
+    "noticeFull": "اعرض التنبيه كله",
+    "help": {
+      "page": "شرح الصفحة دي",
+      "start": "ابدأ من هنا",
+      "all": "كل الشروحات"
+    }
   },
   "roles": {
     "owner": "المالك",
@@ -684,7 +706,12 @@
     "risk": "خطر الرفض",
     "privacy": "طلبات الخصوصية",
     "team": "الفريق",
-    "whatsapp": "واتساب"
+    "whatsapp": "واتساب",
+    "label": "أقسام الإعدادات",
+    "groups": {
+      "workspace": "مساحة الشغل",
+      "orders": "الطلبات"
+    }
   },
   "stores": {
     "title": "المتاجر المربوطة",

@@ -3,6 +3,7 @@
  * Renders the toasts from `useToast()`. Mount it once per app (app.vue or the layout).
  * One polite live region announces the latest message; the visible toasts are not live themselves, so nothing is
  * read twice. A toast may carry one action (Undo, Try again).
+ * A layout with a bottom bar lifts the toasts above it by setting `--ui-toast-offset` (the bar's height).
  */
 const { toasts, announcement, dismiss } = useToast()
 const { t } = useI18n()
@@ -15,7 +16,7 @@ function act(toast: { id: number; action?: { onClick: () => void } }) {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 bottom-4 z-toast flex flex-col items-center gap-2 px-4 pb-[env(safe-area-inset-bottom)] sm:items-end sm:pe-6">
+  <div class="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--ui-toast-offset,0px))] z-toast flex flex-col items-center gap-2 px-4 pb-[env(safe-area-inset-bottom)] sm:items-end sm:pe-6">
     <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
     <TransitionGroup enter-active-class="transition duration-300 ease-out-expo" enter-from-class="opacity-0 translate-y-3" leave-active-class="transition duration-200" leave-to-class="opacity-0">
       <div

@@ -212,13 +212,14 @@ The content could not load: `UiErrorState` in its place. Nothing there: `UiEmpty
 | `UiModal` | Dialog or side drawer (`side`) on `<dialog>`: focus trap, Esc, focus returns | `<UiModal v-model="open" :title="…"><template #footer>…</template></UiModal>` |
 | `UiSheet` | Bottom sheet on phones, drawer (or `desktop="modal"`) from `md`: filters, pickers, "More" | `<UiSheet v-model="filters" :title="…">…</UiSheet>` |
 | `UiConfirmDialog` + `useConfirm()` | Promise-based confirmation; replaces `window.confirm` | `if (await confirm({ title, body, confirmLabel, tone: 'danger' })) …` |
-| `UiMenu` | Dropdown menu (arrow keys, Esc) | `<UiMenu :label="…"><template #trigger="{ toggle, attrs }">…</template>…</UiMenu>` |
+| `UiMenu` | Dropdown menu (arrow keys, Esc); `placement`: `start`, `end`, `side`, `side-up` | `<UiMenu :label="…"><template #trigger="{ toggle, attrs }">…</template>…</UiMenu>` |
 | `UiTooltip` | Hint on hover, focus and long press; merged into `aria-describedby`; makes a non-focusable target focusable | `<UiTooltip :text="…"><UiBadge>82</UiBadge></UiTooltip>` |
 | `UiHelp` | "?" button with a short explanation and a "Learn more" link | `<UiHelp :title="…" :href="guideUrl">{{ t('help.x') }}</UiHelp>` |
 | `UiIcon` | Stroke icons (`layers/ui/utils/icons.ts`); `label` when it carries meaning | `<UiIcon name="filter" :size="16" />` |
 | `BrandMark` | The three-tick mark (`tone`: light, ink, indigo) | `<BrandMark tone="ink" :size="18" />` |
 
 `UiToaster` and `UiConfirmDialog` are mounted once per app (`app.vue` / the layouts); don't mount them in pages.
+A layout with a bottom bar sets `--ui-toast-offset` (the bar's height) so toasts sit above it.
 A tooltip is a hint, never the only place a fact lives (touch users may not see it): explanations go in `UiHelp`.
 
 ## Accessibility checklist for a new screen
@@ -238,3 +239,20 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
    test in `tests/unit/kit.spec.ts`; strings under `ui.*` in **both** apps' locale files.
 3. Add it to `/dev/kit` and to this file. Check Arabic and English at 1440 and 390 px.
 4. Run lint, typecheck, tests and build in `apps/web` **and** `apps/admin` (HQ type-checks the shared layer).
+
+## The seller app shell (`apps/web/app/layouts/default.vue`)
+
+| Part | File | Notes |
+|---|---|---|
+| Rail (from `md`) | `app/components/AppRail.vue`, `AppRailItem.vue` | Labels always visible: under the icon when compact (84 px), beside it when wide (from `lg`; the user's choice, kept in `localStorage` `trik.rail`) |
+| Phone top bar (below `md`) | `AppTopBar.vue` | Workspace switcher and Help |
+| Phone tab bar | `AppTabBar.vue` | Home, Inbox, Confirm, Orders, More; white with an indigo current tab (never lime on light) |
+| "More" sheet | `AppMoreSheet.vue` | Results, Settings, Help, workspaces, language, sign out |
+| Help | `HelpMenu.vue` + `app/utils/help.ts` | Guide links only through `helpUrl(topic, locale)`; topics are listed in `HELP_TOPICS` |
+| Notices | `AppBanners.vue` | One region: the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
+| Settings | `layers/settings/components/SettingsFrame.vue`, `SettingsNav.vue` | Side navigation from `md`; on a phone `/settings` is the list and each section a page |
+
+Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,
+`shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. Pages render
+inside `<main>` and are never wider than it (wide content scrolls inside the page); the layout moves focus to
+`<main>` when the path changes.

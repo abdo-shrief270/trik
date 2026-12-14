@@ -39,8 +39,8 @@ const when = (iso: string) => formatDateTime(iso, locale.value)
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-6 py-8">
-    <NuxtLink to="/support" class="text-sm text-indigo-strong hover:underline">← {{ t('support.title') }}</NuxtLink>
+  <UiPage width="form">
+    <NuxtLink to="/support" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-indigo hover:underline"><UiIcon name="arrowStart" :size="16" />{{ t('support.title') }}</NuxtLink>
     <template v-if="ticket">
       <div class="mt-3 flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-bold">#{{ ticket.number }} · {{ ticket.subject }}</h1>
@@ -59,5 +59,5 @@ const when = (iso: string) => formatDateTime(iso, locale.value)
       </form>
       <p v-else class="mt-6 text-sm text-muted">{{ t('support.closed') }}</p>
     </template>
-  </div>
+  </UiPage>
 </template>
