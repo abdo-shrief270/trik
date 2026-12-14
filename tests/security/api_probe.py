@@ -182,10 +182,11 @@ r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["w
 check("a template the number doesn't have approved is refused before it is queued", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
 r = call("POST", f"/v1/whatsapp/numbers/{NA}/messages", A["token"], A["ws"], {"to": "01012345678", "type": "template", "template": {"name": "not_on_this_number", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
 check("the messages API refuses a template the number doesn't have approved", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
-# a role that can reply but not see templates can't send one (the picker's list is already 403 for it)
-r = call("POST", "/v1/workspace/roles", A["token"], A["ws"], {"name": f"replier-{uuid.uuid4().hex[:4]}", "permissions": ["inbox.conversations.view", "inbox.conversations.reply"]})
-replier = member(A["ws"], "custom", r.json()["data"]["id"])
-r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", replier["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
+# a role that can reply but not see templates can't send one (the picker's list is already 403 for it). The
+# role editor's role becomes that role: no new sign-up, the auth limit (20 a minute per IP) is near in this script
+r = call("PATCH", f"/v1/workspace/roles/{role_editor}", A["token"], A["ws"], {"permissions": ["inbox.conversations.view", "inbox.conversations.reply"]})
+check("the owner can make a reply-only role", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", editor["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
 check("sending a template needs whatsapp.templates.view", r.status_code == 403 and r.json().get("code") == "missing-permission", f"{r.status_code} {r.text[:120]}")
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "x", "language": "ar", "components": "'; drop table whatsapp_messages; --"}}, {"Idempotency-Key": str(uuid.uuid4())})
 check("template components must be a list", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
