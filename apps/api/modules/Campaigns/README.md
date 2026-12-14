@@ -35,7 +35,8 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
   (409 `number-disconnected`), audience (422 `campaign-audience-empty`), daily cap (403 `broadcast-daily-cap`: bigger
   than the cap, or starting today and bigger than what is left today, UTC). Then `scheduled` at `schedule_at` (default
   now, at most 30 days ahead).
-- **Quiet hours (#126):** marketing never starts between 22:00 and 09:00 (Africa/Cairo), nor starts when it would run into
+- **Quiet hours (#126):** marketing never starts between 22:00 and 09:00 in the workspace's time zone (its settings, default
+  Africa/Cairo), nor starts when it would run into
   them (estimated at the number's rate, 80 messages a second): the start moves to 09:00 and
   `deferred_for_quiet_hours` is set. Checked on send and again at the start. Utility is not held back.
 - **The start** (`StartCampaign`, queued by send for "now" and by the tick for due ones): one transaction locks the
@@ -64,7 +65,7 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 | What | Default | Where |
 |---|---|---|
 | Quiet hours | 22:00–09:00 | `CAMPAIGNS_QUIET_HOURS` (`off` turns them off) |
-| Their time zone | Africa/Cairo (workspaces have no time zone yet) | `CAMPAIGNS_TIMEZONE` |
+| Their time zone | the workspace's (settings, #92; default Africa/Cairo) | `CAMPAIGNS_TIMEZONE` only when no workspace is active |
 | Quiet hours apply to | marketing only | `CampaignClock` |
 | Schedule ahead | 30 days | `CAMPAIGNS_MAX_SCHEDULE_DAYS` |
 | Daily cap | 10,000 broadcast messages a workspace a day (UTC), HQ overrides | `BROADCAST_DAILY_CAP` |

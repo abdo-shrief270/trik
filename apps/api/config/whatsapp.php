@@ -26,6 +26,10 @@ return [
     // Drain jobs sending one broadcast at once (they share the number's rate; a send takes ~100-200 ms at the provider).
     'broadcast_drains' => (int) env('WHATSAPP_BROADCAST_DRAINS', 8),
 
+    // A drain run takes no new send after this many seconds, then queues a fresh run: it must end well inside the queue
+    // worker's --timeout (60 s by default) so a worker never kills a run while a message is at the provider.
+    'broadcast_run_seconds' => (int) env('WHATSAPP_BROADCAST_RUN_SECONDS', 30),
+
     'retention' => [
         'webhook_events_months' => (int) env('WHATSAPP_WEBHOOK_RETENTION_MONTHS', 2),
         'inbound_keys_days' => (int) env('WHATSAPP_INBOUND_KEYS_DAYS', 30),

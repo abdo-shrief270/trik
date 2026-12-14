@@ -38,7 +38,7 @@ tags:
 - name: Contacts
   description: 'The consent ledger (#76): per contact, channel and purpose, every grant and revocation with its source (`manual`, `csv_import`, `stop_word`, `api`), the team member and the seller''s attestation that the customer opted in. Defaults for Campaigns v1: consent is seller-attested; MARKETING needs an opt-in; UTILITY may go to existing customers except those who opted out; a customer who writes a stop word (stop, unsubscribe, إلغاء الاشتراك, ايقاف, توقف; whole message, normalised) is opted out of marketing at once, with no reply.'
 - name: Campaigns
-  description: 'Campaigns v1 (#123): one approved MARKETING or UTILITY template from one connected number to every contact the consent rules allow (marketing: opted in; utility: existing customers except those who opted out), now or at a set time. States: `draft` → `scheduled` → `sending` → `completed`, or `cancelled` (any time before it ends) or `failed` (refused when it was due to start: daily cap, template no longer approved, number disconnected, nobody left to send to; `failure` says why). Marketing never starts in quiet hours (#126, default 22:00–09:00 Africa/Cairo) nor runs into them: the start moves to when they end (`deferred_for_quiet_hours`). The audience is frozen when the campaign starts. Owners and admins only.'
+  description: 'Campaigns v1 (#123): one approved MARKETING or UTILITY template from one connected number to every contact the consent rules allow (marketing: opted in; utility: existing customers except those who opted out), now or at a set time. States: `draft` → `scheduled` → `sending` → `completed`, or `cancelled` (any time before it ends) or `failed` (refused when it was due to start: daily cap, template no longer approved, number disconnected, nobody left to send to; `failure` says why). Marketing never starts in quiet hours (#126, default 22:00–09:00 in the workspace's time zone from `/workspace/settings`) nor runs into them: the start moves to when they end (`deferred_for_quiet_hours`). The audience is frozen when the campaign starts. Owners and admins only.'
 paths:
   /auth/register:
     post:
@@ -15221,6 +15221,7 @@ components:
             timezone:
               type: string
               example: Africa/Cairo
+              description: The workspace's time zone (`/workspace/settings`), in which quiet hours are counted
         starts_at:
           type: string
           format: date-time

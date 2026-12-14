@@ -4,20 +4,33 @@ declare(strict_types=1);
 
 namespace Modules\Campaigns\Application;
 
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Modules\Campaigns\Domain\QuietHours;
 use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * When a campaign may start (#126): marketing never goes out in quiet hours (config `campaigns.quiet_hours`, default
- * 22:00-09:00, in `campaigns.timezone`, default Africa/Cairo: workspaces have no time zone of their own yet), and a send
- * that would run into them starts when they end. Utility templates (order updates) are not held back.
+ * 22:00-09:00) in the workspace's time zone (its settings, #92, default Africa/Cairo; `campaigns.timezone` only
+ * outside a workspace), and a send that would run into them starts when they end. Utility templates (order updates)
+ * are not held back.
  */
 final class CampaignClock
 {
+    public function __construct(private readonly TenantContext $tenant, private readonly WorkspaceLocale $locale) {}
+
     public function quietHours(): QuietHours
     {
-        return QuietHours::parse((string) config('campaigns.quiet_hours', '22:00-09:00'), (string) config('campaigns.timezone', 'Africa/Cairo'));
+        return QuietHours::parse((string) config('campaigns.quiet_hours', '22:00-09:00'), $this->timezone());
+    }
+
+    /** The active workspace's time zone; the config's (CAMPAIGNS_TIMEZONE) when there is no workspace. */
+    private function timezone(): string
+    {
+        $workspaceId = $this->tenant->id();
+
+        return $workspaceId !== null ? $this->locale->timezone($workspaceId) : (string) config('campaigns.timezone', 'Africa/Cairo');
     }
 
     /** How long sending `$count` messages takes at the number's rate (WhatsApp's default 80 a second). */

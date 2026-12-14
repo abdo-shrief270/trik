@@ -79,7 +79,10 @@ same send and a crashed one's come back. Each job keeps to the number's messages
 (`WHATSAPP_DEFAULT_MPS`, Meta's default 80) and continues a second later when it hits it; a retryable provider error
 leases that send for its backoff. A send goes out only if it is still `queued` right then (the same update counts the
 attempt), so `CancelBroadcast` (every queued send → `cancelled`, one statement) stops a broadcast at once. A full batch
-queues the next run. `resume()` queues drains again (Campaigns does it for a broadcast that stopped moving). At the
+queues the next run. A run takes no new send after `WHATSAPP_BROADCAST_RUN_SECONDS` (30) and queues a fresh one, so the
+worker's timeout (60 s) never kills it mid-batch. Sending is at most once: a send whose worker died while it was at the
+provider (attempt counted, no outcome) is never sent again; the next run marks it `failed` (`send-outcome-unknown`). A
+suspended workspace's sends wait unclaimed until it is reactivated. `resume()` queues drains again (Campaigns does it for a broadcast that stopped moving). At the
 Scale stage the Go dispatcher (#97) takes over sending from the same table.
 
 **Counters (#354):** `whatsapp_broadcast_stats` keeps, per broadcast, how many sends are in each status now (`queued`,

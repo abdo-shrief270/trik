@@ -7,7 +7,7 @@ return [
     // No marketing campaign starts in these hours, nor runs into them (#126): "HH:MM-HH:MM", or "off".
     'quiet_hours' => env('CAMPAIGNS_QUIET_HOURS', '22:00-09:00'),
 
-    // The time zone of quiet hours: workspaces have no time zone of their own yet (Egypt first).
+    // Quiet hours follow each workspace's time zone (its settings, #92); this one only when no workspace is active.
     'timezone' => env('CAMPAIGNS_TIMEZONE', 'Africa/Cairo'),
 
     // How far ahead a campaign can be scheduled.

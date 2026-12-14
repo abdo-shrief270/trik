@@ -29,6 +29,11 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
  * only if it is still queued at that moment (the attempt is counted by the same conditional update): a cancelled
  * broadcast stops at once, and a retried or duplicated job never sends twice. A full batch queues the next run.
  *
+ * At most once: a run stops taking sends after RUN_SECONDS (well inside the worker's timeout and the lease), so a run
+ * is never killed in the middle of a batch in normal operation and never outlives its lease. If a worker dies anyway
+ * while a message is at the provider (attempt counted, no outcome written), that send is "in doubt": the next run marks
+ * it failed (`send-outcome-unknown`) instead of sending it again, because the customer may already have it.
+ *
  * Memory is flat: one batch at a time, whatever the broadcast's size. Status counters (whatsapp_broadcast_stats) move
  * once per run.
  */
@@ -42,6 +47,9 @@ final class DrainBroadcast implements ShouldQueue
 
     public const LEASE_SECONDS = 300;
 
+    /** A run takes no new send after this long (the default worker kills a job at 60 s; a provider call takes ≤ 20 s). */
+    public const RUN_SECONDS = 30;
+
     public function __construct(
         public readonly string $numberId,
         public readonly string $broadcastId,
@@ -49,6 +57,13 @@ final class DrainBroadcast implements ShouldQueue
     ) {
         $this->onQueue((string) config('whatsapp.queue', 'default'));
     }
+
+    /**
+     * An unexpected error waits before the next try (never a hot loop for the 12 hours of retryUntil).
+     *
+     * @var list<int>
+     */
+    public array $backoff = [5, 30, 60];
 
     /** Broadcasts can take a while at the number's rate; keep retrying for up to 12 hours. */
     public function retryUntil(): Carbon
@@ -93,11 +108,29 @@ final class DrainBroadcast implements ShouldQueue
             $counters->move($this->broadcastId, 'queued', 'failed', $failed);
 
             throw $e;
+        } catch (ProviderRequestFailed $e) {
+            // the workspace is suspended (#423): its sends wait, unclaimed. The campaigns tick skips suspended workspaces
+            // and wakes the broadcast once it is reactivated; the sweep fails what is still queued after 13 hours.
+            if ($e->retryable) {
+                $this->release(60);
+            }
+
+            return;
         }
 
+        $this->failInDoubt($counters);
         $claimed = $this->claim();
+        $started = hrtime(true);
+        $budget = max(0, (int) config('whatsapp.broadcast_run_seconds', self::RUN_SECONDS));
 
         foreach ($claimed as $i => $send) {
+            if ($i > 0 && (hrtime(true) - $started) / 1e9 >= $budget) {
+                // out of time: hand the rest back and let a fresh run carry on (never past the worker's timeout)
+                $this->unlease(array_slice($claimed, $i));
+                self::dispatch($this->numberId, $this->broadcastId, $this->template);
+
+                return;
+            }
             if (! $this->sendOne($adapter, $number->id, $send, $counters)) {
                 $this->unlease(array_slice($claimed, $i + 1));
 
@@ -126,9 +159,10 @@ final class DrainBroadcast implements ShouldQueue
             return false;
         }
 
-        // still queued? (a cancelled broadcast's sends are not): counts the attempt in the same statement
+        // still queued? (a cancelled broadcast's sends are not): counts the attempt in the same statement, and clears the
+        // last error, so a send with attempts and no error is one whose outcome was never written (failInDoubt)
         $row = DB::selectOne(
-            "update whatsapp_broadcast_sends set attempts = attempts + 1 where id = ? and created_at = ? and status = 'queued' returning attempts",
+            "update whatsapp_broadcast_sends set attempts = attempts + 1, error = null where id = ? and created_at = ? and status = 'queued' returning attempts",
             [$send->id, $send->created_at],
         );
         if ($row === null) {
@@ -179,6 +213,21 @@ final class DrainBroadcast implements ShouldQueue
         if ($row !== null) {
             $counters->move($this->broadcastId, (string) $row->was, $status);
         }
+    }
+
+    /**
+     * Sends whose worker died while they were at the provider: attempted (attempts > 0), no outcome and no error written,
+     * and their lease is over. The provider may have delivered them, so they are never sent again: failed, with a code
+     * that says so. A send waiting for a retry has its error set; a send not yet tried has no attempts.
+     */
+    private function failInDoubt(BroadcastCounters $counters): void
+    {
+        $failed = DB::update(
+            "update whatsapp_broadcast_sends set status = 'failed', failed_at = now(), lease_until = null, updated_at = now(), error = ?::jsonb"
+            ." where broadcast_id = ? and status = 'queued' and attempts > 0 and error is null and lease_until < now()",
+            [json_encode(['message' => 'The send stopped while the message was at WhatsApp; it is not sent again, so the customer never gets it twice.', 'retryable' => false, 'http_status' => null, 'code' => 'send-outcome-unknown']), $this->broadcastId],
+        );
+        $counters->move($this->broadcastId, 'queued', 'failed', $failed);
     }
 
     /**

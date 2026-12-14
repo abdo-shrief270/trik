@@ -367,6 +367,27 @@ describe('scheduling and the tick', function (): void {
         expect(campaignSends($this->ws, $id))->toBe(2);
     });
 
+    it('counts quiet hours in the workspace\'s time zone, not the config\'s', function (): void {
+        campaignOptIns($this->ws, 1);
+        inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['timezone' => 'Asia/Dubai'])->assertOk();
+        // 21:30 in Cairo (the config's zone, not quiet yet) is 23:30 in Dubai: quiet there
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 21:30', 'Africa/Cairo'));
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        $nine = CarbonImmutable::parse('2026-12-16 09:00', 'Asia/Dubai')->utc()->toIso8601String();
+
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")
+            ->assertJsonPath('data.quiet_hours.timezone', 'Asia/Dubai')->assertJsonPath('data.starts_at', $nine);
+        campaignSend($this->owner['headers'], $id)->assertStatus(202)->assertJsonPath('data.schedule_at', $nine)->assertJsonPath('data.deferred_for_quiet_hours', true);
+        expect(campaignSends($this->ws, $id))->toBe(0);
+
+        // another workspace keeps the default (Africa/Cairo): not quiet yet
+        $other = ownerWithWorkspace('Cairo shop');
+        $otherNumber = campaignNumber($other['workspace'], 'PNID-CAIRO');
+        campaignOptIns($other['workspace'], 1);
+        $cairo = campaignCreate($other['headers'], $otherNumber->id)->json('data.id');
+        campaignSend($other['headers'], $cairo)->assertStatus(202)->assertJsonPath('data.deferred_for_quiet_hours', false);
+    });
+
     it('moves a schedule inside quiet hours, and a send that would run into them', function (): void {
         campaignOptIns($this->ws, 120);
         $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
