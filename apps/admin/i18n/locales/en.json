@@ -540,7 +540,11 @@
       "retryDone": "{n} retried.",
       "forget": "Forget ({n})",
       "forgetHint": "The records of {n} jobs are deleted for good. They will not run.",
-      "forgetDone": "{n} forgotten."
+      "forgetDone": "{n} forgotten.",
+      "searchedBack": "Searched back to {when}.",
+      "noMatchBack": "No match back to {when}.",
+      "keepSearching": "Keep searching",
+      "noneWindow": "None in the last 14 days."
     }
   },
   "ops": {

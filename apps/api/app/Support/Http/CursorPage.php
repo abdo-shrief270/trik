@@ -40,7 +40,7 @@ final class CursorPage
         }
 
         foreach ($columns as $column => $type) {
-            $value = $cursor->parameter($column);
+            $value = $cursor->toArray()[$column] ?? null; // parameter() throws (a 500) on a missing one
             $text = is_scalar($value) ? (string) $value : '';
             $ok = match ($type) {
                 'uuid' => Str::isUuid($text),
