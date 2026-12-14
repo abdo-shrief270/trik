@@ -234,12 +234,13 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
       <section class="mt-4 rounded-2xl border border-line bg-white p-5">
         <h2 class="font-display text-lg font-bold">{{ t('workspace.numbers') }}</h2>
         <p v-if="!ws.numbers.length" class="mt-2 text-sm text-muted">{{ t('workspace.noNumbers') }}</p>
-        <table v-else class="mt-3 w-full text-sm">
-          <thead class="text-muted"><tr><th class="py-1 text-start">{{ t('workspace.number') }}</th><th class="text-start">{{ t('workspace.status') }}</th><th class="text-start">{{ t('workspace.last') }}</th><th class="text-start">{{ t('workspace.sent24') }}</th><th class="text-start">{{ t('workspace.backlog') }}</th></tr></thead>
+        <div v-else class="overflow-x-auto"><table class="mt-3 w-full min-w-[44rem] text-sm">
+          <thead class="text-muted"><tr><th class="py-1 text-start">{{ t('workspace.number') }}</th><th class="text-start">{{ t('workspace.status') }}</th><th class="text-start">{{ t('workspace.connected') }}</th><th class="text-start">{{ t('workspace.last') }}</th><th class="text-start">{{ t('workspace.sent24') }}</th><th class="text-start">{{ t('workspace.backlog') }}</th></tr></thead>
           <tbody class="divide-y divide-line">
             <tr v-for="n in ws.numbers" :key="n.id">
               <td class="py-2"><span dir="ltr">{{ n.display_phone_number ?? '–' }}</span> <span class="text-xs text-muted">{{ n.verified_name }} · {{ n.provider }}</span></td>
               <td><UiBadge :tone="n.status === 'active' ? 'success' : 'neutral'">{{ n.status }}</UiBadge></td>
+              <td class="whitespace-nowrap text-muted"><span v-if="n.connected_at" :title="ago(n.connected_at)">{{ dateTime(n.connected_at, locale) }}</span><span v-else>{{ t('workspace.notConnected') }}</span></td>
               <td class="text-muted">{{ ago(n.last_message_at) }}</td>
               <td>
                 {{ n.sent_24h }} <span v-if="n.failed_24h" class="text-danger">· {{ t('workspace.failed', { n: n.failed_24h }) }}</span>
@@ -249,7 +250,7 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
               <td class="text-end"><UiButton v-if="n.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('numbers', n.id, n.display_phone_number ?? n.id)">{{ t('actions.disconnect.short') }}</UiButton></td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
       </section>
 
       <section class="mt-4 rounded-2xl border border-line bg-white p-5">
