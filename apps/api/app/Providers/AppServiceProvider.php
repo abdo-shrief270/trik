@@ -87,7 +87,8 @@ final class AppServiceProvider extends ServiceProvider
      *    rebuilds them with the durable one, and an extender outlives the deferred provider registering them later.
      *  - Pause polling is off. `QueueManager` keeps pause flags on the default store with no way to point it
      *    elsewhere, and the worker would read them on every loop. Trik never pauses queues: stop the worker
-     *    containers instead (`docker compose stop worker lab-worker`). `queue:pause` and `queue:resume` say so.
+     *    containers instead (`docker compose stop worker lab-worker`). `queue:pause` fails without writing a flag
+     *    (Laravel refuses while `$pausable` is off), and `php artisan queue:pause|resume` say why.
      */
     private function bootQueueSignals(): void
     {

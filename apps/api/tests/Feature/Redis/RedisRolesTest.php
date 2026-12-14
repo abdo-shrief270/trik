@@ -105,6 +105,17 @@ function deleteRedisKeys(string $connection, string $pattern): void
     } while ((int) $cursor !== 0);
 }
 
+/**
+ * Applies a change to `database.redis.*`: RedisManager copies that config when it is built, so `Redis::purge()` alone
+ * would reconnect with the old settings. Rebuilds the manager and the Redis cache stores holding it.
+ */
+function rebuildRedis(): void
+{
+    app()->forgetInstance('redis');
+    Redis::clearResolvedInstance('redis');
+    app('cache')->forgetDriver(['redis', 'redis-durable']);
+}
+
 /** Empties the cache store the way an eviction or a flush would: deletes every key of the cache store, not with FLUSHDB. */
 function evictTheCache(): void
 {
@@ -168,8 +179,7 @@ describe('with two instances', function (): void {
             'cache.default' => 'redis', 'cache.durable' => 'redis-durable', 'cache.limiter' => 'redis-durable',
             'queue.connections.redis.connection' => 'default',
         ]);
-        Redis::purge('cache');
-        app('cache')->forgetDriver(['redis', 'redis-durable']);
+        rebuildRedis();
         // a fresh rate limiter on `cache.limiter`, with the named limiters (`api`…) the providers registered
         $this->limiter = app(CacheRateLimiter::class);
         app()->forgetInstance(CacheRateLimiter::class);
@@ -265,15 +275,9 @@ describe('with two instances', function (): void {
     });
 
     it('runs a queue worker while the cache instance is unreachable', function (): void {
-        // RedisManager copies its config when built: build a new one for each change
-        $rebuild = function (): void {
-            app()->forgetInstance('redis');
-            Redis::clearResolvedInstance('redis');
-            app('cache')->forgetDriver(['redis', 'redis-durable']);
-        };
         $cache = config('database.redis.cache');
         config(['database.redis.cache' => [...(array) $cache, 'host' => '127.0.0.1', 'port' => 1, 'url' => null, 'max_retries' => 0]]);
-        $rebuild();
+        rebuildRedis();
         try {
             expect(fn () => Cache::get("{$this->tag}:x"))->toThrow(Throwable::class); // the cache instance really is down
 
@@ -281,8 +285,13 @@ describe('with two instances', function (): void {
             expect($exit)->toBe(0);
         } finally {
             config(['database.redis.cache' => $cache]);
-            $rebuild();
+            rebuildRedis();
         }
+    });
+
+    it('refuses queue:pause: no pause flag is written', function (): void {
+        $this->artisan('queue:pause', ['queue' => "redis:{$this->tag}"])->assertFailed();
+        expect(($this->where)("{$this->cachePrefix}illuminate:queue:paused:redis:{$this->tag}"))->toBe([]);
     });
 
     // the console kernel sends CommandStarting outside unit tests only: send it as `php artisan queue:pause` would
