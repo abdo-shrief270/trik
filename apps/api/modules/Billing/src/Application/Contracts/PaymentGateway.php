@@ -24,6 +24,6 @@ interface PaymentGateway
     /** Charges a saved method now, server to server. @throws GatewayUnavailable */
     public function charge(string $token, int $amount, string $currency, string $paymentId): ChargeResult;
 
-    /** Verifies the webhook's signature and reads it. @throws InvalidWebhook */
+    /** Verifies the webhook's signature and reads it, with the amount and currency collected (a real gateway must fill them). @throws InvalidWebhook */
     public function webhook(Request $request): GatewayEvent;
 }

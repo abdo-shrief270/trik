@@ -15,11 +15,13 @@ use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\Money;
+use Modules\Billing\Domain\Plan;
 use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\PaymentMethod;
 use Modules\Billing\Infrastructure\Models\Subscription;
 use Modules\Workspaces\Application\AuditLog;
+use Throwable;
 
 /**
  * Self-service plan changes (#151), audited in the workspace log (`billing.plan_chosen`, `billing.cancelled`,
@@ -64,7 +66,33 @@ final class ChangePlan
         }
         $discount = $coupon !== null && $coupon !== '' ? $this->coupons->redeem($coupon, $plan->key, $workspaceId) : null;
 
-        [$invoice, $charge] = DB::transaction(function () use ($plan, $interval, $discount, $coupon, $startNow, $actorId): array {
+        try {
+            [$invoice, $charge] = $this->apply($plan, $interval, $discount, $coupon, $startNow, $actorId);
+        } catch (Throwable $e) {
+            if ($discount !== null && $coupon !== null) {
+                $this->coupons->release($coupon, $workspaceId); // nothing changed: the code's use is given back
+            }
+            throw $e;
+        }
+
+        if ($charge && $invoice !== null) {
+            ChargeInvoice::dispatch($invoice->id);
+
+            return ['invoice' => $invoice, 'checkout' => null, 'charging' => true];
+        }
+        $checkout = $invoice !== null && $invoice->status === InvoiceStatus::Open ? $this->payments->checkout($invoice, $email) : null;
+
+        return ['invoice' => $invoice, 'checkout' => $checkout, 'charging' => false];
+    }
+
+    /**
+     * The change itself, under the subscription's lock.
+     *
+     * @return array{0: Invoice|null, 1: bool} the invoice issued, and whether to charge it to the saved method
+     */
+    private function apply(Plan $plan, Interval $interval, ?Discount $discount, ?string $coupon, bool $startNow, string $actorId): array
+    {
+        return DB::transaction(function () use ($plan, $interval, $discount, $coupon, $startNow, $actorId): array {
             $sub = $this->subscriptions->lock();
             if ($sub->status === SubscriptionStatus::PastDue) {
                 throw Problem::conflict('billing-past-due', 'Pay the open invoice before changing the plan.');
@@ -121,15 +149,6 @@ final class ChangePlan
 
             return [$invoice, $charge];
         });
-
-        if ($charge && $invoice !== null) {
-            ChargeInvoice::dispatch($invoice->id);
-
-            return ['invoice' => $invoice, 'checkout' => null, 'charging' => true];
-        }
-        $checkout = $invoice !== null && $invoice->status === InvoiceStatus::Open ? $this->payments->checkout($invoice, $email) : null;
-
-        return ['invoice' => $invoice, 'checkout' => $checkout, 'charging' => false];
     }
 
     public function cancel(string $actorId): void

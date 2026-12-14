@@ -133,11 +133,43 @@ final class Invoices
         $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => now()])->save();
     }
 
-    /** Voids the workspace's open invoices of a kind (a new plan choice replaces an unpaid one). */
+    /**
+     * Voids the workspace's open invoices of a kind (a new plan choice replaces an unpaid one). Credit already applied
+     * to a voided invoice goes back to the balance (the next invoice uses it again). Under the subscription's lock.
+     */
     public function voidOpen(InvoiceKind $kind): void
     {
-        Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', $kind)->get()
-            ->each(fn (Invoice $i) => $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save());
+        Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', $kind)->lockForUpdate()->get()
+            ->each(function (Invoice $i): void {
+                $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
+                if ($i->credit_applied > 0) {
+                    $this->credits->grant($i->credit_applied, "Returned from void invoice {$i->number}", null, $i->id);
+                }
+            });
+    }
+
+    /**
+     * Uses the credit balance on open invoices, oldest first; returns the ones now paid in full (the caller tells
+     * Subscriptions::invoicePaid). Under the subscription's lock, like every use of credit.
+     *
+     * @return list<Invoice>
+     */
+    public function applyCreditToOpen(): array
+    {
+        $paid = [];
+        foreach (Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('issued_at')->orderBy('id')->lockForUpdate()->get() as $invoice) {
+            $used = $this->credits->apply($invoice->amount_due, $invoice->id, $invoice->number);
+            if ($used === 0) {
+                break;
+            }
+            $invoice->forceFill(['credit_applied' => $invoice->credit_applied + $used, 'amount_due' => $invoice->amount_due - $used])->save();
+            if ($invoice->amount_due === 0) {
+                $this->markPaid($invoice);
+                $paid[] = $invoice;
+            }
+        }
+
+        return $paid;
     }
 
     public function oldestOpen(): ?Invoice

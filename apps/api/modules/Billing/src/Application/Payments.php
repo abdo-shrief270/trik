@@ -22,9 +22,13 @@ use Throwable;
  *  - checkout(): a hosted page for an open invoice (the seller pays now; the payer may save the method);
  *  - chargeSaved(): the default saved method, server to server (renewals and retries, from ChargeInvoice);
  *  - settle(): the outcome, from a webhook or a charge. Idempotent: a payment settles once, a replayed webhook is a
- *    no-op. Paid: the invoice is paid and the subscription catches up (Subscriptions::invoicePaid). Failed: dunning
- *    starts (Subscriptions::paymentFailed).
- * The gateway is called outside any transaction; rows are locked only to settle.
+ *    no-op; a success reported after a decline (a second try on the same checkout) still counts, a decline after a
+ *    success never does. Paid: the invoice is paid and the subscription catches up (Subscriptions::invoicePaid).
+ *    Failed: dunning starts (Subscriptions::paymentFailed). An amount or currency the gateway reports that differs from
+ *    the payment's is never taken as paid. Money received for an invoice that is no longer open (paid another way,
+ *    or void) becomes credit and pays the open invoices: it is never kept without a trace.
+ * The gateway is called outside any transaction. Locks are taken in one order everywhere: the subscription, then the
+ * payment, then the invoice.
  */
 final class Payments
 {
@@ -32,6 +36,8 @@ final class Payments
         private readonly Gateways $gateways,
         private readonly Subscriptions $subscriptions,
         private readonly BillingNotifier $notifier,
+        private readonly Credits $credits,
+        private readonly Invoices $invoices,
     ) {}
 
     /**
@@ -65,16 +71,32 @@ final class Payments
     /** Charges the default saved method for an open invoice. @return bool|null paid, failed, or null (nothing to charge) */
     public function chargeSaved(string $invoiceId): ?bool
     {
-        $invoice = Invoice::query()->find($invoiceId);
-        $method = PaymentMethod::query()->orderByDesc('is_default')->orderByDesc('created_at')->first();
-        if ($invoice === null || $invoice->status !== InvoiceStatus::Open || $invoice->amount_due <= 0 || $method === null) {
+        // under the invoice's lock: a charge of the same invoice already in flight (a retry racing a renewal) is not
+        // started twice
+        $started = DB::transaction(function () use ($invoiceId): ?array {
+            $this->subscriptions->lock();
+            $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->first();
+            $method = PaymentMethod::query()->orderByDesc('is_default')->orderByDesc('created_at')->first();
+            if ($invoice === null || $invoice->status !== InvoiceStatus::Open || $invoice->amount_due <= 0 || $method === null) {
+                return null;
+            }
+            $inFlight = Payment::query()->where('invoice_id', $invoice->id)->where('method', 'saved')->where('status', PaymentStatus::Pending)
+                ->where('created_at', '>', now()->subMinutes(15))->exists();
+            if ($inFlight) {
+                return null;
+            }
+            $gateway = $this->gateways->get($method->gateway);
+            $payment = Payment::query()->create([
+                'invoice_id' => $invoice->id, 'gateway' => $gateway->name(), 'method' => 'saved', 'status' => PaymentStatus::Pending,
+                'amount' => $invoice->amount_due, 'currency' => $invoice->currency,
+            ]);
+
+            return [$gateway, $method, $payment, $invoice];
+        });
+        if ($started === null) {
             return null;
         }
-        $gateway = $this->gateways->get($method->gateway);
-        $payment = Payment::query()->create([
-            'invoice_id' => $invoice->id, 'gateway' => $gateway->name(), 'method' => 'saved', 'status' => PaymentStatus::Pending,
-            'amount' => $invoice->amount_due, 'currency' => $invoice->currency,
-        ]);
+        [$gateway, $method, $payment, $invoice] = $started;
 
         try {
             $result = $gateway->charge($method->token, $invoice->amount_due, $invoice->currency, $payment->id);
@@ -91,17 +113,34 @@ final class Payments
 
     public function fromEvent(GatewayEvent $event): void
     {
-        $this->settle($event->paymentId, $event->paid, $event->reference, $event->savedMethod, $event->failureCode, $event->failureMessage);
+        $this->settle($event->paymentId, $event->paid, $event->reference, $event->savedMethod, $event->failureCode, $event->failureMessage,
+            $event->amount, $event->currency);
     }
 
-    public function settle(string $paymentId, bool $paid, ?string $reference, ?Contracts\SavedMethod $saved, ?string $failureCode, ?string $failureMessage): void
+    /**
+     * @param  int|null  $amount  what the gateway says it collected (piastres), when it says
+     * @param  string|null  $currency  in what currency, when it says
+     */
+    public function settle(string $paymentId, bool $paid, ?string $reference, ?Contracts\SavedMethod $saved, ?string $failureCode, ?string $failureMessage,
+        ?int $amount = null, ?string $currency = null): void
     {
         // null: nothing changed; 'paid'; 'failed' (an automatic charge: the owners are told); 'declined' (at a checkout
         // the seller is looking at: no email)
-        $outcome = DB::transaction(function () use ($paymentId, $paid, $reference, $saved, $failureCode, $failureMessage): ?string {
+        $outcome = DB::transaction(function () use ($paymentId, $paid, $reference, $saved, $failureCode, $failureMessage, $amount, $currency): ?string {
+            $this->subscriptions->lock();
             $payment = Payment::query()->whereKey($paymentId)->lockForUpdate()->first();
-            if ($payment === null || $payment->status !== PaymentStatus::Pending) {
-                return null; // unknown or settled already: a replayed webhook changes nothing
+            // unknown, or settled already: a replayed webhook changes nothing; only a success after a decline counts
+            if ($payment === null || ! ($payment->status === PaymentStatus::Pending || ($paid && $payment->status === PaymentStatus::Failed))) {
+                return null;
+            }
+            if ($paid && (($amount !== null && $amount !== $payment->amount) || ($currency !== null && strtoupper($currency) !== $payment->currency))) {
+                report(new \RuntimeException("Payment {$payment->id}: the gateway reported {$amount} {$currency}, the payment is {$payment->amount} {$payment->currency}; not taken as paid."));
+                $paid = false;
+                $failureCode = 'amount_mismatch';
+                $failureMessage = 'The amount paid does not match the invoice.';
+                if ($payment->status !== PaymentStatus::Pending) {
+                    return null;
+                }
             }
             $payment->forceFill([
                 'status' => $paid ? PaymentStatus::Paid : PaymentStatus::Failed,
@@ -122,7 +161,13 @@ final class Payments
                         'last4' => $saved->last4, 'expires' => $saved->expires, 'is_default' => true]);
                 }
                 if ($invoice->status !== InvoiceStatus::Open) {
-                    report(new \RuntimeException("Payment {$payment->id} was paid for invoice {$invoice->number}, which is {$invoice->status->value}: refund or credit it."));
+                    // paid twice (two checkouts, a checkout and a charge, credit meanwhile) or after it was voided: the
+                    // money becomes credit and pays what is open; staff can refund it from the credit history
+                    report(new \RuntimeException("Payment {$payment->id} was paid for invoice {$invoice->number}, which is {$invoice->status->value}: kept as credit."));
+                    $this->credits->grant($payment->amount, "Payment for invoice {$invoice->number}, which was already {$invoice->status->value}", null, $invoice->id);
+                    foreach ($this->invoices->applyCreditToOpen() as $settled) {
+                        $this->subscriptions->invoicePaid($settled);
+                    }
 
                     return null;
                 }

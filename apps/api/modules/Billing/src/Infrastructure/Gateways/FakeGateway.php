@@ -20,7 +20,7 @@ use Modules\Billing\Application\Contracts\SavedMethod;
  * - checkout: a page in the web app (`/settings/billing/fake-checkout?payment=…`) where "Pay" or "Fail" calls
  *   `POST /v1/billing/payments/{id}/fake-complete`;
  * - charge: a token starting with `fake_decline` is declined, any other is paid;
- * - webhook: `{"payment_id", "status": "paid"|"failed", "save_method"?, "failure_code"?}` signed with
+ * - webhook: `{"payment_id", "status": "paid"|"failed", "save_method"?, "failure_code"?, "amount"?, "currency"?}` signed with
  *   `X-Fake-Signature: hex(hmac_sha256(body, secret))`, the secret being `billing.gateways.fake.secret` (or one derived
  *   from APP_KEY).
  */
@@ -67,8 +67,12 @@ final class FakeGateway implements PaymentGateway
             throw new InvalidWebhook('Unreadable body.');
         }
 
-        return self::event($data['payment_id'], $data['status'] === 'paid', ($data['save_method'] ?? false) === true,
+        $event = self::event($data['payment_id'], $data['status'] === 'paid', ($data['save_method'] ?? false) === true,
             is_string($data['failure_code'] ?? null) ? $data['failure_code'] : null);
+
+        // like a real gateway's, the body may say what was collected (checked against the payment when it does)
+        return new GatewayEvent($event->paymentId, $event->paid, $event->reference, $event->savedMethod, $event->failureCode, $event->failureMessage,
+            is_int($data['amount'] ?? null) ? $data['amount'] : null, is_string($data['currency'] ?? null) ? $data['currency'] : null);
     }
 
     /** The event the fake checkout page produces (also what its webhook carries). */

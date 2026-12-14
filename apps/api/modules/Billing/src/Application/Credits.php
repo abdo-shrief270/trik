@@ -17,11 +17,11 @@ final class Credits
         return max(0, (int) Credit::query()->sum('amount'));
     }
 
-    public function grant(int $amount, string $reason, ?string $staffId): Credit
+    public function grant(int $amount, string $reason, ?string $staffId, ?string $invoiceId = null): Credit
     {
         $this->tenant->require();
 
-        return Credit::query()->create(['amount' => $amount, 'reason' => mb_substr($reason, 0, 500), 'created_by' => $staffId]);
+        return Credit::query()->create(['amount' => $amount, 'reason' => mb_substr($reason, 0, 500), 'created_by' => $staffId, 'invoice_id' => $invoiceId]);
     }
 
     /** Uses up to $amount of the balance for an invoice; returns what was used. Call inside the invoice's transaction. */

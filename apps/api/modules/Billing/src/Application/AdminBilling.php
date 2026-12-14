@@ -8,13 +8,14 @@ use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Modules\Billing\Domain\InvoiceStatus;
+use Modules\Billing\Domain\Discount;
 use Modules\Billing\Domain\SubscriptionStatus;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Payment;
 use Modules\Billing\Infrastructure\Models\PaymentMethod;
 use Modules\Platform\Application\PlatformAudit;
 use Modules\Platform\Application\StaffContext;
+use Throwable;
 
 /**
  * Billing in Trik HQ: a workspace's subscription, usage, invoices, payments and credit (platform.workspaces.view), and
@@ -95,17 +96,9 @@ final class AdminBilling
                 $this->subscriptions->lock();
                 $this->credits->grant($amount, $reason, $this->staff->userId());
                 $paid = [];
-                foreach (Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('id')->lockForUpdate()->get() as $invoice) {
-                    $used = $this->credits->apply($invoice->amount_due, $invoice->id, $invoice->number);
-                    if ($used === 0) {
-                        break;
-                    }
-                    $invoice->forceFill(['credit_applied' => $invoice->credit_applied + $used, 'amount_due' => $invoice->amount_due - $used])->save();
-                    if ($invoice->amount_due === 0) {
-                        $this->invoices->markPaid($invoice);
-                        $this->subscriptions->invoicePaid($invoice);
-                        $paid[] = $invoice->number;
-                    }
+                foreach ($this->invoices->applyCreditToOpen() as $invoice) {
+                    $this->subscriptions->invoicePaid($invoice);
+                    $paid[] = $invoice->number;
                 }
                 $this->audit->record('billing.credit_granted', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason,
                     ['amount' => $amount, 'invoices_paid' => $paid]);
@@ -118,13 +111,23 @@ final class AdminBilling
         $this->tenant->run($workspaceId, function () use ($workspaceId, $code, $reason): void {
             $plan = $this->subscriptions->ensure()->plan;
             $discount = $this->coupons->redeem($code, $plan, $workspaceId);
-            DB::transaction(function () use ($workspaceId, $code, $reason, $discount): void {
-                $sub = $this->subscriptions->lock();
-                $this->change->takeDiscount($sub, Coupons::normalise($code), $discount);
-                $this->subscriptions->save($sub);
-                $this->audit->record('billing.coupon_applied', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason,
-                    ['code' => Coupons::normalise($code), 'kind' => $discount->kind, 'value' => $discount->value, 'invoices' => $discount->cyclesLeft]);
-            });
+            try {
+                $this->takeCoupon($workspaceId, $code, $reason, $discount);
+            } catch (Throwable $e) {
+                $this->coupons->release($code, $workspaceId);
+                throw $e;
+            }
+        });
+    }
+
+    private function takeCoupon(string $workspaceId, string $code, string $reason, Discount $discount): void
+    {
+        DB::transaction(function () use ($workspaceId, $code, $reason, $discount): void {
+            $sub = $this->subscriptions->lock();
+            $this->change->takeDiscount($sub, Coupons::normalise($code), $discount);
+            $this->subscriptions->save($sub);
+            $this->audit->record('billing.coupon_applied', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason,
+                ['code' => Coupons::normalise($code), 'kind' => $discount->kind, 'value' => $discount->value, 'invoices' => $discount->cyclesLeft]);
         });
     }
 }

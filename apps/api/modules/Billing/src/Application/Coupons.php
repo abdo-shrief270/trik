@@ -16,7 +16,7 @@ use Modules\Billing\Infrastructure\Models\Coupon;
  * (`repeating`, N = `duration_months`), or on every one (`forever`). It may expire, be limited to some plans and to a
  * number of uses; a workspace uses a code once. Redeeming locks the code's row: the last use can't be taken twice.
  * The redemption is committed on the catalog before the subscription (on the shard) takes the terms; no transaction
- * spans both, so a failure in between leaves a use counted (staff can apply the code again from HQ).
+ * spans both, so the caller gives the use back (release()) when its own transaction fails.
  */
 final class Coupons
 {
@@ -56,6 +56,22 @@ final class Coupons
                 'repeating' => max(1, (int) $coupon->duration_months),
                 default => null,
             });
+        });
+    }
+
+    /** Gives back a use taken by redeem() whose plan change then failed (the code can be used again). */
+    public function release(string $code, string $workspaceId): void
+    {
+        $code = self::normalise($code);
+        Catalog::transaction(function () use ($code, $workspaceId): void {
+            $coupon = Coupon::query()->where('code', $code)->lockForUpdate()->first();
+            if ($coupon === null) {
+                return;
+            }
+            $deleted = Catalog::table('billing_coupon_redemptions')->where('coupon_id', $coupon->id)->where('workspace_id', $workspaceId)->delete();
+            if ($deleted > 0 && $coupon->used_count > 0) {
+                $coupon->decrement('used_count');
+            }
         });
     }
 

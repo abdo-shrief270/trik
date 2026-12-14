@@ -73,7 +73,8 @@ organization page lists every workspace's plan, usage and invoices for owners an
 
 `billing_coupons` (catalog, made in HQ): percent or fixed, `once` / `repeating` (N invoices) / `forever`, optional
 expiry, maximum uses and plans. They come off the plan line only. One use per workspace; redeemed in a catalog
-transaction (row lock) before the workspace's subscription changes. Refusals: 422 `coupon-invalid` with `reason`
+transaction (row lock) before the workspace's subscription changes; if that change then fails, the use is given back
+(`Coupons::release`). Refusals: 422 `coupon-invalid` with `reason`
 `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`.
 
 ## Payments (#149)
@@ -94,7 +95,13 @@ transaction (row lock) before the workspace's subscription changes. Refusals: 42
     paid (HQ credit), or through a gateway that offers it (Paymob).
 - Webhooks: `POST /webhooks/billing/{gateway}`; the payment's workspace is found with the definer function
   `billing_payment_workspace(uuid)` on each shard. Settling is idempotent (a replay or a late failure after paid
-  changes nothing). Saved tokens are encrypted at rest (`EncryptedColumns`).
+  changes nothing; a success after a decline on the same checkout counts). A real gateway must report the amount and
+  currency collected (`GatewayEvent::$amount`, `$currency`): a paid event that doesn't match the payment is recorded
+  as failed (`amount_mismatch`) and reported. Saved tokens are encrypted at rest (`EncryptedColumns`).
+- Money is never kept without a trace: a payment for an invoice that is no longer open (two checkouts, a checkout and
+  a charge, or a voided start invoice) becomes credit and pays the open invoices; credit applied to an invoice that is
+  voided goes back to the balance. A saved-method charge is not started while another for the same invoice is pending
+  (15 minutes). Locks are taken in one order: the subscription, the payment, the invoice.
 - The checkout call happens in the request (the seller needs the URL); renewals and retries are queued
   (`ChargeInvoice`, unique per invoice).
 
