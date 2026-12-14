@@ -13,6 +13,8 @@ export interface ApiProblem {
   retryAfter?: number
   /** Why, where one code has several causes (`billing-required`, `coupon-invalid`). */
   reason?: string
+  /** The newer reply, on 409 `conversation-changed` (someone else answered this customer meanwhile). */
+  message?: Record<string, unknown>
 }
 
 export class ApiError extends Error {
@@ -41,7 +43,7 @@ export class ApiError extends Error {
 /** Builds the problem from a failed response's status and parsed body (anything, even HTML from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string') {
-    const b = body as { code: string; detail?: unknown; errors?: unknown; request_id?: unknown; retry_after?: unknown; reason?: unknown }
+    const b = body as { code: string; detail?: unknown; errors?: unknown; request_id?: unknown; retry_after?: unknown; reason?: unknown; message?: unknown }
     return {
       status,
       code: b.code,
@@ -50,6 +52,7 @@ export function toProblem(status: number, body: unknown): ApiProblem {
       requestId: typeof b.request_id === 'string' ? b.request_id : undefined,
       retryAfter: retryAfterSeconds(b.retry_after),
       reason: typeof b.reason === 'string' ? b.reason : undefined,
+      message: b.message && typeof b.message === 'object' && !Array.isArray(b.message) ? (b.message as Record<string, unknown>) : undefined,
     }
   }
 
