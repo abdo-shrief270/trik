@@ -240,5 +240,8 @@ default to `none`: turn them on per pilot workspace.
 workspace page fix (#492) and the small fixes (#498). Database HA (`infra/docker/ha`, #485) is in the repo, not in
 production. Off-server backups (pgBackRest repo2) and the status Worker still need credentials from Abdo.
 
+**HQ per-account limit overrides** (#502, closes #424) are on main. Open work (PRs #505, #511, #512, #513, `wip/` branches
+for #504 and #514, and planned tracks for #515, ops alerts and Campaigns v1) is described in `docs/agents/HANDOFF.md`.
+
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
 the mobile app. (The real-time token endpoint, `POST /v1/realtime/token`, and team invitations already exist.)
