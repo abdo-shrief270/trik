@@ -79,4 +79,22 @@ final class StaffDirectory
                 ];
             })->all());
     }
+
+    /**
+     * Email addresses of Trik's owner staff (not revoked), for alerts and deletion notices: one email each, so owners
+     * never see each other's address.
+     *
+     * @param  string|null  $exceptUserId  leave this staff member out (the one who acted)
+     * @return list<string>
+     */
+    public function ownerEmails(?string $exceptUserId = null): array
+    {
+        $ids = Staff::query()->whereNull('revoked_at')->where('role', PlatformRole::Owner)
+            ->when($exceptUserId !== null, fn ($q) => $q->where('user_id', '!=', $exceptUserId))->pluck('user_id')->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values(Catalog::table('users')->whereIn('id', $ids)->orderBy('email')->pluck('email')->map(fn ($e): string => (string) $e)->all());
+    }
 }

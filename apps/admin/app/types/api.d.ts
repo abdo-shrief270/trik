@@ -2170,7 +2170,7 @@ export interface paths {
         };
         /**
          * System health
-         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo. #425.
+         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch's last reading. #425.
          */
         get: operations["adminHealth"];
         put?: never;
@@ -4103,7 +4103,7 @@ export interface components {
                 reserved: number | null;
                 /** Format: date-time */
                 oldest_pending_at: string | null;
-                /** @description Failed jobs kept for this queue */
+                /** @description Failed in the last 24 hours, counted up to 100,000 (the total kept is failed_jobs_watch.total_estimate) */
                 failed: number;
             }[];
             /** @description The last run of each scheduled task the scheduler has run since #425 */
@@ -4180,6 +4180,8 @@ export interface components {
                 nodes: number;
                 clients: number;
             } | null;
+            /** @description The failed-jobs watch's last reading (platform:watch, every minute); null before its first run */
+            failed_jobs_watch: components["schemas"]["AdminFailedJobsWatch"] | null;
         };
         /** @description A failed job: never its serialized data (#425). */
         AdminFailedJob: {
@@ -4647,6 +4649,71 @@ export interface components {
             };
             /** @description Only with template-category-not-allowed. */
             allowed_categories?: string[];
+        };
+        /** @description Failed queue jobs, as the watch last saw them: counts, queue names and job class names only, never a payload or an error text. */
+        AdminFailedJobsWatch: {
+            /**
+             * @description Failures in the last 5 minutes: some = warn, 25 or more = alert. An open alert closes under 10, but not within an hour of its last notice (opened or reminder), so a flapping count emails each owner at most twice an hour
+             * @enum {string}
+             */
+            state: "ok" | "warn" | "alert";
+            /**
+             * Format: date-time
+             * @description When the state last changed
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When the watch last ran
+             */
+            checked_at: string;
+            /** @description The watch has not run for 3 minutes: the scheduler or the watch stopped */
+            stale: boolean;
+            /**
+             * Format: date-time
+             * @description When staff were last told about the open alert (email, alert URL)
+             */
+            notified_at: string | null;
+            /** @description The rate alert is open only because of its hold: staff were told, failures are already under the recovery line (10), and the hour after the last notice is not over. It closes at the first run after closes_after if they stay under. False otherwise (also while failures are still over the line) */
+            held: boolean;
+            /**
+             * Format: date-time
+             * @description While held: the earliest time the alert may close (the last notice plus the hold, an hour). Null when not held
+             */
+            closes_after: string | null;
+            failed_last_5m: number;
+            by_queue: {
+                queue: string;
+                count: number;
+                /** @description The System Lab's own queue */
+                lab: boolean;
+            }[];
+            /** @description The jobs that failed most among the newest 1,000 failures of the window */
+            top_jobs: {
+                /** @description The job's class, or unknown */
+                job: string;
+                count: number;
+                /** @description How many of them came from the System Lab (its queue or a sandbox workspace) */
+                lab: number;
+            }[];
+            /** @description The window held more than 1,000 failures: top_jobs counts the newest 1,000 */
+            sampled: boolean;
+            /**
+             * @description Rows kept: 100,000 or more = alert. It closes under 80,000, but not within an hour of its last notice
+             * @enum {string}
+             */
+            total_state: "ok" | "alert";
+            /** @description Rows kept, from Postgres' statistics; while they are unknown (never analysed, or truncated since) an empty table is 0 and anything else is counted up to the alert line (100,000). Null only in a reading stored by an older release */
+            total_estimate: number | null;
+            /** @description The table on disk, with its indexes */
+            total_bytes: number;
+            /** @description The same as held, for the rows-kept alert (under 80,000 already, still inside its hold) */
+            total_held: boolean;
+            /**
+             * Format: date-time
+             * @description While total_held: the earliest time the rows-kept alert may close. Null when not held
+             */
+            total_closes_after: string | null;
         };
     };
     responses: {
@@ -9962,7 +10029,7 @@ export interface operations {
     adminFailedJobs: {
         parameters: {
             query?: {
-                /** @description Part of the job class */
+                /** @description Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503) */
                 job?: string;
                 queue?: string;
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
@@ -10009,6 +10076,13 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationFailed"];
+            /** @description `failed-jobs-filter-timeout`: the filter took more than 5 seconds (millions of failed jobs). Narrow it (a queue, a longer part of the class) or try again later */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     adminFailedJobsRetry: {

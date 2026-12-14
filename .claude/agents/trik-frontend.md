@@ -29,7 +29,11 @@ You are a senior Vue 3 / Nuxt 4 engineer on Trik's web apps.
   own checks (see its README). Put logic in pure utils so it can be unit-tested.
 - `apps/admin` type-checks the shared UI layer from `apps/web`: keep nuxt, vue, vue-router and vue-tsc at the same
   versions in both apps (a bump in one breaks the other's typecheck).
-- Numbers use Western digits in both languages (the brand book; `apps/web/app/utils/format.ts`), including counts.
+- Numbers use Western digits in both languages (the brand book): format with `ar-EG-u-nu-latn`, never plain `ar-EG`
+  (`apps/web/app/utils/format.ts`; `intlLocale()` in `apps/admin/app/utils/admin.ts`), including counts and times.
+- Live regions: never wrap text that changes on a poll (counts, relative times) in `role="alert"`/`aria-live`; announce
+  one stable sentence per state change.
+- Waiting on a parallel agent or CI: use a background `until` loop (or Monitor), not a foreground sleep.
 - Trik HQ is desktop-only for now (no phone layout): screenshots at desktop width there; the seller app and landing need
   desktop and phone. Before the PR: `pnpm lint`,
   `pnpm typecheck`, `pnpm vitest run`, `pnpm build` (or `generate`) for the app.
