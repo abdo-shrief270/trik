@@ -40,7 +40,7 @@ const rules = computed(() => [
     </section>
 
     <section class="px-5 pb-24 sm:px-8">
-      <div class="mx-auto grid max-w-7xl gap-10 lg:grid-cols-2 lg:gap-20">
+      <div class="mx-auto grid grid-cols-1 max-w-7xl gap-10 lg:grid-cols-2 lg:gap-20">
         <ol>
           <li
             v-for="(s, i) in steps"

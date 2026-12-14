@@ -1,0 +1,82 @@
+// What the visual checks open: every page of the three apps, plus the states that only show with the right data.
+// A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
+import { FIRST_ID } from './mock.mjs'
+
+const CONVERSATION = FIRST_ID
+const ORDER = FIRST_ID
+
+export const WEB = [
+  ['home', '/'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
+  ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'],
+  ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
+  ['results', '/results'], ['report-confirmation', '/reports/confirmation'],
+  ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-privacy', '/settings/privacy'],
+  ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
+]
+
+/** Signed out. */
+export const WEB_GUEST = [
+  ['sign-in', '/sign-in'], ['sign-up', '/sign-up'], ['forgot-password', '/forgot-password'],
+  ['reset-password', '/reset-password?token=demo&email=owner@example.test'], ['invite', '/invite/demo-token'], ['verified', '/verified'],
+]
+
+/** Signed-out forms submitted with mistakes: the error summary, the field errors, where the keyboard lands. */
+export const WEB_INVALID = ['sign-in', 'sign-up', 'forgot-password', 'reset-password']
+
+/** Mock state → the pages worth seeing in it (see mockApi). */
+export const WEB_STATES = {
+  empty: ['home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  firstrun: ['home'],
+  error: ['inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
+  loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
+  closed: ['inbox-chat'],
+  closedsheet: ['inbox-chat'],
+}
+
+export const ADMIN = [
+  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['users', '/users'], ['user', `/users/${ORDER}`],
+  ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['audit', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
+]
+export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
+
+/** Arabic at the root, English under /en. */
+export const LANDING = [
+  ['home', '/'], ['features', '/features'], ['feature-confirmation', '/features/confirmation'], ['feature-risk', '/features/risk'], ['feature-inbox', '/features/inbox'], ['feature-stores', '/features/stores'],
+  ['how-it-works', '/how-it-works'], ['pricing', '/pricing'], ['privacy', '/privacy'], ['terms', '/terms'],
+]
+
+/**
+ * Failures we know about and have a plan for: reported, not counted. Each entry is [pattern of the screenshot path,
+ * why], for example [/^admin\/audit-(ar|en)-390\.png$/, 'not laid out for phones yet (#123)']. Keep this list short
+ * and delete an entry with the fix: the run says when an entry no longer matches a failure.
+ */
+export const KNOWN_FAILURES = []
+
+export const VIEWPORTS = [
+  { width: 1440, height: 900, phone: false },
+  { width: 390, height: 844, phone: true },
+]
+export const LOCALES = ['ar', 'en']
+
+/** Every screenshot of an app as a job: { name, url, locale, viewport, state, variant }. */
+export function jobsFor(app) {
+  const jobs = []
+  for (const locale of LOCALES) {
+    for (const viewport of VIEWPORTS) {
+      const add = (name, url, state, variant) => jobs.push({ app, name, url, locale, viewport, state, variant })
+      if (app === 'web') {
+        for (const [n, u] of WEB) add(n, u, 'data')
+        for (const [n, u] of WEB_GUEST) add(n, u, 'guest')
+        for (const n of WEB_INVALID) add(n, WEB_GUEST.find((p) => p[0] === n)[1], 'guest', 'invalid')
+        for (const [state, names] of Object.entries(WEB_STATES)) for (const n of names) add(n, WEB.find((p) => p[0] === n)[1], state, state)
+      } else if (app === 'admin') {
+        for (const [n, u] of ADMIN) add(n, u, 'data')
+        add('sign-in', '/sign-in', 'signedout')
+        for (const [state, names] of Object.entries(ADMIN_STATES)) for (const n of names) add(n, ADMIN.find((p) => p[0] === n)[1], state, state)
+      } else {
+        for (const [n, u] of LANDING) add(n, locale === 'en' ? `/en${u === '/' ? '' : u}` : u, 'data')
+      }
+    }
+  }
+  return jobs
+}

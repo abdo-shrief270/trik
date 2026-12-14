@@ -143,6 +143,12 @@
     "signInSub": "Sign in to your team's inbox and orders.",
     "resetDone": "Password changed. Sign in with the new one.",
     "email": "Email",
+    "placeholders": {
+      "name": "e.g. Mona Ahmed",
+      "workspace": "e.g. Cotton House",
+      "email": "name{'@'}example.com",
+      "code": "123456"
+    },
     "password": "Password",
     "forgot": "Forgot your password?",
     "noAccount": "New to Trik?",
@@ -152,7 +158,14 @@
     "name": "Your name",
     "workspaceName": "Store or brand name",
     "workspaceHint": "Your workspace. You can add more brands later.",
-    "passwordHint": "At least 10 characters, with letters and numbers.",
+    "rules": {
+      "title": "Password rules",
+      "length": "At least 10 characters",
+      "letter": "A letter",
+      "number": "A number",
+      "met": "done",
+      "unmet": "not yet"
+    },
     "passwordConfirm": "Confirm password",
     "createAccount": "Create account",
     "haveAccount": "Already have an account?",
@@ -186,7 +199,8 @@
     "passwordMismatch": "The passwords don't match.",
     "tooLong": "That's too long.",
     "emailTaken": "This email already has an account. Sign in instead.",
-    "invalid": "Check this field."
+    "invalid": "Check this field.",
+    "summary": "One field needs fixing. | {n} fields need fixing."
   },
   "home": {
     "hello": "Hello, {name}.",

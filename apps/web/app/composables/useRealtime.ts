@@ -5,8 +5,10 @@
  *
  * Pages listen with `onRealtime(handler)` and keep a slow poll only while `realtimeConnected` is false (not configured,
  * offline, or reconnecting). After a gap that history couldn't fill, listeners get `{ type: 'resync' }`.
+ *
+ * The client library is loaded on the first connection, not with the app: the sign-in pages never need it.
  */
-import { Centrifuge, UnauthorizedError } from 'centrifuge'
+import type { Centrifuge } from 'centrifuge'
 import { asEvent, type RealtimeEvent } from '../utils/realtime'
 
 type Handler = (event: RealtimeEvent) => void
@@ -36,7 +38,7 @@ function emit(event: RealtimeEvent) {
 }
 
 /** Connects for this user and workspace, or disconnects (null). Called by plugins/realtime.client.ts. */
-export function connectRealtime(userId: string | null, workspaceId: string | null): void {
+export async function connectRealtime(userId: string | null, workspaceId: string | null): Promise<void> {
   const key = userId && workspaceId ? `${userId}:${workspaceId}` : null
   if (key === current) return
   client?.disconnect()
@@ -47,13 +49,27 @@ export function connectRealtime(userId: string | null, workspaceId: string | nul
 
   const url = useRuntimeConfig().public.centrifugoUrl
   if (!url) return
+  const api = useApi()
+
+  let lib: typeof import('centrifuge')
+  try {
+    lib = await import('centrifuge')
+  } catch {
+    // the chunk did not load (offline, a deploy in between): pages keep polling; the next sign-in or workspace
+    // switch tries again
+    if (current === key) current = null
+    return
+  }
+  // signed out or switched workspace while the library was loading: that call owns the connection now
+  if (current !== key) return
+  const { Centrifuge, UnauthorizedError } = lib
 
   const c = new Centrifuge(url, {
     // asked on connect and before the token expires; a 401/403 (signed out, removed) or 503 (not configured) stops
     // reconnecting, anything else (offline) retries with backoff
     getToken: async () => {
       try {
-        const res = await call(useApi().POST('/realtime/token', { params: { header: { 'X-Workspace-Id': workspaceId } } }), { quiet401: true })
+        const res = await call(api.POST('/realtime/token', { params: { header: { 'X-Workspace-Id': workspaceId } } }), { quiet401: true })
         return res.data.token
       } catch (e) {
         if (e instanceof ApiError && [401, 403, 503].includes(e.status)) throw new UnauthorizedError('realtime unavailable')

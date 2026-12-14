@@ -26,7 +26,7 @@ const fill = (v: number, min: number, max: number) => `${((v - min) / (max - min
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_1fr]">
     <div class="space-y-8 rounded-3xl border border-line bg-white p-6 sm:p-10">
       <div v-for="s in sliders" :key="s.key">
         <div class="flex items-baseline justify-between gap-4">

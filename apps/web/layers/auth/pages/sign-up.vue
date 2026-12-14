@@ -20,6 +20,9 @@ type Field = keyof typeof form
 const errors = reactive<Partial<Record<Field, string>>>({})
 const failure = ref('')
 const busy = ref(false)
+const rulesId = useId()
+// One sentence for the whole form, shown and announced once per submit; each field keeps its own message.
+const summary = ref('')
 
 function validate(): boolean {
   const check: Record<Field, FieldError | null> = {
@@ -35,7 +38,8 @@ function validate(): boolean {
 
 async function submit() {
   failure.value = ''
-  if (!validate()) return focusFirstError()
+  summary.value = ''
+  if (!validate()) return showErrors()
   busy.value = true
   try {
     const { workspace_name, ...account } = form
@@ -49,7 +53,7 @@ async function submit() {
         errors[k] = key ? t(key) : undefined
       }
       if (e.field('invitation')) failure.value = t('invite.errors.invitation-invalid')
-      focusFirstError()
+      await showErrors()
     } else {
       failure.value = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
     }
@@ -58,26 +62,31 @@ async function submit() {
   }
 }
 
-async function focusFirstError() {
+async function showErrors() {
+  const n = errorCount(errors)
+  await nextTick() // the alert leaves and comes back, so a second failed submit is announced too
+  summary.value = n ? t('forms.summary', { n }, n) : ''
   await nextTick()
-  document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  focusFirstInvalid()
 }
 </script>
 
 <template>
   <div>
-    <h1 class="font-display text-4xl font-bold tracking-[-0.03em]">{{ invitation ? t('invite.signUpTitle') : t('auth.signUpTitle') }}</h1>
+    <h1 class="font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">{{ invitation ? t('invite.signUpTitle') : t('auth.signUpTitle') }}</h1>
     <p class="mt-3 text-muted">{{ invitation ? t('invite.signUpSub') : t('auth.signUpSub') }}</p>
-    <p v-if="failure" role="alert" class="mt-6 flex items-start gap-2 rounded-xl bg-danger-bg px-4 py-3 text-[15px] text-danger"><UiIcon name="alert" :size="18" class="mt-0.5" />{{ failure }}</p>
+    <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-6">{{ failure || summary }}</UiAlert>
 
     <form class="mt-8 space-y-5" novalidate @submit.prevent="submit">
-      <UiInput v-model="form.name" :label="t('auth.name')" autocomplete="name" :error="errors.name" />
+      <UiInput v-model="form.name" :label="t('auth.name')" autocomplete="name" required :placeholder="t('auth.placeholders.name')" :error="errors.name" />
       <UiInput
         v-if="!invitation"
         v-model="form.workspace_name"
         :label="t('auth.workspaceName')"
         :hint="t('auth.workspaceHint')"
         autocomplete="organization"
+        required
+        :placeholder="t('auth.placeholders.workspace')"
         :error="errors.workspace_name"
       />
       <UiInput
@@ -85,13 +94,19 @@ async function focusFirstError() {
         :label="t('auth.email')"
         type="email"
         autocomplete="email"
+        inputmode="email"
         dir="ltr"
+        required
+        :placeholder="t('auth.placeholders.email')"
         :readonly="!!invitation && !!invitedEmail"
         :hint="invitation ? t('invite.emailHint') : undefined"
         :error="errors.email"
       />
-      <UiInput v-model="form.password" :label="t('auth.password')" type="password" autocomplete="new-password" dir="ltr" :hint="t('auth.passwordHint')" :error="errors.password" />
-      <UiInput v-model="form.password_confirmation" :label="t('auth.passwordConfirm')" type="password" autocomplete="new-password" dir="ltr" :error="errors.password_confirmation" />
+      <div class="flex flex-col gap-2">
+        <UiInput v-model="form.password" :label="t('auth.password')" type="password" autocomplete="new-password" dir="ltr" required :describedby="rulesId" :error="errors.password" />
+        <PasswordRules :id="rulesId" :value="form.password" />
+      </div>
+      <UiInput v-model="form.password_confirmation" :label="t('auth.passwordConfirm')" type="password" autocomplete="new-password" dir="ltr" required :error="errors.password_confirmation" />
       <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.createAccount') }}</UiButton>
       <i18n-t keypath="auth.agree" tag="p" class="text-center text-sm text-muted">
         <template #terms>

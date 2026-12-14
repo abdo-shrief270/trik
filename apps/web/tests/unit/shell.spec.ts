@@ -30,12 +30,25 @@ describe('help links', () => {
     expect(new Set(HELP_GUIDES).size).toBe(HELP_GUIDES.length)
   })
 
-  // The guides are written after the shell: from the day docs/guides exists, a topic without its guide fails here.
-  it('every listed guide exists in both languages once docs/guides is there', () => {
+  // docs/guides/<ar|en>/<slug>.md, served at trik.chat/help/<slug> and /en/help/<slug> (docs/guides/README.md).
+  it('every listed guide exists in both languages, with its front matter, one h1 and the anchors topics use', () => {
     for (const locale of ['ar', 'en']) {
       const dir = join(repo, 'docs/guides', locale)
-      if (!existsSync(dir)) continue
-      for (const slug of HELP_GUIDES) expect(existsSync(join(dir, `${slug}.md`)), `${locale}/${slug}.md`).toBe(true)
+      expect(existsSync(join(dir, 'index.md')), `${locale}/index.md`).toBe(true)
+      for (const slug of [...HELP_GUIDES, 'index']) {
+        const file = join(dir, `${slug}.md`)
+        expect(existsSync(file), `${locale}/${slug}.md`).toBe(true)
+        const text = readFileSync(file, 'utf8')
+        const front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
+        for (const key of ['title', 'description', 'order', 'updated']) expect(front, `${locale}/${slug}.md: ${key}`).toMatch(new RegExp(`^${key}: \\S`, 'm'))
+        const h1 = text.replace(/```[\s\S]*?```/g, '').split('\n').filter((l) => l.startsWith('# '))
+        expect(h1, `${locale}/${slug}.md: one h1`).toHaveLength(1)
+        expect(text, `${locale}/${slug}.md: Western digits`).not.toMatch(/[\u0660-\u0669\u06F0-\u06F9]/)
+      }
+      for (const [topic, entry] of Object.entries(HELP_TOPICS) as [HelpTopic, { guide: string | null; anchor?: string }][]) {
+        if (!entry.guide || !entry.anchor) continue
+        expect(readFileSync(join(dir, `${entry.guide}.md`), 'utf8'), `${locale}/${entry.guide}.md#${entry.anchor} (${topic})`).toContain(`<a id="${entry.anchor}"></a>`)
+      }
     }
   })
 

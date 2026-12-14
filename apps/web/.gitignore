@@ -22,3 +22,6 @@ logs
 .env
 .env.*
 !.env.example
+
+# Visual checks (pnpm visual): screenshots and reports
+tests/visual/output

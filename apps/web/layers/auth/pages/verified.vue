@@ -10,7 +10,7 @@ onMounted(() => session.user && session.load().catch(() => {}))
 <template>
   <div class="text-center">
     <div class="mx-auto grid size-20 place-items-center rounded-3xl bg-ink"><BrandMark tone="ink" :size="48" /></div>
-    <h1 class="mt-8 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('verify.doneTitle') }}</h1>
+    <h1 class="mt-8 font-display text-h1 font-bold tracking-[-0.03em] sm:text-display">{{ t('verify.doneTitle') }}</h1>
     <p class="mt-3 text-muted">{{ t('verify.doneBody') }}</p>
     <UiButton :to="session.user ? '/' : '/sign-in'" size="lg" class="mt-8">{{ session.user ? t('verify.continue') : t('auth.signIn') }}</UiButton>
   </div>

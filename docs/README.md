@@ -7,5 +7,6 @@
 | [`architecture/`](architecture) | Technical architecture (English and Arabic), ADRs, diagrams |
 | [`legal/`](legal) | Legal documents and Meta platform requirements (English and Arabic), launch checklist |
 | [`runbooks/`](runbooks) | How to operate and recover the platform |
+| [`guides/`](guides) | User guides for sellers (Arabic and English, served at trik.chat/help) and the Trik HQ staff handbook |
 
 The PDFs are the approved versions. When a document changes, replace the PDF and note it in `CHANGELOG.md`.
