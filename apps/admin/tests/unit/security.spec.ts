@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { KNOWN_CHECKS, SECURITY_ACTIONS, auditFiltersFromQuery, auditQuery, auditTargetLink, checkLabelKey, dateTime, securityActionKey, securityAuditLink, securityChanges, securityHistoryMode, shortId, summaryParts, targetTypeKey } from '../../app/utils/security'
 import ar from '../../i18n/locales/ar.json'
@@ -147,5 +149,44 @@ describe("a user's security changes", () => {
       for (const c of securityChanges({})) expect(messages.users.sec[c.key]).toBeTruthy()
       expect(messages.users.sec.none).toBeTruthy()
     }
+  })
+})
+
+describe('HQ support views: gaps closed in QA (#515)', () => {
+  const read = (f: string) => readFileSync(join(__dirname, '../../app/pages', f), 'utf8')
+
+  it('the clear button keeps the action and drops the target; a reload reads the same filters back', () => {
+    const f = auditFiltersFromQuery({ target_type: 'user', target_id: USER, action: 'user.email_changed' })
+    expect(auditQuery({ action: f.action })).toEqual({ action: 'user.email_changed' })
+    expect(auditFiltersFromQuery(auditQuery({ action: f.action }))).toEqual({ action: 'user.email_changed', targetType: '', targetId: '' })
+    expect(auditFiltersFromQuery(auditQuery(f))).toEqual(f)
+    expect(auditQuery({ action: '', targetType: '', targetId: '' })).toEqual({})
+  })
+
+  it('engineer and finance (users.view only) get dates but no history and no audit link', () => {
+    const finance = ['platform.users.view']
+    expect(securityHistoryMode(finance)).toBe('none')
+    expect(securityAuditLink(USER, 'user.password_reset', finance)).toBeNull()
+  })
+
+  it('shows the translated System for a system actor in both the audit table and the user history', () => {
+    for (const messages of [en, ar]) expect(messages.users.sec.system).toBeTruthy()
+    expect(ar.users.sec.system).toBe('النظام')
+    expect(read('audit.vue')).toContain("e.actor === 'system'")
+    expect(read('audit.vue')).toContain("t('users.sec.system')")
+    expect(read('users/[id].vue')).toContain("t('users.sec.system')")
+  })
+
+  it('isolates old → new emails from the Arabic text around them (bidi)', () => {
+    for (const f of ['audit.vue', 'users/[id].vue']) {
+      expect(read(f)).toMatch(/<bdi[^>]*dir="ltr"[^>]*>\{\{ p\.from \}\} → \{\{ p\.to \}\}<\/bdi>/)
+    }
+    expect(summaryParts({ from: 'a@x.com', to: 'ب@x.com' })).toContainEqual({ kind: 'change', from: 'a@x.com', to: 'ب@x.com' })
+  })
+
+  it('both pages ignore an older response that arrives last', () => {
+    expect(read('audit.vue')).toMatch(/if \(mine !== run\) return/)
+    expect(read('users/[id].vue')).toMatch(/if \(mine !== eventsRun\) return/)
+    expect(read('users/[id].vue')).toMatch(/if \(mine === eventsRun\) eventsLoading\.value = false/)
   })
 })

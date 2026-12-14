@@ -111,7 +111,7 @@ const targetLink = (e: Event) => auditTargetLink(e.target, session.staff.value?.
         <tbody class="divide-y divide-line">
           <tr v-for="e in items" :key="e.id" class="align-top">
             <td class="px-4 py-3 whitespace-nowrap text-muted">{{ fmt(e.at) }}</td>
-            <td class="px-4 py-3"><span dir="ltr">{{ e.actor }}</span></td>
+            <td class="px-4 py-3"><template v-if="e.actor === 'system'">{{ t('users.sec.system') }}</template><span v-else dir="ltr">{{ e.actor }}</span></td>
             <td class="px-4 py-3 font-mono text-[13px]"><span dir="ltr">{{ auditSummary(e) }}</span></td>
             <td class="px-4 py-3 whitespace-nowrap">
               <template v-if="e.target?.id">

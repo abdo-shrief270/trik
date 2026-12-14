@@ -33,21 +33,25 @@ const eventsLoading = ref(false)
 const eventsFailed = ref(false)
 const eventsLoaded = ref(false)
 
+let eventsRun = 0
 async function loadEvents(cursor?: string) {
   if (historyMode.value !== 'inline') return
+  const mine = ++eventsRun
   eventsLoading.value = true
   eventsFailed.value = false
   try {
     const res = await adminCall(() => useAdminApi().GET('/admin/users/{user}/audit', {
       params: { path: { user: String(route.params.id) }, query: { per_page: 10, ...(cursor ? { cursor } : {}) } },
     }))
+    if (mine !== eventsRun) return // a newer load answered first
     events.value = cursor ? [...events.value, ...res.data] : res.data
     eventsNext.value = res.meta?.next_cursor ?? null
     eventsLoaded.value = true
   } catch {
+    if (mine !== eventsRun) return
     eventsFailed.value = true
   } finally {
-    eventsLoading.value = false
+    if (mine === eventsRun) eventsLoading.value = false
   }
 }
 onMounted(() => loadEvents())
