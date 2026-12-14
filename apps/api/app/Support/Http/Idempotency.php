@@ -19,7 +19,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  *  - Only for signed-in callers. Keys are scoped to the caller, workspace, method and path.
  *  - The same key with a different body is refused (422); a retry while the first is still
- *    running is refused (409). Server errors (5xx) are not stored, so they can be retried.
+ *    running is refused (409). Server errors (5xx) and rate limits (429) are not stored: they mean "not now", so
+ *    a retry with the same key runs again.
  *  - Stored in the cache store (Redis in production).
  *
  * Use the `idempotency.required` middleware on routes where a missing key is an error.
@@ -91,7 +92,8 @@ final class Idempotency
 
             $response = $next($request);
 
-            if ($response->getStatusCode() < 500) {
+            // a rate limit from inside the route (e.g. the inbox's template-sends limit) is "not now", not an answer
+            if ($response->getStatusCode() < 500 && $response->getStatusCode() !== 429) {
                 $store->put($slot, [
                     'fingerprint' => $fingerprint,
                     'status' => $response->getStatusCode(),
