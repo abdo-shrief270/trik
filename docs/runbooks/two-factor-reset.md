@@ -28,11 +28,11 @@ passes both checks, so these come first.
 
 | Change | Where to look in HQ |
 |---|---|
-| the email changed | the audit log (Audit → action `user.email_changed`; the target is the user's id) |
-| the password was reset | **not shown in HQ yet (gap).** Until it is: on the user's page, if every token was created in the last 7 days (a reset signs out every device and ends every token), treat it as a recent reset |
+| the email changed | the audit log (Audit → action `user.email_changed`). **HQ doesn't show an entry's target yet (gap, #515):** if any `user.email_changed` row exists in the last 7 days, ask an engineer to check whether its target is this user before you go on |
+| the password was reset | **not shown in HQ yet (gap, #515).** HQ doesn't show tokens' creation dates either, so ask an engineer to check the user's last password reset and token creation times before you go on |
 | the account's phone changed | **Trik keeps no personal phone for a user yet (gap).** The only numbers on an account are its workspaces' WhatsApp numbers: open each workspace the user owns (the user's page lists them) and check its timeline for `number.connected` or `number.disconnected` |
 | the workspace owner's number changed | **there is no owner contact number on a workspace yet (gap)**: the same timeline check as above |
-| two-step sign-in was already reset | the audit log (Audit → action `user.two_factor_reset`): a second reset within 7 days goes to the owner |
+| two-step sign-in was already reset | the audit log (Audit → action `user.two_factor_reset`); as above, HQ doesn't show the target yet, so ask an engineer to confirm it's this user (gap, #515). A second reset within 7 days goes to the owner |
 
 When in doubt, stop. A real seller can wait a day; a stolen account can't be given back.
 
@@ -55,7 +55,7 @@ php -r 'echo random_int(100000, 999999), PHP_EOL;'
    code from the support mailbox to that address and ask the person to read it back. Proves they control the
    account's email.
 2. **WhatsApp code.** Send the second code from Trik's support WhatsApp number to a number already on the account: a
-   WhatsApp number of a workspace the user owns, connected more than 7 days ago (HQ → the workspace → Numbers). Ask
+   WhatsApp number of a workspace the user owns, connected more than 7 days ago (HQ → the workspace → Timeline: its `number.connected` event; the Numbers table has no connected date yet). Ask
    them to read it back. If that number can't receive the message outside Trik (a number on the WhatsApp Business
    Platform without the WhatsApp Business app shows messages only in Trik's inbox, which the person can't open while
    locked out), the check can't be done: **stop** and escalate to the owner.
