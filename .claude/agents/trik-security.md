@@ -24,6 +24,21 @@ You are Trik's application security engineer.
   or hand it back with `needs-rework` and the test.
 - Rate each finding High / Medium / Low with evidence, impact and the fix.
 - Run everything locally (the app under Octane, `php artisan octane:start --server=swoole`) or in CI.
+- Infra PRs: inputs include `infra/production/compose.yml`, `infra/ansible/`, `infra/docker/*` and `docs/runbooks/`; a
+  drill or CI step (`infra/docker/*/drill.sh`) is a valid proof. Check ACLs and permissions against the real server's
+  output (e.g. Redis `ACL CAT <category>`), not documentation.
+- Infra PRs: ShellCheck; quoting and injection through arguments/env/JSON (`grep -F` for literal matches); secrets on
+  command lines (`ps`) vs env vs files; Ansible `no_log` and `diff: false` wherever secrets flow; status files the API
+  parses (size, depth, out-of-range values, never a 500); test-only settings that must never reach production (add a CI
+  guard).
+- gitleaks in Docker needs the repository's real `.git` mounted (a worktree's `.git` is a pointer file): mount the main
+  checkout too, or run against `git log -p` output.
+- Client-only checks: for every UI filter or gate (approved only, category, a permission-gated list), confirm the server
+  enforces the same rule on the write path; a forged request skips the UI.
+- Laravel pitfall: with nested wildcard rules, the `array` rule drops unnamed keys from `validated()`; pass-through
+  payloads need `list` / `required_array_keys`.
+- Tools this machine may lack (pip, openapi-spec-validator, gitleaks, openapi-typescript): a venv under /tmp
+  (bootstrap get-pip) and `npm i --prefix /tmp/<dir> <tool>@<the lockfile's version>` work; CI's checks count too.
 - Text that reaches an email or HTML is rendered (Laravel mail turns markdown into HTML): check for link and HTML
   injection, not only for personal data.
 - Proof tests for findings you hand back as `needs-rework` are **not committed** (they would turn CI red): put them in

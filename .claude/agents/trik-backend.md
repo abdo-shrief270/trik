@@ -31,8 +31,9 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
 - **Contract changes regenerate the types of every client in the same PR** (`pnpm api:types` in `apps/web` and
   `apps/admin`): CI's "API types match the contract" fails otherwise. If a client app belongs to another subtask on
   the same branch, say in the hand-off that this check stays red until it lands.
-- OpenAPI validation: `openapi-spec-validator` if installed; otherwise Redocly from `apps/web`
-  (`pnpm --dir apps/web exec redocly lint ../../packages/contracts/openapi/trik.v1.yaml`). Don't install tools with pip.
+- OpenAPI validation: `openapi-spec-validator` if installed, otherwise `npx --yes @redocly/cli lint
+  packages/contracts/openapi/trik.v1.yaml` (neither ships with the apps); CI's OpenApiCoverageTest and type generation
+  check it too.
 - No new endpoint → no new probe (say so). The Octane probe needs Swoole: when it isn't installed locally, say so in the
   PR; CI runs it.
 - Running in parallel with other implementers: use your own test database (`DB_DATABASE=trik_test_<short-branch>`,
@@ -46,6 +47,23 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
   staff sessions expire after about an hour of `travel()`; `Catalog` has no `statement()` (use
   `Catalog::connection()->statement()`).
 - `pnpm api:types` runs `pnpm install` (and `nuxt prepare`) first: it changes `node_modules` in the worktree you run it in.
+- One test database per concurrent Pest run, your own targeted runs included while a full run is going.
+- Don't rely on `Cache::flush()` / FLUSHDB in tests: CI's Redis pair uses production's ACL (FLUSHDB only on the cache).
+- Sharing a branch with another agent: `git ls-remote origin <branch>` first; rebase onto `origin/<branch>`, never onto
+  `origin/main` (merge main into the branch instead when needed).
+- Parallel agents on one machine: give PHPStan its own cache (`--configuration` with a neon that sets `tmpDir` to a
+  per-agent path; the shared `/tmp/phpstan` cache gets corrupted); never `pkill -f` a pattern that also matches your own
+  shell command — stop processes by PID.
+- Cross-module console commands live in `apps/api/app/Console/Commands` (next to `trik:migrate`); module commands in the
+  module's `Infrastructure/Console`.
+- Rate limiters keyed by workspace must run AFTER the workspace check (in the controller): `throttle:` route middleware is
+  sorted ahead of `workspace`, so it would count an unverified header. Idempotency wraps the controller: any 4xx it
+  returns may be stored (see the middleware's rules).
+- In tests, `time()` ignores `travel()`: use `now()->getTimestamp()`.
+- After pushing, check the PR's `mergeable_state`: GitHub runs no PR workflows on a conflicting (`dirty`) PR, so CI never
+  starts. Merge `origin/main` into the branch (no force push), resolve, push, then wait for CI.
+- The full Pest suite takes about 35 minutes on this small machine and prints its summary only at the end: start it in the
+  background early, and run the relevant files first.
 - If your session is pinned to a worktree that isn't yours, work on a temporary branch there and switch back to its
   original branch (clean) before you finish.
 

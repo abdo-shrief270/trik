@@ -7,6 +7,9 @@ cloud session has them), and they all read the root `CLAUDE.md` first.
 agent for each task (several at once when tasks don't depend on each other), passes hand-offs along, and asks Abdo
 about anything marked 🔒 in `CLAUDE.md`.
 
+> **Work in progress:** see [`HANDOFF.md`](HANDOFF.md) for the open PRs, `wip/` branches, planned tracks and the prompt to
+> continue. Run at most 4 heavy agents (test suites, installs, builds) at once per machine; reviews and planners are light.
+
 ## Roster
 
 | Agent | Stage | Model | Tools | Changes code? |
