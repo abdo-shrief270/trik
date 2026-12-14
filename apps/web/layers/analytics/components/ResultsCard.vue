@@ -26,27 +26,23 @@ const tiles = computed(() => (['refusal', 'confirmation'] as const).map((m) => (
   after: pct((data.value?.after?.rates as Record<string, number | null> | undefined)?.[m] ?? null, locale.value),
   change: change(data.value?.change?.[m], m, locale.value),
 })))
+const direction = (sign: number) => (sign > 0 ? 'up' : sign < 0 ? 'down' : 'flat')
 </script>
 
 <template>
-  <section v-if="show" class="rounded-2xl border border-line bg-white p-6" :aria-label="t('results.title')">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-bold">{{ t('results.cardTitle') }}</h2>
-        <p class="text-sm text-muted">{{ t('results.cardSub') }}</p>
-      </div>
-      <UiButton to="/results" size="sm" variant="secondary">{{ t('results.see') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
+  <UiCard v-if="show" :title="t('results.cardTitle')" :description="t('results.cardSub')">
+    <template #actions><UiButton to="/results" size="sm" variant="secondary">{{ t('results.see') }}<UiIcon name="chevronRight" :size="16" /></UiButton></template>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <UiStat
+        v-for="tile in tiles"
+        :key="tile.id"
+        :label="t(`results.metric.${tile.id}`)"
+        :value="tile.after"
+        :delta="t('results.points', { n: tile.change.text })"
+        :delta-tone="tile.change.tone"
+        :delta-direction="direction(tile.change.sign)"
+        :hint="t('results.wasRate', { v: tile.before })"
+      />
     </div>
-    <dl class="mt-5 grid gap-4 sm:grid-cols-2">
-      <div v-for="tile in tiles" :key="tile.id">
-        <dt class="text-sm text-muted">{{ t(`results.metric.${tile.id}`) }}</dt>
-        <dd class="mt-1 flex items-baseline gap-2">
-          <span class="text-muted tabular-nums line-through decoration-1">{{ tile.before }}</span>
-          <span aria-hidden="true" class="text-muted rtl:rotate-180">→</span>
-          <span class="text-2xl font-bold tabular-nums">{{ tile.after }}</span>
-          <UiBadge :tone="tile.change.tone">{{ t('results.points', { n: tile.change.text }) }}</UiBadge>
-        </dd>
-      </div>
-    </dl>
-  </section>
+  </UiCard>
 </template>

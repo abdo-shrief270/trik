@@ -251,8 +251,23 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 | Help | `HelpMenu.vue` + `app/utils/help.ts` | Guide links only through `helpUrl(topic, locale)`; topics are listed in `HELP_TOPICS` |
 | Notices | `AppBanners.vue` | One region: suspension, maintenance and incidents always show; otherwise the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
 | Settings | `layers/settings/components/SettingsFrame.vue`, `SettingsNav.vue` | Side navigation from `md`; on a phone `/settings` is the list and each section a page |
+| Work lists (board, orders) | `AppFilterPanel.vue`, `AppFilterButton.vue`, `AppListHeader.vue` | The filter column shows from `lg` (or `from="2xl"` on pages with a wide table); below that the page shows quick-filter chips and an `AppFilterButton` with the number of filters on, which opens the same filters in a `UiSheet`. `AppListHeader` is the title row: the column's title is the `h1` when it shows, otherwise the header's |
+| Inbox | `layers/inbox/pages/inbox/index.vue` | List, chat and customer panel side by side only when each has room (`md`, `2xl`); on narrower screens one view at a time, kept in the URL (`?c=`, `?p=customer`) with back buttons. With the 24 h window closed a phone opens the template picker in a sheet |
 
 Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,
 `shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. Pages render
 inside `<main>` and are never wider than it (wide content scrolls inside the page); the layout moves focus to
 `<main>` when the path changes.
+
+### Work screens: rules of thumb
+
+- A list is a `UiTable` with `stack` (cards below `md`) and `sticky` (the header stays while the list scrolls inside
+  the table: give the table `class="md:flex md:min-h-0 md:flex-col"` inside a column of fixed height). Its footer
+  shows how many rows are loaded and "Load more".
+- Before adding a side column, add up the fixed widths (rail 240, filters 256, a list 340): what is left for the
+  content must fit it at 1280 and 1366 px. `useBreakpoint('md' | 'lg' | 'xl' | '2xl')` (`app/composables`) is for the
+  few cases where a breakpoint changes *which element* renders (a column or a sheet, which heading is the `h1`);
+  everything else is `md:` / `lg:` classes.
+- Empty lists say why: `filtered` (with "Clear filters"), `first-run` (what will appear, the steps, a button, the
+  guide through `helpUrl()`), `done` (a queue that is finished). Failed loads are `UiErrorState` with retry and the
+  request reference. Skeletons have the shape of what is loading.

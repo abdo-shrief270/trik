@@ -81,16 +81,14 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-5xl px-8 py-8">
-    <NuxtLink to="/orders" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('nav.orders') }}</NuxtLink>
-    <h1 class="mt-4 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('create.title') }}</h1>
-    <p class="mt-2 text-muted">{{ t('create.sub') }}</p>
+  <UiPage>
+    <UiPageHeader :title="t('create.title')" :subtitle="t('create.sub')" back-to="/orders" :back-label="t('nav.orders')" :help-href="helpUrl('orders', locale)" />
 
     <UiEmptyState v-if="!can('orders.orders.create')" icon="orders" :title="t('create.denied')" />
 
-    <form v-else class="mt-8 grid gap-6 lg:grid-cols-[1.5fr_1fr]" novalidate @submit.prevent="submit">
+    <form v-else class="grid gap-6 lg:grid-cols-[1.5fr_1fr]" novalidate @submit.prevent="submit">
       <div class="space-y-6">
-        <section class="rounded-2xl border border-line bg-white p-6">
+        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
           <h2 class="text-lg font-bold">{{ t('inbox.customer') }}</h2>
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
             <UiInput v-model="phone" type="tel" dir="ltr" autocomplete="off" required :label="t('create.phone')" :hint="t('create.phoneHint')" :error="err('phone')" />
@@ -98,7 +96,7 @@ async function submit() {
           </div>
         </section>
 
-        <section class="rounded-2xl border border-line bg-white p-6" :aria-label="t('orders.items')">
+        <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('orders.items')">
           <h2 class="text-lg font-bold">{{ t('orders.items') }}</h2>
           <ul class="mt-4 space-y-4">
             <li v-for="(item, i) in items" :key="i" class="grid gap-3 rounded-xl bg-paper p-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_4.5rem_7.5rem_2.25rem] sm:items-start">
@@ -112,7 +110,7 @@ async function submit() {
           <UiButton variant="secondary" size="sm" class="mt-4" :disabled="items.length >= 100" @click="addItem"><UiIcon name="plus" :size="16" />{{ t('create.addItem') }}</UiButton>
         </section>
 
-        <section class="rounded-2xl border border-line bg-white p-6">
+        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
           <h2 class="text-lg font-bold">{{ t('order.address') }} <span class="text-sm font-normal text-muted">{{ t('create.optional') }}</span></h2>
           <div class="mt-4 space-y-3">
             <UiSelect v-model="address.governorate" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" />
@@ -132,11 +130,11 @@ async function submit() {
       </div>
 
       <aside class="space-y-6 lg:sticky lg:top-6 lg:self-start">
-        <section class="rounded-2xl border border-line bg-white p-6">
+        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
           <h2 class="text-lg font-bold">{{ t('create.payment') }}</h2>
           <fieldset class="mt-4 grid grid-cols-2 gap-2">
             <legend class="sr-only">{{ t('create.payment') }}</legend>
-            <label v-for="m in (['cod', 'prepaid'] as const)" :key="m" class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-[15px]" :class="method === m ? 'border-indigo bg-indigo/5 font-semibold' : 'border-line'">
+            <label v-for="m in (['cod', 'prepaid'] as const)" :key="m" class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-body" :class="method === m ? 'border-indigo bg-indigo/5 font-semibold' : 'border-line'">
               <input v-model="method" type="radio" :value="m" class="accent-indigo">{{ m === 'cod' ? t('order.cod') : t('board.prepaid') }}
             </label>
           </fieldset>
@@ -144,22 +142,22 @@ async function submit() {
             <UiInput v-model="shipping" dir="ltr" :label="t('orders.shipping')" :error="err('shipping')" />
             <UiInput v-model="discount" dir="ltr" :label="t('orders.discount')" :error="err('discount')" />
           </div>
-          <dl class="mt-5 space-y-1.5 border-t border-line pt-4 text-[15px]">
+          <dl class="mt-5 space-y-1.5 border-t border-line pt-4 text-body">
             <div class="flex justify-between"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(totals.subtotal) }}</dd></div>
             <div class="flex justify-between text-lg font-bold"><dt>{{ t('order.total') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(totals.total) }}</dd></div>
             <div class="flex justify-between"><dt class="text-muted">{{ t('order.cod') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(totals.cod) }}</dd></div>
           </dl>
         </section>
 
-        <section class="rounded-2xl border border-line bg-white p-6">
+        <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
           <label for="new-note" class="text-lg font-bold">{{ t('orders.note') }}</label>
-          <textarea id="new-note" v-model="note" rows="3" maxlength="2000" dir="auto" class="mt-3 w-full rounded-lg border border-line px-3.5 py-2.5 text-[15px] outline-none focus:border-indigo" />
+          <textarea id="new-note" v-model="note" rows="3" maxlength="2000" dir="auto" class="mt-3 w-full rounded-lg border border-line px-3.5 py-2.5 text-body outline-none focus:border-indigo" />
         </section>
 
-        <p v-if="serverError" role="alert" class="rounded-xl bg-danger/10 px-4 py-3 text-[15px] text-danger">{{ serverError }}</p>
-        <p v-else-if="tried && Object.keys(errors).length" role="alert" class="text-[15px] text-danger">{{ t('create.fixErrors') }}</p>
+        <p v-if="serverError" role="alert" class="rounded-xl bg-danger/10 px-4 py-3 text-body text-danger">{{ serverError }}</p>
+        <p v-else-if="tried && Object.keys(errors).length" role="alert" class="text-body text-danger">{{ t('create.fixErrors') }}</p>
         <UiButton type="submit" class="w-full" :loading="saving">{{ t('create.submit') }}</UiButton>
       </aside>
     </form>
-  </div>
+  </UiPage>
 </template>

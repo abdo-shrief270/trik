@@ -68,11 +68,19 @@ watch(() => props.conversation.id, () => {
   reopened.value = false
   nextTick(resize)
 })
+// Phones: the templates open in a sheet, so the conversation stays in view behind the closed-window note.
+const md = useBreakpoint('md')
+const sheet = ref(false)
+watch([open, () => props.conversation.id, md], () => (sheet.value = false))
+async function sendFromSheet(template: TemplatePayload, key: string) {
+  await props.sendTemplate(template, key)
+  sheet.value = false
+}
 defineExpose({ focus: () => box.value?.focus() })
 </script>
 
 <template>
-  <div class="border-t border-line bg-white px-5 pt-3 pb-4">
+  <div class="border-t border-line bg-surface px-3 pt-3 pb-3 md:px-5 md:pb-4">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
       <span class="font-semibold">{{ t('inbox.reply') }}</span>
       <UiBadge v-if="!open" tone="warning">{{ t('inbox.windowClosedShort') }}</UiBadge>
@@ -83,20 +91,38 @@ defineExpose({ focus: () => box.value?.focus() })
       </span>
     </div>
 
-    <p v-if="!canReply" class="rounded-xl bg-paper px-4 py-3 text-[15px] text-muted">{{ t('inbox.readOnly') }}</p>
-    <TemplatePicker
-      v-else-if="!open"
-      :number-id="conversation.number_id ?? null"
-      :language="language"
-      :can-templates="canTemplates"
-      :just-closed="justClosed"
-      :send="sendTemplate"
-    />
+    <p v-if="!canReply" class="rounded-card bg-paper px-4 py-3 text-body text-muted">{{ t('inbox.readOnly') }}</p>
+    <template v-else-if="!open">
+      <TemplatePicker
+        v-if="md"
+        :number-id="conversation.number_id ?? null"
+        :language="language"
+        :can-templates="canTemplates"
+        :just-closed="justClosed"
+        :send="sendTemplate"
+      />
+      <template v-else>
+        <p v-if="justClosed" role="alert" class="flex items-start gap-2 rounded-card bg-warning-bg px-3 py-2.5 text-sm text-warning">
+          <UiIcon name="alert" :size="16" class="mt-0.5 shrink-0" />{{ t('inbox.templates.justClosed') }}
+        </p>
+        <p v-else class="text-sm leading-relaxed text-muted">{{ t('inbox.windowClosedBrief') }}</p>
+        <UiButton block class="mt-3" aria-haspopup="dialog" @click="sheet = true">{{ t('inbox.templates.open') }}</UiButton>
+        <UiSheet v-model="sheet" :title="t('inbox.templates.sheetTitle')">
+          <TemplatePicker
+            sheet
+            :number-id="conversation.number_id ?? null"
+            :language="language"
+            :can-templates="canTemplates"
+            :send="sendFromSheet"
+          />
+        </UiSheet>
+      </template>
+    </template>
 
     <p v-if="canReply && open && reopened" role="status" class="mb-2 flex items-center gap-2 rounded-xl bg-success-bg px-4 py-2 text-sm text-success">
       <UiIcon name="checkCircle" :size="16" />{{ t('inbox.templates.reopened') }}
     </p>
-    <form v-if="canReply && open" class="rounded-2xl border border-line focus-within:border-indigo focus-within:shadow-[0_0_0_4px_rgb(79_59_240/.12)]" @submit.prevent="submit">
+    <form v-if="canReply && open" class="rounded-card border border-line-strong focus-within:border-indigo focus-within:shadow-focus" @submit.prevent="submit">
       <label for="reply" class="sr-only">{{ t('inbox.replyLabel') }}</label>
       <textarea
         id="reply"
@@ -106,7 +132,7 @@ defineExpose({ focus: () => box.value?.focus() })
         dir="auto"
         :placeholder="t('inbox.placeholder')"
         :aria-invalid="tooLong || undefined"
-        class="block max-h-[200px] w-full resize-none rounded-t-2xl bg-transparent px-4 pt-3 text-[15px] leading-relaxed outline-none"
+        class="block max-h-[200px] w-full resize-none rounded-t-card bg-transparent px-4 pt-3 text-body leading-relaxed outline-none"
         @input="resize"
         @keydown="onKey"
       />
