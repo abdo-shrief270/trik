@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform;
 
+use App\Support\Limits\AccountLimits;
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Modules\Platform\Application\PlatformAccountLimits;
 use Modules\Platform\Application\ScheduleRecorder;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Http\Middleware\AuditAdminRequest;
@@ -44,6 +46,7 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->scoped(StaffContext::class);
         $this->app->bind(Application\Lab\LabTransport::class, Infrastructure\Lab\HttpLabTransport::class);
         $this->app->bind(Application\TableStats::class, Infrastructure\Database\PostgresTableStats::class);
+        $this->app->bind(AccountLimits::class, PlatformAccountLimits::class); // per-account limits (#424); not a singleton (Octane)
     }
 
     protected function bootModule(): void

@@ -306,6 +306,7 @@ v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
           </ul>
         </section>
       </div>
+      <LimitsCard class="mt-4" :workspace-id="ws.id" :organization="ws.organization" />
       </template>
     </template>
     <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />

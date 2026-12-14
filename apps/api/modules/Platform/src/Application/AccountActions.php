@@ -7,6 +7,7 @@ namespace Modules\Platform\Application;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Identity\Application\AccountAdministration;
@@ -22,6 +23,8 @@ use Modules\Workspaces\Application\WorkspaceSuspensions;
  */
 final class AccountActions
 {
+    public const int RESEND_PER_HOUR = 3;
+
     public function __construct(
         private readonly PlatformAudit $audit,
         private readonly StaffContext $staff,
@@ -71,8 +74,19 @@ final class AccountActions
         return $count;
     }
 
+    /**
+     * At most RESEND_PER_HOUR per target account, whoever asks (the seller's own route has throttle:6,1): a staff
+     * account can't be used to mail-bomb an address. Refused tries aren't counted or audited.
+     */
     public function resendVerification(string $userId, string $reason): bool
     {
+        $this->guardUser($userId);
+        $key = "platform:resend-verification:{$userId}";
+        if (! RateLimiter::attempt($key, self::RESEND_PER_HOUR, fn (): bool => true, 3600)) {
+            throw new Problem(429, 'resend-throttled', 'Too Many Requests',
+                'The verification email was resent to this account '.self::RESEND_PER_HOUR.' times in the last hour. Try again later.', [],
+                ['Retry-After' => (string) RateLimiter::availableIn($key)]);
+        }
         $sent = $this->accounts->resendVerification($userId);
         $this->record('user.verification_resent', ['user', $userId], null, $reason, ['sent' => $sent]);
 

@@ -46,10 +46,26 @@ export function failedJobsProblemKey(e: unknown): string | null {
   return code === 'failed-jobs-filter-timeout' ? 'health.jobs.filterTimeout' : null
 }
 
+/** Problems of a user action said in our own words (ar and en), not the API's English detail: the i18n key, or null. */
+const USER_ACTION_PROBLEMS: Record<string, string> = {
+  'resend-throttled': 'actions.user.resendThrottled',
+  'own-account': 'actions.ownAccount',
+  'staff-account': 'actions.staffAccount',
+}
+
+/** Resends of a verification email per account per hour (AccountActions::RESEND_PER_HOUR in the API; the 429 says it in its detail). */
+export const RESEND_PER_HOUR = 3
+
+export function userActionProblemKey(e: unknown): string | null {
+  const code = e instanceof ApiError ? e.code : (e as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? USER_ACTION_PROBLEMS[code] ?? null : null
+}
+
 /** What to do with a failed admin request. */
 export function failureKind(p: ApiProblem): 'signed-out' | 'step-up' | 'other' {
-  // 404 on /admin/* means "not staff, or no longer": the admin API hides itself
-  if (p.code === 'admin-session-expired' || p.status === 404 || p.status === 401) return p.code === 'step-up-required' ? 'step-up' : 'signed-out'
+  // a plain 404 on /admin/* means "not staff, or no longer": the admin API hides itself. A 404 with its own code
+  // (unknown-limit-key, store-not-found) is a real answer from a signed-in session: not a reason to sign out.
+  if (p.code === 'admin-session-expired' || (p.status === 404 && p.code === 'not-found') || p.status === 401) return p.code === 'step-up-required' ? 'step-up' : 'signed-out'
   return 'other'
 }
 
@@ -222,4 +238,37 @@ export const FAILED_24H_CAP = 100_000
 
 export function failed24hCapped(queues: readonly { failed: number }[]): boolean {
   return queues.reduce((sum, q) => sum + q.failed, 0) > FAILED_24H_CAP
+}
+
+/** A repository's last restore drill (#352): its result badge (an `ops.*` key) and tone. Never lime: that is only for a confirmed order. */
+export function drillResult(d: { at: string | null; ok: boolean | null }): { key: 'drillPassed' | 'drillFailed' | 'drillNever'; tone: 'success' | 'danger' | 'neutral' } {
+  if (d.at === null || d.ok === null) return { key: 'drillNever', tone: 'neutral' }
+  return d.ok ? { key: 'drillPassed', tone: 'success' } : { key: 'drillFailed', tone: 'danger' }
+}
+
+/** How long a drill took, for `ops.took` ("12.3 s") or, from two minutes on, `ops.tookMin` ("5 min 1 s"). */
+export function drillDuration(seconds: number | null): { key: 'took' | 'tookMin'; m: number; s: number } | null {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return null
+  if (seconds < 120) return { key: 'took', m: 0, s: Math.round(seconds * 10) / 10 }
+  const whole = Math.round(seconds)
+  return { key: 'tookMin', m: Math.floor(whole / 60), s: whole % 60 }
+}
+
+export interface DrillRow { repo: number; kind: 'local' | 'offsite'; at: string | null; seconds: number | null; ok: boolean | null; due: boolean }
+
+/**
+ * The drill rows of an /admin/operations payload. During a deploy this HQ can meet the previous API, which has no
+ * `drills`, only the flat `drill` (one drill, no kind): show that one as a row instead of failing on `undefined`.
+ */
+export function drillRows(ops: { drills?: DrillRow[] | null; drill?: { repo: number; at: string | null; seconds: number | null; ok: boolean; due: boolean } | null }): DrillRow[] {
+  if (Array.isArray(ops.drills)) return ops.drills
+  const d = ops.drill
+  return d ? [{ repo: d.repo, kind: d.repo === 1 ? 'local' : 'offsite', at: d.at, seconds: d.seconds, ok: d.ok, due: d.due }] : []
+}
+
+/** A repository's own check (`ok` in backups.json): its badge key (an `ops.*` key) and tone; unknown (null or absent) shows nothing. */
+export function repoHealth(ok: boolean | null | undefined): { key: 'repoOk' | 'repoFailing'; tone: 'success' | 'danger' } | null {
+  if (ok === true) return { key: 'repoOk', tone: 'success' }
+  if (ok === false) return { key: 'repoFailing', tone: 'danger' }
+  return null
 }

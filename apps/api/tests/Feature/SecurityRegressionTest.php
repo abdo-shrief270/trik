@@ -204,7 +204,7 @@ it('F-12: the app role cannot touch the migrations table', function (): void {
 });
 
 it('F-13: an organization holds a limited number of workspaces', function (): void {
-    config(['trik.max_workspaces_per_organization' => 1]);
+    config(['trik.limits.max_workspaces_per_organization.default' => 1]);
 
     $this->flushHeaders()->withHeaders($this->owner['headers'])->postJson('/v1/workspaces', ['name' => 'Second'])
         ->assertForbidden()->assertJsonPath('code', 'workspace-limit');
