@@ -20,6 +20,8 @@ export function useShortcuts(handlers: Partial<Record<ShortcutKey, (e: KeyboardE
     const target = e.target as HTMLElement | null
     if (isTypingTarget(target) || document.querySelector('dialog[open]')) return
     if (key === 'enter' && ownsEnter(target)) return
+    // A held key repeats: only moving (J / K) may repeat, never an action (a held C would confirm one order after another).
+    if (e.repeat && key !== 'j' && key !== 'k') return
     const run = handlers[key]
     if (!run) return
     if (run(e) !== false) e.preventDefault()
