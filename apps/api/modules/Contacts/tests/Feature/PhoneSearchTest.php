@@ -81,18 +81,19 @@ it('searches with the prefix indexes, under row-level security', function (): vo
     // With a handful of rows the planner's pick between indexes is a coin toss, so (inside the test's transaction,
     // rolled back) only the primary key and the prefix index are left.
     $appRole = (string) config('database.connections.pgsql.role');
-    DB::statement('set role "'.DB::scalar('select session_user').'"'); // the owner drops; the app role then plans
-    foreach (['orders_orders' => 'orders_orders_phone_idx', 'contacts_contacts' => 'contacts_contacts_phone_prefix_idx'] as $table => $keep) {
-        $others = DB::select('select i.relname as name, c.conname from pg_index x join pg_class i on i.oid = x.indexrelid
-            left join pg_constraint c on c.conindid = x.indexrelid and c.conrelid = x.indrelid
-            where x.indrelid = ?::regclass and not x.indisprimary and i.relname <> ?', [$table, $keep]);
-        foreach ($others as $index) {
-            DB::statement($index->conname !== null ? "alter table {$table} drop constraint \"{$index->conname}\" cascade" : "drop index \"{$index->name}\"");
-        }
-    }
-    DB::statement('set role "'.$appRole.'"');
 
-    $plans = inWs($this->ws, function (): array {
+    // on the workspace's shard (the two-shard suite places it on shard 2), inside the test's transaction
+    $plans = inWs($this->ws, function () use ($appRole): array {
+        DB::statement('set role "'.DB::scalar('select session_user').'"'); // the owner drops; the app role then plans
+        foreach (['orders_orders' => 'orders_orders_phone_idx', 'contacts_contacts' => 'contacts_contacts_phone_prefix_idx'] as $table => $keep) {
+            $others = DB::select('select i.relname as name, c.conname from pg_index x join pg_class i on i.oid = x.indexrelid
+                left join pg_constraint c on c.conindid = x.indexrelid and c.conrelid = x.indrelid
+                where x.indrelid = ?::regclass and not x.indisprimary and i.relname <> ?', [$table, $keep]);
+            foreach ($others as $index) {
+                DB::statement($index->conname !== null ? "alter table {$table} drop constraint \"{$index->conname}\" cascade" : "drop index \"{$index->name}\"");
+            }
+        }
+        DB::statement('set role "'.$appRole.'"');
         DB::statement('set local enable_seqscan = off');
         $explain = fn (string $sql, array $bindings): string => (string) preg_replace('/\s+/', ' ',
             collect(DB::select('explain '.$sql, [$this->ws, ...$bindings]))->pluck('QUERY PLAN')->implode(' '));
@@ -101,13 +102,14 @@ it('searches with the prefix indexes, under row-level security', function (): vo
             'orders' => $explain('select id from orders_orders where workspace_id = ? and customer_phone ~>=~ ? and customer_phone ~<~ ?', ['2010', '201:']),
             'contacts' => $explain('select id from contacts_contacts where workspace_id = ? and phone ~>=~ ? and phone ~<~ ?', ['2010', '201:']),
             'like' => $explain('select id from contacts_contacts where workspace_id = ? and phone like ?', ['2010%']),
+            'role' => (string) DB::scalar('select current_user'),
         ];
     });
 
     expect($plans['orders'])->toContain('orders_orders_phone_idx')->toMatch('/Index Cond: (?:(?!Filter:).)*~>=~/')
         ->and($plans['contacts'])->toContain('contacts_contacts_phone_prefix_idx')->toMatch('/Index Cond: (?:(?!Filter:).)*~>=~/')
         ->and($plans['like'])->toMatch('/Filter: .*~~/') // why the controllers don't use like
-        ->and(DB::scalar('select current_user'))->toBe($appRole);
+        ->and($plans['role'])->toBe($appRole);
 });
 
 describe('on a second shard', function (): void {
