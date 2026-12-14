@@ -53,6 +53,8 @@ final class LabScenarios
         $value = match ($scenario) {
             LabScenario::WhatsAppTextArabic => ['contacts' => $contacts, 'messages' => [$msg('text', ['body' => 'السلام عليكم، عايزة أعرف الأوردر هيوصل إمتى؟'])]],
             LabScenario::WhatsAppTextEnglish => ['contacts' => $contacts, 'messages' => [$msg('text', ['body' => 'Hi, when will my order arrive?'])]],
+            // a stop word (Contacts\Domain\StopWords): the customer's marketing consent is revoked, with no reply (#127)
+            LabScenario::WhatsAppStopWord => ['contacts' => $contacts, 'messages' => [$msg('text', ['body' => 'إيقاف'])]],
             LabScenario::WhatsAppImage => ['contacts' => $contacts, 'messages' => [$msg('image', ['id' => 'lab-media-'.Str::lower(Str::random(12)), 'mime_type' => 'image/jpeg', 'sha256' => hash('sha256', $id), 'caption' => 'ده العنوان بالظبط'])]],
             LabScenario::WhatsAppLocation => ['contacts' => $contacts, 'messages' => [$msg('location', ['latitude' => 30.0384, 'longitude' => 31.2105, 'name' => 'الدقي', 'address' => '12 شارع التحرير، الدقي، الجيزة'])]],
             LabScenario::WhatsAppVoiceNote => ['contacts' => $contacts, 'messages' => [$msg('audio', ['id' => 'lab-media-'.Str::lower(Str::random(12)), 'mime_type' => 'audio/ogg; codecs=opus', 'voice' => true])]],
