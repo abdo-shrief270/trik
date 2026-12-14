@@ -342,3 +342,28 @@ it('checks the signature on the raw body with the configured secret, and refuses
     config(['trik.couriers.fake.secret' => null]);
     expect(fn () => (new FakeCourier)->verifyWebhook($body, ['x-fake-courier-signature' => [FakeCourier::sign($body, '')]]))->toThrow(InvalidWebhook::class);
 });
+
+it('tells the customer once per status through out for delivery, a failed attempt and out for delivery again', function (): void {
+    inboxAs($this->owner['headers'])->putJson('/v1/couriers/settings', ['updates' => ['failed_attempt' => ['enabled' => true]]])->assertOk();
+    $tracking = bookShipment($this->owner['headers'], $this->order->id)->json('data.tracking_number');
+
+    courierSays([courierEvent($tracking, 'OUT_FOR_DELIVERY', 'q1')])->assertOk();
+    courierSays([courierEvent($tracking, 'DELIVERY_FAILED', 'q2')])->assertOk();
+    courierSays([courierEvent($tracking, 'OUT_FOR_DELIVERY', 'q3')])->assertOk();
+    courierSays([courierEvent($tracking, 'DELIVERED', 'q4')])->assertOk();
+
+    inWs($this->ws, function (): void {
+        $kinds = OrderMessage::query()->orderBy('created_at')->pluck('kind')->map(fn ($k) => $k instanceof BackedEnum ? $k->value : (string) $k)->all();
+        expect($kinds)->toHaveCount(3)->and(array_count_values($kinds))->toBe(['out_for_delivery' => 1, 'failed_attempt' => 1, 'delivered' => 1])
+            ->and(customerMessages())->toHaveCount(3)
+            ->and(Order::query()->find($this->order->id)->status->value)->toBe('delivered');
+    });
+});
+
+it('refuses a number that belongs to another workspace in the settings', function (): void {
+    $other = ownerWithWorkspace('Other Store');
+    $theirs = inWs($other['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-OTHER', ['api_key' => 'k']));
+
+    inboxAs($this->owner['headers'])->putJson('/v1/couriers/settings', ['number_id' => $theirs->id])->assertUnprocessable();
+    inboxAs($this->owner['headers'])->putJson('/v1/couriers/settings', ['number_id' => $this->number->id])->assertOk();
+});
