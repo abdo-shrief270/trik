@@ -56,9 +56,28 @@ watch(view, () => {
   items.value = []
   load()
 })
+/**
+ * The 30-second refresh. With one page on screen it re-reads that page. With more pages loaded it must not drop the
+ * rows the agent is reading, so it keeps them and only refreshes the tab counts (one row is asked for: the counts
+ * come in `meta` whatever the page size). A failed count refresh is silent: the next one tries again.
+ */
+async function refreshCounts() {
+  const mine = run
+  const shown = view.value
+  try {
+    const res = await adminCall(() => api.GET('/admin/desk/tickets', { params: { query: { view: shown, per_page: 1, ...(searched.value ? { q: searched.value } : {}) } } }))
+    if (mine === run && shown === view.value) counts.value = res.meta.counts
+  } catch {
+    // the counts on screen stay
+  }
+}
+function refresh() {
+  if (document.visibilityState !== 'visible' || loading.value || loadingMore.value) return
+  if (items.value.length > 50) refreshCounts()
+  else load(undefined, true)
+}
 let timer: ReturnType<typeof setInterval> | undefined
-// the refresh re-reads the first page, so it waits while more pages are loaded: it must not drop rows the agent is reading
-onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !loading.value && !loadingMore.value && items.value.length <= 50 && load(undefined, true), 30_000)))
+onMounted(() => (timer = setInterval(refresh, 30_000)))
 onBeforeUnmount(() => clearInterval(timer))
 function clear() {
   q.value = ''

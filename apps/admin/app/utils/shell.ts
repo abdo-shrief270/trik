@@ -91,18 +91,19 @@ export function permissionGroups(permissions: readonly string[] | null | undefin
 }
 
 /**
- * A readable top for a count axis: the next 1, 2, 2.5, 5 or 10 × 10ⁿ at or above the largest value (never below 4,
- * so the gridlines of a quiet fortnight are whole numbers), and the three gridlines drawn: 0, half, top.
+ * A readable count axis: gridlines a round step apart (1, 2 or 5 × 10ⁿ), at most five steps, and a top that is the
+ * first gridline at or above the largest value. 25 → 0, 5, 10, 15, 20, 25; 42 → 0, 10, … 50; 1,234 → 0, 500, 1,000,
+ * 1,500. A quiet fortnight (4 or less) keeps 0, 2, 4, so the lines are never fractions.
  */
-export function chartScale(max: number): { top: number; ticks: [number, number, number] } {
-  const m = Number.isFinite(max) && max > 0 ? max : 0
-  let top = 4
+export function chartScale(max: number): { top: number; ticks: number[] } {
+  const m = Number.isFinite(max) && max > 4 ? max : 4
+  let step = 2
   if (m > 4) {
-    const pow = 10 ** Math.floor(Math.log10(m))
-    top = [1, 2, 2.5, 5, 10].map((s) => s * pow).find((s) => s >= m) ?? 10 * pow
-    if (top % 2) top += 1 // half of the top is a whole number
+    const pow = 10 ** Math.floor(Math.log10(m / 5))
+    step = Math.max(1, [1, 2, 5, 10].map((s) => s * pow).find((s) => Math.ceil(m / s) <= 5) ?? 10 * pow)
   }
-  return { top, ticks: [0, top / 2, top] }
+  const steps = Math.max(2, Math.ceil(m / step))
+  return { top: steps * step, ticks: Array.from({ length: steps + 1 }, (_, i) => i * step) }
 }
 
 /** A UiTable column as HQ pages declare it (the kit's `TableColumn`, which a page can't import by name). */

@@ -66,7 +66,7 @@ async function submit() {
       </fieldset>
       <UiInput v-if="!fields?.noReason" v-model="reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
       <UiInput v-if="fields?.confirmText" v-model="confirm" :label="t('actions.typeName', { name: fields.confirmText })" />
-      <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
+      <UiAlert v-if="error" tone="danger" live="assertive">{{ error }}</UiAlert>
       <div class="flex flex-wrap justify-end gap-2">
         <UiButton variant="ghost" @click="emit('close')">{{ t('workspace.cancel') }}</UiButton>
         <UiButton type="submit" :variant="danger ? 'danger' : 'primary'" :loading="busy" :disabled="!ready">{{ title }}</UiButton>
