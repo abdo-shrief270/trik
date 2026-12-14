@@ -6,21 +6,93 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Planned as v1.5.0. Clear `failed_jobs` before releasing it, or expect a 10 to 30 minute migrate step
+Planned as v1.6.0. The deploy checklist is in `docs/releases/v1.6.0.md` (Redis roles cutover, concurrent index builds,
+new settings, Meta templates to create). Nothing here is live until the release is published.
+
+### Added
+- **Inbox tools** ([#542](https://github.com/abdo-shrief270/trik/pull/542), API): internal notes and @mentions, quick
+  replies with shortcuts, tags and priority, snooze (the chat comes back when the customer writes or the time ends),
+  saved views, who is looking at a chat, bulk actions, and search over customers' names and message text. The screens
+  for these are still to do.
+- **Send approved templates after the 24-hour window** ([#511](https://github.com/abdo-shrief270/trik/pull/511)). When
+  the window is closed, the composer shows the number's approved templates with a live preview of their values.
+- **Address capture** ([#526](https://github.com/abdo-shrief270/trik/pull/526), [#536](https://github.com/abdo-shrief270/trik/pull/536)).
+  334 Egyptian districts with the spellings people use, an address score, "paste the address" to fill the fields. When
+  a customer taps Confirm on an order with a weak address, Trik asks for the address in chat, reads the reply (text or
+  a location pin) and hands over to a person after two unclear replies. Workspace time zone and currency are now settings.
+- **Orders from chat** ([#531](https://github.com/abdo-shrief270/trik/pull/531), [#538](https://github.com/abdo-shrief270/trik/pull/538)).
+  Create an order from a conversation, a "Change" menu on the confirmation (address, items or something else) with a
+  change request for a person to approve, shipping updates to the customer (picked up, in transit, out for delivery,
+  failed attempt, delivered, returned), and an optional review request after delivery. Only a fake courier exists so far.
+- **Campaigns, end to end** ([#522](https://github.com/abdo-shrief270/trik/pull/522), [#528](https://github.com/abdo-shrief270/trik/pull/528), [#534](https://github.com/abdo-shrief270/trik/pull/534)).
+  A consent ledger (STOP words such as "stop" and "إلغاء الاشتراك" opt a customer out), a CSV consent import with an
+  attestation, campaigns with a wizard, scheduling, quiet hours (22:00 to 09:00 for marketing) and a funnel. Off by
+  default (`FEATURE_CAMPAIGNS`).
+- **Billing** ([#540](https://github.com/abdo-shrief270/trik/pull/540), [#543](https://github.com/abdo-shrief270/trik/pull/543)).
+  Plans, a usage meter, invoices, trials, dunning, a data export, organization billing, and a billing tab with coupons in
+  HQ. Off by default (`FEATURE_BILLING=none`) and no real payment gateway yet: prices are placeholders.
+- **Roles, audit, language, contacts and settings** ([#537](https://github.com/abdo-shrief270/trik/pull/537), [#541](https://github.com/abdo-shrief270/trik/pull/541)).
+  Four new built-in roles (supervisor, confirmation agent, marketer, read-only), a workspace audit screen, a language
+  preference per person, a contacts list, phone search that understands Arabic digits, and feature flags read by the app.
+- **Ops alerts** ([#521](https://github.com/abdo-shrief270/trik/pull/521)). Queue lag, webhook backlog, a late
+  scheduler, stale backups and Redis memory raise alerts in HQ, by email to owner staff and through the healthchecks.io URL.
+  Runbook: `docs/runbooks/ops-alerts.md`.
+- **Redis roles** ([#513](https://github.com/abdo-shrief270/trik/pull/513)). A queue instance that never evicts and a
+  cache instance that may; rate limits, idempotency and sign-in state no longer live in the evictable cache. HQ Health
+  shows both.
+- **APP_KEY rotation** ([#512](https://github.com/abdo-shrief270/trik/pull/512)): `php artisan trik:keys:reencrypt`,
+  secrets that fail closed per row, and `docs/runbooks/app-key-rotation.md`. The key itself is not rotated yet.
+- **HQ support views** ([#520](https://github.com/abdo-shrief270/trik/pull/520)): audit log filtered by target, with a
+  short summary of each change.
+- **Help Center on trik.chat** ([#539](https://github.com/abdo-shrief270/trik/pull/539)). The seller guides in
+  `docs/guides` (written in [#532](https://github.com/abdo-shrief270/trik/pull/532), Arabic and English, plus a Trik HQ
+  handbook) are public pages at `trik.chat/help` and `trik.chat/en/help`, with search in the browser. The in-app help
+  links open them (`NUXT_PUBLIC_HELP_URL`, default `https://trik.chat/help`). The edge image copies `docs/guides`.
+- **Demo dataset and developer onboarding** ([#535](https://github.com/abdo-shrief270/trik/pull/535)). `make demo`
+  (`php artisan trik:demo`) creates a demo organisation with two lab workspaces, about 150 orders, an inbox, consents and
+  campaigns. Logins are made per run and printed once. Re-run safe, refuses production, sends nothing. New:
+  `docs/getting-started/developers.md` and a 15-minute product tour.
+
+### Changed
+- **New look for the seller app and HQ** ([#524](https://github.com/abdo-shrief270/trik/pull/524), [#525](https://github.com/abdo-shrief270/trik/pull/525), [#529](https://github.com/abdo-shrief270/trik/pull/529), [#536](https://github.com/abdo-shrief270/trik/pull/536), [#527](https://github.com/abdo-shrief270/trik/pull/527), [#530](https://github.com/abdo-shrief270/trik/pull/530), [#533](https://github.com/abdo-shrief270/trik/pull/533)):
+  one design kit, a labelled side rail and a phone tab bar, filters in a sheet on small screens, shortcuts, help in
+  context, a calmer HQ, and the landing and sign-in on the same tokens. Western digits everywhere, including Arabic.
+- Idempotency keeps only successful (2xx) answers, caps the stored body at 64 KB and has a per-person budget
+  ([#513](https://github.com/abdo-shrief270/trik/pull/513), [#523](https://github.com/abdo-shrief270/trik/pull/523)).
+  Retrying a failed request with the same key now runs it again.
+- The edge accepts at most 1 MiB on `/webhooks/*` ([#537](https://github.com/abdo-shrief270/trik/pull/537)).
+- HQ failed-jobs search reads in time slices under a 2 second budget and says when it stopped early
+  ([#519](https://github.com/abdo-shrief270/trik/pull/519)).
+- Front-end polish: no double reminders on retry, focus and permission fixes, copy ([#545](https://github.com/abdo-shrief270/trik/pull/545)).
+
+### Fixed
+- Caches that could serve a value read inside a rolled-back change now use one generation scheme
+  ([#518](https://github.com/abdo-shrief270/trik/pull/518)).
+- Billing access gate read the subscription outside the workspace and never applied a restriction; start and proration
+  invoices could collide on their key ([#540](https://github.com/abdo-shrief270/trik/pull/540)).
+- The landing `/features` page ran wider than a 390 px phone ([#533](https://github.com/abdo-shrief270/trik/pull/533)).
+
+### Security
+- Rate limits, idempotency and sign-in or install state moved out of the evictable cache, so a flush or eviction no
+  longer resets login throttles or lets a retried write run twice ([#513](https://github.com/abdo-shrief270/trik/pull/513)).
+- Idempotency can no longer fill the queue instance (successful answers only, body cap, budget).
+- Encrypted columns fail closed per row after a key rotation ([#512](https://github.com/abdo-shrief270/trik/pull/512)).
+- Search under row-level security goes through narrow definer functions that apply the workspace themselves
+  ([#542](https://github.com/abdo-shrief270/trik/pull/542)).
+
+### Operations
+- Run Ansible (`--tags app`) and do the Redis roles cutover in `docs/runbooks/deploy.md`: the new `compose.yml`
+  replaces the single Redis, and `deploy.sh` refuses to ship while the old container exists.
+- Concurrent index builds outside a transaction, and the `btree_gin` and `pg_trgm` extensions
+  ([#542](https://github.com/abdo-shrief270/trik/pull/542)); see the deploy runbook for checking and resuming.
+- Rebuild the edge image (webhook cap, help center build). New settings and Meta templates: `docs/releases/v1.6.0.md`.
+
+## [1.5.0] - 2026-12-14
+
+Clear `failed_jobs` before releasing it, or expect a 10 to 30 minute migrate step
 (`docs/runbooks/failed-jobs-alert.md`).
 
 ### Added
-- **Help Center on trik.chat.** The seller guides in `docs/guides` are now public pages at `trik.chat/help` (Arabic) and
-  `trik.chat/en/help` (English), built with the landing site: guides by topic, search that runs in the browser (Arabic
-  spelling variants and digits included), a table of contents, previous/next and related guides. The in-app help links
-  open these pages; their address is one setting (`NUXT_PUBLIC_HELP_URL`, default `https://trik.chat/help`). The edge
-  image now copies `docs/guides` for the landing build.
-- **Demo dataset and developer onboarding.** `make demo` (`php artisan trik:demo`) creates a demo organisation with two
-  lab workspaces (Arabic fashion, English electronics), about 150 orders in every confirmation state and risk level, an
-  inbox, consents, campaigns, results, a support ticket and, with `--with-hq`, an HQ login. Logins are made for each run
-  (a random password unless `--password=` is given, a random authenticator secret) and printed once: nothing fixed is in
-  the repository. Re-run safe, `--fresh` deletes only demo data, refuses production (`APP_ENV`, or Trik's own domains in
-  `APP_URL`/`SESSION_DOMAIN`), sends nothing. New: `docs/getting-started/developers.md` and a 15-minute product tour.
 - **Failed jobs alert** ([#500](https://github.com/abdo-shrief270/trik/pull/500)). Staff now hear when failed jobs keep
   growing. The 4.8 million row flood of #478 went unnoticed for days; this is the fix.
   - `platform:watch` runs every minute and keeps one state per signal in a new `platform_alerts` table.
@@ -30,6 +102,12 @@ Planned as v1.5.0. Clear `failed_jobs` before releasing it, or expect a 10 to 30
   - HQ Health shows a banner: stale, rate, held, too many kept. The queues table shows failures in the last 24 hours.
   - An alert stays open at least an hour after its last notice, so each owner gets at most 2 emails an hour.
   - Runbook: `docs/runbooks/failed-jobs-alert.md`.
+- **Per-account limits in HQ** ([#502](https://github.com/abdo-shrief270/trik/pull/502)). Staff can raise or lower a
+  workspace's or organization's limits (workspaces per organization, open invitations, a new daily broadcast cap of
+  10,000). Above a ceiling only the owner may raise. Every change is audited. Staff runbook for resetting two-factor:
+  `docs/runbooks/two-factor-reset.md`.
+- **Backups** ([#505](https://github.com/abdo-shrief270/trik/pull/505)): the off-server repository is tested against S3
+  in CI, and the monthly restore drill now covers every repository (`docs/runbooks/backups.md`).
 - **Agent team** ([#499](https://github.com/abdo-shrief270/trik/pull/499)): 16 Claude agents as files in
   `.claude/agents/`, the roster and the board hand-off rules in `docs/agents/README.md`, and shared rules in `CLAUDE.md`.
 
