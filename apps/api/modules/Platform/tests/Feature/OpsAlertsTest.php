@@ -445,6 +445,7 @@ describe('queue lag', function (): void {
         oaWatch();
         expect(json_decode(oaRow('queue.lag.default')->last_reading, true))->toMatchArray(['pending' => 0, 'oldest_seconds' => null]);
 
+        $this->freezeTime();
         oaQueueJob(400);
         oaQueueJob(10);
         oaWatch();
@@ -465,6 +466,7 @@ describe('queue lag', function (): void {
     });
 
     it('counts a delayed job from when it became due, not when it was created', function (): void {
+        $this->freezeTime();
         oaQueueJob(3600, delay: 3590); // created an hour ago, due 10 s ago
         oaWatch();
 
