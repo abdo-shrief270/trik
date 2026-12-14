@@ -153,6 +153,7 @@ export const useSessionStore = defineStore('session', {
       this.organizations = []
       this.workspaceId = null
       this.localeUnsaved = false
+      if (import.meta.client) clearCachedFeatures(sessionStorage)
     },
   },
 })

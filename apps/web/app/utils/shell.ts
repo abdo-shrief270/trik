@@ -47,6 +47,17 @@ export function cacheFeatures(store: Pick<Storage, 'setItem'> | null, workspaceI
   }
 }
 
+/** Forget every cached list (sign-out: the next account on this computer must not start from the previous one's). */
+export function clearCachedFeatures(store: Pick<Storage, 'length' | 'key' | 'removeItem'> | null): void {
+  try {
+    if (!store) return
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && k.startsWith('trik.features.'))
+    keys.forEach((k) => store.removeItem(k))
+  } catch {
+    // blocked storage: nothing was cached
+  }
+}
+
 /** Seconds before asking again after the list could not be read: 15, 30, 60, then every 2 minutes. */
 export const featuresRetryDelay = (failures: number): number => [15, 30, 60][failures] ?? 120
 
