@@ -20,6 +20,13 @@ Every adapter passes the same suite: [`tests/Feature/ProviderContractTest.php`](
 To add a provider: implement `WhatsAppProvider` (+ a `WebhookAdapter`), register both in `config/whatsapp.php`,
 add it to the `providers` dataset and its fake API to `tests/Fixtures/ProviderFixture.php`.
 
+## Phone numbers (`Domain\PhoneNumber`, #91)
+
+Stored as international digits (wa_id). `fromString()` reads local numbers (`010…` takes the default country code),
+`+20…`, `0020…`, spaces, dashes, brackets and direction marks, and Arabic-Indic (`٠١٢`) or Persian (`۰۱۲`) digits, also
+mixed in one number (they used to be dropped). `searchPrefix()` does the same for a partial number typed in a search box
+(at least 4 digits); `westernDigits()` converts the digits only.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |

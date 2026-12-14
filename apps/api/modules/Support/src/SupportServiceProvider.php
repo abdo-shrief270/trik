@@ -22,6 +22,8 @@ final class SupportServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'support');
+
         // a seller's messages to support: 10 an hour per user (a named limiter: its own counter)
         RateLimiter::for('support-requests', fn (Request $request) => Limit::perHour(10)->by('support:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }

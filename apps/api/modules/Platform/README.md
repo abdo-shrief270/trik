@@ -108,6 +108,7 @@ It's **append-only**:
 - **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the default) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after.
 - **How a feature is decided (`App\Support\Features\Features`):** an override in `workspace_features` wins, then System Lab workspaces get everything, then config `trik.features.*`.
 - **Caching:** cached in Redis for 5 minutes per workspace, and cleared on every change (also after commit), so all Octane workers see it at once.
+- **Clients (#32):** `GET /v1/workspace/features` gives the seller apps the same answer for every feature (Workspaces README).
 
 ## Control (A2: #423, #424)
 

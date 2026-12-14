@@ -17,6 +17,7 @@ final class ContactsServiceProvider extends ModuleServiceProvider
     protected function permissions(): array
     {
         return [
+            'contacts.contacts.view' => 'See contacts (customers) and search them by phone',
             'contacts.consent.view' => "See a contact's marketing consent and its history",
             'contacts.consent.manage' => "Record or revoke a contact's consent, and import opted-in numbers",
         ];

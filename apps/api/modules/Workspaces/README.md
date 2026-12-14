@@ -30,6 +30,42 @@ Every workspace belongs to one organization (`workspaces_organizations`). Sign-u
 | `WorkspaceLocale` | the workspace's time zone and currency (#92; default `Africa/Cairo`, `EGP`), `money()` for messages |
 | `Invitations` | team invitations by email (#36): invite, withdraw, preview and accept a link, sign-up with one |
 
+## Built-in roles (#83)
+
+Defined in code (`Domain\WorkspaceRole::grants()`): every workspace has them, and the `role` column is a plain string, so
+a new built-in role needs no migration. `GET /v1/workspace/roles` lists them first, each with `label` and
+`descriptions` in Arabic and English (custom roles: `null`), then the custom roles. Invitations, role changes and the
+organization's "add to workspace" accept every built-in role, within the grant ceiling. Defaults Abdo may change:
+
+| Role | Can | Can't |
+|---|---|---|
+| `owner` | everything | — |
+| `admin` | everything | delete the workspace, billing |
+| `supervisor` | everything an agent can, plus assign conversations to anyone (`inbox.conversations.assign`), reports, and view campaigns, stores and the risk settings | change settings, manage the team, the audit log |
+| `agent` | inbox (read, reply), orders (view, create, fix, confirm and cancel, also in bulk), send messages, view numbers, templates, contacts, consent and the confirmation and courier settings | change settings, manage the team, reports |
+| `confirmation_agent` | the board: view orders, fix them, confirm and cancel (also in bulk); inbox read and reply; view numbers, templates and contacts | create orders, any settings, reports |
+| `marketer` | campaigns (view, create, send, cancel), consent (view, record, import), view templates, numbers, contacts and orders, reports | edit or confirm orders, the inbox, settings |
+| `read_only` | every `.view` permission (orders, inbox, reports, campaigns, settings, team, audit log…) | any change |
+
+`PermissionsTest` and `BuiltInRolesTest` hold the matrix on representative endpoints; `read_only` is checked against
+every registered `.view` permission, so a new one must be added to `WorkspaceRole::READ_ONLY`.
+
+## Feature flags for clients (#32)
+
+`GET /v1/workspace/features` (every member, with `X-Workspace-Id`) returns `{"data": {"features": {"inbox": true, …}}}`:
+every feature in `trik.features.*` and whether it is on for the workspace, by the same rules as the `feature:` route gate
+(`App\Support\Features\Features`: an HQ override, then System Lab workspaces, then config). One cached read per request
+(`Features::all()`, the Generational cache that HQ's changes bump). The web app loads it next to
+`/v1/workspace/permissions` when it enters a workspace; `/v1/auth/me` has no workspace, so it doesn't carry them.
+Pennant isn't used: the existing resolution already gives per-workspace overrides, an HQ toggle with audit, and caching.
+
+## Audit log for the web screen (#87)
+
+`GET /v1/workspace/audit` (`workspace.audit.view`) filters by `actor` (a user id), `action` (one action, or a group as
+`member.*`), `from` and `to` (date-times, inclusive), newest first with a cursor (send the same filters with it).
+`GET /v1/workspace/audit/actions` lists every action with its group and its label in Arabic and English
+(`Domain\AuditActions`); `WorkspaceAuditTest` fails when the code writes an action that has no label. No CSV export yet.
+
 ## Team invitations (#36)
 
 - An owner or admin (`workspace.members.manage`, verified email) invites an address with a role. Nobody offers more than

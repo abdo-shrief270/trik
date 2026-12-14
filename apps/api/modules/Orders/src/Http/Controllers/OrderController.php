@@ -27,6 +27,7 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderEvent;
+use Modules\WhatsApp\Domain\PhoneNumber;
 
 final class OrderController
 {
@@ -37,9 +38,16 @@ final class OrderController
             'status' => ['sometimes', Rule::enum(OrderStatus::class)],
             'contact_id' => ['sometimes', 'uuid'],
             'needs_address_fix' => QueryFlag::rules(),
+            'phone' => ['sometimes', 'string', 'max:40'],
         ]);
+        $phone = self::phonePrefix($request);
 
         $page = Order::query()
+            // the start of the customer's stored digits (orders_orders_phone_idx); a whole number matches itself.
+            // A byte-wise range, not `like`: row-level security keeps a non-leakproof `like` out of the index condition
+            // (every order of the workspace would be read), the pattern operators are leakproof. Digits only, so `:`
+            // (the byte after `9`) closes the range.
+            ->when($phone !== null, fn ($q) => $q->whereRaw('customer_phone ~>=~ ? and customer_phone ~<~ ?', [$phone, $phone.':']))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->when($request->filled('contact_id'), fn ($q) => $q->where('contact_id', $request->string('contact_id')->toString()))
             ->when($request->boolean('needs_address_fix'), fn ($q) => $q->where('address_needs_fix', true))
@@ -182,5 +190,16 @@ final class OrderController
         $id = $request->user()?->getAuthIdentifier();
 
         return is_string($id) ? $id : null;
+    }
+
+    /** `?phone=` as typed (local, +20, 0020, Arabic-Indic digits) → the start of stored digits (#91), or null. */
+    private static function phonePrefix(Request $request): ?string
+    {
+        if (! $request->filled('phone')) {
+            return null;
+        }
+
+        return PhoneNumber::searchPrefix($request->string('phone')->toString(), (string) config('whatsapp.default_country_code', '20'))
+            ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
     }
 }
