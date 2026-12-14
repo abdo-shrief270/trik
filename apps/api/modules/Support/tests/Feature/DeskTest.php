@@ -77,7 +77,7 @@ describe('the desk (D1, D2)', function (): void {
         paAs($this->agent)->postJson("/v1/admin/desk/tickets/{$id}/messages", ['body' => 'Number quality is RED since 18:00; checking the template.', 'internal' => true])->assertCreated();
         $d = paAs($this->agent)->postJson("/v1/admin/desk/tickets/{$id}/messages", ['body' => 'أهلاً يا ليلى، شايفين المشكلة وبنظبطها.'])->assertCreated()->json('data');
         expect($d['status'])->toBe('waiting')->and($d['assignee']['id'])->toBe($this->agentUser['user']->id)->and($d['first_response_at'])->not->toBeNull();
-        Notification::assertSentOnDemand(TicketReplied::class, fn (TicketReplied $n, array $c, object $to) => $to->routes['mail'] === $this->seller['user']->email);
+        Notification::assertSentOnDemand(TicketReplied::class, fn (TicketReplied $n, array $c, object $to) => $to->routes['mail'] === $this->seller['user']->email && $n->locale === 'ar'); // in the seller's language (#89)
         expect(paAs($this->agent)->getJson('/v1/admin/desk/tickets?view=mine')->json('meta.counts.mine'))->toBe(1);
 
         $mine = seller($this->seller)->getJson("/v1/support/tickets/{$id}")->assertOk()->json('data');

@@ -25,6 +25,7 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('me', [AuthController::class, 'me'])->name('me');
+        Route::patch('me', [AuthController::class, 'update'])->middleware('throttle:30,1')->name('me.update');
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
         Route::post('email/verification-notification', [EmailVerificationController::class, 'resend'])
             ->middleware('throttle:6,1')

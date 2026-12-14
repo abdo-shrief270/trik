@@ -7,6 +7,7 @@ namespace Modules\Identity\Infrastructure\Models;
 use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Sharding\OnCatalog;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -29,8 +30,9 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  * @property int|null $two_factor_last_step
  * @property Carbon|null $suspended_at set by Trik staff (#423): sign-in refused
  * @property string|null $suspended_reason
+ * @property 'ar'|'en' $locale the person's language (#89): the app and the emails sent to them
  */
-final class User extends Authenticatable implements MustVerifyEmail
+final class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
     use EncryptedAtRest;
     use HasApiTokens;
@@ -43,7 +45,10 @@ final class User extends Authenticatable implements MustVerifyEmail
     use Notifiable;
     use OnCatalog;
 
-    protected $fillable = ['name', 'email', 'password'];
+    /** Locales a person can choose (#89). */
+    public const array LOCALES = ['ar', 'en'];
+
+    protected $fillable = ['name', 'email', 'password', 'locale'];
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step'];
 
@@ -59,6 +64,12 @@ final class User extends Authenticatable implements MustVerifyEmail
             'two_factor_last_step' => 'integer',
             'suspended_at' => 'datetime',
         ];
+    }
+
+    /** Notifications and mail to this person are written in their language (Laravel applies it when sending). */
+    public function preferredLocale(): string
+    {
+        return in_array($this->locale ?? null, self::LOCALES, true) ? $this->locale : 'ar';
     }
 
     protected static function newFactory(): UserFactory

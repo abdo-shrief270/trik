@@ -144,9 +144,15 @@ www.{$LANDING_DOMAIN} {
 	import origin_tls
 	import security_headers
 
-	# Above the app's own limits (2 MB API, 1 MB webhooks), so the app answers with its problem+json.
+	# Above the app's own limit for the API (2 MB), so the app answers with its problem+json.
 	request_body {
 		max_size 4MB
+	}
+	# Webhooks (WhatsApp, Shopify, EasyOrders): 1 MiB at the edge too (#360), exactly the app's limit (1,048,576
+	# bytes), so an oversized delivery never reaches PHP; the app would have answered 413 as well.
+	@webhooks path /webhooks/*
+	request_body @webhooks {
+		max_size 1MiB
 	}
 
 	handle /connection/websocket* {

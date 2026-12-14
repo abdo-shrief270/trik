@@ -69,7 +69,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change your own settings: your language (#89)
+         * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). 30 changes a minute.
+         */
+        patch: operations["updateMe"];
         trace?: never;
     };
     "/auth/forgot-password": {
@@ -284,6 +288,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The features turned on for this workspace (#32)
+         * @description For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server's default. Cached on the server per workspace; a change in HQ shows at once.
+         */
+        get: operations["workspaceFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace/members": {
         parameters: {
             query?: never;
@@ -334,7 +358,7 @@ export interface paths {
         };
         /**
          * Built-in and custom roles
-         * @description Requires the `workspace.members.view` permission in the workspace.
+         * @description Requires the `workspace.members.view` permission in the workspace. Built-in roles first (owner, admin, supervisor, agent, confirmation_agent, marketer, read_only) with their labels and descriptions in Arabic and English, then the custom roles.
          */
         get: operations["listRoles"];
         put?: never;
@@ -474,9 +498,29 @@ export interface paths {
         };
         /**
          * Workspace audit log (team and settings changes), newest first
-         * @description Requires the `workspace.audit.view` permission in the workspace.
+         * @description Requires the `workspace.audit.view` permission in the workspace. Send the same filters again with the cursor.
          */
         get: operations["workspaceAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/audit/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every action the workspace audit log holds, with labels in Arabic and English
+         * @description Requires the `workspace.audit.view` permission in the workspace. For the audit screen: the filter and the label of each row (show the raw action for one not listed).
+         */
+        get: operations["workspaceAuditActions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2882,6 +2926,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contacts (customers), newest first, with a phone search (#91)
+         * @description Requires the `contacts.contacts.view` permission in the workspace.
+         */
+        get: operations["listContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contacts/{contact}/consent": {
         parameters: {
             query?: never;
@@ -3219,9 +3283,17 @@ export interface components {
             email_verified?: boolean;
             /** @description Two-step sign-in is on (signing in needs a code from an authenticator app). */
             two_factor?: boolean;
+            /**
+             * @description The person's language (#89): the app's language and the one of the emails Trik sends them.
+             * @enum {string}
+             */
+            locale?: "ar" | "en";
         };
-        /** @enum {string} */
-        RoleName: "owner" | "admin" | "agent" | "custom";
+        /**
+         * @description Built-in roles (their permissions in GET /workspace/roles) or custom (a role of the workspace, custom_role_id).
+         * @enum {string}
+         */
+        RoleName: "owner" | "admin" | "supervisor" | "agent" | "confirmation_agent" | "marketer" | "read_only" | "custom";
         Workspace: {
             /** Format: uuid */
             id?: string;
@@ -3256,9 +3328,14 @@ export interface components {
         Role: {
             id?: string;
             name?: string;
+            /** @description Custom roles: what the team wrote. Built-in roles: the English description (see descriptions). */
             description?: string | null;
             permissions?: string[];
             built_in?: boolean;
+            /** @description A built-in role's name in Arabic and English; null for custom roles (show name). */
+            label?: components["schemas"]["LocalizedText"] | null;
+            /** @description What a built-in role can do, in Arabic and English; null for custom roles. */
+            descriptions?: components["schemas"]["LocalizedText"] | null;
         };
         WhatsAppNumber: {
             id?: string;
@@ -5949,6 +6026,30 @@ export interface components {
             /** @description What "send now" would be refused for. */
             problems: ("campaign-audience-empty" | "broadcast-daily-cap")[];
         };
+        /** @description The same text in Arabic and English. */
+        LocalizedText: {
+            ar: string;
+            en: string;
+        };
+        AuditAction: {
+            /** @example member.role_changed */
+            action: string;
+            /**
+             * @description The part before the dot: filter a whole group with action=<group>.*
+             * @example member
+             */
+            group: string;
+            label: components["schemas"]["LocalizedText"];
+        };
+        ContactListItem: {
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            /** @description Digits, international (wa_id format) */
+            phone: string;
+            /** Format: date-time */
+            created_at?: string | null;
+        };
     };
     responses: {
         /** @description Bad request */
@@ -6116,6 +6217,11 @@ export interface operations {
                     device_name?: string;
                     /** @description A team invitation link's token. The email must be the invited one: the account joins that workspace (nothing else is created) and starts verified. */
                     invitation?: string;
+                    /**
+                     * @description The person's language (#89). Without it: the first of ar/en in Accept-Language, else ar.
+                     * @enum {string|null}
+                     */
+                    locale?: "ar" | "en" | null;
                 };
             };
         };
@@ -6218,6 +6324,38 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    locale: "ar" | "en";
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["User"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     forgotPassword: {
@@ -6614,6 +6752,48 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    workspaceFeatures: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Features */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /**
+                             * @description Every feature Trik knows (inbox, orders, commerce, risk, campaigns…) and whether it is on.
+                             * @example {
+                             *       "inbox": true,
+                             *       "orders": true,
+                             *       "commerce": false,
+                             *       "risk": false,
+                             *       "campaigns": false
+                             *     }
+                             */
+                            features: {
+                                [key: string]: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
         };
@@ -7182,6 +7362,14 @@ export interface operations {
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
+                /** @description Only what this person did (a user id). */
+                actor?: string;
+                /** @description One action (member.role_changed) or a group (member.*). The list with labels: GET /workspace/audit/actions. */
+                action?: string;
+                /** @description From this time (inclusive). */
+                from?: string;
+                /** @description Up to this time (inclusive); not before from. */
+                to?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -7201,6 +7389,35 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["AuditEvent"][];
                         meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    workspaceAuditActions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AuditAction"][];
                     };
                 };
             };
@@ -7861,6 +8078,8 @@ export interface operations {
                 status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
                 contact_id?: string;
                 needs_address_fix?: boolean;
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. */
+                phone?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -13371,6 +13590,42 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listContacts: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. */
+                phone?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactListItem"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getContactConsent: {

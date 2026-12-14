@@ -48,6 +48,23 @@ final class Features
         return self::byConfig($feature, $workspaceId);
     }
 
+    /**
+     * Every known feature and whether it is on for the workspace (what clients show or hide, #32): the same rules as
+     * enabled() and the "feature:" middleware, from one cached read.
+     *
+     * @return array<string, bool>
+     */
+    public static function all(string $workspaceId): array
+    {
+        $state = self::state($workspaceId);
+        $features = [];
+        foreach (self::known() as $feature) {
+            $features[$feature] = $state['overrides'][$feature] ?? ($state['sandbox'] || self::byConfig($feature, $workspaceId));
+        }
+
+        return $features;
+    }
+
     /** What the config alone says (the default staff see next to an override). */
     public static function byConfig(string $feature, ?string $workspaceId): bool
     {
