@@ -15,6 +15,8 @@ customer taps a button. Your team only steps in for the orders that need a perso
 
 The board refreshes by itself every 20 seconds while it is open.
 
+<a id="tabs"></a>
+
 ## The five tabs
 
 | Tab | What is in it |
@@ -28,6 +30,8 @@ The board refreshes by itself every 20 seconds while it is open.
 The number next to each tab is how many orders it holds. **Needs a call** turns red when it isn't empty.
 
 On a computer the tabs are on the side under **Queue**; on a phone they are chips at the top.
+
+<a id="read-a-row"></a>
 
 ## Read a row
 
@@ -74,6 +78,21 @@ An order whose address needs fixing can't be confirmed: the row shows **Fix addr
 
 Up to 100 orders go in one action. In **Trik'd**, only **Cancel orders** is offered; in **Cancelled**, nothing.
 **Clear selection** unticks everything.
+
+<a id="keyboard-shortcuts"></a>
+
+## Keyboard shortcuts
+
+On a computer you can work the board without the mouse (when you are not typing in a field):
+
+| Key | What it does |
+|---|---|
+| **J** / **K** | Next or previous order |
+| **Enter** | Open the order |
+| **C** | Confirm the order |
+| **X** | Tick the order for bulk actions |
+| **/** | Go to the filters |
+| **?** | Show the list of shortcuts (also in **Help** › **Keyboard shortcuts**) |
 
 ## Filter the board
 

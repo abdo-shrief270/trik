@@ -2,6 +2,7 @@
 
 | Folder | Contents |
 |---|---|
+| [`getting-started/`](getting-started) | [Developer getting started](getting-started/developers.md) (local setup, demo data, tests, workflow) and the [15-minute product tour](getting-started/tour.md) for sales demos |
 | [`brand/`](brand) | Trik brand and product book (identity, phases, sample designs) |
 | [`product/`](product) | Product feature specification (English and Arabic), roadmap |
 | [`architecture/`](architecture) | Technical architecture (English and Arabic), ADRs, diagrams |

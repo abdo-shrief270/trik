@@ -8,10 +8,10 @@ type Order = components['schemas']['Order']
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const toast = useToast()
 const session = useSessionStore()
-const { can } = usePermissions()
-const governorates = useGovernorates()
+const { can, loaded: permsLoaded } = usePermissions()
 const id = computed(() => String(route.params.id))
 
 const { data: order, status, error, refresh } = useAsyncData(
@@ -86,6 +86,13 @@ function startEdit() {
   editing.value = true
 }
 const addressTried = ref(false)
+// "Fix address" on the board lands here with ?edit=address: open the form once the order is loaded (and drop the
+// query, so a refresh or Back does not reopen it).
+watch(() => [order.value?.id, route.query.edit, permsLoaded.value] as const, ([loaded, edit, perms]) => {
+  if (!loaded || !perms || edit !== 'address') return
+  if (canUpdate.value) startEdit()
+  void router.replace({ query: { ...route.query, edit: undefined } })
+}, { immediate: true })
 const missing = computed(() => (addressTried.value ? missingAddressFields(address.value) : []))
 async function saveAddress() {
   // The API only takes a deliverable address (governorate, area, street): say what's missing before sending.
@@ -98,6 +105,7 @@ async function saveAddress() {
   if (await patch(body, t('orders.addressSaved'))) editing.value = false
   savingAddress.value = false
 }
+const governorates = useGovernorates()
 const addressLines = computed(() => {
   const a = order.value?.address
   if (!a) return []
@@ -185,8 +193,9 @@ async function act(action: 'confirm' | 'cancel') {
         </div>
       </header>
 
-      <p v-if="order.address?.needs_fix" class="mt-5 flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
-        <UiIcon name="alert" :size="18" class="mt-0.5" />{{ t('orders.fixBanner') }}
+      <p v-if="order.address?.needs_fix || order.next_action === 'fix_address'" class="mt-5 flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
+        <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" /><span class="flex-1">{{ t('orders.fixBanner') }}</span>
+        <UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" />
       </p>
 
       <div class="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
@@ -212,7 +221,10 @@ async function act(action: 'confirm' | 'cancel') {
               <div class="flex justify-between"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.shipping) }}</dd></div>
               <div v-if="order.discount?.amount" class="flex justify-between"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd class="tabular-nums" dir="ltr">−{{ money(order.discount) }}</dd></div>
               <div class="flex justify-between border-t border-line pt-2 text-lg font-bold"><dt>{{ t('order.total') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.total) }}</dd></div>
-              <div class="flex justify-between"><dt class="text-muted">{{ order.payment_method === 'cod' ? t('order.cod') : t('board.prepaid') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.cod_amount) }}</dd></div>
+              <div class="flex justify-between">
+                <dt class="flex items-center gap-1 text-muted">{{ order.payment_method === 'cod' ? t('order.cod') : t('board.prepaid') }}<UiHelp :title="t('help.payment.title')" :text="t('help.payment.body')" :href="helpUrl('board-row', locale)" side="top" /></dt>
+                <dd class="tabular-nums" dir="ltr">{{ money(order.cod_amount) }}</dd>
+              </div>
             </dl>
           </section>
 
@@ -242,25 +254,14 @@ async function act(action: 'confirm' | 'cancel') {
 
           <!-- Address -->
           <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('order.address')">
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <h2 class="text-lg font-bold">{{ t('order.address') }}</h2>
-              <UiBadge v-if="order.address?.needs_fix" tone="warning">{{ t('orders.fixAddress') }}</UiBadge>
+              <UiBadge v-if="order.address?.needs_fix || order.next_action === 'fix_address'" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.needsFix') }}</UiBadge>
               <UiBadge v-else-if="order.address?.fixed_at" tone="success">{{ t('orders.fixed') }}</UiBadge>
             </div>
 
             <form v-if="editing" class="mt-4 space-y-3" novalidate @submit.prevent="saveAddress">
-              <UiSelect v-model="address.governorate" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" />
-              <div class="grid grid-cols-2 gap-3">
-                <UiInput v-model="address.area" dir="auto" required :label="t('orders.area')" :error="missing.includes('area') ? t('create.err.required') : undefined" />
-                <UiInput v-model="address.street" dir="auto" required :label="t('orders.street')" :error="missing.includes('street') ? t('create.err.required') : undefined" />
-              </div>
-              <div class="grid grid-cols-3 gap-3">
-                <UiInput v-model="address.building" :label="t('order.building')" />
-                <UiInput v-model="address.floor" :label="t('order.floor')" />
-                <UiInput v-model="address.apartment" :label="t('orders.apartment')" />
-              </div>
-              <UiInput v-model="address.landmark" :label="t('orders.landmark')" />
-              <UiInput v-model="address.raw" dir="auto" :label="t('orders.raw')" :hint="t('orders.rawHint')" />
+              <AddressFields v-model="address" :missing="missing" required />
               <p v-if="missing.length" role="alert" class="text-sm text-danger">{{ t('orders.addressNeeds') }}</p>
               <div class="flex justify-end gap-2 pt-1">
                 <UiButton variant="ghost" size="sm" @click="editing = false">{{ t('orders.discard') }}</UiButton>
@@ -278,6 +279,9 @@ async function act(action: 'confirm' | 'cancel') {
                 <UiButton v-if="!order.address?.needs_fix" size="sm" variant="ghost" @click="patch({ address_needs_fix: true }, t('orders.flagged'))">{{ t('orders.flag') }}</UiButton>
                 <UiButton v-else size="sm" variant="ghost" @click="patch({ address_needs_fix: false }, t('orders.unflagged'))">{{ t('orders.unflag') }}</UiButton>
               </div>
+              <AddressConfidence :address="order.address" detail class="mt-5 border-t border-line pt-4" />
+              <!-- Ask the customer: offered while the address needs fixing; afterwards only the request's outcome shows -->
+              <AddressAsk :order-id="order.id" :pending="isOpen && (!!order.address?.needs_fix || order.next_action === 'fix_address')" :refresh-key="activityKey" class="mt-4 border-t border-line pt-4" @asked="activityKey++" />
             </template>
           </section>
 

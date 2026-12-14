@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting } from '../../layers/confirmations/utils/board'
+import { withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
@@ -55,5 +55,23 @@ describe('eventView', () => {
     expect(eventView({ type: 'status_changed', data: { from: 'new', to: 'confirmed' } })).toEqual({ key: 'board.event.status_changed', params: { from: 'new', to: 'confirmed' } })
     expect(eventView({ type: 'address_flagged' }).key).toBe('board.event.address_flagged')
     expect(eventView({ type: 'something_new' }).key).toBe('board.event.other')
+  })
+})
+
+describe('optimistic confirm or cancel of one order', () => {
+  const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  it('takes the row out and moves the stage counts at once', () => {
+    const out = withoutOrder(rows, { new: 3, confirmed: 10 }, 'b', 'new', 'confirmed')
+    expect(out.rows.map((o) => o.id)).toEqual(['a', 'c'])
+    expect(out.counts).toEqual({ new: 2, confirmed: 11 })
+    expect(out.index).toBe(1)
+  })
+
+  it('never counts below zero, and leaves everything alone for an order that is not listed', () => {
+    expect(withoutOrder(rows, { new: 0 }, 'a', 'new', 'cancelled').counts).toEqual({ new: 0, cancelled: 1 })
+    const same = withoutOrder(rows, { new: 3 }, 'zz', 'new', 'confirmed')
+    expect(same.rows).toEqual(rows)
+    expect(same.counts).toEqual({ new: 3 })
+    expect(same.index).toBe(-1)
   })
 })

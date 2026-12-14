@@ -1,6 +1,6 @@
 import type { CancelReasonCode } from '../../orders/utils/orders'
 import type { components } from '~/types/api'
-import { boardQuery, eligibleFor, summarizeBulk, type BoardFilters, type Stage } from '../utils/board'
+import { boardQuery, eligibleFor, summarizeBulk, withoutOrder, type BoardFilters, type Stage } from '../utils/board'
 
 export type BoardOrder = components['schemas']['Order'] & { waiting_seconds?: number }
 export type Counts = Partial<Record<Stage, number>>
@@ -16,12 +16,14 @@ export function useBoard(filters: Ref<BoardFilters>) {
   const loading = ref(false)
   const error = ref<ApiError | null>(null)
   const selected = ref<Set<string>>(new Set())
+  // Orders a confirm or cancel is moving out of this stage right now: a refresh that lands first must not bring them back.
+  const leaving = new Set<string>()
 
   async function page(cursor?: string) {
     const res = await call(useApi().GET('/orders/board', {
       params: { ...inWorkspace(), query: { ...boardQuery(filters.value), per_page: 50, ...(cursor ? { cursor } : {}) } },
     }))
-    return { data: (res.data ?? []) as BoardOrder[], counts: (res.counts ?? {}) as Counts, next: res.meta?.next_cursor ?? null }
+    return { data: ((res.data ?? []) as BoardOrder[]).filter((o) => !leaving.has(o.id)), counts: (res.counts ?? {}) as Counts, next: res.meta?.next_cursor ?? null }
   }
 
   async function reload() {
@@ -95,10 +97,39 @@ export function useBoard(filters: Ref<BoardFilters>) {
     return summarizeBulk(res.data ?? [])
   }
 
+  /**
+   * Confirm or cancel one order. The row leaves the list and the stage counts move at once (the API has no undo,
+   * so there is no "Undo": a failure puts the row back and the caller says why). The server's answer then replaces
+   * the guess.
+   */
   async function single(order: BoardOrder, action: 'confirm' | 'cancel', reason?: string, reasonCode?: CancelReasonCode) {
     const p = { ...inWorkspace(), path: { order: order.id } }
-    if (action === 'confirm') await call(useApi().POST('/orders/{order}/confirm', { params: p }))
-    else await call(useApi().POST('/orders/{order}/cancel', { params: p, body: { ...(reason ? { reason } : {}), ...(reasonCode ? { reason_code: reasonCode } : {}) } }))
+    const from = filters.value.stage
+    const to: Stage = action === 'confirm' ? 'confirmed' : 'cancelled'
+    const countsBefore = counts.value
+    let index = -1
+    if (from !== to) {
+      const moved = withoutOrder(rows.value, counts.value, order.id, from, to)
+      index = moved.index
+      rows.value = moved.rows
+      counts.value = moved.counts
+      leaving.add(order.id)
+      if (selected.value.has(order.id)) selected.value = new Set([...selected.value].filter((id) => id !== order.id))
+    }
+    try {
+      if (action === 'confirm') await call(useApi().POST('/orders/{order}/confirm', { params: p }))
+      else await call(useApi().POST('/orders/{order}/cancel', { params: p, body: { ...(reason ? { reason } : {}), ...(reasonCode ? { reason_code: reasonCode } : {}) } }))
+    } catch (e) {
+      leaving.delete(order.id)
+      // Back where it was, unless the list was reloaded meanwhile (another stage or filter).
+      if (index >= 0 && filters.value.stage === from && !rows.value.some((o) => o.id === order.id)) {
+        rows.value = [...rows.value.slice(0, index), order, ...rows.value.slice(index)]
+        counts.value = countsBefore
+      }
+      void refresh()
+      throw e
+    }
+    leaving.delete(order.id)
     await refresh()
   }
 

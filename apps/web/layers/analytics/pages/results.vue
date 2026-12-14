@@ -208,6 +208,7 @@ async function downloadWeekly() {
         <div class="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
           <!-- counts -->
           <UiCard :title="t('results.counts')" flush class="min-w-0 overflow-hidden">
+            <template #help><UiHelp :title="t('help.results.title')" :text="t('help.results.body')" :href="helpUrl('results-measured', locale)" /></template>
             <UiTable class="!rounded-none !border-0" :caption="t('results.counts')" :columns="countColumns" :rows="countRows" density="compact">
               <template #head-before>{{ t('results.before') }}<span class="block font-normal whitespace-normal">{{ dateFmt(data.baseline.from) }} – {{ dateFmt(data.baseline.to) }}</span></template>
               <template #head-after>{{ t('results.after') }}<span class="block font-normal whitespace-normal">{{ t('results.since', { date: dateFmt(data.after.from) }) }}</span></template>

@@ -110,7 +110,7 @@ export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
 /** The id every generated list starts with: the conversation, order and ticket the detail pages open. */
 export const FIRST_ID = uuid('id', 0)
 
-const SELLER_PERMS = ['analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
+const SELLER_PERMS = ['campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view']
 
 function sellerHandlers(state) {
@@ -157,6 +157,24 @@ function polish(pathname, body, state) {
   }
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
     body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text } }))
+  }
+  if (/^\/(orders|addresses|inbox)/.test(pathname)) {
+    // An address check that agrees with itself: the score, the line (60), "needs fixing" and the order's next step.
+    let n = 0
+    walk(body, (o, k, v) => {
+      if (k !== 'check' || !v || typeof v !== 'object' || !('low_below' in v)) return
+      const confidence = pick([42, 88, 71, 35, 93, 64, 51], n++)
+      Object.assign(v, { confidence, low: confidence < 60, low_below: 60, reasons: [
+        { code: 'governorate_matched', points: 25, ar: 'المحافظة معروفة', en: 'Governorate recognised' },
+        { code: 'street_present', points: 20, ar: 'فيه اسم شارع', en: 'Street name found' },
+        { code: 'area_unknown', points: -15, ar: 'المنطقة مش معروفة', en: 'Area not recognised' },
+      ] })
+      if ('confidence' in o) o.confidence = confidence
+      if ('needs_fix' in o) o.needs_fix = confidence < 60
+    })
+    walk(body, (o, k, v) => {
+      if (k === 'address' && v && 'next_action' in o) o.next_action = v.needs_fix ? 'fix_address' : 'confirm'
+    })
   }
   if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
     body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })

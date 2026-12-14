@@ -10,6 +10,12 @@ Planned as v1.5.0. Clear `failed_jobs` before releasing it, or expect a 10 to 30
 (`docs/runbooks/failed-jobs-alert.md`).
 
 ### Added
+- **Demo dataset and developer onboarding.** `make demo` (`php artisan trik:demo`) creates a demo organisation with two
+  lab workspaces (Arabic fashion, English electronics), about 150 orders in every confirmation state and risk level, an
+  inbox, consents, campaigns, results, a support ticket and, with `--with-hq`, an HQ login. Logins are made for each run
+  (a random password unless `--password=` is given, a random authenticator secret) and printed once: nothing fixed is in
+  the repository. Re-run safe, `--fresh` deletes only demo data, refuses production (`APP_ENV`, or Trik's own domains in
+  `APP_URL`/`SESSION_DOMAIN`), sends nothing. New: `docs/getting-started/developers.md` and a 15-minute product tour.
 - **Failed jobs alert** ([#500](https://github.com/abdo-shrief270/trik/pull/500)). Staff now hear when failed jobs keep
   growing. The 4.8 million row flood of #478 went unnoticed for days; this is the fix.
   - `platform:watch` runs every minute and keeps one state per signal in a new `platform_alerts` table.

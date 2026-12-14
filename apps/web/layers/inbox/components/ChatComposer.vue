@@ -14,7 +14,7 @@ const props = defineProps<{
   sendTemplate: (template: TemplatePayload, key: string) => Promise<void>
 }>()
 const emit = defineEmits<{ send: [string] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const MAX = 4096
 const text = ref('')
@@ -83,10 +83,14 @@ defineExpose({ focus: () => box.value?.focus() })
   <div class="border-t border-line bg-surface px-3 pt-3 pb-3 md:px-5 md:pb-4">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
       <span class="font-semibold">{{ t('inbox.reply') }}</span>
-      <UiBadge v-if="!open" tone="warning">{{ t('inbox.windowClosedShort') }}</UiBadge>
-      <span v-else-if="left" class="flex items-center gap-1.5 text-muted">
-        <UiIcon name="info" :size="15" />
+      <span v-if="!open" class="flex items-center gap-1">
+        <UiBadge tone="warning"><UiIcon name="clock" :size="13" />{{ t('inbox.windowClosedShort') }}</UiBadge>
+        <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
+      </span>
+      <span v-else-if="left" class="flex items-center gap-1 text-muted">
+        <UiIcon name="clock" :size="15" />
         {{ t('inbox.windowLeft', { h: left.hours, m: String(left.minutes).padStart(2, '0') }) }}
+        <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
         <UiBadge v-if="free" tone="success">{{ t('inbox.freeEntry') }}</UiBadge>
       </span>
     </div>

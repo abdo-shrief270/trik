@@ -223,7 +223,7 @@ const categoryOptions = computed(() => [
     <section v-if="canTemplates && active.length" class="mt-6 rounded-2xl border border-line bg-white" aria-labelledby="wa-templates">
       <header class="flex flex-wrap items-start justify-between gap-4 px-6 pt-6">
         <div class="max-w-lg">
-          <h2 id="wa-templates" class="text-lg font-bold">{{ t('whatsapp.templates.title') }}</h2>
+          <h2 id="wa-templates" class="flex items-center gap-1 text-lg font-bold">{{ t('whatsapp.templates.title') }}<UiHelp :title="t('help.templateStatus.title')" :text="t('help.templateStatus.body')" :href="helpUrl('template-status', locale)" /></h2>
           <p class="mt-1 text-[15px] text-muted">{{ t('whatsapp.templates.sub') }}</p>
         </div>
         <div v-if="canEditTemplates" class="flex flex-wrap gap-2">

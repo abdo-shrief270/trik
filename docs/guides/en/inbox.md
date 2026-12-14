@@ -24,7 +24,10 @@ The list on the left (on a phone, the first screen) shows the newest activity fi
 - **Closed**: finished conversations.
 
 Choose **Unread** to show only conversations with messages nobody has read yet. **Load more** shows older
-conversations.
+conversations. The search box narrows the conversations already loaded, by name or phone number.
+
+On a computer: **J** and **K** move through the list, **Enter** opens a conversation, **R** goes to the reply box,
+**/** to the search box, and **?** lists every shortcut.
 
 ## Reply to a customer
 

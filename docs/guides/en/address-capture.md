@@ -15,6 +15,8 @@ confirmed. Your team only steps in when the customer's answer is still unclear.
 
 This works by itself once confirmation is on. There is nothing to switch on.
 
+<a id="reading"></a>
+
 ## How Trik reads an address
 
 Trik reads the address the store sent (or your team typed) the way an Egyptian courier would:
@@ -52,8 +54,11 @@ The messages go out in the language of your confirmation template, with the orde
 
 1. On the board, choose **Fix address** on the row (or open the order from **Orders**). The order page says "The
    address needs fixing before this order can be confirmed. Edit it below."
-2. Choose **Edit address** and fill in **Governorate**, **Area**, **Street**, and if you have them **Building**,
-   **Floor**, **Apartment** and **Landmark**. **As written** keeps what the customer or the store wrote, for reference.
+2. Choose **Edit address**. The quickest way: paste what the customer wrote into **Paste the address** and choose
+   **Fill the fields**; Trik fills what it can read and shows its confidence. Then check **Governorate**,
+   **District or area** (pick it from the list, or choose **Another area (type it)**) and **Street**, and if you have
+   them **Building**, **Floor**, **Apartment** and **Landmark**. **As written** keeps what the customer or the store
+   wrote, for reference.
 3. Choose **Save address**. The order can be confirmed now.
 
 A delivery address needs at least the governorate, the area and the street.
@@ -66,8 +71,16 @@ If your store is connected, Trik can send the fixed address back to it (see [Con
 
 ## Ask a customer yourself
 
-Write to the customer in the **Inbox**. Inside the 24-hour window you can write freely; after it, send an approved
-template (see [Message templates](./message-templates.md)). Then save the address on the order page.
+On the order page (or after opening the order on the board), choose **Ask for address on WhatsApp**. Trik asks the
+customer in the chat, reads the answer and saves a clear address on the order, exactly as it does after a
+**Confirm** tap. The order page shows where the request stands, for example "Asked on WhatsApp. Waiting for the
+customer's reply."
+
+Inside the 24-hour window the question goes out as a normal message. After it, Trik needs an approved template:
+choose it in **Confirmation rules** under **Address template** (see [Confirmation rules](./confirmation-rules.md)).
+Without one you see "The 24-hour window is closed and no address template is chosen."
+
+The **Address confidence** card on the order shows the score from 0 to 100 and what Trik read.
 
 ## What each status means
 

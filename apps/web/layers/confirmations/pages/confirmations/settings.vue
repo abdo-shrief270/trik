@@ -5,7 +5,7 @@ import type { components } from '~/types/api'
 // and the automatic replies. Off until an approved template is chosen (the API enforces it too).
 type Settings = components['schemas']['ConfirmationSettings']
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 const session = useSessionStore()
 const { can, loaded } = usePermissions()
@@ -47,11 +47,14 @@ const { data: templates } = useAsyncData(
 
 const numberOptions = computed(() => (data.value?.numbers ?? []).map((n) => ({ value: n.id ?? '', label: n.display_phone_number ?? n.verified_name ?? n.external_id ?? '' })))
 const templateOptions = computed(() => [{ value: '', label: t('rules.chooseTemplate') }, ...templates.value.map((tpl) => ({ value: tpl.name ?? '', label: `${tpl.name} · ${tpl.language}` }))])
-const minuteOptions = [15, 30, 60, 120, 240, 720, 1440].map((m) => ({ value: String(m), label: m < 60 ? t('rules.minutes', { n: m }) : t('rules.hours', { n: m / 60 }) }))
+const minuteOptions = computed(() => [15, 30, 60, 120, 240, 720, 1440].map((m) => ({ value: String(m), label: m < 60 ? t(`rules.minutes.${pluralForm(m, locale.value)}`, { n: m }) : t(`rules.hours.${pluralForm(m / 60, locale.value)}`, { n: m / 60 }) })))
 
 // Selects bind strings; the API takes numbers and null.
 const tpl = computed({ get: () => form.template_name ?? '', set: (v: string) => (form.template_name = v || null) })
 const reminderTpl = computed({ get: () => form.reminder_template_name ?? '', set: (v: string) => (form.reminder_template_name = v || null) })
+const addressTpl = computed({ get: () => form.address_template_name ?? '', set: (v: string) => (form.address_template_name = v || null) })
+// On unless the API says otherwise (its default).
+const addressCapture = computed({ get: () => form.address_capture ?? true, set: (v: boolean) => (form.address_capture = v) })
 const number = computed({ get: () => numberId.value ?? '', set: (v: string) => (form.number_id = v || null) })
 const reminderAfter = computed({ get: () => String(form.reminder_after_minutes ?? 120), set: (v: string) => (form.reminder_after_minutes = Number(v)) })
 const escalateAfter = computed({ get: () => String(form.escalate_after_minutes ?? 120), set: (v: string) => (form.escalate_after_minutes = Number(v)) })
@@ -112,7 +115,9 @@ async function save() {
           <h2 class="text-lg font-bold">{{ t('rules.message') }}</h2>
           <UiSelect v-model="number" :label="t('rules.number')" :options="numberOptions" />
           <div>
-            <UiSelect v-model="tpl" :label="t('rules.template')" :options="templateOptions" :hint="templates.length ? t('rules.templateHint') : t('rules.noTemplates')" />
+            <UiSelect v-model="tpl" :label="t('rules.template')" :options="templateOptions" :hint="templates.length ? t('rules.templateHint') : t('rules.noTemplates')">
+              <template #help><UiHelp :title="t('help.templateStatus.title')" :text="t('help.templateStatus.body')" :href="helpUrl('template-status', locale)" /></template>
+            </UiSelect>
             <p v-if="errors.template_name" class="mt-1.5 text-[13px] text-danger">{{ errors.template_name }}</p>
           </div>
         </section>
@@ -126,6 +131,19 @@ async function save() {
           </div>
           <UiSelect v-model="reminderTpl" :label="t('rules.reminderTemplate')" :options="[{ value: '', label: t('rules.sameTemplate') }, ...templateOptions.slice(1)]" />
           <UiSelect v-model="escalateAfter" :label="t('rules.escalateAfter')" :options="minuteOptions" :hint="t('rules.escalateHint')" />
+        </section>
+
+        <!-- Address capture (#108): ask the customer in chat when the address needs fixing -->
+        <section class="space-y-5 rounded-2xl border border-line bg-white p-6">
+          <div>
+            <h2 class="flex items-center gap-1 text-lg font-bold">{{ t('rules.address.title') }}<UiHelp :title="t('rules.address.title')" :text="t('rules.address.help')" :href="helpUrl('address-capture', locale)" /></h2>
+            <p class="mt-1 text-[15px] text-muted">{{ t('rules.address.sub') }}</p>
+          </div>
+          <UiSwitch v-model="addressCapture" :label="t('rules.address.capture')" :description="t('rules.address.captureHint')" :disabled="readOnly" />
+          <div>
+            <UiSelect v-model="addressTpl" :label="t('rules.address.template')" :options="[{ value: '', label: t('rules.address.noTemplate') }, ...templateOptions.slice(1)]" :hint="t('rules.address.templateHint')" />
+            <p v-if="errors.address_template_name" class="mt-1.5 text-[13px] text-danger">{{ errors.address_template_name }}</p>
+          </div>
         </section>
 
         <!-- Replies -->

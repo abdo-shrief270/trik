@@ -19,6 +19,7 @@ export const HELP_GUIDES = [
   'orders',
   'team-and-roles',
   'results',
+  'campaigns',
   'privacy-requests',
   'get-support',
 ] as const
@@ -31,15 +32,23 @@ export const HELP_TOPICS = {
   'connect-whatsapp': { guide: 'connect-whatsapp' },
   'message-templates': { guide: 'message-templates' },
   'message-window': { guide: 'message-templates', anchor: '24-hour-window' },
+  'template-status': { guide: 'message-templates', anchor: 'statuses' },
   'connect-store': { guide: 'connect-store' },
   'confirmation-rules': { guide: 'confirmation-rules' },
   'confirmation-board': { guide: 'confirmation-board' },
+  'board-stages': { guide: 'confirmation-board', anchor: 'tabs' },
+  'board-row': { guide: 'confirmation-board', anchor: 'read-a-row' },
+  'board-shortcuts': { guide: 'confirmation-board', anchor: 'keyboard-shortcuts' },
   'address-capture': { guide: 'address-capture' },
+  'address-reading': { guide: 'address-capture', anchor: 'reading' },
   'refusal-risk': { guide: 'refusal-risk' },
   inbox: { guide: 'inbox' },
   orders: { guide: 'orders' },
   'team-and-roles': { guide: 'team-and-roles' },
   results: { guide: 'results' },
+  'results-measured': { guide: 'results', anchor: 'measured' },
+  campaigns: { guide: 'campaigns' },
+  'campaign-consent': { guide: 'campaigns', anchor: 'consent' },
   'privacy-requests': { guide: 'privacy-requests' },
   'get-support': { guide: 'get-support' },
 } as const satisfies Record<string, { guide: HelpGuide | null; anchor?: string }>
@@ -69,6 +78,8 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmation-board'
   if (under('/orders')) return 'orders'
+  if (under('/campaigns/consent')) return 'campaign-consent'
+  if (under('/campaigns')) return 'campaigns'
   if (under('/results') || under('/reports')) return 'results'
   if (under('/support')) return 'get-support'
   if (path === '/') return 'getting-started'

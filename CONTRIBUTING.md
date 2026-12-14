@@ -2,6 +2,8 @@
 
 ## Flow
 
+First time? Set up your machine and load demo data with [`docs/getting-started/developers.md`](docs/getting-started/developers.md).
+
 1. Pick or open an issue. Every change starts from one.
 2. Branch from `main`: `feat/<area>-<short-name>`, for example `feat/orders-confirmation-ladder`.
 3. If the change touches an API or event, update `packages/contracts` first.

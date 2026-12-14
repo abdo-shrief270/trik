@@ -77,6 +77,8 @@ first.
 The confirmation message is a template, so it can go out at any time. The automatic replies after a button tap are
 plain messages: they are allowed because the tap itself opens the window.
 
+<a id="statuses"></a>
+
 ## What each status means
 
 | Status | What it means |

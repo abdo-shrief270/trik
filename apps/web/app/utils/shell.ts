@@ -5,7 +5,10 @@
  */
 import type { IconName } from '../../layers/ui/utils/icons'
 
-export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'results' | 'settings' | 'support'
+export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'campaigns' | 'results' | 'settings' | 'support'
+
+/** Features the API rolls out per workspace (it answers 404 where one is off). */
+export type ShellFeature = 'campaigns'
 
 export interface ShellNavItem {
   id: ShellSection
@@ -13,6 +16,8 @@ export interface ShellNavItem {
   icon: IconName
   /** The permission the member needs to see it (none: everyone). */
   permission?: string
+  /** A feature that is rolled out per workspace: shown only where it is on (see `useFeature`). */
+  feature?: ShellFeature
   /** On the phone tab bar; the rest sit in the "More" sheet. */
   tab?: boolean
 }
@@ -23,12 +28,19 @@ export const SHELL_NAV: readonly ShellNavItem[] = [
   { id: 'inbox', to: '/inbox', icon: 'inbox', tab: true },
   { id: 'confirmations', to: '/confirmations', icon: 'checkCircle', tab: true },
   { id: 'orders', to: '/orders', icon: 'orders', tab: true },
+  { id: 'campaigns', to: '/campaigns', icon: 'megaphone', permission: 'campaigns.campaigns.view', feature: 'campaigns' },
   { id: 'results', to: '/results', icon: 'results', permission: 'analytics.reports.view' },
 ]
 
-/** What this member sees: `rail` (desktop), `tabs` (phone tab bar, before "More") and `more` (in the sheet). */
-export function shellNav(can: (permission: string) => boolean): { rail: ShellNavItem[]; tabs: ShellNavItem[]; more: ShellNavItem[] } {
-  const rail = SHELL_NAV.filter((i) => !i.permission || can(i.permission))
+/**
+ * What this member sees: `rail` (desktop), `tabs` (phone tab bar, before "More") and `more` (in the sheet).
+ * A destination behind a feature needs both the permission and the feature to be on in this workspace.
+ */
+export function shellNav(
+  can: (permission: string) => boolean,
+  enabled: (feature: ShellFeature) => boolean = () => false,
+): { rail: ShellNavItem[]; tabs: ShellNavItem[]; more: ShellNavItem[] } {
+  const rail = SHELL_NAV.filter((i) => (!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature)))
   return { rail, tabs: rail.filter((i) => i.tab), more: rail.filter((i) => !i.tab) }
 }
 
@@ -43,6 +55,7 @@ export function shellSection(path: string): ShellSection | null {
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmations'
   if (under('/orders')) return 'orders'
+  if (under('/campaigns')) return 'campaigns'
   if (under('/results') || under('/reports')) return 'results'
   if (under('/support')) return 'support'
   return null
@@ -68,6 +81,17 @@ export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] 
     .map((b, i) => ({ b, i }))
     .sort((x, y) => BANNER_ORDER.indexOf(x.b.kind) - BANNER_ORDER.indexOf(y.b.kind) || x.i - y.i)
     .map((x) => x.b)
+}
+
+/**
+ * Is a feature on for the workspace, from a probe of one of its endpoints? The API answers 404 where a feature is
+ * not rolled out (the `feature:<name>` middleware). Anything else that is not a success (no network, a 5xx) keeps
+ * the last answer, or "off" when there is none: a destination must not appear and then fail.
+ */
+export function featureFromProbe(status: number, previous: boolean | null = null): boolean {
+  if (status >= 200 && status < 300) return true
+  if (status === 404 || status === 403) return false
+  return previous ?? false
 }
 
 /**

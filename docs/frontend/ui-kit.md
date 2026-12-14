@@ -158,7 +158,7 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 
 | Component | Purpose | Example |
 |---|---|---|
-| `UiTable` | The data table: `#cell-<id>` slots, numeric columns, row link, selection, `stack` cards on phones, skeleton / empty / error states, count + "Load more" | see below |
+| `UiTable` | The data table: `#cell-<id>` slots, numeric columns, row link, selection, `stack` cards on phones (or by its own width with `stack-below`), skeleton / empty / error states, count + "Load more" | see below |
 | `UiPagination` | "Showing 50 of 1,284" + Load more for cursor lists | `<UiPagination :loaded="rows.length" :has-more="!!cursor" :loading="more" @load-more="next" />` |
 | `UiStat` | Stat tile: label, value, delta with tone and arrow, hint, `#help`, `loading`, `to` | `<UiStat :label="…" :value="formatPercent(r, locale)" delta="+4.2" delta-tone="success" delta-direction="up" />` |
 | `UiBadge` | Status chip or count (`tone`: neutral, indigo, info, success, warning, danger, ink) | `<UiBadge tone="warning">…</UiBadge>` `<UiBadge :count="3" />` |
@@ -181,6 +181,14 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 
 `columns` is `TableColumn[]`: `{ id, label, numeric?, align?, hideLabel?, primary?, stackHidden?, class? }`. Mark one
 column `primary` (the card title in stack mode and the row's link). `rowKey` defaults to `id`.
+
+Stacking: `stack` turns rows into cards when the window is below `md`. Where a rail or a filter column, not the
+window, decides how much room the table has, add `:stack-below="900"` (px): the table then stacks by **its own**
+width, so a 768–1100 px window gets cards instead of a table that scrolls sideways inside its card. Pick the number
+the columns need. Inside cell slots and column classes, style the two layouts with the `stacked:` and `unstacked:`
+variants (`stacked:justify-end`, `unstacked:block`; defined in `main.css`), not `max-md:` / `md:`: they follow
+whichever rule the table uses. A selected card is tinted with an indigo border; every card keeps its border. Rows
+carry `data-row-key` so a page can move focus between them (keyboard shortcuts).
 
 ### Forms
 
@@ -266,15 +274,24 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 | Inbox | `layers/inbox/pages/inbox/index.vue` | List, chat and customer panel side by side only when each has room (`md`, `2xl`); on narrower screens one view at a time, kept in the URL (`?c=`, `?p=customer`) with back buttons. With the 24 h window closed a phone opens the template picker in a sheet |
 
 Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,
-`shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. Pages render
+`shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. A destination
+behind a feature flag sets `feature` (Campaigns): it shows only with the permission and where the feature is on
+(`useFeatures()` probes the feature's cheapest read once per workspace, because the API answers 404 where a feature
+is off and the seller API has no list of flags). Pages render
 inside `<main>` and are never wider than it (wide content scrolls inside the page); the layout moves focus to
 `<main>` when the path changes.
 
 ### Work screens: rules of thumb
 
-- A list is a `UiTable` with `stack` (cards below `md`) and `sticky` (the header stays while the list scrolls inside
-  the table: give the table `class="md:flex md:min-h-0 md:flex-col"` inside a column of fixed height). Its footer
-  shows how many rows are loaded and "Load more".
+- A list is a `UiTable` with `stack` + `stack-below` (cards when the columns do not fit) and `sticky` (the header
+  stays while the list scrolls inside the table: put it in a flex column of fixed height and it fills what is
+  left; stacked cards scroll with the page). Its footer shows how many rows are loaded and "Load more".
+- Keyboard shortcuts on a work screen: `useShortcuts({ j, k, c, … })` (`app/composables`). They never fire while
+  someone types, inside a dialog, sheet, menu or help popover, or with Ctrl / Cmd / Alt; keys are matched by
+  position, so they work with an Arabic layout. Move real focus (so Enter and screen readers follow), and list
+  every binding in `SHORTCUT_GROUPS` (`app/utils/shortcuts.ts`): the `?` sheet and Help › Keyboard shortcuts show it.
+- A term a new seller may not know gets a `UiHelp` right after it, with the matching guide through `helpUrl()`.
+- Counted words ("2 hours", "ساعتين", "7 أيام") use one message per form and `pluralForm(n, locale)`.
 - Before adding a side column, add up the fixed widths (rail 240, filters 256, a list 340): what is left for the
   content must fit it at 1280 and 1366 px. `useBreakpoint('md' | 'lg' | 'xl' | '2xl')` (`app/composables`) is for the
   few cases where a breakpoint changes *which element* renders (a column or a sheet, which heading is the `h1`);
