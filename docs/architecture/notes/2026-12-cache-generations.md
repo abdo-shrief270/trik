@@ -34,12 +34,12 @@ One helper, `App\Support\Cache\Generational`, used by all four:
 - Redis down on read: `report()`, then load directly and cache nothing. So a suspended workspace stays suspended,
   a lowered limit stays lowered and a feature that was turned off stays off while the cache is out. Maintenance still
   fails open, but only when the catalog cannot be read either.
-- Keys stay on the **default** cache store: one counter per workspace must not fill the non-evicting durable store (#513).
-  Production's Redis runs `noeviction` (`infra/production/compose.yml`), so a full Redis refuses the bump and an HQ
-  change (suspend, reactivate, flags, maintenance, limits) fails with a 5xx and changes nothing: no silent staleness.
-  Reads fall back to the database. When #513 splits the stores, keep these counters on the one that fails loudly, not on
-  one that evicts. If a key is evicted anyway between `add` and `increment`, the bump re-sets it to a fresh random
-  generation with its TTL.
+- Keys (counters and entries) stay on the **default** cache store, not the durable one (#513): one counter and one entry
+  per workspace per kind would fill the non-evicting queue instance, and a full queue instance stops the queues. The
+  production cache Redis evicts (`allkeys-lru`), which is safe here: an evicted or flushed counter restarts at a random
+  generation, so entries left under an earlier one are never read, and if it is evicted between `add` and `increment`
+  the bump re-sets it to a fresh random generation with its TTL. With the cache Redis down the bump throws (an HQ
+  change fails with a 5xx and changes nothing) and reads fall back to the database: no silent staleness.
 - The after-commit and after-rollback bumps attach to the last pending transaction **on the catalog connection**
   (not the manager's last one on any connection), and run at once when no catalog transaction is open.
 - The old `forget()` methods remain as aliases of `invalidate()`.

@@ -37,23 +37,20 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  redis-cache:
-    image: redis:8-alpine
-    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
-    ports: ["127.0.0.1:${REDIS_CACHE_PORT:-6379}:6379"]
-    healthcheck: { <<: *hc, test: ["CMD", "redis-cli", "ping"] }
-
+  # Two Redis roles, as in production (infra/production/compose.yml, #361), without passwords. The app's REDIS_* is the
+  # queue instance (queues, sessions, locks, rate limits, idempotency: persisted, never evicts); REDIS_CACHE_* the
+  # cache instance (the plain cache store only: evicts, not persisted). Production's exact pair: make redis-drill.
   redis-queue:
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
-    ports: ["127.0.0.1:${REDIS_QUEUE_PORT:-6380}:6379"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:${REDIS_QUEUE_PORT:-6379}:6379"]
     volumes: [redis_queue_data:/data]
     healthcheck: { <<: *hc, test: ["CMD", "redis-cli", "ping"] }
 
-  redis-lock:
+  redis-cache:
     image: redis:8-alpine
-    command: ["redis-server", "--maxmemory-policy", "noeviction"]
-    ports: ["127.0.0.1:${REDIS_LOCK_PORT:-6381}:6379"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["127.0.0.1:${REDIS_CACHE_PORT:-6380}:6379"]
     healthcheck: { <<: *hc, test: ["CMD", "redis-cli", "ping"] }
 
   redpanda:

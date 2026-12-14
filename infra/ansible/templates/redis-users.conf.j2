@@ -1,0 +1,15 @@
+# Managed by Ansible (infra/ansible/templates/redis-users.conf.j2): the users of redis-{{ redis_role }}.
+# Only SHA-256 hashes of the passwords are here. The app's password is in app.env, the admin password only in the vault.
+# infra/docker/redis/pair.sh renders this file with sed for the drill and CI: use only these four variables.
+#
+# default  the app. Laravel authenticates with the password alone (no username), which means this user. Every command
+#          except the admin ones (CONFIG, DEBUG, ACL, SHUTDOWN, REPLICAOF, MODULE, MONITOR, SAVE/BGSAVE, CLIENT LIST…)
+#          and the other dangerous ones the app never sends: FLUSHALL, KEYS (blocks the instance), SWAPDB, MIGRATE (copies
+#          keys to any host), RESTORE (unchecked payloads), SORT. INFO stays allowed (Trik HQ → Health reads it). FLUSHDB
+#          only on the cache instance (Cache::flush, cache:clear); on the queue instance it would drop every queued job
+#          and session, so it is refused there.
+# health   the container healthcheck: PING, nothing else, so it needs no password.
+# admin    operators only: docker compose exec redis-{{ redis_role }} redis-cli --user admin --askpass
+user default on #{{ app_password_sha256 }} ~* &* +@all -@admin -@dangerous +info {{ app_flushdb_rule }}
+user health on nopass -@all +ping
+user admin on #{{ admin_password_sha256 }} ~* &* +@all

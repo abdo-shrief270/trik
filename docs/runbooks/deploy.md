@@ -128,6 +128,140 @@ probes Trik every minute and shows what `/v1/status` says. Publish incidents and
 **Trik HQ → Status page**: they show there within a minute, in Arabic and English. Setting it up is in
 `services/status-worker/README.md`.
 
+## Redis roles: the queue instance and the cache instance (#361)
+
+Two Redis containers (`infra/production/compose.yml`), each with its own password:
+
+| | `redis-queue` (app: `REDIS_*`) | `redis-cache` (app: `REDIS_CACHE_*`) |
+|---|---|---|
+| Holds | queues, sessions, locks, rate limits, idempotency responses | the plain cache store only |
+| Persisted | AOF, fsync every second (a crash loses ≤ 1 s; a clean stop nothing), on the old `redis_data` volume | no (a restart starts empty) |
+| When full | `noeviction`: writes fail (dispatching a job fails), nothing is dropped | `allkeys-lru`: evicts, keeps working |
+| Memory | `maxmemory` 768 MB, container limit 1 GB | 384 MB, limit 512 MB |
+
+Users (`templates/redis-users.conf.j2`, rendered by Ansible into `redis/<role>-users.conf`, hashes only; no password on a
+command line or in `docker inspect`): `default` is the app (no admin commands: CONFIG, DEBUG, ACL, SHUTDOWN, BGSAVE,
+CLIENT LIST…, none of the other dangerous ones the app never sends: FLUSHALL, KEYS, SWAPDB, MIGRATE, RESTORE, SORT; FLUSHDB
+only on the cache instance), `health` may only PING (the healthcheck), `admin`
+is yours:
+
+```bash
+docker compose exec redis-queue redis-cli --user admin --askpass INFO memory    # asks for redis_admin_password
+docker compose exec redis-cache redis-cli --user admin --askpass INFO stats
+```
+
+- **A password changes** (vault, then Ansible `--tags app`) only when the instance restarts:
+  `docker compose stop -t 120 worker lab-worker scheduler && docker compose restart redis-queue && docker compose up -d`.
+  The cache instance can restart any time (it comes back empty). `php artisan cache:clear` works once the cache is
+  split; before that (cache on the queue instance) it is refused, because FLUSHDB there could empty the queues.
+- **Locally:** `make up` runs both roles without passwords (queue 6379, cache 6380); `make redis-drill` runs production's
+  pair with its users and checks it (CI runs it too, and the API suite and probes run against that pair).
+
+### Memory budget (check before the cutover)
+
+The pair's limits add up to 1.5 GB, less than the single Redis's 2 GB, but the server is shared with another product.
+Before the cutover, on the server: `free -h` and `docker stats --no-stream` (every container, the other product's
+included), and the single Redis's real use:
+`docker exec trik-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --no-auth-warning INFO memory' | grep -E '^used_memory(_peak)?_human'`.
+If the peak is above ~600 MB, raise `redis_queue_maxmemory` / `redis_queue_memory` (vars, defaults in `templates/env.j2`)
+first. Keep each container's limit ~25% above its `maxmemory`: the AOF rewrite forks, and the copied pages count.
+
+### The cutover (🔒 Abdo; ~10 minutes at a quiet hour, no logouts)
+
+> **Do steps 2 to 6 in one sitting, and run no `docker compose up` or `docker compose run` in between** (not for a
+> migration, not for a one-off `artisan`, not "just to look"). The new `compose.yml` starts `redis-queue` as a
+> dependency of every app service, on the same `redis_data` volume the old `trik-redis-1` is still using: two Redis
+> servers on one volume corrupt the AOF. `deploy.sh` refuses while the old container exists, and Ansible refuses to
+> install the new `compose.yml` while it runs (unless `-e redis_cutover=true`, step 2). Deploys and Deploy-workflow
+> rollbacks go through `deploy.sh`, so they refuse too; a hand-typed `docker compose` (or a cron calling it) does not check.
+> Until step 6 is done, use `docker exec`/`docker compose exec`/`logs` only.
+
+Sessions stay on the queue instance, which keeps the old volume and the old password, so nobody is signed out. Only
+the cache moves, and it moves in a separate, reversible step.
+
+0. **Release N is live**: the app that reads `REDIS_CACHE_*` and falls back to `REDIS_*` (the backend half of #361).
+   Check the memory budget above. Announce planned maintenance in Trik HQ.
+1. **Vault and vars:** add `redis_cache_password` and `redis_admin_password` (each `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40`;
+   all three Redis passwords different, 20+ characters); keep `redis_password`; `redis_cache_split: false` in `vars.yml`.
+2. **Ansible** (`--tags app -e redis_cutover=true`): without the flag the run stops at "Refuse the new compose.yml while the
+   old single Redis runs" (that is the guard; the flag says you are doing the cutover now). Writes the new `compose.yml`, `deploy.sh`, `.env`, `app.env` (`REDIS_HOST=redis-queue`,
+   the cache still on the queue instance, database 1, as today) and `redis/*-users.conf`. Nothing restarts. From now
+   until step 6, `deploy.sh` refuses to ship (it stops while the old `redis` container exists), and the box above applies.
+3. **Stop the consumers** (on the server, in `/srv/trik/infra/production`):
+   `docker compose stop -t 120 worker lab-worker scheduler` (each worker finishes the job in hand).
+4. **Count, save, stop the single Redis** (the old container is `trik-redis-1`; the new compose file no longer knows it):
+   ```bash
+   r() { docker exec trik-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --no-auth-warning "$@"' r "$@"; }
+   r INFO keyspace; r LLEN trik-database-queues:default; r ZCARD trik-database-queues:default:delayed
+   r BGSAVE; sleep 5; r INFO persistence | grep -E 'rdb_bgsave_in_progress|rdb_last_bgsave_status|aof_last_write_status'
+   docker stop -t 60 trik-redis-1      # a clean stop fsyncs the AOF
+   ```
+5. **Start the pair:** `docker compose up -d --wait redis-queue redis-cache`. redis-queue loads the same volume; it also
+   answers to `redis`, so the running API reconnects by itself (it saw errors for the seconds Redis was down). Check:
+   `docker compose exec redis-queue redis-cli --user admin --askpass INFO keyspace` and `LLEN trik-database-queues:default`:
+   the same counts as step 4, or more (the API keeps queuing webhooks). `INFO persistence`: `aof_enabled:1`.
+6. **Recreate the app:** `docker compose up -d --remove-orphans` (api, workers, scheduler with the new `app.env`; removes the
+   old container, the volume stays). Then `/readyz`, Trik HQ → Health (both instances), the queue draining. Deploys work again.
+7. **Split the cache** (now, or after a day of watching): `redis_cache_split: true` in `vars.yml`, Ansible `--tags app`,
+   `docker compose up -d`. The cache starts cold (a few slower requests). A day later, database 1 of the queue instance
+   (the old cache) can go: check it holds only cache keys
+   (`redis-cli --user admin --askpass -n 1 --scan | grep -v -- '-cache-' | wc -l` prints 0), then `-n 1 FLUSHDB` as admin.
+
+**Rolling back.** After step 7: `redis_cache_split: false`, flush database 1 of the queue instance first if it still holds
+the old cache (stale values otherwise), Ansible `--tags app`, `docker compose up -d`. After step 6, back to the single
+Redis: stop the consumers, `docker compose stop -t 60 redis-queue`, run Ansible from the commit before #361 (`--tags app`),
+`docker compose up -d --remove-orphans`: the old `redis` starts on the same volume (same Redis version and format).
+Rolling back the app (Actions → Deploy) to a release from before #361 while the cache is split is safe: that release
+reads `REDIS_CACHE_DB` (1) on `REDIS_HOST`, so its cache lands in database 1 of the queue instance, as before #361, never
+in database 0 with the queues, sessions and locks. Flush that database first if the old cache is still there.
+
+### Release notes for the release that ships #361 (release N)
+
+- **What changes at release N:** the rate limiters, the sign-in (2FA) challenges, the Shopify/EasyOrders install states,
+  the idempotency responses and the HQ idle/step-up marks move from database 1 to database 2 (the "durable" state, so a
+  cache flush or eviction never touches it). The cache itself stays in database 1 (`REDIS_CACHE_DB=1`, before and after the
+  split).
+- **What users see (accepted):** rate-limit counters restart at zero (a limit is at worst not applied for one window);
+  sign-in challenges, install flows and idempotent retries in flight at the moment of the release start over; **HQ staff
+  are signed out once** (idle and step-up marks are gone: sign in again). Nothing is lost beyond that. Sellers' sessions
+  (database 0) are untouched.
+- **Optional mitigation**, right after release N is live and before the cutover (the single Redis still serves both
+  databases). It copies the short-lived keys (TTL up to 1 hour: counters, challenges, install states, HQ marks) from
+  database 1 to database 2, with their TTL, never overwriting what the new release already wrote. SCAN only, never KEYS.
+  It also copies some short-lived plain cache entries, which expire there within the hour. Run it before the cutover
+  (the old container is gone after step 6).
+
+  ```bash
+  r() { docker exec -i trik-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --no-auth-warning "$@"' r "$@"; }
+  d=$(mktemp -d) && cd "$d"
+  # raw key = Redis prefix (REDIS_PREFIX, default trik-database-) + cache prefix (CACHE_PREFIX, default trik-cache-) + key
+  r -n 1 --scan --pattern 'trik-database-trik-cache-*' > keys   # SCAN, cache keys only
+  wc -l < keys                                            # 0 means the pattern matched nothing: check the prefixes
+  sed 's/^/TTL /' keys | r -n 1 > ttls                    # one TTL per key, same order
+  paste -d' ' keys ttls | awk '$2 > 0 && $2 <= 3600 { print "COPY", $1, $1, "DB 2" }' | r -n 1 | sort | uniq -c   # 1 = copied, 0 = already there
+  cd - >/dev/null && rm -r "$d"
+  ```
+
+### Alerts (Trik HQ → Health shows each instance)
+
+Health lists both instances (queue first): memory used/peak/max, policy, AOF, last AOF write, evicted keys, and for the
+queue instance the pending jobs and the oldest one. The queue instance turns `degraded` without AOF, after a failed AOF
+write, with another policy than noeviction, with evicted keys or at 90% of maxmemory, and `down` when unreadable. The
+cache instance is `down` when unreadable too (every workspace request still reads the suspension state from it, until
+#514 adds a database fallback), and `degraded` at 95% (evicting is its job). The 80% below is an earlier warning than
+Health's 90%.
+
+| Signal (`INFO`) | Alert when | What to do |
+|---|---|---|
+| queue `used_memory` / `maxmemory` | > 80% | A backlog (workers down or slow, failed jobs piling up) or real growth: find it in Health's queues; raise `redis_queue_maxmemory` and the container limit. At 100% every job dispatch fails. |
+| queue `aof_last_write_status`, `aof_last_bgrewrite_status` | not `ok` | The disk is full or failing: Redis refuses writes until the AOF can be written. `df -h`, then `docker compose logs redis-queue`. |
+| queue `evicted_keys` | > 0 | Never expected (noeviction): the instance runs with the wrong settings. |
+| cache `evicted_keys` rising with a falling hit rate | sustained | Not urgent: raise `redis_cache_maxmemory` if the budget allows. |
+| a Redis container restarting | `docker inspect -f '{{.State.OOMKilled}}'` true | The container limit is too close to `maxmemory`: widen the gap. |
+
+No alert channel watches these yet (only the backups have one): look at Trik HQ → Health during the first week after
+the cutover.
+
 ## Backups
 
 PostgreSQL is archived continuously and backed up every night, encrypted, on the server and (once its bucket is

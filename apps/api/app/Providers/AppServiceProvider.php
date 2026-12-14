@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Support\Authorization\PermissionGate;
 use App\Support\Authorization\PermissionRegistry;
+use App\Support\Cache\Durable;
 use App\Support\Database\ReadConnectionEstablished;
 use App\Support\Database\TrikPostgresConnection;
 use App\Support\Events\EventPublisher;
@@ -20,11 +21,16 @@ use App\Support\Sharding\Shards;
 use App\Support\Tenancy\QueueTenancy;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Console\RestartCommand;
+use Illuminate\Queue\Console\WorkCommand;
+use Illuminate\Queue\Worker;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -60,6 +66,7 @@ final class AppServiceProvider extends ServiceProvider
         Model::automaticallyEagerLoadRelationships();
 
         $this->bootDatabaseRole();
+        $this->bootQueueSignals();
 
         // app(), not $this->app: under Octane each request runs in its own container copy, and the
         // per-request (scoped) gate must come from it, or memoised grants would leak across requests.
@@ -70,6 +77,31 @@ final class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(20)->by((string) $request->ip()));
         RateLimiter::for('health', fn (Request $request) => Limit::perMinute(60)->by((string) $request->ip()));
+    }
+
+    /**
+     * Queue workers never depend on the evictable cache instance (#361): unreachable, it would crash every worker on
+     * its next loop; evicted, a lost `illuminate:queue:restart` would restart them all.
+     *  - The restart signal (`queue:restart`) and the worker's per-job crash and exception counters use the durable
+     *    store. Laravel builds `WorkCommand` and `RestartCommand` with `cache.store` (the default store); `extend()`
+     *    rebuilds them with the durable one, and an extender outlives the deferred provider registering them later.
+     *  - Pause polling is off. `QueueManager` keeps pause flags on the default store with no way to point it
+     *    elsewhere, and the worker would read them on every loop. Trik never pauses queues: stop the worker
+     *    containers instead (`docker compose stop worker lab-worker`). `queue:pause` fails without writing a flag
+     *    (Laravel refuses while `$pausable` is off), and `php artisan queue:pause|resume` say why.
+     */
+    private function bootQueueSignals(): void
+    {
+        $this->app->extend(WorkCommand::class, fn (WorkCommand $command, Application $app): WorkCommand => new WorkCommand($app->make('queue.worker'), Durable::store()));
+        $this->app->extend(RestartCommand::class, fn (RestartCommand $command): RestartCommand => new RestartCommand(Durable::store()));
+
+        Worker::$pausable = false;
+
+        Event::listen(function (CommandStarting $event): void {
+            if (in_array($event->command, ['queue:pause', 'queue:resume'], true)) {
+                $event->output->writeln('<error>Queue pausing is off in Trik: workers never read the pause flags. Stop the worker containers instead (docker compose stop worker lab-worker).</error>');
+            }
+        });
     }
 
     /**

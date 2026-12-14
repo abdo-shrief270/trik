@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application\Lab;
 
+use App\Support\Cache\Durable;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -11,7 +12,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Modules\Platform\Infrastructure\Models\LabEnvironment;
 use Modules\Platform\Infrastructure\Models\LabLoad;
 use Modules\WhatsApp\Application\LabNumbers;
@@ -152,7 +152,7 @@ final class DriveLabLoad implements ShouldBeUniqueUntilProcessing, ShouldQueue
      */
     private function stopReason(string $loadId, array $series, array $point): ?string
     {
-        if (Cache::pull(self::stopKey($loadId)) !== null) {
+        if (Durable::store()->pull(self::stopKey($loadId)) !== null) {
             return 'Stopped by staff.';
         }
         $recent = array_slice(array_filter($series, fn (array $p): bool => ($p['phase'] ?? '') === 'send'), -10);
