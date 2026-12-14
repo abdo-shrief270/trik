@@ -238,6 +238,11 @@ it('blocks a contact: messages still arrive, nothing automatic goes out, the inb
 
     inboxAs($this->h)->deleteJson("/v1/contacts/{$this->contact}/block")->assertOk()->assertJsonPath('data.blocked', null);
     expect(inboxAs($this->h)->getJson('/v1/inbox/conversations')->json('data.0.id'))->toBe($this->inbox['conversation']);
+    // unblocking restores automatic messages; the reason (free text) never went into the append-only log
+    $auto = inWs($this->ws, fn () => app(SendMessage::class)->handle($this->inbox['number'], PhoneNumber::fromString('201012345678'), new TextMessage('Your order is on its way')));
+    expect($auto->status->value)->toBe('queued')
+        ->and(inWs($this->ws, fn () => DB::table('contacts_events')->where('contact_id', $this->contact)->pluck('data')->implode(' ')))->not->toContain('spam');
+    Queue::assertPushed(SendOutgoingMessage::class, 2);
     expect(array_column(inboxAs($this->h)->getJson("/v1/contacts/{$this->contact}/timeline")->json('data'), 'type'))
         ->toContain('contact_blocked', 'contact_unblocked');
 });

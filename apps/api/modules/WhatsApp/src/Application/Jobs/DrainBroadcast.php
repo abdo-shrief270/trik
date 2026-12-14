@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Jobs;
 
+use App\Support\Contacts\BlockedNumbers;
 use App\Support\Encryption\UnreadableSecret;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -120,6 +121,8 @@ final class DrainBroadcast implements ShouldQueue
 
         $this->failInDoubt($counters);
         $claimed = $this->claim();
+        // a customer blocked (#72) after the campaign was queued gets nothing: one query per batch
+        $blocked = array_flip(app(BlockedNumbers::class)->blockedAmong(array_values(array_map(fn (object $s): string => (string) $s->contact_phone, $claimed))));
         $started = hrtime(true);
         $budget = max(0, (int) config('whatsapp.broadcast_run_seconds', self::RUN_SECONDS));
 
@@ -130,6 +133,11 @@ final class DrainBroadcast implements ShouldQueue
                 self::dispatch($this->numberId, $this->broadcastId, $this->template);
 
                 return;
+            }
+            if (isset($blocked[$send->contact_phone])) {
+                $this->finish($send, 'failed', [json_encode(['message' => 'The customer is blocked: nothing automatic is sent to them.', 'retryable' => false, 'http_status' => null, 'code' => 'contact-blocked'])], 'failed_at = now(), error = ?::jsonb', $counters);
+
+                continue;
             }
             if (! $this->sendOne($adapter, $number->id, $send, $counters)) {
                 $this->unlease(array_slice($claimed, $i + 1));

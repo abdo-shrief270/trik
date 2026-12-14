@@ -79,6 +79,12 @@ it('imports contacts once per phone, fills blanks, and overwrites only when aske
     expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'contacts.import_applied')->count()))->toBe(3);
 });
 
+it('lets a marketer add contacts and fill blanks, but not overwrite what the team typed', function (): void {
+    $marketer = teammate($this->ws, WorkspaceRole::Marketer);
+    importCsv($marketer['headers'], ARABIC_CSV, ['overwrite' => '1'])->assertForbidden()->assertJsonPath('code', 'missing-permission');
+    importCsv($marketer['headers'], ARABIC_CSV)->assertOk()->assertJsonPath('data.created', 2);
+});
+
 it('queues a big import and reports it when done', function (): void {
     config(['contacts.imports.sync_rows' => 2]);
     $csv = "phone,name\n".implode("\n", array_map(fn (int $i): string => '0101000'.str_pad((string) $i, 4, '0', STR_PAD_LEFT).",C{$i}", range(1, 30)));

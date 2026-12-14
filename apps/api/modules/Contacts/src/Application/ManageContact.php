@@ -59,7 +59,9 @@ final class ManageContact
                 return $contact;
             }
             $contact->forceFill(['blocked_at' => $contact->blocked_at ?? now(), 'blocked_by' => $actorId, 'blocked_reason' => $reason])->save();
-            $this->activity->record($contact->id, 'blocked', $actorId, ['reason' => $reason]);
+            // the reason (free text about the person) stays on the contact, where privacy redaction clears it: never in
+            // the append-only contacts_events, which nobody can update
+            $this->activity->record($contact->id, 'blocked', $actorId);
             $this->activity->audit('contacts.contact_blocked', $actorId, ['contact_id' => $contact->id]);
 
             return $contact;
@@ -90,7 +92,7 @@ final class ManageContact
                 return $contact;
             }
             $contact->forceFill(['flagged_at' => $contact->flagged_at ?? now(), 'flagged_by' => $actorId, 'flag_reason' => $reason])->save();
-            $this->activity->record($contact->id, 'flagged', $actorId, ['reason' => $reason]);
+            $this->activity->record($contact->id, 'flagged', $actorId); // the reason stays on the contact (see block)
             $this->activity->audit('contacts.contact_flagged', $actorId, ['contact_id' => $contact->id]);
 
             return $contact;

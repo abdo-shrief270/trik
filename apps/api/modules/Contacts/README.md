@@ -49,8 +49,9 @@ history) and `high_risk_order` (an open order at or above the seller's risk thre
 supervisors, agents). The customer's messages are still received and logged. Nothing automatic goes to them:
 `WhatsApp\SendMessage` logs an automatic message (no `sent_by`) to a blocked number as failed (`contact-blocked`) and
 never queues it, through `App\Support\Contacts\BlockedNumbers`; the confirmation engine doesn't start a run
-(`confirmation_skipped` on the order's timeline); campaign audiences and their counts leave them out. A team member's
-own reply still goes out. The inbox list leaves their conversation out unless `?blocked=1` or `?contact_id=`;
+(`confirmation_skipped` on the order's timeline); campaign audiences and their counts leave them out, and a campaign already queued skips them at send time
+(`DrainBroadcast`, failed `contact-blocked`). A team member's own action still goes out (an inbox reply, an address
+ask or order change they send, `POST /whatsapp/numbers/{id}/messages`): blocking stops automation, not people. The inbox list leaves their conversation out unless `?blocked=1` or `?contact_id=`;
 `GET /contacts?blocked=1` is the list. WhatsApp itself is not told: provider-level blocking (Cloud API
 `block_users`, also behind 360dialog) is not in the provider contract yet. The unread badges still count a blocked
 customer's open conversation.
@@ -64,7 +65,7 @@ query each) and the pages are merged: six queries per page whatever the history 
 **Import (#55).** `POST /contacts/imports` (`contacts.contacts.import`: owners, admins, marketers; multipart, 5 MB,
 50,000 rows, Idempotency-Key). Headers in English or Arabic (phone/موبايل/رقم, name/الاسم, email/البريد, language/اللغة,
 attributes by key or label); without a header, phone then name. Phones normalised (`PhoneNumber`), one contact per
-phone (the first row wins), empty cells never clear a value, existing values kept unless `overwrite`. `dry_run` answers
+phone (the first row wins), empty cells never clear a value, existing values kept unless `overwrite` (which also needs `contacts.contacts.update`: a marketer may add contacts and fill blanks, not rewrite what the team typed). UTF-8, UTF-16 (with its mark) or Windows-1256 (Excel's Arabic CSV). `dry_run` answers
 the report (row errors by line, mapped and ignored columns, a 20-row preview) and saves nothing. Up to 2,000 contacts
 are saved in the request, bigger files on the queue (`ApplyContactImport`, file deleted after); one statement per
 1,000 contacts creates or updates them and writes their `imported` timeline entries. `marketing_consent` also grants
@@ -84,7 +85,7 @@ Cells that would run as a formula (= + - @, tab, CR, also after leading blanks) 
 Permissions: `contacts.contacts.update` and `contacts.contacts.block` (owners, admins, supervisors, agents),
 `contacts.contacts.import` (owners, admins, marketers), `contacts.contacts.export` and `contacts.attributes.manage`
 (owners and admins). Privacy requests export the new fields and redaction clears name, email, attributes and the
-team's reasons.
+team's reasons (kept only on the contact, never in the append-only `contacts_events`).
 
 ## Consent (#76, #127)
 

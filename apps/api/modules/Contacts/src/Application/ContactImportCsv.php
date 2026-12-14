@@ -8,11 +8,12 @@ use InvalidArgumentException;
 use Modules\Contacts\Domain\AttributeType;
 use Modules\Contacts\Domain\ContactLanguage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use UConverter;
 
 /**
  * Reads a seller's contacts spreadsheet saved as CSV (#55): a header row names the columns, in English or Arabic
  * (phone/موبايل/رقم…, name/الاسم, email/البريد/ايميل, language/اللغة, and the custom attributes by key or label); without
- * one, the first column is the phone and the second the name. Comma, semicolon or tab. Phones are normalised like the
+ * one, the first column is the phone and the second the name. Comma, semicolon or tab; UTF-8, UTF-16 or Windows-1256. Phones are normalised like the
  * rest of Trik (PhoneNumber: default country code, Arabic-Indic digits) and deduplicated (the first row wins); a row
  * without a valid phone is refused, a bad email, language or attribute cell is reported and left out of its row.
  */
@@ -43,7 +44,7 @@ final class ContactImportCsv
      */
     public static function read(string $contents, string $defaultCountryCode, array $schema, int $maxRows): array
     {
-        $contents = mb_scrub((string) preg_replace('/^\xEF\xBB\xBF/', '', $contents), 'UTF-8');
+        $contents = self::utf8($contents);
         $lines = preg_split('/\r\n|\r|\n/', $contents) ?: [];
         $first = null;
         foreach ($lines as $i => $line) {
@@ -200,6 +201,26 @@ final class ContactImportCsv
         }
 
         return [$map, $columns];
+    }
+
+    /**
+     * The file as UTF-8: a UTF-8 file (its byte-order mark dropped), a UTF-16 file with its mark (Excel's "Unicode text"),
+     * or else Windows-1256, what Excel on an Arabic Windows saves as "CSV" (read as UTF-8 its Arabic would turn into ?).
+     */
+    private static function utf8(string $contents): string
+    {
+        if (str_starts_with($contents, "\xEF\xBB\xBF")) {
+            return mb_scrub(substr($contents, 3), 'UTF-8');
+        }
+        if (str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF")) {
+            return mb_scrub(mb_convert_encoding(substr($contents, 2), 'UTF-8', str_starts_with($contents, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE'), 'UTF-8');
+        }
+        if (mb_check_encoding($contents, 'UTF-8')) {
+            return $contents;
+        }
+        $converted = UConverter::transcode($contents, 'UTF-8', 'windows-1256');
+
+        return mb_scrub(is_string($converted) ? $converted : $contents, 'UTF-8');
     }
 
     private static function delimiter(string $firstLine): string

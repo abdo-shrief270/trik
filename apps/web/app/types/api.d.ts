@@ -3893,7 +3893,7 @@ export interface paths {
         put?: never;
         /**
          * Import contacts from a CSV file
-         * @description Requires `contacts.contacts.import` (owners, admins, marketers). A CSV (comma, semicolon or tab; UTF-8; at most 5 MB and 50,000 rows) with a header row: phone (required: phone, mobile, whatsapp, رقم, موبايل…), name (name, الاسم), email (email, البريد, ايميل), language (language, اللغة: ar/en, عربي/English) and custom attributes (their key or label). Phones are normalised like the rest of Trik (default country code, Arabic-Indic digits) and deduplicated: one contact per phone, existing contacts updated. Empty cells never clear a value; existing values are kept unless `overwrite` is true. `dry_run` answers the report and a preview without saving. Up to 2,000 rows are imported in the request (200); bigger files are queued (202, follow it in `GET /contacts/imports`). `marketing_consent: true` also grants marketing consent to every imported number, with the consent import's rules: it needs `contacts.consent.manage`, the `campaigns` feature and `attested: true`, and it never grants again a number that opted out. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         * @description Requires `contacts.contacts.import` (owners, admins, marketers). A CSV (comma, semicolon or tab; UTF-8, UTF-16 or Windows-1256; at most 5 MB and 50,000 rows) with a header row: phone (required: phone, mobile, whatsapp, رقم, موبايل…), name (name, الاسم), email (email, البريد, ايميل), language (language, اللغة: ar/en, عربي/English) and custom attributes (their key or label). Phones are normalised like the rest of Trik (default country code, Arabic-Indic digits) and deduplicated: one contact per phone, existing contacts updated. Empty cells never clear a value; existing values are kept unless `overwrite` is true (it needs `contacts.contacts.update` too, the permission to edit a contact: 403 otherwise). A file that is not UTF-8 is read as UTF-16 (with its byte-order mark) or Windows-1256 (Excel's Arabic CSV). `dry_run` answers the report and a preview without saving. Up to 2,000 rows are imported in the request (200); bigger files are queued (202, follow it in `GET /contacts/imports`). `marketing_consent: true` also grants marketing consent to every imported number, with the consent import's rules: it needs `contacts.consent.manage`, the `campaigns` feature and `attested: true`, and it never grants again a number that opted out. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
          */
         post: operations["importContacts"];
         delete?: never;
@@ -7714,7 +7714,7 @@ export interface components {
             at: string;
             /** Format: uuid */
             actor_id?: string | null;
-            /** @description conversation_*: `conversation_id`; order_*: `order_id`, `number`; consent_*: `purpose`, `source`; campaign_message: `broadcast_id`, `status`; contact_updated: `fields` (names only); contact_blocked / contact_flagged: `reason`; contact_imported: `import_id`, `created`; note: `conversation_id`, `preview` (200 characters) */
+            /** @description conversation_*: `conversation_id`; order_*: `order_id`, `number`; consent_*: `purpose`, `source`; campaign_message: `broadcast_id`, `status`; contact_updated: `fields` (names only); contact_blocked / contact_flagged: nothing (the reason is free text about the person: it stays on the profile, where privacy redaction clears it, never in the append-only log); contact_imported: `import_id`, `created`; note: `conversation_id`, `preview` (200 characters) */
             data: {
                 [key: string]: unknown;
             };
@@ -17682,7 +17682,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description CSV, UTF-8, at most 5 MB
+                     * @description CSV (UTF-8, UTF-16 or Windows-1256), at most 5 MB
                      */
                     file: string;
                     /** @default false */

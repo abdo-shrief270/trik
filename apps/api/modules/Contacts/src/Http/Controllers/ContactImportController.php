@@ -32,6 +32,10 @@ final class ContactImportController
             'marketing_consent' => ['sometimes', 'boolean'],
             'attested' => ['sometimes', 'boolean'],
         ]);
+        // overwriting what the team typed is an edit: the import permission alone (marketers) only adds and fills blanks
+        if ((bool) ($data['overwrite'] ?? false) && ! Gate::allows('contacts.contacts.update')) {
+            throw Problem::forbidden('missing-permission', 'Overwriting existing contacts needs the contacts.contacts.update permission.');
+        }
         $consent = (bool) ($data['marketing_consent'] ?? false);
         if ($consent) {
             // the consent ledger's own rules: its permission, its feature, and the seller's attestation

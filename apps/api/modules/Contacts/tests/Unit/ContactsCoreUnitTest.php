@@ -55,6 +55,16 @@ it('reads a CSV without a header as phone then name, semicolons too', function (
     expect(array_column($r['contacts'], 'name', 'phone'))->toBe(['201012345678' => 'Mona', '201099999999' => 'Ali'])->and($r['columns']['phone'])->toBeNull();
 });
 
+it('reads Arabic files Excel saved as Windows-1256 or UTF-16', function (): void {
+    $csv = "الاسم,موبايل\nمنى,01012345678\n";
+    $cp1256 = (string) UConverter::transcode($csv, 'windows-1256', 'UTF-8');
+    expect(mb_check_encoding($cp1256, 'UTF-8'))->toBeFalse();
+    foreach ([$cp1256, "\xFF\xFE".mb_convert_encoding(str_replace(',', "\t", $csv), 'UTF-16LE', 'UTF-8'), "\xEF\xBB\xBF".$csv] as $file) {
+        $r = ContactImportCsv::read($file, '20', [], 100);
+        expect(array_column($r['contacts'], 'name', 'phone'))->toBe(['201012345678' => 'منى'])->and($r['columns']['name'])->toBe('الاسم');
+    }
+});
+
 it('stops past the row limit', function (): void {
     ContactImportCsv::read("phone\n01011111111\n01011111112\n", '20', [], 1);
 })->throws(InvalidArgumentException::class);

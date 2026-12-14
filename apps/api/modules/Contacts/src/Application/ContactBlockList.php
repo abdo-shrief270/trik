@@ -21,4 +21,15 @@ final class ContactBlockList implements BlockedNumbers
 
         return Contact::query()->where('phone', $phoneDigits)->whereNotNull('blocked_at')->exists();
     }
+
+    public function blockedAmong(array $phoneDigits): array
+    {
+        $phoneDigits = array_values(array_unique(array_filter($phoneDigits, fn (string $p): bool => $p !== '')));
+        if (! $this->tenant->has() || $phoneDigits === []) {
+            return [];
+        }
+
+        return array_values(array_map(fn (mixed $p): string => (string) $p,
+            Contact::query()->whereIn('phone', $phoneDigits)->whereNotNull('blocked_at')->pluck('phone')->all()));
+    }
 }
