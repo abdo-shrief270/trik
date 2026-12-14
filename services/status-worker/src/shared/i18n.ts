@@ -14,7 +14,7 @@ const ar = {
   state: { operational: 'شغال', maintenance: 'صيانة', degraded: 'بطيء', outage: 'واقف', none: 'مفيش بيانات' },
   component: {
     website: 'الموقع (trik.chat)', web_app: 'التطبيق', api: 'الـ API',
-    whatsapp_receiving: 'واتساب: استقبال الرسائل', whatsapp_sending: 'واتساب: إرسال الرسائل',
+    whatsapp_receiving: 'WhatsApp: استقبال الرسائل', whatsapp_sending: 'WhatsApp: إرسال الرسائل',
     store_sync: 'مزامنة المتاجر (Shopify وEasyOrders)', realtime: 'التحديث اللحظي', email: 'الإيميل',
   },
   uptime: '{n}٪ وقت تشغيل',

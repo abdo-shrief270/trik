@@ -45,7 +45,7 @@ return [
         'install_url' => env('EASYORDERS_INSTALL_URL', 'https://app.easy-orders.net/#/install-app'),
         // Shown on EasyOrders' install screen.
         'app_name' => env('EASYORDERS_APP_NAME', 'Trik'),
-        'app_description' => env('EASYORDERS_APP_DESCRIPTION', 'Trik confirms your cash-on-delivery orders on WhatsApp. | تريك بيأكد طلبات الدفع عند الاستلام على واتساب.'),
+        'app_description' => env('EASYORDERS_APP_DESCRIPTION', 'Trik confirms your cash-on-delivery orders on WhatsApp. | تريك بيأكد طلبات الدفع عند الاستلام على WhatsApp.'),
         'app_icon' => env('EASYORDERS_APP_ICON'),
         // What Trik asks for: read orders, update their status and add notes.
         'permissions' => 'orders:read,orders:update',

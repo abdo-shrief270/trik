@@ -144,14 +144,25 @@ www.{$LANDING_DOMAIN} {
 	import origin_tls
 	import security_headers
 
-	# Above the app's own limit for the API (2 MB), so the app answers with its problem+json.
-	request_body {
+	# Request body limits, three disjoint path sets (a request is capped by every request_body that matches it, so
+	# the sets must not overlap or the smallest would win):
+	# - the API: above the app's own limit (2 MB), so the app answers with its problem+json;
+	# - WhatsApp webhooks: 5 MiB, exactly the app's limit (5,242,880 bytes): Meta batches changes in one delivery;
+	# - the other webhooks (Shopify, EasyOrders, couriers, billing): 1 MiB, exactly the app's limit (1,048,576 bytes).
+	# An oversized delivery never reaches PHP (#360); the app would have answered 413 as well.
+	@not_webhooks not path /webhooks/*
+	request_body @not_webhooks {
 		max_size 4MB
 	}
-	# Webhooks (WhatsApp, Shopify, EasyOrders): 1 MiB at the edge too (#360), exactly the app's limit (1,048,576
-	# bytes), so an oversized delivery never reaches PHP; the app would have answered 413 as well.
-	@webhooks path /webhooks/*
-	request_body @webhooks {
+	@whatsapp_webhooks path /webhooks/whatsapp /webhooks/whatsapp/*
+	request_body @whatsapp_webhooks {
+		max_size 5MiB
+	}
+	@other_webhooks {
+		path /webhooks/*
+		not path /webhooks/whatsapp /webhooks/whatsapp/*
+	}
+	request_body @other_webhooks {
 		max_size 1MiB
 	}
 

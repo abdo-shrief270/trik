@@ -67,7 +67,8 @@ that status.
 
 ### "The customer opted out of messages"
 
-The customer asked to stop. Trik does not write to them.
+Shown for review requests only: the customer wrote STOP (or "إيقاف"), so Trik doesn't ask them for a review. Delivery
+updates still reach them: they are about their own order.
 
 ### "The template is marketing and the customer did not opt in"
 

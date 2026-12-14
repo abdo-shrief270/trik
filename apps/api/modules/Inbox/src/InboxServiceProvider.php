@@ -24,6 +24,7 @@ final class InboxServiceProvider extends ModuleServiceProvider
             'inbox.conversations.reply' => 'Reply to customers, take conversations, close and reopen them',
             'inbox.conversations.assign' => 'Assign conversations to anyone on the team',
             'inbox.notes.create' => 'Write internal notes and mention teammates',
+            'inbox.notes.delete_any' => 'Delete anyone\'s internal notes',
             'inbox.quick_replies.manage' => 'Manage the team\'s shared quick replies',
             'inbox.tags.manage' => 'Manage the tag list for conversations',
         ];

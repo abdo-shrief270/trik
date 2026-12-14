@@ -4,12 +4,15 @@ import { noteParts, type Person } from '../utils/tools'
 
 /**
  * An internal note in the chat timeline: amber, full width and labelled, so it is never mistaken for a message the
- * customer saw. Its author may edit or delete it. The text comes raw from the API and is rendered as text only.
+ * customer saw. Its author may edit or delete it; owners and admins (`inbox.notes.delete_any`) may delete anyone's. The
+ * text comes raw from the API and is rendered as text only.
  */
 const props = defineProps<{
   note: Note
   authorName: string
   mine: boolean
+  /** May delete it although someone else wrote it (owners and admins). */
+  canDeleteAny?: boolean
   /** The team members this note mentions (their names become chips). */
   mentioned: Person[]
   save: (note: Note, body: string) => Promise<boolean>
@@ -58,8 +61,8 @@ async function submit() {
     </form>
     <template v-else>
       <p class="mt-1 text-body leading-relaxed break-words whitespace-pre-wrap text-ink" dir="auto"><template v-for="(p, i) in parts" :key="i"><span v-if="p.mention" class="rounded bg-surface px-1 font-semibold text-warning">{{ p.text }}</span><template v-else>{{ p.text }}</template></template></p>
-      <p v-if="mine" class="mt-1 flex justify-end gap-4 text-sm">
-        <button type="button" class="relative font-semibold text-warning underline hit-44" @click="edit">{{ t('inbox.notes.edit') }}</button>
+      <p v-if="mine || canDeleteAny" class="mt-1 flex justify-end gap-4 text-sm">
+        <button v-if="mine" type="button" class="relative font-semibold text-warning underline hit-44" @click="edit">{{ t('inbox.notes.edit') }}</button>
         <button type="button" class="relative text-muted underline hit-44" @click="emit('remove', note)">{{ t('inbox.notes.delete') }}</button>
       </p>
     </template>

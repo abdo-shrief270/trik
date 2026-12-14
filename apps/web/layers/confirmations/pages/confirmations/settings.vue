@@ -54,7 +54,7 @@ const tpl = computed({ get: () => form.template_name ?? '', set: (v: string) => 
 const reminderTpl = computed({ get: () => form.reminder_template_name ?? '', set: (v: string) => (form.reminder_template_name = v || null) })
 const addressTpl = computed({ get: () => form.address_template_name ?? '', set: (v: string) => (form.address_template_name = v || null) })
 // On unless the API says otherwise (its default).
-const addressCapture = computed({ get: () => form.address_capture ?? true, set: (v: boolean) => (form.address_capture = v) })
+const addressCapture = computed({ get: () => form.address_capture ?? false, set: (v: boolean) => (form.address_capture = v) })
 const changeOptions = computed({ get: () => form.change_options ?? true, set: (v: boolean) => (form.change_options = v) })
 const number = computed({ get: () => numberId.value ?? '', set: (v: string) => (form.number_id = v || null) })
 const reminderAfter = computed({ get: () => String(form.reminder_after_minutes ?? 120), set: (v: string) => (form.reminder_after_minutes = Number(v)) })

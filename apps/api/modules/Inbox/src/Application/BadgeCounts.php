@@ -81,7 +81,7 @@ final class BadgeCounts implements WorkspaceBadges
     }
 
     /**
-     * Rebuilds one workspace's counters from the conversations, on the owner connection of its shard (or $connection).
+     * Rebuilds one workspace's counters from the conversations (a snoozed conversation is not unread until it wakes), on the owner connection of its shard (or $connection).
      * Locks out conversation writes for the moment it takes, so it never races the triggers.
      */
     public static function recount(string $workspaceId, ?string $connection = null): void
@@ -94,9 +94,9 @@ final class BadgeCounts implements WorkspaceBadges
             $db->insert(<<<'SQL'
                 insert into inbox_badge_counts (workspace_id, user_id, unread, assigned)
                 select ?::uuid, '00000000-0000-0000-0000-000000000000'::uuid, count(*), 0
-                from inbox_conversations where workspace_id = ? and status = 'open' and unread_count > 0
+                from inbox_conversations where workspace_id = ? and status = 'open' and unread_count > 0 and snoozed_until is null
                 union all
-                select ?::uuid, assignee_id, count(*) filter (where unread_count > 0), count(*)
+                select ?::uuid, assignee_id, count(*) filter (where unread_count > 0 and snoozed_until is null), count(*)
                 from inbox_conversations where workspace_id = ? and status = 'open' and assignee_id is not null
                 group by assignee_id
                 SQL, [$workspaceId, $workspaceId, $workspaceId, $workspaceId]);

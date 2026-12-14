@@ -508,9 +508,12 @@ r = call("POST", "/webhooks/whatsapp/meta_cloud", body={"entry": []})
 check("Meta webhook without signature rejected", r.status_code == 401, r.status_code)
 r = call("GET", "/webhooks/whatsapp/meta_cloud?hub.mode=subscribe&hub.verify_token=&hub.challenge=1")
 check("Meta handshake refused when no verify token is configured", r.status_code == 403, r.status_code)
-big = '{"entry":[{"x":"' + "A" * (3 * 1024 * 1024) + '"}]}'
+# WhatsApp webhooks take up to 5 MiB (Meta batches changes in one delivery), the other webhooks 1 MiB (F-04)
+big = '{"entry":[{"x":"' + "A" * (5 * 1024 * 1024) + '"}]}'
 r = call("POST", f"/webhooks/whatsapp/fake/{uuid.uuid4()}", raw=big)
-check("oversized webhook body refused before any work", r.status_code == 413, f"{r.status_code} for a 3 MB body")
+check("oversized WhatsApp webhook body refused before any work", r.status_code == 413, f"{r.status_code} for a 5 MiB+ body")
+r = call("POST", "/webhooks/shopify", raw='{"x":"' + "A" * (1024 * 1024) + '"}')
+check("oversized store webhook body refused before any work", r.status_code == 413, f"{r.status_code} for a 1 MiB+ body")
 codes = {call("POST", f"/webhooks/whatsapp/fake/{uuid.uuid4()}", body={}).status_code for _ in range(400)}
 check("webhook endpoint throttles floods of bad requests", 429 in codes, f"400 junk requests got {sorted(codes)}")
 

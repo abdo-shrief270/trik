@@ -29,7 +29,8 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 - **Templates:** approved on the campaign's number in exactly that language, category MARKETING or UTILITY (never
   AUTHENTICATION), checked through WhatsApp's `NumberTemplates` on create, on edit, on send and again at the start
   (Meta can pause or re-categorise a template). The category as WhatsApp has it decides the audience (`ConsentRules`):
-  marketing → contacts who opted in; utility → existing customers except those who opted out.
+  marketing → contacts who opted in; utility → existing customers except those who opted out. A STOP opts a customer
+  out of both (#127).
 - **Send** (`idempotency:required`) checks what it can and refuses with problem+json, leaving the draft as it was:
   template (422 `template-not-approved` / `template-category-not-allowed`, 503 `templates-unavailable`), number
   (409 `number-disconnected`), audience (422 `campaign-audience-empty`), daily cap (403 `broadcast-daily-cap`: bigger
@@ -58,7 +59,7 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 - **Cancel:** a draft or scheduled campaign never starts; a sending one stops at once (`CancelBroadcast`: every queued
   message becomes `cancelled` in one statement, and a drain checks each message is still queued right before sending it).
 - **Lab:** campaigns in System Lab workspaces send through the lab provider (the `ProviderRegistry` fence): they never
-  reach WhatsApp. The Lab has a "Customer replies إيقاف" scenario (stop word → marketing opt-out).
+  reach WhatsApp. The Lab has a "Customer replies إيقاف" scenario (stop word → marketing and utility opt-out).
 - **Messaging tier:** Meta's per-number tier (1K/10K/100K unique customers a day) isn't stored yet (360dialog has no
   number info); the workspace's daily broadcast cap (#424, default 10,000) stands in for it.
 

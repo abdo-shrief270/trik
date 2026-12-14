@@ -18,7 +18,8 @@ use Modules\Workspaces\Application\AuditLog;
 /**
  * Internal notes and @mentions (#62). A note is the team's only: it never reaches WhatsApp. Each mentioned team member
  * gets a mention (their feed and unread count) and `mention.created` on their own channel; the team gets `note.*` on the
- * inbox channel. Editing or deleting a note is its author's alone, and goes to the workspace audit log.
+ * inbox channel. Editing a note is its author's alone; deleting is too, except for owners and admins (`inbox.notes.delete_any`), who
+ * can delete anyone's. Both go to the workspace audit log (a deletion with the note's author).
  */
 final class InboxNotes
 {
@@ -81,21 +82,24 @@ final class InboxNotes
         return $note;
     }
 
-    public function delete(Note $note, string $actorId): void
+    /** The author deletes their note; owners and admins (`inbox.notes.delete_any`, $deleteAny) delete anyone's. */
+    public function delete(Note $note, string $actorId, bool $deleteAny = false): void
     {
-        $this->ensureAuthor($note, $actorId);
+        if (! $deleteAny) {
+            $this->ensureAuthor($note, $actorId);
+        }
 
         DB::transaction(function () use ($note): void {
             $note->delete(); // its mentions go with it (on delete cascade)
             $this->publish([$this->noteEvent('note.deleted', $note)]);
         });
-        $this->audit->workspace($note->workspace_id, 'inbox.note_deleted', $actorId, null, ['note_id' => $note->id, 'conversation_id' => $note->conversation_id]);
+        $this->audit->workspace($note->workspace_id, 'inbox.note_deleted', $actorId, null, ['note_id' => $note->id, 'conversation_id' => $note->conversation_id, 'author_id' => $note->author_id]);
     }
 
     private function ensureAuthor(Note $note, string $actorId): void
     {
         if ($note->author_id !== $actorId) {
-            throw Problem::forbidden('not-note-author', 'Only the person who wrote a note can change or delete it.');
+            throw Problem::forbidden('not-note-author', 'Only the person who wrote a note can change it, and only they or an admin can delete it.');
         }
     }
 

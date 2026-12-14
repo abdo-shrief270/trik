@@ -203,6 +203,7 @@ paths:
                       $ref: '#/components/schemas/OrganizationWithBadges'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+      description: 'Someone whose language was never set (`locale`: everyone from before languages, #89) gets the first of ar/en in their browser''s Accept-Language (else ar) once, on this call or their next sign-in; from then on only they change it (PATCH). Without Accept-Language nothing changes.'
     patch:
       operationId: updateMe
       summary: 'Change your own settings: your language (#89)'
@@ -222,7 +223,7 @@ paths:
                   enum:
                   - ar
                   - en
-      description: The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). 30 changes a minute.
+      description: The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
       responses:
         '200':
           description: Saved
@@ -10879,7 +10880,7 @@ paths:
                     type: string
                     format: uuid
       x-permission: inbox.notes.create
-      description: Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.notes.create` permission in the workspace. Only its author, owners and admins included (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: The note
@@ -10914,7 +10915,7 @@ paths:
           type: string
           format: uuid
       x-permission: inbox.notes.create
-      description: Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). Written to the audit log (`inbox.note_deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.notes.create` permission in the workspace. Its author, or anyone with `inbox.notes.delete_any` (owners and admins); 403 `not-note-author` otherwise. Written to the audit log (`inbox.note_deleted`, with the note's `author_id`). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '204':
           description: Done
@@ -13382,7 +13383,7 @@ components:
         unread:
           type: integer
           minimum: 0
-          description: Open conversations with unread customer messages
+          description: Open conversations with unread customer messages, except snoozed ones (they count again when they wake)
         assigned_to_me:
           type: integer
           minimum: 0
@@ -13613,8 +13614,8 @@ components:
           maxLength: 1024
         address_capture:
           type: boolean
-          default: true
-          description: When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person.
+          default: false
+          description: When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person. Off until the seller turns it on.
         address_template_name:
           type:
           - string
