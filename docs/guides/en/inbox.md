@@ -74,6 +74,26 @@ Next to the chat (on a phone, **Customer and orders**), Trik shows the customer,
 - If the address needs fixing, the card says so: open the order and fix it first (see
   [Asking customers for their address](./address-capture.md)).
 
+<a id="create-order"></a>
+
+## Create an order from a chat
+
+1. Open the conversation and choose **Create order** (in the chat's header, or next to **Orders** in the customer
+   panel). With the keyboard: **N**.
+2. Trik fills in the **Customer name** and the customer's last good address, and says where the address came from.
+   Check both.
+3. Under **Items**, add each item: **Item**, **Size or colour**, **Qty** and **Price, EGP**.
+4. Choose the **Payment**, add **Shipping** and **Discount** if any, and a **Note** for your team.
+5. Choose **Create the order**. Trik shows "Order #… created."
+
+The order is linked to the conversation: the chat shows "Order #… created from this chat" where it happened, and the
+order card appears in the customer panel. A cash-on-delivery order joins the confirmation board and gets the
+WhatsApp confirmation if it is on. Creating orders needs the right to create orders.
+
+When a customer asked to change their order, the order's bar shows **Change requested**: choose
+**Review the change** to decide it ([Orders](./orders.md#change-requests)). A customer who answers a review request
+with "Bad" gets **Unhappy review** on their conversation, so you can reply first.
+
 ## What each status means
 
 | Label | What it means |

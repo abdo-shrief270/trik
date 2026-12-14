@@ -143,6 +143,8 @@ const summary = (o: Order) => itemsSummary(o.items)
           <span class="inline-flex flex-wrap items-center gap-1.5 stacked:justify-end">
             <UiBadge :tone="orderTone(o.status)"><BrandMark v-if="o.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${o.status}`) }}</UiBadge>
             <UiBadge v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.needsFix') }}</UiBadge>
+            <UiBadge v-if="o.change_request?.status === 'pending'" tone="warning">{{ t('ops.change.badge') }}</UiBadge>
+            <DeliveryChip :status="o.delivery?.status" />
           </span>
         </template>
         <template #cell-placed="{ row: o }"><span class="text-muted">{{ placed(o.placed_at) }}</span></template>

@@ -102,6 +102,8 @@ export function eligibleFor(action: 'confirm' | 'cancel' | 'remind', stage: Stag
   return true
 }
 
+const DELIVERY_EVENT = ['picked_up', 'in_transit', 'out_for_delivery', 'failed_attempt', 'delivered', 'returned']
+
 /** i18n key and params for a timeline event. */
 export function eventView(e: { type?: string; data?: Record<string, unknown> | null }): { key: string; params: Record<string, string> } {
   const data = e.data ?? {}
@@ -124,6 +126,21 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'confirmation_escalated':
     case 'needs_call':
     case 'needs_call_cleared':
+    case 'confirmation_reask':
+    case 'items_changed':
+    case 'change_requested':
+    case 'change_request_details':
+    case 'change_menu_sent':
+    case 'change_approved':
+    case 'change_rejected':
+    case 'change_notice_sent':
+    case 'change_notice_skipped':
+    case 'shipment_created':
+    case 'shipping_update_sent':
+    case 'shipping_update_skipped':
+    case 'review_requested':
+    case 'review_answered':
+    case 'review_skipped':
       return { key: `board.event.${e.type}`, params: {} }
     case 'confirmation_reply':
       return { key: 'board.event.confirmation_reply', params: { action: s(data.action) } }
@@ -132,6 +149,10 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'store_updated':
     case 'store_update_failed':
       return { key: `board.event.${e.type}`, params: { store: s(data.store) } }
+    case 'delivery_status': {
+      const status = s(data.status) || s(data.to)
+      return DELIVERY_EVENT.includes(status) ? { key: `board.event.delivery.${status}`, params: {} } : { key: 'board.event.delivery.other', params: {} }
+    }
     case 'risk_flagged':
       return { key: 'board.event.risk_flagged', params: { score: typeof data.score === 'number' ? String(data.score) : '' } }
     default:
@@ -144,7 +165,7 @@ export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_
 export const isCallReason = (v: unknown): v is (typeof CALL_REASONS)[number] => typeof v === 'string' && (CALL_REASONS as readonly string[]).includes(v)
 
 /** A confirmation run's statuses and outcomes the UI has names for (`board.run.statusName`, `board.run.outcomeName`). */
-export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'failed', 'skipped'] as const
+export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'awaiting_change', 'failed', 'skipped'] as const
 export const RUN_OUTCOMES = ['confirmed', 'cancelled', 'change_requested', 'no_reply', 'settled_elsewhere', 'address-needs-fix', 'address_requested', 'address_unclear', 'address_no_reply', 'no_number', 'send_failed'] as const
 
 /** Optimistic move: the list without an order that just left the stage, and the stage counts after it (never below 0). */

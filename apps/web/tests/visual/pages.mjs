@@ -8,9 +8,10 @@ const ORDER = FIRST_ID
 export const WEB = [
   ['home', '/'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
   ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'],
+  ['inbox-create-order', `/inbox?c=${CONVERSATION}`], ['confirmations-drawer', '/confirmations'],
   ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
   ['results', '/results'], ['report-confirmation', '/reports/confirmation'],
-  ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-privacy', '/settings/privacy'],
+  ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-shipping', '/settings/shipping'], ['settings-privacy', '/settings/privacy'],
   ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
@@ -32,6 +33,9 @@ export const WEB_STATES = {
   loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],
+  // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
+  shipped: ['order'],
+  book: ['order'],
 }
 
 export const ADMIN = [

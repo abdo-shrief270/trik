@@ -91,6 +91,13 @@ Under **Ask for the address in chat**:
 
 See [Asking customers for their address](./address-capture.md).
 
+## Ask the customer what to change
+
+**Settings** › **Confirmation rules** › **Change requests**. With **Ask the customer what to change** on, a customer
+who taps Change is asked what to change: the address, the items or something else. An address change is saved from
+the chat; an items change waits for your team on the order ([Orders](./orders.md#change-requests)). Off: every
+Change goes straight to "Needs a call" for your team.
+
 ## What each status means
 
 The order page and the order drawer on the board show the confirmation under **WhatsApp confirmation**:

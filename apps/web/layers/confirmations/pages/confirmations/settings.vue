@@ -55,6 +55,7 @@ const reminderTpl = computed({ get: () => form.reminder_template_name ?? '', set
 const addressTpl = computed({ get: () => form.address_template_name ?? '', set: (v: string) => (form.address_template_name = v || null) })
 // On unless the API says otherwise (its default).
 const addressCapture = computed({ get: () => form.address_capture ?? true, set: (v: boolean) => (form.address_capture = v) })
+const changeOptions = computed({ get: () => form.change_options ?? true, set: (v: boolean) => (form.change_options = v) })
 const number = computed({ get: () => numberId.value ?? '', set: (v: string) => (form.number_id = v || null) })
 const reminderAfter = computed({ get: () => String(form.reminder_after_minutes ?? 120), set: (v: string) => (form.reminder_after_minutes = Number(v)) })
 const escalateAfter = computed({ get: () => String(form.escalate_after_minutes ?? 120), set: (v: string) => (form.escalate_after_minutes = Number(v)) })
@@ -144,6 +145,15 @@ async function save() {
             <UiSelect v-model="addressTpl" :label="t('rules.address.template')" :options="[{ value: '', label: t('rules.address.noTemplate') }, ...templateOptions.slice(1)]" :hint="t('rules.address.templateHint')" />
             <p v-if="errors.address_template_name" class="mt-1.5 text-[13px] text-danger">{{ errors.address_template_name }}</p>
           </div>
+        </section>
+
+        <!-- Change requests (#111): ask the customer what to change -->
+        <section class="space-y-5 rounded-2xl border border-line bg-white p-6">
+          <div>
+            <h2 class="flex items-center gap-1 text-lg font-bold">{{ t('rules.change.title') }}<UiHelp :title="t('rules.change.title')" :text="t('rules.change.help')" :href="helpUrl('change-requests', locale)" /></h2>
+            <p class="mt-1 text-[15px] text-muted">{{ t('rules.change.sub') }}</p>
+          </div>
+          <UiSwitch v-model="changeOptions" :label="t('rules.change.options')" :description="t('rules.change.optionsHint')" :disabled="readOnly" />
         </section>
 
         <!-- Replies -->

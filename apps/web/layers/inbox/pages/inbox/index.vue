@@ -3,6 +3,7 @@ import type { Message, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
 import { isInboxFilter, leaveByGoingBack, matchesConversation, type InboxFilter } from '../../utils/inbox'
 import type { TemplatePayload } from '../../utils/templates'
+import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 
 // The shared inbox: filters · conversations · chat · customer and orders. State lives in the URL (?f=, ?c=).
 const { t, locale } = useI18n()
@@ -111,11 +112,13 @@ async function setStatus(status: 'open' | 'closed') {
 }
 
 // Orders: confirm at once, cancel after a question.
-const busyOrder = ref<{ id: string; action: 'confirm' | 'cancel' } | null>(null)
+const busyOrder = ref<{ id: string; action: 'confirm' | 'cancel' | 'resend' } | null>(null)
+const explainOps = useOpsError()
 const cancelling = ref<Order | null>(null)
 const cancelOpen = computed({ get: () => !!cancelling.value, set: (v) => { if (!v) cancelling.value = null } })
 
-async function orderAction(order: Order, action: 'confirm' | 'cancel') {
+async function orderAction(order: Order, action: 'confirm' | 'cancel' | 'resend') {
+  if (busyOrder.value) return
   if (action === 'cancel' && cancelling.value?.id !== order.id) {
     cancelling.value = order
     return
@@ -123,6 +126,15 @@ async function orderAction(order: Order, action: 'confirm' | 'cancel') {
   cancelling.value = null
   busyOrder.value = { id: order.id, action }
   try {
+    if (action === 'resend') {
+      // The confirmation message again, now (#105): the key is per click, the API sends at most one.
+      const result = await resendConfirmation(order.id)
+      if (result === 'sent') toast.success(t('ops.next.resent', { n: orderNo(order.number) }))
+      else if (result === 'skipped') toast.info(t('ops.next.resendSkipped'))
+      else toast.error(explainOps(new ApiError({ status: 409, code: result.code })))
+      chat.reloadOrders()
+      return
+    }
     await chat.orderAction(order, action)
     toast.success(t(action === 'confirm' ? 'order.confirmedDone' : 'order.cancelledDone', { n: orderNo(order.number) }))
   } catch (e) {
@@ -130,6 +142,14 @@ async function orderAction(order: Order, action: 'confirm' | 'cancel') {
   } finally {
     busyOrder.value = null
   }
+}
+
+// "Create order" for this customer (#112): the sheet, from the chat header, the customer panel or N.
+const creating = ref(false)
+const canCreateOrder = computed(() => can('orders.orders.create') && !chat.ordersHidden.value && !!chat.conversation.value)
+function openCreate() {
+  if (!canCreateOrder.value) return false
+  creating.value = true
 }
 
 // Leaving a view that was opened from the one before it (list → chat → customer) steps back in history, so the
@@ -191,6 +211,7 @@ useShortcuts({
   j: () => moveConversation(1),
   k: () => moveConversation(-1),
   r: () => (chatView.value && view.value !== 'customer' ? chatView.value.focusComposer() : false),
+  n: () => openCreate(),
   '/': () => {
     const box = root.value?.querySelector<HTMLElement>('[data-inbox-search] input')
     if (!box || !box.offsetParent) return false
@@ -294,6 +315,7 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           :members="members"
           :can="can"
           :busy-order="busyOrder"
+          :can-create-order="canCreateOrder"
           :just-closed="justClosed === selected"
           :send-template="sendTemplate"
           @keydown.esc="close"
@@ -306,6 +328,7 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           @assign="assign"
           @status="setStatus"
           @order-action="orderAction"
+          @create-order="openCreate"
         />
         <CustomerPanel
           :class="view === 'customer' ? 'max-2xl:min-w-0 max-2xl:flex-1' : 'max-2xl:hidden'"
@@ -314,10 +337,14 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           :orders="chat.orders.value"
           :orders-hidden="chat.ordersHidden.value"
           :can-confirm="can('orders.orders.confirm')"
+          :can-update="can('orders.orders.update')"
+          :can-create-order="canCreateOrder"
           :busy-order="busyOrder"
           @back="closeCustomer"
           @order-action="orderAction"
+          @create-order="openCreate"
         />
+        <ChatOrderSheet v-model="creating" :conversation="chat.conversation.value" @created="chat.addOrder($event)" />
       </template>
     </template>
     <section v-else class="flex-1 items-center justify-center max-md:hidden md:flex">

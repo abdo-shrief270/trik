@@ -78,3 +78,14 @@ Arabic.
 | Meta | Meta (Latin letters) | Not "ميتا" |
 | Shopify, EasyOrders | Shopify، EasyOrders (Latin letters) | Not "شوبيفاي"، "إيزي أوردرز" |
 | Guide (help) | دليل (plural أدلة); in the app's Help menu: شرح | |
+| Change request | طلب تغيير | The customer tapped Change (#111). Badge: "العميل طلب تغيير"; the action: "راجع التغيير" |
+| Approve and notify / Reject | وافق وبلّغ العميل / ارفض | Not "اعتمد" (that is for templates) |
+| Shipment / shipping | شحنة / الشحن | "احجز شحنة" for booking with a courier |
+| Courier | شركة الشحن | The person at the door is "المندوب" |
+| Tracking number | رقم التتبع | |
+| Picked up / In transit / Out for delivery | اتستلم من المخزن / في الطريق / خارج للتوصيل | Delivery statuses (#113) |
+| Delivery attempt failed / Returned | محاولة توصيل فشلت / مرتجع | The order status "returned" stays "اترفض" |
+| Shipping updates | تحديثات الشحن | The settings section |
+| Review request | طلب تقييم | Answers: كويس / مقبول / وحش |
+| Unhappy review | تقييم وحش | The inbox badge and the notice |
+| Create order (from a chat) | اعمل طلب | |

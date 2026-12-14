@@ -36,13 +36,6 @@ const { currency } = useWorkspaceSettings()
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
 
-function addItem() {
-  items.value.push({ title: '', variant: '', quantity: '1', price: '' })
-}
-function removeItem(i: number) {
-  items.value.splice(i, 1)
-}
-
 async function submit() {
   tried.value = true
   serverError.value = ''
@@ -98,16 +91,7 @@ async function submit() {
 
         <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('orders.items')">
           <h2 class="text-lg font-bold">{{ t('orders.items') }}</h2>
-          <ul class="mt-4 space-y-4">
-            <li v-for="(item, i) in items" :key="i" class="grid gap-3 rounded-xl bg-paper p-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_4.5rem_7.5rem_2.25rem] sm:items-start">
-              <UiInput v-model="item.title" dir="auto" required :label="t('orders.item')" :error="err(`item.${i}.title`)" />
-              <UiInput v-model="item.variant" dir="auto" :label="t('create.variant')" />
-              <UiInput v-model="item.quantity" dir="ltr" required :label="t('orders.qty')" :error="err(`item.${i}.quantity`)" />
-              <UiInput v-model="item.price" dir="ltr" required :label="t('create.unitPrice', { currency })" :error="err(`item.${i}.price`)" />
-              <UiButton v-if="items.length > 1" variant="ghost" size="sm" class="sm:mt-7 sm:px-0" :aria-label="t('create.removeItem', { n: i + 1 })" @click="removeItem(i)"><UiIcon name="x" :size="16" /></UiButton>
-            </li>
-          </ul>
-          <UiButton variant="secondary" size="sm" class="mt-4" :disabled="items.length >= 100" @click="addItem"><UiIcon name="plus" :size="16" />{{ t('create.addItem') }}</UiButton>
+          <OrderItemsEditor v-model="items" :errors="errors" class="mt-4" />
         </section>
 
         <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
