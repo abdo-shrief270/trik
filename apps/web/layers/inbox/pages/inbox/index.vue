@@ -166,7 +166,8 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           <component :is="listTag" class="font-display text-h2 font-bold tracking-[-0.02em]">{{ t('nav.inbox') }}</component>
           <UiFilterChips v-model="unreadChip" multiple :label="t('inbox.unreadOnlyLong')" :chips="[{ id: 'unread', label: t('inbox.unreadOnly') }]" />
         </div>
-        <UiFilterChips v-model="filterChip" class="mt-2" :label="t('inbox.queue')" :chips="groups[0]!.items" />
+        <!-- From `md` the list is a 340 px column: the queues wrap so "Closed" is never scrolled out of sight -->
+        <UiFilterChips v-model="filterChip" class="mt-2" :wrap="md" :label="t('inbox.queue')" :chips="groups[0]!.items" />
       </header>
 
       <div class="flex-1 overflow-y-auto">
