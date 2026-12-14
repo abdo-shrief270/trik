@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Orders\Application;
 
 use DateTimeInterface;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderStatus;
 
 /** What other modules get to read of an order. */
@@ -30,6 +31,10 @@ final readonly class OrderSnapshot
         public ?int $addressConfidence = null,
         /** fix_address, confirm, resend_deposit_link or null (Domain\NextAction) */
         public ?string $nextAction = null,
+        public ?string $courier = null,
+        public ?string $trackingNumber = null,
+        public ?string $trackingUrl = null,
+        public ?DeliveryStatus $deliveryStatus = null,
     ) {}
 
     /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */

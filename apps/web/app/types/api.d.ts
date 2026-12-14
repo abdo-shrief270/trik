@@ -847,7 +847,11 @@ export interface paths {
          */
         get: operations["getConversationOrders"];
         put?: never;
-        post?: never;
+        /**
+         * Create an order for this conversation's customer (#112)
+         * @description Requires the `orders.orders.create` permission in the workspace. Phone from the contact; name and address default to the draft (`meta.prefilled` lists what was filled). The order is linked to the conversation (`conversation_id`, the `created` timeline entry), appears on the order card (`order.updated` in real time), and a COD order's customer is asked to confirm it when the confirmation engine is on. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["createConversationOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2942,6 +2946,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox/conversations/{conversation}/order-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a new order for this customer starts with (#112)
+         * @description Requires the `orders.orders.create` permission in the workspace. The customer's name and phone from the contact, and their last address worth reusing: one captured in chat or fixed by a person, else one the normaliser was confident in. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["getConversationOrderDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the customer asked to change over WhatsApp (#111), newest first
+         * @description Requires the `orders.orders.view` permission in the workspace. Up to 50. The open one is also on the order (`change_request`); `change_request.updated` in real time on `inbox:{workspace}`. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["listOrderChangeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/change-requests/{changeRequest}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a customer's change and apply it in one call (#111)
+         * @description Requires the `orders.orders.update` permission in the workspace, and `inbox.conversations.reply` when `notify` (the default). Totals are computed again (timeline `items_changed` with before and after, `change_approved`); the store's later updates keep these items. The customer then gets the new summary: while the order waits for confirmation, with Confirm / Change / Cancel (the confirmation template again outside the 24-hour window); once confirmed, a plain message inside the window (timeline `change_notice_skipped` outside it). 409 `change-request-closed` when already decided, 409 `order-not-editable` once the order shipped or closed, 422 `discount-too-large`. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["approveOrderChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/change-requests/{changeRequest}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a customer's change (#111)
+         * @description Requires the `orders.orders.update` permission in the workspace. Nothing is sent: the agent explains in the conversation. 409 `change-request-closed` when already decided. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["rejectOrderChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Delivery updates to customers and the review request (#113, #114)
+         * @description Requires the `couriers.settings.view` permission in the workspace. The defaults until changed. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["getCouriersSettings"];
+        /**
+         * Change the delivery updates and the review request
+         * @description Requires the `couriers.settings.manage` permission in the workspace. Partial: only the statuses and fields given change; an empty template name removes it. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        put: operations["updateCouriersSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/shipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order's shipment, tracking history and delivery messages (#113, #114)
+         * @description Requires the `orders.orders.view` permission in the workspace. For the order's delivery timeline. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["getOrderShipment"];
+        put?: never;
+        /**
+         * Book the order's shipment with a courier (#113)
+         * @description Requires the `couriers.shipments.create` permission in the workspace (owners and admins). One shipment per order: an existing one is returned (200). The courier's name, tracking number and link go on the order (timeline `shipment_created`). The courier's tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["bookOrderShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3088,6 +3220,13 @@ export interface components {
                 courier?: string | null;
                 tracking_number?: string | null;
                 tracking_url?: string | null;
+                /**
+                 * @description Where the parcel is (#113): a courier's tracking, the store's fulfilment, or the order moved to shipped / delivered / returned. Moves forward only.
+                 * @enum {string|null}
+                 */
+                status?: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | null;
+                /** Format: date-time */
+                status_at?: string | null;
             };
             note?: string | null;
             /** Format: date-time */
@@ -3113,6 +3252,18 @@ export interface components {
                 since?: string;
                 reason?: string;
             } | null;
+            /**
+             * Format: uuid
+             * @description The conversation the order was created from (#112)
+             */
+            conversation_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When a person last changed the items at the customer's request (#111). The store's later updates keep these items.
+             */
+            items_edited_at?: string | null;
+            /** @description The open change request (collecting or pending), if any (#111) */
+            change_request?: components["schemas"]["ChangeRequest"] | null;
         };
         /** WhatsAppMessage */
         WhatsAppMessage: {
@@ -3392,6 +3543,11 @@ export interface components {
             address_capture: boolean;
             /** @description Approved utility template to ask for the address outside the 24-hour window ({{1}} customer name, {{2}} order number). Without it, an agent can ask only inside the window. */
             address_template_name?: string | null;
+            /**
+             * @description After Change, offer the customer what to change (address, items, something else) in a session message instead of handing every Change to a person (#111).
+             * @default true
+             */
+            change_options: boolean;
         };
         /** ConfirmationRun */
         ConfirmationRun: {
@@ -3400,10 +3556,10 @@ export interface components {
             /** Format: uuid */
             order_id?: string;
             /**
-             * @description escalated = a person needs to call; awaiting_address = the customer tapped Confirm and is asked for the address
+             * @description escalated = a person needs to call; awaiting_address = the customer tapped Confirm (or chose to change the address) and is asked for it; awaiting_change = the customer tapped Change and is asked what to change
              * @enum {string}
              */
-            status?: "pending" | "sent" | "resolved" | "escalated" | "awaiting_address" | "failed" | "skipped";
+            status?: "pending" | "sent" | "resolved" | "escalated" | "awaiting_address" | "awaiting_change" | "failed" | "skipped";
             /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply */
             outcome?: string | null;
             messages_sent?: number;
@@ -5204,10 +5360,10 @@ export interface components {
              */
             status?: "awaiting" | "completed" | "escalated" | "cancelled";
             /**
-             * @description confirmation = the customer tapped Confirm on an order whose address needs a fix
+             * @description confirmation = the customer tapped Confirm on an order whose address needs a fix; change = the customer chose to change the address after Change
              * @enum {string}
              */
-            trigger?: "confirmation" | "agent";
+            trigger?: "confirmation" | "agent" | "change";
             /** @enum {string} */
             channel?: "session" | "template";
             /** @description Customer replies read so far (at most 2: the address, then one follow-up) */
@@ -5414,6 +5570,165 @@ export interface components {
                 value: string;
                 /** @enum {string} */
                 reason: "missing-phone" | "invalid-phone";
+            }[];
+        };
+        /** ChangeRequest */
+        ChangeRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            order_id: string;
+            /**
+             * @description What the customer chose to change. Address changes go through the address capture and need no approval.
+             * @enum {string}
+             */
+            kind: "items" | "address" | "other";
+            /**
+             * @description collecting = waiting for the customer's message; pending = a person decides; cancelled = the order shipped or closed, or the customer decided after all
+             * @enum {string}
+             */
+            status: "collecting" | "pending" | "approved" | "rejected" | "cancelled";
+            /** @enum {string} */
+            source: "customer" | "agent";
+            /** @description What the customer wrote (up to 2,000 characters) */
+            customer_text?: string | null;
+            /** @description Structured items proposed for the change, when known (approve applies them without a body) */
+            proposed?: Record<string, never> | null;
+            /** @description What approval changed: items, shipping, discount, total */
+            applied?: Record<string, never> | null;
+            /** Format: uuid */
+            decided_by?: string | null;
+            /** Format: date-time */
+            decided_at?: string | null;
+            reason?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /** OrderDraft */
+        OrderDraft: {
+            /** @description The contact's name, else the name on their last order */
+            customer_name?: string | null;
+            /** @description Digits, international format */
+            customer_phone: string;
+            /** @description The customer's last address worth reusing (one captured in chat or fixed by a person, else a confident one): the Address fields plus line, confidence (null when a person fixed it), order_id and order_number it came from */
+            address?: Record<string, never> | null;
+            /** @enum {string|null} */
+            address_source?: "fixed" | "previous_order" | null;
+        };
+        /** CouriersSettings */
+        CouriersSettings: {
+            /** @description Per delivery status: send the customer an update (defaults: out_for_delivery and delivered on), and the approved utility template for outside the 24-hour window. Templates: picked_up, in_transit, out_for_delivery, failed_attempt take {{1}} name, {{2}} order number, {{3}} tracking link (or number); delivered and returned take {{1}} and {{2}}. */
+            updates?: {
+                picked_up?: {
+                    enabled?: boolean;
+                    template_name?: string | null;
+                };
+                in_transit?: {
+                    enabled?: boolean;
+                    template_name?: string | null;
+                };
+                out_for_delivery?: {
+                    enabled?: boolean;
+                    template_name?: string | null;
+                };
+                failed_attempt?: {
+                    enabled?: boolean;
+                    template_name?: string | null;
+                };
+                delivered?: {
+                    enabled?: boolean;
+                    template_name?: string | null;
+                };
+                returned?: {
+                    enabled?: boolean;
+                    template_name?: string | null;
+                };
+            };
+            /**
+             * @description The templates' language code; session messages are English when it starts with en, else Arabic
+             * @default ar
+             */
+            language: string;
+            /**
+             * Format: uuid
+             * @description The number to send from; default: the one the customer last wrote to, else the workspace's default
+             */
+            number_id?: string | null;
+            review?: {
+                /** @default false */
+                enabled: boolean;
+                /** @default 24 */
+                delay_hours: number;
+                /** @description For outside the window: {{1}} name, {{2}} order number, then three quick-reply buttons in this order: good, okay, bad (Trik sets their payloads). Utility; if Meta approves it as marketing, only customers who opted in to marketing get it. */
+                template_name?: string | null;
+                /**
+                 * Format: uri
+                 * @description https only: added to the thanks after every answer (never only after good ones)
+                 */
+                link?: string | null;
+            };
+            /** @description Courier connectors available for booking shipments (the fake one outside production) */
+            readonly providers?: string[];
+        };
+        /** Shipment */
+        Shipment: {
+            /** Format: uuid */
+            id: string;
+            /** @example fake */
+            provider: string;
+            tracking_number: string;
+            tracking_url?: string | null;
+            /** @enum {string|null} */
+            status?: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | null;
+            /** Format: date-time */
+            status_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        /** OrderShipment */
+        OrderShipment: {
+            /** Format: uuid */
+            order_id: string;
+            /** @enum {string|null} */
+            delivery_status?: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | null;
+            courier?: string | null;
+            tracking_number?: string | null;
+            tracking_url?: string | null;
+            /** @description Booked through a courier connector (null when the store or a person tracks it) */
+            shipment?: components["schemas"]["Shipment"] | null;
+            /** @description The courier's tracking events, newest first (up to 100) */
+            events: {
+                /**
+                 * @description null: a courier status that changes nothing
+                 * @enum {string|null}
+                 */
+                status?: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | null;
+                raw_status?: string;
+                /** Format: date-time */
+                occurred_at?: string;
+            }[];
+            /** @description What the customer was sent about the delivery, oldest first: one per delivery status, and the review request */
+            messages: {
+                /** @enum {string} */
+                kind?: "picked_up" | "in_transit" | "out_for_delivery" | "failed_attempt" | "delivered" | "returned" | "review";
+                /** @enum {string} */
+                status?: "scheduled" | "sent" | "skipped" | "failed" | "answered";
+                /** @enum {string|null} */
+                channel?: "session" | "template" | null;
+                /** @description Why it was skipped or failed: opted_out, window_closed, no_number, disabled, not_delivered, no_marketing_consent, template-not-approved, send_failed… */
+                reason?: string | null;
+                /** Format: date-time */
+                due_at?: string | null;
+                /** @enum {string|null} */
+                rating?: "good" | "okay" | "bad" | null;
+                /** Format: date-time */
+                answered_at?: string | null;
+                /** Format: date-time */
+                created_at?: string;
+                /** Format: date-time */
+                updated_at?: string;
             }[];
         };
     };
@@ -7609,6 +7924,67 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    createConversationOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Default: the draft's */
+                    customer_name?: string | null;
+                    items: {
+                        title: string;
+                        sku?: string | null;
+                        variant?: string | null;
+                        quantity: number;
+                        /** @description Minor units */
+                        unit_price: number;
+                    }[];
+                    shipping?: number;
+                    discount?: number;
+                    /**
+                     * @default cod
+                     * @enum {string}
+                     */
+                    payment_method?: "cod" | "prepaid";
+                    note?: string | null;
+                    /** @description Default: the draft's (the customer's last good address); without either, the order asks for a fix (`next_action: fix_address`), and "ask for the address" (#108) works on it */
+                    address?: components["schemas"]["Address"];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Order"];
+                        meta: {
+                            prefilled?: ("customer_name" | "address")[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     listGovernorates: {
@@ -12918,6 +13294,304 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getConversationOrderDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderDraft"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listOrderChangeRequests: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Change requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChangeRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    approveOrderChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                order: string;
+                changeRequest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The order's new items (they replace the current ones). Default: the request's proposal; required for an items change without one (422 `items-required`). */
+                    items?: {
+                        title: string;
+                        sku?: string | null;
+                        variant?: string | null;
+                        quantity: number;
+                        /** @description Minor units */
+                        unit_price: number;
+                    }[];
+                    shipping?: number;
+                    discount?: number;
+                    /**
+                     * @description Tell the customer (needs `inbox.conversations.reply` too)
+                     * @default true
+                     */
+                    notify?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Approved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChangeRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rejectOrderChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+                changeRequest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChangeRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getCouriersSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CouriersSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCouriersSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouriersSettings"];
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CouriersSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getOrderShipment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shipment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderShipment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bookOrderShipment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description One of the settings' `providers` (only `fake` so far, outside production; real couriers: #202) */
+                    provider: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Already booked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Shipment"];
+                    };
+                };
+            };
+            /** @description Booked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Shipment"];
+                    };
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

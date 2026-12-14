@@ -106,7 +106,7 @@ final class AddressCapture
     }
 
     /** The customer tapped Confirm on an order whose address needs a fix (inside the engine's transaction). */
-    public function requestFromConfirmation(ConfirmationRun $run, OrderSnapshot $order): AddressRequest
+    public function requestFromConfirmation(ConfirmationRun $run, OrderSnapshot $order, string $trigger = 'confirmation'): AddressRequest
     {
         if (($open = $this->open($order->id)) !== null) {
             return $open;
@@ -115,7 +115,7 @@ final class AddressCapture
         $numberId = $this->activeNumber($run->number_id, null, $settings->number_id)
             ?? throw Problem::conflict('no-number', 'Connect a WhatsApp number first.');
 
-        return $this->create($order, $numberId, 'session', new TextMessage($this->askText($order, $settings)), 'confirmation', null, $run->id, $settings);
+        return $this->create($order, $numberId, 'session', new TextMessage($this->askText($order, $settings)), $trigger, null, $run->id, $settings);
     }
 
     /**
@@ -191,6 +191,10 @@ final class AddressCapture
                 $run = $request->run_id === null ? null : ConfirmationRun::query()->lockForUpdate()->find($request->run_id);
                 if ($request->trigger === 'confirmation' && $run !== null && $this->engine()->confirmAfterAddress($run, $order)) {
                     return; // the engine thanked them for confirming
+                }
+                // the customer chose to change the address (#111): ask them to confirm the order with it
+                if ($request->trigger === 'change' && $run !== null && app(ChangeFlow::class)->afterAddress($run, $order, (string) $read->address->line())) {
+                    return;
                 }
                 $this->say($request, $order, trans('confirmation::address.captured', ['line' => (string) $read->address->line()], $language));
 
@@ -296,7 +300,7 @@ final class AddressCapture
     {
         $this->close($request, AddressRequestStatus::Escalated, $reason);
         $run = $request->run_id === null ? null : ConfirmationRun::query()->lockForUpdate()->find($request->run_id);
-        if ($run !== null && $request->trigger === 'confirmation') {
+        if ($run !== null && in_array($request->trigger, ['confirmation', 'change'], true)) {
             $this->engine()->escalateRun($run, $order, $reason); // needs a call, and the board hears of it
         } else {
             $this->manage->markNeedsCall($order->id, $reason);

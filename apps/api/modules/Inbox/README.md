@@ -71,6 +71,9 @@ whatever the number of customers.
 | POST | `/conversations/{id}/read` | `inbox.conversations.view` |
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
 | POST | `/conversations/{id}/messages` (Idempotency-Key required) | `inbox.conversations.reply` |
+| GET | `/conversations/{id}/orders` (the order card, Orders) | `orders.orders.view` |
+| GET | `/conversations/{id}/order-draft` (#112: name, phone, last good address) | `orders.orders.create` |
+| POST | `/conversations/{id}/orders` (#112: create an order for this customer, Idempotency-Key) | `orders.orders.create` |
 
 Agents get view and reply; they can take an unassigned conversation or let go of their own.
 

@@ -251,6 +251,40 @@ r = call("POST", f"/v1/orders/{OA}/address-request", B["token"], B["ws"], None, 
 check("IDOR POST /v1/orders/{A-order}/address-request from another workspace", r.status_code == 404, r.status_code)
 r = call("POST", f"/v1/orders/{OA}/address-request", A["token"], A["ws"])
 check("asking for an address needs an Idempotency-Key", r.status_code == 400, r.status_code)
+# ---------------- order ops in chat: create from chat, change requests, shipments, delivery updates (#111-#114)
+r = call("POST", f"/v1/inbox/conversations/{CON}/orders", A["token"], A["ws"], {"items": [{"title": "probe", "quantity": 1, "unit_price": 1000}],
+         "workspace_id": B["ws"], "status": "delivered", "total": 1, "conversation_id": str(uuid.uuid4()), "contact_id": str(uuid.uuid4()), "customer_phone": "01099999999"},
+         {"Idempotency-Key": str(uuid.uuid4())})
+check("chat order ignores forged fields (status, total, workspace, conversation, phone)", r.status_code == 201 and r.json()["data"]["status"] == "new"
+      and r.json()["data"]["total"]["amount"] == 1000 and r.json()["data"]["conversation_id"] == CON and r.json()["data"]["customer"]["phone"] != "201099999999", f"{r.status_code} {r.text[:200]}")
+CR = str(uuid.uuid4())
+for method, path, body, hdr in [
+    ("GET", f"/v1/inbox/conversations/{CON}/order-draft", None, None),
+    ("POST", f"/v1/inbox/conversations/{CON}/orders", {"items": [{"title": "x", "quantity": 1, "unit_price": 1}]}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("GET", f"/v1/orders/{OA}/change-requests", None, None),
+    ("POST", f"/v1/orders/{OA}/change-requests/{CR}/approve", {"items": [{"title": "x", "quantity": 1, "unit_price": 1}]}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", f"/v1/orders/{OA}/change-requests/{CR}/reject", None, None),
+    ("GET", f"/v1/orders/{OA}/shipment", None, None),
+    ("POST", f"/v1/orders/{OA}/shipment", {"provider": "fake"}, {"Idempotency-Key": str(uuid.uuid4())}),
+]:
+    r = call(method, path, B["token"], B["ws"], body, hdr)
+    check(f"IDOR {method} {path.replace(OA, '{A-order}').replace(CON, '{A-conversation}').replace(CR, '{id}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{OA}/change-requests/{CR}/approve", A["token"], A["ws"], {})
+check("approving a change needs an Idempotency-Key", r.status_code == 400, r.status_code)
+r = call("POST", f"/v1/orders/{OA}/shipment", agent["token"], A["ws"], {"provider": "fake"}, {"Idempotency-Key": str(uuid.uuid4())})
+check("an agent cannot book shipments", r.status_code == 403, r.status_code)
+r = call("PUT", "/v1/couriers/settings", agent["token"], A["ws"], {"review": {"enabled": True}})
+check("an agent cannot change delivery update settings", r.status_code == 403, r.status_code)
+r = call("PUT", "/v1/couriers/settings", B["token"], B["ws"], {"number_id": NA})
+check("delivery updates cannot send from another workspace's number", r.status_code == 422, r.status_code)
+r = call("PUT", "/v1/couriers/settings", A["token"], A["ws"], {"review": {"link": "javascript:alert(1)"}})
+check("the review link must be https", r.status_code == 422, r.status_code)
+r = call("PUT", "/v1/couriers/settings", A["token"], A["ws"], {"updates": {"delivered": {"template_name": "x'); drop table orders_orders; --"}}})
+check("delivery update template names are restricted to Meta's format", r.status_code == 422, r.status_code)
+r = call("POST", "/webhooks/couriers/fake", body={"events": [{"id": "p", "tracking_number": "FAKEPROBE", "status": "DELIVERED"}]})
+check("courier webhooks without a valid signature are refused", r.status_code in (401, 404), r.status_code)
+r = call("POST", "/webhooks/couriers/nope", body={"events": []})
+check("unknown couriers answer 404", r.status_code == 404, r.status_code)
 r = call("PATCH", "/v1/workspace/settings", agent["token"], A["ws"], {"currency": "USD"})
 check("an agent cannot change the workspace's time zone or currency", r.status_code == 403, r.status_code)
 r = call("PATCH", "/v1/workspace/settings", A["token"], A["ws"], {"timezone": "../../etc/passwd"})

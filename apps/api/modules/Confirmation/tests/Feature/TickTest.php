@@ -65,3 +65,14 @@ it('queues the address requests nobody answered in time, with their workspace (#
         ->filter(fn (array $p): bool => $p['displayName'] === ExpireAddressRequest::class && str_contains($p['data']['command'], $id))->values();
     expect($mine)->toHaveCount(1)->and($mine[0]['workspace_id'] ?? null)->toBe($this->ids['ws']);
 });
+
+it('queues the runs waiting for the customer to say what to change (#111), with their workspace', function (): void {
+    config(['queue.default' => 'database']);
+    DB::connection('owner')->table('confirmation_runs')->where('id', $this->ids['run'])->update(['status' => 'awaiting_change']);
+
+    $this->artisan('confirmation:tick')->assertSuccessful();
+
+    $mine = DB::table('jobs')->pluck('payload')->map(fn (string $p): array => json_decode($p, true))
+        ->filter(fn (array $p): bool => $p['displayName'] === AdvanceRun::class && str_contains($p['data']['command'], $this->ids['run']))->values();
+    expect($mine)->toHaveCount(1)->and($mine[0]['workspace_id'] ?? null)->toBe($this->ids['ws']);
+});

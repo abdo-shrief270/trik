@@ -56,8 +56,12 @@ final class LabScenarios
             LabScenario::WhatsAppImage => ['contacts' => $contacts, 'messages' => [$msg('image', ['id' => 'lab-media-'.Str::lower(Str::random(12)), 'mime_type' => 'image/jpeg', 'sha256' => hash('sha256', $id), 'caption' => 'ده العنوان بالظبط'])]],
             LabScenario::WhatsAppLocation => ['contacts' => $contacts, 'messages' => [$msg('location', ['latitude' => 30.0384, 'longitude' => 31.2105, 'name' => 'الدقي', 'address' => '12 شارع التحرير، الدقي، الجيزة'])]],
             LabScenario::WhatsAppVoiceNote => ['contacts' => $contacts, 'messages' => [$msg('audio', ['id' => 'lab-media-'.Str::lower(Str::random(12)), 'mime_type' => 'audio/ogg; codecs=opus', 'voice' => true])]],
-            LabScenario::WhatsAppButtonConfirm, LabScenario::WhatsAppButtonChange => ['contacts' => [['profile' => ['name' => 'منى عادل'], 'wa_id' => $last['contact_phone'] ?? $customer]], 'messages' => [
-                self::tap($last ?? [], $id, $ts, $customer, $scenario === LabScenario::WhatsAppButtonChange ? 'change' : 'confirm'),
+            LabScenario::WhatsAppButtonConfirm, LabScenario::WhatsAppButtonChange, LabScenario::WhatsAppButtonChangeItems => ['contacts' => [['profile' => ['name' => 'منى عادل'], 'wa_id' => $last['contact_phone'] ?? $customer]], 'messages' => [
+                self::tap($last ?? [], $id, $ts, $customer, match ($scenario) {
+                    LabScenario::WhatsAppButtonChange => 'change',
+                    LabScenario::WhatsAppButtonChangeItems => 'change_items',
+                    default => 'confirm',
+                }),
             ]],
             LabScenario::WhatsAppReaction => ['contacts' => [['profile' => ['name' => 'منى عادل'], 'wa_id' => $last['contact_phone'] ?? $customer]], 'messages' => [[
                 'from' => $last['contact_phone'] ?? $customer, 'id' => $id, 'timestamp' => $ts, 'type' => 'reaction',
@@ -92,7 +96,8 @@ final class LabScenarios
 
     /**
      * The customer tapping a button ("Confirm", "Change"). On a template, WhatsApp sends a `button` message echoing the
-     * payload Trik set on the button (`trik:c1:<action>:<run>`); on an interactive message, a `button_reply` with its id.
+     * payload Trik set on the button (`trik:c1:<action>:<run>`); on an interactive message, a `button_reply` with the
+     * button's id (the same payload, e.g. the change menu's `trik:c1:change_items:<run>`).
      *
      * @param  array{provider_message_id?: string, contact_phone?: string, payloads?: list<string>}  $last
      * @return array<string, mixed>
@@ -100,7 +105,11 @@ final class LabScenarios
     private static function tap(array $last, string $id, string $ts, string $customer, string $action): array
     {
         $payload = collect($last['payloads'] ?? [])->first(fn (string $p): bool => str_contains($p, ":{$action}:"));
-        $title = $action === 'change' ? 'تعديل' : 'تأكيد';
+        $title = match ($action) {
+            'change' => 'تعديل',
+            'change_items' => 'المنتجات',
+            default => 'تأكيد',
+        };
         $base = ['from' => $last['contact_phone'] ?? $customer, 'id' => $id, 'timestamp' => $ts, 'context' => ['from' => '201005550000', 'id' => $last['provider_message_id'] ?? '']];
 
         return $payload !== null

@@ -9,6 +9,7 @@ use App\Support\Privacy\PersonalDataSource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Orders\Infrastructure\Models\OrderChangeRequest;
 use Modules\Orders\Infrastructure\Models\OrderItem;
 
 /**
@@ -49,6 +50,7 @@ final class OrdersPersonalData implements PersonalDataSource
         $out = [];
         $this->matching($subject)->orderBy('placed_at')->chunkById(500, function ($orders) use (&$out): void {
             $items = OrderItem::query()->whereIn('order_id', $orders->pluck('id'))->orderBy('position')->get()->groupBy('order_id');
+            $changes = OrderChangeRequest::query()->whereIn('order_id', $orders->pluck('id'))->whereNotNull('customer_text')->orderBy('created_at')->get()->groupBy('order_id');
 
             foreach ($orders as $o) {
                 /** @var Order $o */
@@ -69,6 +71,10 @@ final class OrdersPersonalData implements PersonalDataSource
                     'tracking_number' => $o->tracking_number,
                     'items' => ($items[$o->id] ?? collect())->map(fn (OrderItem $i): array => [
                         'title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'unit_price' => $i->unit_price,
+                    ])->values()->all(),
+                    // what the customer asked to change over WhatsApp (#111), in their words
+                    'change_requests' => ($changes[$o->id] ?? collect())->map(fn (OrderChangeRequest $r): array => [
+                        'kind' => $r->kind, 'text' => $r->customer_text, 'status' => $r->status->value, 'at' => $r->created_at?->toIso8601String(),
                     ])->values()->all(),
                 ];
             }
@@ -93,6 +99,8 @@ final class OrdersPersonalData implements PersonalDataSource
                     'note' => null,
                     'updated_at' => now(),
                 ]);
+                // the customer's own words asking for a change (#111)
+                OrderChangeRequest::query()->whereIn('order_id', $ids)->update(['customer_text' => null, 'contact_phone' => '', 'updated_at' => now()]);
                 // cancel reasons and the like are typed freely by people: they may name the customer. The timeline
                 // is append-only for the app role; this narrow function only drops `reason` in this workspace.
                 DB::select('select orders_redact_event_reasons(?::uuid[])', ['{'.implode(',', $ids).'}']);

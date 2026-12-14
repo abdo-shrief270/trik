@@ -31,6 +31,11 @@ final class TickCommand extends Command
                 "select r.id, r.workspace_id from confirmation_runs r join workspaces w on w.id = r.workspace_id and w.suspended_at is null where r.status in ('pending', 'sent') and r.next_action_at <= now() order by r.next_action_at limit ?",
                 [(int) $this->option('limit')],
             );
+            // runs waiting for the customer to say what to change (#111): a person, when they don't
+            $due = [...$due, ...DB::connection($connection)->select(
+                "select r.id, r.workspace_id from confirmation_runs r join workspaces w on w.id = r.workspace_id and w.suspended_at is null where r.status = 'awaiting_change' and r.next_action_at <= now() order by r.next_action_at limit ?",
+                [(int) $this->option('limit')],
+            )];
             $queued += count($due);
 
             // address requests nobody answered in time (#108): a person takes them

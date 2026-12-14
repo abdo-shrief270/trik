@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Orders\Http\Controllers\BoardController;
+use Modules\Orders\Http\Controllers\ChangeRequestController;
 use Modules\Orders\Http\Controllers\OrderController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->prefix('orders')->name('orders.')->group(function (): void {
@@ -17,5 +18,10 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:order
         Route::post('confirm', [OrderController::class, 'confirm'])->middleware('can:orders.orders.confirm')->name('confirm');
         Route::post('cancel', [OrderController::class, 'cancel'])->middleware('can:orders.orders.confirm')->name('cancel');
         Route::get('timeline', [OrderController::class, 'timeline'])->middleware('can:orders.orders.view')->name('timeline');
+        Route::get('change-requests', [ChangeRequestController::class, 'index'])->middleware('can:orders.orders.view')->name('change-requests.index');
+        Route::post('change-requests/{changeRequest}/approve', [ChangeRequestController::class, 'approve'])->whereUuid('changeRequest')
+            ->middleware(['can:orders.orders.update', 'idempotency:required'])->name('change-requests.approve');
+        Route::post('change-requests/{changeRequest}/reject', [ChangeRequestController::class, 'reject'])->whereUuid('changeRequest')
+            ->middleware('can:orders.orders.update')->name('change-requests.reject');
     });
 });
