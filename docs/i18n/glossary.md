@@ -56,6 +56,12 @@ Arabic.
 | English | Arabic | Notes |
 |---|---|---|
 | Workspace | مساحة العمل | The app still says "مساحة الشغل" in most places; new copy uses مساحة العمل |
+| Organisation | المؤسسة | The business above the workspaces; British spelling in English |
+| Audit log | سجل التغييرات | Seller app. Not "سجل التدقيق" |
+| Time zone | المنطقة الزمنية | "بتوقيت مساحة العمل" in a sentence |
+| Contacts | العملاء | The list of customers; a single one: عميل |
+| Supervisor / Confirmation agent / Marketer / Read-only (roles) | مشرف / موظف تأكيد / مسوّق / مشاهدة فقط | The same words as the API's role labels |
+| Feature not turned on | الميزة مش مفعّلة | Not "غير متاحة" |
 | Inbox | الرسايل | The page and the menu entry |
 | Confirmation board / Confirmations | لوحة التأكيدات / التأكيدات | Phone tab: التأكيد |
 | Needs a call (board stage) | محتاجة مكالمة | Feminine, as the other stages (مستنية العميل) |
@@ -78,3 +84,14 @@ Arabic.
 | Meta | Meta (Latin letters) | Not "ميتا" |
 | Shopify, EasyOrders | Shopify، EasyOrders (Latin letters) | Not "شوبيفاي"، "إيزي أوردرز" |
 | Guide (help) | دليل (plural أدلة); in the app's Help menu: شرح | |
+| Change request | طلب تغيير | The customer tapped Change (#111). Badge: "العميل طلب تغيير"; the action: "راجع التغيير" |
+| Approve and notify / Reject | وافق وبلّغ العميل / ارفض | Not "اعتمد" (that is for templates) |
+| Shipment / shipping | شحنة / الشحن | "احجز شحنة" for booking with a courier |
+| Courier | شركة الشحن | The person at the door is "المندوب" |
+| Tracking number | رقم التتبع | |
+| Picked up / In transit / Out for delivery | اتستلم من المخزن / في الطريق / خارج للتوصيل | Delivery statuses (#113) |
+| Delivery attempt failed / Returned | محاولة توصيل فشلت / مرتجع | The order status "returned" stays "اترفض" |
+| Shipping updates | تحديثات الشحن | The settings section |
+| Review request | طلب تقييم | Answers: كويس / مقبول / وحش |
+| Unhappy review | تقييم وحش | The inbox badge and the notice |
+| Create order (from a chat) | اعمل طلب | |

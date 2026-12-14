@@ -134,6 +134,7 @@ All take the UI language: `const { locale } = useI18n()` → `locale.value`.
 | `formatTime(value, locale, timeZone?)` | `15:04` |
 | `formatDuration(minutes, locale, { h, min })` | `1 h 30 min` (unit words from i18n) |
 | `relativeTime(iso, locale, now?)` | `12 minutes ago` (never inside a live region) |
+| `dayBounds(day, timeZone)` / `todayIn(timeZone)` / `zoneOffsetLabel(timeZone)` | A `YYYY-MM-DD` day as its first and last instant in a time zone (date filters: send `to` as the end of the day where the workspace is); today there; `UTC+2` |
 | `formatPhone(digits)` | `+20 10 1234 5678` (show with `dir="ltr"`) |
 | `orderNo(n)` | `#1001` → `1001` (screens add their own `#`) |
 | `toWesternDigits(text)` / `hasEasternDigits(text)` | Normalise what a seller typed on an Arabic keyboard before parsing |
@@ -201,7 +202,7 @@ carry `data-row-key` so a page can move focus between them (keyboard shortcuts).
 | `UiSwitch` | A setting that applies at once (`role="switch"`) | `<UiSwitch v-model="on" :label="…" :description="…" />` |
 | `UiSegmented` | Pick one of 2-5 options (radio group, arrow keys) | `<UiSegmented v-model="risk" :label="…" :options="[{ value, label }]" />` |
 | `UiDateField` | Native date picker, model `YYYY-MM-DD` | `<UiDateField v-model="from" :label="…" :max="today" />` |
-| `UiSearchField` | Search box: icon, clear, `@search` on Enter or after `debounce` | `<UiSearchField v-model="q" :label="…" :debounce="300" @search="load" />` |
+| `UiSearchField` | Search box: icon, clear, `@search` on Enter or after `debounce`; `hint` for a line under it (a minimum length) | `<UiSearchField v-model="q" :label="…" :debounce="300" @search="load" />` |
 | `UiField` | The label / hint / error frame, for a custom control | `<UiField :label="…" v-slot="{ id, describedBy }">…</UiField>` |
 | `UiButton` | Button or link; variants primary, secondary, ghost, danger, light; `loading`; icon-only with `icon` + `label` | `<UiButton icon="trash" :label="t('x.delete')" variant="ghost" />` |
 
@@ -270,14 +271,18 @@ A tooltip is a hint, never the only place a fact lives (touch users may not see 
 | Help | `HelpMenu.vue` + `app/utils/help.ts` | Guide links only through `helpUrl(topic, locale)`; topics are listed in `HELP_TOPICS` |
 | Notices | `AppBanners.vue` | One region: suspension, maintenance and incidents always show; otherwise the most urgent notice, the rest behind "+N". A new kind of notice goes here, not in the layout |
 | Settings | `layers/settings/components/SettingsFrame.vue`, `SettingsNav.vue` | Side navigation from `md`; on a phone `/settings` is the list and each section a page |
+| Language | `app/composables/useLanguage.ts`, `app/utils/language.ts` | Every language switch goes through `useLanguage().set()`: the page changes at once and, signed in, the choice is saved to the account (`PATCH /auth/me`). After sign-in the app follows `user.locale` (`resolveLocale()`) |
+| Roles | `layers/settings/components/RolePicker.vue`, `RoleHelp.vue` | Pick a role from the ones `roleChoices()` allows, each with its description and a "what can this role do?" summary by area (`permissionSummary()`) |
 | Work lists (board, orders) | `AppFilterPanel.vue`, `AppFilterButton.vue`, `AppListHeader.vue` | The filter column shows from `lg` (or `from="2xl"` on pages with a wide table); below that the page shows quick-filter chips and an `AppFilterButton` with the number of filters on, which opens the same filters in a `UiSheet`. `AppListHeader` is the title row: the column's title is the `h1` when it shows, otherwise the header's |
 | Inbox | `layers/inbox/pages/inbox/index.vue` | List, chat and customer panel side by side only when each has room (`md`, `2xl`); on narrower screens one view at a time, kept in the URL (`?c=`, `?p=customer`) with back buttons. With the 24 h window closed a phone opens the template picker in a sheet |
 
 Destinations, their order and what is current live in `app/utils/shell.ts` (`SHELL_NAV`, `SETTINGS_NAV`,
 `shellSection()`): add a destination there, with `nav.<id>` and `nav.short.<id>` in both locale files. A destination
-behind a feature flag sets `feature` (Campaigns): it shows only with the permission and where the feature is on
-(`useFeatures()` probes the feature's cheapest read once per workspace, because the API answers 404 where a feature
-is off and the seller API has no list of flags). Pages render
+that belongs to a feature sets `feature` (Inbox, Orders, Campaigns; in settings: Stores, Refusal risk): it shows only
+with the permission and where the feature is on. `useFeatures()` (`app/composables`) is the one place that asks: it
+loads `GET /workspace/features` next to the permissions when a workspace is entered (`enabled('campaigns')`,
+`loaded`). Until the list arrives only the core features (inbox, orders) count as on, and the layout replaces a work
+page whose feature is off with one "not turned on for this workspace" panel (`featureForPath()`). Pages render
 inside `<main>` and are never wider than it (wide content scrolls inside the page); the layout moves focus to
 `<main>` when the path changes.
 
@@ -290,6 +295,10 @@ inside `<main>` and are never wider than it (wide content scrolls inside the pag
   someone types, inside a dialog, sheet, menu or help popover, or with Ctrl / Cmd / Alt; keys are matched by
   position, so they work with an Arabic layout. Move real focus (so Enter and screen readers follow), and list
   every binding in `SHORTCUT_GROUPS` (`app/utils/shortcuts.ts`): the `?` sheet and Help › Keyboard shortcuts show it.
+- A write that sends or creates (an order from a chat, a change approval, a shipment) goes through `useAttempt()`
+  (`layers/orders/composables/useOrderOps.ts`): one call at a time, the same Idempotency-Key when the same payload is
+  retried after a network or gateway failure, a new one after a definite answer. Its errors read through
+  `useOpsError()` (`opsErrorKeys()` → `ops.errors.<code>`), never the server's English text.
 - A term a new seller may not know gets a `UiHelp` right after it, with the matching guide through `helpUrl()`.
 - Counted words ("2 hours", "ساعتين", "7 أيام") use one message per form and `pluralForm(n, locale)`.
 - Before adding a side column, add up the fixed widths (rail 240, filters 256, a list 340): what is left for the

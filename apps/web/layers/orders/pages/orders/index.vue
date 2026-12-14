@@ -3,10 +3,11 @@ import type { components } from '~/types/api'
 import { ORDER_STATUSES, isOrderStatus, itemsSummary } from '../../utils/orders'
 import { orderTone } from '../../../inbox/utils/inbox'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
+import { phoneFromQuery, phoneSearch } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
 
-// All orders, newest first. Filters live in the URL (?status=, ?fix=1).
+// All orders, newest first. Filters live in the URL (?status=, ?fix=1, ?phone= for a customer's number, #91).
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +25,16 @@ const needsFix = computed({
   set: (v: boolean) => router.replace({ query: { ...route.query, fix: v ? '1' : undefined } }),
 })
 
+// The customer's phone, as typed: sent once it has 4 digits (the API's minimum); Arabic digits are fine.
+const phoneTyped = ref(phoneFromQuery(route.query.phone))
+const phoneState = computed(() => phoneSearch(phoneTyped.value))
+// What the box held when typing paused (or Enter): the list follows this, not every keystroke.
+const phoneSettled = ref(phoneTyped.value)
+const phone = computed(() => { const s = phoneSearch(phoneSettled.value); return s.state === 'ready' ? s.phone : '' })
+watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
+// A link from the contacts list (or Back) changes the address, not the box: follow it.
+watch(() => route.query.phone, (q) => { if (phoneFromQuery(q) !== phone.value) phoneTyped.value = phoneSettled.value = phoneFromQuery(q) })
+
 const rows = ref<Order[]>([])
 const next = ref<string | null>(null)
 const loading = ref(false)
@@ -31,7 +42,7 @@ const error = ref<ApiError | null>(null)
 
 async function page(cursor?: string) {
   const res = await call(useApi().GET('/orders', {
-    params: { ...inWorkspace(), query: { per_page: 50, ...(isOrderStatus(status.value) ? { status: status.value } : {}), ...(needsFix.value ? { needs_address_fix: true } : {}), ...(cursor ? { cursor } : {}) } },
+    params: { ...inWorkspace(), query: { per_page: 50, ...(isOrderStatus(status.value) ? { status: status.value } : {}), ...(needsFix.value ? { needs_address_fix: true } : {}), ...(phone.value ? { phone: phone.value } : {}), ...(cursor ? { cursor } : {}) } },
   }))
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
 }
@@ -61,7 +72,7 @@ async function loadMore() {
     loading.value = false
   }
 }
-watch([status, needsFix, () => session.workspaceId], reload, { immediate: true })
+watch([status, needsFix, phone, () => session.workspaceId], reload, { immediate: true })
 
 const groups = computed(() => [{
   id: 'status',
@@ -76,9 +87,10 @@ const filtersOpen = ref(false)
 const statusChip = chipModel(status)
 const statusChips = computed(() => groups.value[0]!.items)
 const filterCount = computed(() => (needsFix.value ? 1 : 0))
-const filtered = computed(() => needsFix.value || status.value !== 'all')
+const filtered = computed(() => needsFix.value || status.value !== 'all' || !!phone.value)
 function clearFilters() {
-  router.replace({ query: { ...route.query, status: undefined, fix: undefined } })
+  phoneTyped.value = phoneSettled.value = ''
+  router.replace({ query: { ...route.query, status: undefined, fix: undefined, phone: undefined } })
 }
 
 const columns = computed<TableColumn[]>(() => [
@@ -109,6 +121,10 @@ const summary = (o: Order) => itemsSummary(o.items)
         </template>
         <UiFilterChips v-if="!desktop" v-model="statusChip" :label="t('orders.status')" :chips="statusChips" />
       </AppListHeader>
+
+      <div class="mb-3 max-w-sm">
+        <UiSearchField v-model="phoneTyped" :label="t('orders.phoneSearch')" :placeholder="t('orders.phoneSearch')" :debounce="350" :hint="phoneState.state === 'short' ? t('contacts.searchShort') : undefined" @search="phoneSettled = $event" />
+      </div>
 
       <UiTable
         :caption="status === 'all' ? t('orders.all') : t(`order.status.${status}`)"
@@ -143,6 +159,8 @@ const summary = (o: Order) => itemsSummary(o.items)
           <span class="inline-flex flex-wrap items-center gap-1.5 stacked:justify-end">
             <UiBadge :tone="orderTone(o.status)"><BrandMark v-if="o.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${o.status}`) }}</UiBadge>
             <UiBadge v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.needsFix') }}</UiBadge>
+            <UiBadge v-if="o.change_request?.status === 'pending'" tone="warning">{{ t('ops.change.badge') }}</UiBadge>
+            <DeliveryChip :status="o.delivery?.status" />
           </span>
         </template>
         <template #cell-placed="{ row: o }"><span class="text-muted">{{ placed(o.placed_at) }}</span></template>

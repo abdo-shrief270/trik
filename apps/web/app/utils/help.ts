@@ -18,7 +18,10 @@ export const HELP_GUIDES = [
   'refusal-risk',
   'inbox',
   'orders',
+  'shipping-updates',
   'team-and-roles',
+  'audit-log',
+  'workspace-settings',
   'results',
   'campaigns',
   'privacy-requests',
@@ -44,8 +47,19 @@ export const HELP_TOPICS = {
   'address-reading': { guide: 'address-capture', anchor: 'reading' },
   'refusal-risk': { guide: 'refusal-risk' },
   inbox: { guide: 'inbox' },
+  'order-from-chat': { guide: 'inbox', anchor: 'create-order' },
   orders: { guide: 'orders' },
+  'change-requests': { guide: 'orders', anchor: 'change-requests' },
+  'order-shipping': { guide: 'orders', anchor: 'shipping' },
+  'shipping-updates': { guide: 'shipping-updates' },
+  'review-request': { guide: 'shipping-updates', anchor: 'review-request' },
   'team-and-roles': { guide: 'team-and-roles' },
+  roles: { guide: 'team-and-roles', anchor: 'roles' },
+  'audit-log': { guide: 'audit-log' },
+  'workspace-settings': { guide: 'workspace-settings' },
+  'workspace-switch': { guide: 'workspace-settings', anchor: 'switch-workspace' },
+  organisation: { guide: 'workspace-settings', anchor: 'organisation' },
+  language: { guide: 'workspace-settings', anchor: 'language' },
   results: { guide: 'results' },
   'results-measured': { guide: 'results', anchor: 'measured' },
   campaigns: { guide: 'campaigns' },
@@ -77,9 +91,13 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)
   if (under('/confirmations/settings')) return 'confirmation-rules'
   if (under('/settings/team')) return 'team-and-roles'
+  if (under('/settings/audit')) return 'audit-log'
+  if (under('/settings/workspace')) return 'workspace-settings'
+  if (under('/settings/organisation')) return 'organisation'
   if (under('/settings/whatsapp')) return 'connect-whatsapp'
   if (under('/settings/stores')) return 'connect-store'
   if (under('/settings/risk')) return 'refusal-risk'
+  if (under('/settings/shipping')) return 'shipping-updates'
   if (under('/settings/privacy')) return 'privacy-requests'
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmation-board'

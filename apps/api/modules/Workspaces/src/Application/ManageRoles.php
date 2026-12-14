@@ -14,13 +14,14 @@ use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /**
  * Custom roles: a name and a list of grants from the permission catalogue.
- *  - Owner-level powers (`*`, deleting the workspace) are never available to custom roles.
+ *  - Owner-level powers (`*`, deleting the workspace, managing billing, the data export) are never available to custom roles.
  *  - Nobody can grant more than they hold themselves (no escalation through a role), and
  *    nobody can edit or delete the custom role they are assigned.
  */
 final class ManageRoles
 {
-    private const FORBIDDEN_GRANTS = ['*', 'workspace.*', 'workspace.workspace.delete'];
+    // billing: choosing, paying and cancelling the plan and exporting everything stay with owners (#151, #153)
+    private const FORBIDDEN_GRANTS = ['*', 'workspace.*', 'workspace.workspace.delete', 'billing.*', 'billing.subscription.*', 'billing.subscription.manage', 'billing.exports.*', 'billing.exports.create'];
 
     public function __construct(
         private readonly PermissionRegistry $registry,

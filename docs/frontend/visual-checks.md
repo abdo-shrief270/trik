@@ -44,7 +44,8 @@ listed in the report but do not fail the run (the browser's own "Failed to load 
 ## Output
 
 - `<app>/<page>[.<variant>]-<ar|en>-<1440|390>.png`: the screenshots. Variants are states that need the right data:
-  `empty`, `firstrun`, `error`, `loading`, `closed` (inbox with the 24-hour window shut), `invalid` (a form
+  `empty`, `firstrun`, `error`, `loading`, `closed` (inbox with the 24-hour window shut), `shipped` and `book` (an order with its shipping timeline, and one
+  waiting for "Book shipment"), `invalid` (a form
   submitted with mistakes).
 - `summary.md`: the table to paste in the PR, and every failure with its reason.
 - `report.json`: one entry per screenshot (`overflowX`, `clipped`, `unnamed`, `unlabelled`, where focus is, console

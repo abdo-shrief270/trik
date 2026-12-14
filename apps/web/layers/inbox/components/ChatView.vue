@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Conversation, Message, Order } from '../composables/useInbox'
-import { groupByDay, messageView, orderTone } from '../utils/inbox'
+import { groupByDay, isOrderMark, messageView, orderTone, withOrderMarks } from '../utils/inbox'
+import { canResendConfirmation, needsDecision, nextStep } from '../../orders/utils/ops'
 import { customerLanguage, type TemplatePayload } from '../utils/templates'
 
 const props = defineProps<{
@@ -11,7 +12,9 @@ const props = defineProps<{
   orders: Order[] | null
   members: { user_id?: string; name?: string }[]
   can: (p: string) => boolean
-  busyOrder: { id: string; action: 'confirm' | 'cancel' } | null
+  busyOrder: { id: string; action: 'confirm' | 'cancel' | 'resend' } | null
+  /** May create an order for this customer (orders.orders.create, and orders are visible). */
+  canCreateOrder?: boolean
   /** A text send just got 409 window-closed: the composer says so above the templates. */
   justClosed?: boolean
   sendTemplate: (template: TemplatePayload, key: string) => Promise<void>
@@ -25,7 +28,8 @@ const emit = defineEmits<{
   older: []
   assign: [string | null]
   status: ['open' | 'closed']
-  orderAction: [Order, 'confirm' | 'cancel']
+  orderAction: [Order, 'confirm' | 'cancel' | 'resend']
+  createOrder: []
   /** Phone: back to the list. */
   back: []
   /** Below `2xl`: show the customer and their orders. */
@@ -35,7 +39,9 @@ const { t, locale } = useI18n()
 const session = useSessionStore()
 
 const name = computed(() => props.conversation.contact?.name || formatPhone(props.conversation.contact?.phone))
-const groups = computed(() => groupByDay(props.messages))
+// Messages, and the orders created from this chat where they happened.
+const groups = computed(() => groupByDay(withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder)))
+const asMessage = (m: unknown) => m as Message
 const memberName = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : props.members.find((m) => m.user_id === id)?.name ?? t('inbox.teammate')) : null)
 const assignee = computed(() => memberName(props.conversation.assignee_id))
 const canReply = computed(() => props.can('inbox.conversations.reply'))
@@ -46,7 +52,9 @@ const language = computed(() => {
   return customerLanguage(text, props.conversation.contact?.phone, locale.value)
 })
 const canAssignOthers = computed(() => props.can('inbox.conversations.assign') && props.members.length > 0)
-const openOrder = computed(() => props.orders?.find((o) => ['new', 'confirming', 'awaiting_deposit'].includes(o.status)) ?? null)
+// The order the bar is about: the open one, else one whose change request waits for a decision.
+const openOrder = computed(() => props.orders?.find((o) => ['new', 'confirming', 'awaiting_deposit'].includes(o.status)) ?? props.orders?.find((o) => needsDecision(o.change_request)) ?? null)
+const step = computed(() => nextStep(openOrder.value))
 
 // Keep the newest message in view when it arrives, unless the user scrolled up to read history.
 const scroller = ref<HTMLElement | null>(null)
@@ -140,6 +148,9 @@ defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
       </UiButton>
       <span v-else-if="assignee" class="text-sm text-muted">{{ assignee }}</span>
 
+      <UiButton v-if="canCreateOrder" variant="secondary" size="sm" data-create-order @click="emit('createOrder')">
+        <UiIcon name="plus" :size="16" />{{ t('ops.chatOrder.action') }}
+      </UiButton>
       <UiButton v-if="canReply && conversation.status === 'open'" variant="secondary" size="sm" @click="emit('status', 'closed')">
         <UiIcon name="check" :size="16" />{{ t('inbox.close') }}
       </UiButton>
@@ -152,19 +163,35 @@ defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
       <BrandMark :size="30" class="max-sm:hidden" />
       <div class="min-w-0 flex-1">
         <p class="font-semibold"><span dir="ltr">#{{ orderNo(openOrder.number) }}</span> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></p>
-        <p class="text-sm" :class="openOrder.next_action === 'fix_address' ? 'text-warning' : 'text-muted'">
-          {{ openOrder.next_action ? t(`order.next.${openOrder.next_action}`) : t(`order.status.${openOrder.status}`) }}
+        <p class="text-sm" :class="step === 'fix_address' || step === 'review_change' ? 'text-warning' : 'text-muted'">
+          {{ step ? t(`order.next.${step}`) : t(`order.status.${openOrder.status}`) }}
         </p>
       </div>
+      <UiBadge v-if="needsDecision(openOrder.change_request)" tone="warning">{{ t('ops.change.badge') }}</UiBadge>
       <UiBadge :tone="orderTone(openOrder.status)">{{ t(`order.status.${openOrder.status}`) }}</UiBadge>
-      <UiButton
-        v-if="can('orders.orders.confirm') && openOrder.next_action === 'confirm'"
-        size="sm"
-        :loading="busyOrder?.id === openOrder.id && busyOrder.action === 'confirm'"
-        @click="emit('orderAction', openOrder, 'confirm')"
-      >
-        {{ t('order.confirm') }}
-      </UiButton>
+      <DeliveryChip :status="openOrder.delivery?.status" />
+      <UiButton v-if="step === 'review_change'" size="sm" :to="`/orders/${openOrder.id}`">{{ t('ops.change.review') }}</UiButton>
+      <UiButton v-else-if="step === 'fix_address' && can('orders.orders.update')" size="sm" :to="{ path: `/orders/${openOrder.id}`, query: { edit: 'address' } }">{{ t('orders.fixAddress') }}</UiButton>
+      <template v-else-if="can('orders.orders.confirm') && step === 'confirm'">
+        <UiButton
+          v-if="canResendConfirmation(openOrder)"
+          size="sm"
+          variant="secondary"
+          :loading="busyOrder?.id === openOrder.id && busyOrder.action === 'resend'"
+          :disabled="!!busyOrder"
+          @click="emit('orderAction', openOrder, 'resend')"
+        >
+          {{ t('ops.next.resend') }}
+        </UiButton>
+        <UiButton
+          size="sm"
+          :loading="busyOrder?.id === openOrder.id && busyOrder.action === 'confirm'"
+          :disabled="!!busyOrder"
+          @click="emit('orderAction', openOrder, 'confirm')"
+        >
+          {{ t('order.confirm') }}
+        </UiButton>
+      </template>
     </div>
 
     <!-- Messages -->
@@ -178,7 +205,12 @@ defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
         </p>
         <ul class="space-y-3">
           <li v-for="m in g.items" :key="m.id">
-            <MessageBubble :message="m" :sender-name="m.direction === 'out' ? memberName(m.sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
+            <p v-if="isOrderMark(m)" class="text-center text-sm text-muted">
+              <NuxtLink :to="`/orders/${m.order.id}`" class="relative inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface px-3 py-1 font-medium text-indigo hit-44 hover:underline">
+                <UiIcon name="orders" :size="14" />{{ t('ops.chatOrder.mark', { n: orderNo(m.order.number) }) }}
+              </NuxtLink>
+            </p>
+            <MessageBubble v-else :message="asMessage(m)" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
           </li>
         </ul>
       </template>

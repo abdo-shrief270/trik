@@ -5,14 +5,14 @@
  */
 const open = defineModel<boolean>({ default: false })
 const session = useSessionStore()
-const { t, locale, locales, setLocale } = useI18n()
+const { t } = useI18n()
+const { other, set: setLanguage } = useLanguage()
 const route = useRoute()
 const { can } = usePermissions()
 const { enabled } = useFeatures()
 
 const items = computed(() => shellNav(can, enabled).more)
 const section = computed(() => shellSection(route.path))
-const other = computed(() => locales.value.find((l) => l.code !== locale.value))
 watch(() => route.fullPath, () => { open.value = false })
 
 const row = 'flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-2 text-start hover:bg-paper focus:bg-paper'
@@ -55,7 +55,7 @@ const heading = 'px-3 pt-4 pb-1 text-caption font-semibold text-muted'
           <p class="truncate text-sm text-muted" dir="ltr">{{ session.user?.email }}</p>
         </div>
       </div>
-      <button v-if="other" type="button" :class="row" @click="setLocale(other.code)">
+      <button v-if="other" type="button" :class="row" @click="setLanguage(other.code)">
         <UiIcon name="globe" :size="20" class="text-muted" /><span class="flex-1" :lang="other.code">{{ other.name }}</span>
       </button>
       <button type="button" :class="row" class="text-danger hover:bg-danger-bg focus:bg-danger-bg" @click="session.signOut()">

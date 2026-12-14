@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Billing;
+
+use App\Support\Billing\BillingGate;
+use App\Support\Modules\ModuleServiceProvider;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
+use Modules\Billing\Application\AccessCache;
+use Modules\Billing\Application\UsageListener;
+use Modules\Billing\Infrastructure\Console\CycleCommand;
+use Modules\Orders\Application\Events\OrderChanged;
+
+/** Billing (#147–#153, #149, #292, #371): plans, the usage meter, trials, invoices, payments, the export on exit. */
+final class BillingServiceProvider extends ModuleServiceProvider
+{
+    protected function permissions(): array
+    {
+        return [
+            'billing.subscription.view' => 'See the plan, usage, invoices and payment methods',
+            'billing.subscription.manage' => 'Choose, change, cancel or resume the plan, pay invoices, remove payment methods (owners)',
+            'billing.exports.create' => 'Export all of the workspace\'s data (owners)',
+        ];
+    }
+
+    protected function registerModule(): void
+    {
+        $this->app->bind(BillingGate::class, AccessCache::class);
+    }
+
+    protected function bootModule(): void
+    {
+        Event::listen(OrderChanged::class, [UsageListener::class, 'orderChanged']);
+        RateLimiter::for('billing-plans', fn (Request $request) => Limit::perMinute(60)->by('billing-plans:'.$request->ip()));
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([CycleCommand::class]);
+        }
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('billing:cycle')->hourly()->onOneServer()->withoutOverlapping();
+        });
+    }
+}

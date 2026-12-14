@@ -7,12 +7,38 @@
 const session = useSessionStore()
 const { t } = useI18n()
 const route = useRoute()
+const toast = useToast()
+
+// A page of a feature that is off in this workspace (#32): say so instead of showing a screen whose every request
+// answers 404. Only once the list has loaded; settings sections say it inside their own frame.
+const { enabled, loaded: featuresLoaded } = useFeatures()
+const featureOff = computed(() => {
+  const feature = featureForPath(route.path)
+  return !!feature && featuresLoaded.value && !enabled(feature)
+})
 const more = ref(false)
 const main = ref<HTMLElement | null>(null)
 
 // `?` lists the keyboard shortcuts (the board and the inbox bind theirs).
 const shortcuts = useShortcutsSheet()
 useShortcuts({ '?': () => (shortcuts.value = true) })
+
+// Ctrl / Cmd + 1…9 switches workspace, in the order the switcher lists them (#369). Not while typing in a field,
+// and not inside a dialog. In a browser tab the browser may keep these keys for its own tabs; the installed app gets them.
+function onWorkspaceKey(e: KeyboardEvent) {
+  const index = workspaceShortcut(e)
+  if (index === null || e.defaultPrevented) return
+  if (isTypingTarget(e.target as HTMLElement | null) || document.querySelector('dialog[open]')) return
+  const target = switcherOrder(session.organizations, session.workspaces)[index]
+  if (!target?.id) return
+  e.preventDefault()
+  if (target.id === session.workspaceId) return
+  session.selectWorkspace(target.id)
+  refreshNuxtData()
+  toast.success(t('shell.switched', { workspace: target.name ?? '' }))
+}
+onMounted(() => window.addEventListener('keydown', onWorkspaceKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onWorkspaceKey))
 
 // A new page: keyboard and screen-reader users continue from the top of its content, not from the link they used.
 // (Only the path: a query change, like opening a chat in the inbox, keeps focus where it is.)
@@ -25,7 +51,14 @@ watch(() => route.path, async () => {
 onRealtime((e) => {
   if (e.type === 'badges.updated') session.setBadges(e.workspace_id, { unread: e.unread, assigned_to_me: e.assigned_to_me })
   if (e.type === 'resync') session.load().catch(() => {})
+  // A customer answered a review request with "bad" (#114): tell the team now, and mark their conversation in the
+  // inbox (the conversation is open and unread already).
+  if (e.type === 'review.unhappy') {
+    if (e.contact_id && !unhappy.value.includes(e.contact_id)) unhappy.value = [...unhappy.value, e.contact_id]
+    toast.error(t('ops.review.unhappyToast'), { action: { label: t('ops.review.openOrder'), onClick: () => void navigateTo(`/orders/${e.order_id}`) } })
+  }
 })
+const unhappy = useUnhappyReviews()
 let timer: ReturnType<typeof setInterval> | undefined
 function poll() {
   if (document.visibilityState === 'visible' && !realtimeConnected.value) session.load().catch(() => {})
@@ -46,7 +79,10 @@ onBeforeUnmount(() => clearInterval(timer))
       <AppBanners />
       <!-- [&>*]:min-w-0: a page is never wider than the space beside the rail (wide content scrolls inside the page) -->
       <main id="main" ref="main" tabindex="-1" class="flex min-h-0 flex-1 overflow-y-auto outline-none [&>*]:min-w-0">
-        <slot />
+        <UiPage v-if="featureOff" width="form">
+          <UiCard><UiEmptyState icon="info" :title="t('shell.featureOff.title')" :body="t('shell.featureOff.body')"><UiButton to="/" variant="secondary" size="sm">{{ t('shell.featureOff.home') }}</UiButton></UiEmptyState></UiCard>
+        </UiPage>
+        <slot v-else />
       </main>
     </div>
 

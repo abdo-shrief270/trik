@@ -29,12 +29,15 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 - [Asking customers for their address](./address-capture.md): how Trik gets a deliverable address.
 - [The inbox](./inbox.md): answer customers as a team.
 - [Orders](./orders.md): find, add and fix orders.
+- [Shipping updates](./shipping-updates.md): what customers hear while the order is on its way, and the review request.
 - [Refusal risk](./refusal-risk.md): which orders are likely to be refused, and why.
 - [Results](./results.md): before and after Trik.
 - [Campaigns and consent](./campaigns.md): send an approved template to many customers, and record who agreed.
 
 ## Account and help
 
+- [Workspace settings](./workspace-settings.md): time zone, currency, your language, the organisation and switching workspace.
+- [The audit log](./audit-log.md): who changed what in the team and the settings.
 - [Privacy requests](./privacy-requests.md): customer data and erasure requests from your store.
 - [Get support](./get-support.md): write to Trik support from the app.
 

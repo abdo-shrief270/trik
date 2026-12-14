@@ -30,7 +30,7 @@ export function useSetup() {
         if (numbers instanceof Error || !Array.isArray(numbers)) throw numbers
         return numbers.length > 0
       })
-      const [template, confirmation, store, team] = await Promise.all([
+      const [template, confirmation, store, team, firstOrder] = await Promise.all([
         // the step after a number: an approved template on one of them (Meta reviews it first)
         whatsapp !== 'done'
           ? Promise.resolve<StepState>(whatsapp === 'todo' ? 'todo' : whatsapp)
@@ -47,12 +47,14 @@ export function useSetup() {
         probe(async () => !!(await call(api.GET('/confirmation/settings', { params: inWorkspace() }))).data?.enabled),
         probe(async () => ((await call(api.GET('/commerce/stores', { params: inWorkspace() }))).data ?? []).some((s) => s.status === 'active')),
         probe(async () => ((await call(api.GET('/workspace/members', { params: { ...inWorkspace(), query: { per_page: 2 } } }))).data?.length ?? 0) > 1),
+        // the board counts every order past confirmation (confirmed, shipped, delivered…) in its Confirmed stage
+        probe(async () => ((await call(api.GET('/orders/board', { params: { ...inWorkspace(), query: { stage: 'confirmed', per_page: 1 } } }))).counts?.confirmed ?? 0) > 0),
       ])
-      return { whatsapp, template, confirmation, store, team }
+      return { whatsapp, template, confirmation, store, team, firstOrder }
     },
     { watch: [() => session.workspaceId, () => session.user?.email_verified] },
   )
 
-  const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', ...setup.value }))
+  const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', twoFactor: session.user?.two_factor ? 'done' : 'todo', ...setup.value }))
   return { steps, status, complete: computed(() => setupComplete(steps.value)), doneCount: computed(() => steps.value.filter((s) => s.state === 'done').length) }
 }

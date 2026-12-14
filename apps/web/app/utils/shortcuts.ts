@@ -5,9 +5,9 @@
  * Keys are matched by their physical position (`KeyboardEvent.code`), so J is J with an Arabic keyboard layout too
  * (where the same key types "ت"); `?` is Shift + the slash key in both layouts.
  */
-export type ShortcutKey = 'j' | 'k' | 'c' | 'x' | 'o' | 'r' | 'enter' | '/' | '?'
+export type ShortcutKey = 'j' | 'k' | 'c' | 'x' | 'o' | 'r' | 'n' | 'enter' | '/' | '?'
 
-const BY_CODE: Record<string, ShortcutKey> = { KeyJ: 'j', KeyK: 'k', KeyC: 'c', KeyX: 'x', KeyO: 'o', KeyR: 'r', Enter: 'enter', NumpadEnter: 'enter' }
+const BY_CODE: Record<string, ShortcutKey> = { KeyJ: 'j', KeyK: 'k', KeyC: 'c', KeyX: 'x', KeyO: 'o', KeyR: 'r', KeyN: 'n', Enter: 'enter', NumpadEnter: 'enter' }
 
 export interface KeyLike { code?: string; key?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; repeat?: boolean }
 
@@ -20,7 +20,18 @@ export function shortcutKey(e: KeyLike): ShortcutKey | null {
   if (k) return k
   // No `code` (some virtual keyboards and tests): fall back to the letter.
   const letter = !e.code && e.key ? e.key.toLowerCase() : ''
-  return letter === 'enter' ? 'enter' : (['j', 'k', 'c', 'x', 'o', 'r'] as const).find((x) => x === letter) ?? null
+  return letter === 'enter' ? 'enter' : (['j', 'k', 'c', 'x', 'o', 'r', 'n'] as const).find((x) => x === letter) ?? null
+}
+
+/**
+ * Ctrl / Cmd + 1…9: the position of the workspace to switch to (0-based), or null. Matched by the key's position,
+ * so it works with an Arabic layout (where the digit row may type ١٢٣). Never with Alt or Shift, never while
+ * text is being composed, and never on a held key.
+ */
+export function workspaceShortcut(e: KeyLike): number | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing || e.repeat) return null
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code ?? '')?.[1] ?? (!e.code && /^[1-9]$/.test(e.key ?? '') ? e.key : undefined)
+  return digit ? Number(digit) - 1 : null
 }
 
 export interface TargetLike { tagName?: string; isContentEditable?: boolean; type?: string; getAttribute?: (name: string) => string | null; closest?: (selector: string) => unknown }
@@ -65,7 +76,7 @@ export interface ShortcutGroup { id: 'general' | 'board' | 'inbox'; items: { id:
 
 /** What the shortcuts sheet lists (labels: i18n `shortcuts.<group>.<id>`). Keep in step with the pages that bind them. */
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
-  { id: 'general', items: [{ id: 'help', keys: ['?'] }, { id: 'close', keys: ['Esc'] }] },
+  { id: 'general', items: [{ id: 'help', keys: ['?'] }, { id: 'close', keys: ['Esc'] }, { id: 'workspace', keys: ['Ctrl / ⌘', '1…9'] }] },
   {
     id: 'board',
     items: [
@@ -82,6 +93,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: 'move', keys: ['J', 'K'] },
       { id: 'open', keys: ['Enter'] },
       { id: 'reply', keys: ['R'] },
+      { id: 'newOrder', keys: ['N'] },
       { id: 'search', keys: ['/'] },
     ],
   },
