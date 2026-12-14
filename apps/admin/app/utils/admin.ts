@@ -46,10 +46,26 @@ export function failedJobsProblemKey(e: unknown): string | null {
   return code === 'failed-jobs-filter-timeout' ? 'health.jobs.filterTimeout' : null
 }
 
+/** Problems of a user action said in our own words (ar and en), not the API's English detail: the i18n key, or null. */
+const USER_ACTION_PROBLEMS: Record<string, string> = {
+  'resend-throttled': 'actions.user.resendThrottled',
+  'own-account': 'actions.ownAccount',
+  'staff-account': 'actions.staffAccount',
+}
+
+/** Resends of a verification email per account per hour (AccountActions::RESEND_PER_HOUR in the API; the 429 says it in its detail). */
+export const RESEND_PER_HOUR = 3
+
+export function userActionProblemKey(e: unknown): string | null {
+  const code = e instanceof ApiError ? e.code : (e as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? USER_ACTION_PROBLEMS[code] ?? null : null
+}
+
 /** What to do with a failed admin request. */
 export function failureKind(p: ApiProblem): 'signed-out' | 'step-up' | 'other' {
-  // 404 on /admin/* means "not staff, or no longer": the admin API hides itself
-  if (p.code === 'admin-session-expired' || p.status === 404 || p.status === 401) return p.code === 'step-up-required' ? 'step-up' : 'signed-out'
+  // a plain 404 on /admin/* means "not staff, or no longer": the admin API hides itself. A 404 with its own code
+  // (unknown-limit-key, store-not-found) is a real answer from a signed-in session: not a reason to sign out.
+  if (p.code === 'admin-session-expired' || (p.status === 404 && p.code === 'not-found') || p.status === 401) return p.code === 'step-up-required' ? 'step-up' : 'signed-out'
   return 'other'
 }
 

@@ -9,6 +9,8 @@ use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\Problem;
 use App\Support\Identity\EmailVerifier;
 use App\Support\Identity\UserLookup;
+use App\Support\Limits\AccountLimits;
+use App\Support\Limits\Limit;
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
@@ -37,8 +39,6 @@ final class Invitations
 {
     public const int TTL_DAYS = 7;
 
-    public const int MAX_OPEN = 100;
-
     public function __construct(
         private readonly TenantContext $context,
         private readonly PermissionRegistry $registry,
@@ -46,6 +46,7 @@ final class Invitations
         private readonly UserLookup $users,
         private readonly EmailVerifier $verifier,
         private readonly AuditLog $audit,
+        private readonly AccountLimits $limits,
     ) {}
 
     /**
@@ -57,8 +58,13 @@ final class Invitations
     {
         $email = mb_strtolower(trim($email));
         $token = self::newToken();
+        // config trik.limits, or what staff set for this workspace in Trik HQ (#424)
+        $maxOpen = $this->limits->value(Limit::MaxOpenInvitations, $workspaceId);
 
-        $invitation = Catalog::transaction(function () use ($workspaceId, $actorId, $email, $role, $customRoleId, $token): Invitation {
+        $invitation = Catalog::transaction(function () use ($workspaceId, $actorId, $email, $role, $customRoleId, $token, $maxOpen): Invitation {
+            // one invitation at a time per workspace past this point: two at once can't both pass the open limit
+            Catalog::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['invitations:'.$workspaceId]);
+
             $actor = WorkspaceMember::query()->where('workspace_id', $workspaceId)->where('user_id', $actorId)->first()
                 ?? throw Problem::forbidden('not-a-member', 'You are not a member of this workspace.');
 
@@ -76,8 +82,8 @@ final class Invitations
 
             $open = Invitation::query()->where('workspace_id', $workspaceId)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->where('expires_at', '>', now())->count();
-            if ($open >= self::MAX_OPEN) {
-                throw Problem::forbidden('invitation-limit', 'This workspace has '.self::MAX_OPEN.' open invitations. Withdraw some first.');
+            if ($open >= $maxOpen) {
+                throw Problem::forbidden('invitation-limit', "This workspace can have at most {$maxOpen} open invitations. Withdraw some first.");
             }
 
             $invitation = Invitation::query()->create([
