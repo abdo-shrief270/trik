@@ -31,6 +31,7 @@ add it to the `providers` dataset and its fake API to `tests/Fixtures/ProviderFi
 | `SendMessage` | log as queued and send on the queue with retries (records `sent_by`) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |
 | `MessageHistory` | a customer's messages across the workspace's numbers (the inbox) |
+| `SendBroadcast` / `CancelBroadcast` / `BroadcastStats` | queue (streamed), stop, and count a broadcast (Campaigns) |
 
 ## Events
 
@@ -48,6 +49,7 @@ add it to the `providers` dataset and its fake API to `tests/Fixtures/ProviderFi
 | `whatsapp_webhook_events` | raw deliveries; dropped after `WHATSAPP_WEBHOOK_RETENTION_MONTHS` | monthly |
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
+| `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
 | `whatsapp_inbound_keys` | de-duplication of inbound provider ids (pruned after 30 days) | no |
 
 `php artisan whatsapp:maintain` (scheduled daily) creates partitions three months ahead, drops expired ones,
@@ -66,9 +68,27 @@ prunes keys and complains if rows ever land in a `_default` partition.
 
 ## Broadcasts
 
-`SendBroadcast` inserts the sends in bulk and queues chunk jobs of 200. Each job keeps to the number's
-messages-per-second limit (`WHATSAPP_DEFAULT_MPS`, Meta's default 80) and continues a second later when it
-hits it. At the Scale stage the Go dispatcher (#97) takes over sending from the same table.
+`SendBroadcast` queues one template to many numbers: `handle()` for a list, `stream()` for chunks (an audience read
+from the database, flat memory: 100,000 contacts in one transaction, 1,000 rows per insert). The daily cap (#424) is
+checked under a per-workspace lock and a broadcast over it is refused whole (403 `broadcast-daily-cap`); a
+disconnected number is 409 `number-disconnected`. Nothing is half-queued.
+
+Sending is `DrainBroadcast`: up to `WHATSAPP_BROADCAST_DRAINS` (default 8) jobs per broadcast, each claiming 200 queued
+sends at a time (`FOR UPDATE SKIP LOCKED`, then a 5-minute lease in `lease_until`), so parallel drains never take the
+same send and a crashed one's come back. Each job keeps to the number's messages-per-second limit
+(`WHATSAPP_DEFAULT_MPS`, Meta's default 80) and continues a second later when it hits it; a retryable provider error
+leases that send for its backoff. A send goes out only if it is still `queued` right then (the same update counts the
+attempt), so `CancelBroadcast` (every queued send → `cancelled`, one statement) stops a broadcast at once. A full batch
+queues the next run. A run takes no new send after `WHATSAPP_BROADCAST_RUN_SECONDS` (30) and queues a fresh one, so the
+worker's timeout (60 s) never kills it mid-batch. Sending is at most once: a send whose worker died while it was at the
+provider (attempt counted, no outcome) is never sent again; the next run marks it `failed` (`send-outcome-unknown`). A
+suspended workspace's sends wait unclaimed until it is reactivated. `resume()` queues drains again (Campaigns does it for a broadcast that stopped moving). At the
+Scale stage the Go dispatcher (#97) takes over sending from the same table.
+
+**Counters (#354):** `whatsapp_broadcast_stats` keeps, per broadcast, how many sends are in each status now (`queued`,
+`sent`, `delivered`, `read`, `failed`, `cancelled`). Every writer moves them with its own change, one statement per
+batch (`BroadcastCounters`): the insert, each drain run, each webhook batch (from `RETURNING old/new`), cancel and the
+sweep. `BroadcastStats` reads them (and the daily cap's use) for other modules; reports never count the sends table.
 
 Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 

@@ -190,9 +190,12 @@ final class WebhookBatchProcessor
         }
 
         $progress = [];
+        $counters = new BroadcastCounters;
         foreach ($this->update('whatsapp_broadcast_sends', $values, $bindings, '', 't.broadcast_id as id') as $row) {
             $progress[$row['id']][$row['new_status']] = ($progress[$row['id']][$row['new_status']] ?? 0) + 1;
+            $counters->move($row['id'], $row['old_status'], $row['new_status']);
         }
+        $counters->flush(); // the counters per broadcast (#354): one statement per batch
 
         foreach ($progress as $broadcastId => $changes) {
             $events[] = new BroadcastProgressed($workspaceId, (string) $broadcastId, $changes);

@@ -19,6 +19,7 @@ enum LabScenario: string
     case WhatsAppButtonChange = 'whatsapp.button_change';
     case WhatsAppButtonChangeItems = 'whatsapp.button_change_items';
     case WhatsAppReaction = 'whatsapp.reaction';
+    case WhatsAppStopWord = 'whatsapp.stop_word';
     case WhatsAppStatusDelivered = 'whatsapp.status_delivered';
     case WhatsAppStatusRead = 'whatsapp.status_read';
     case WhatsAppStatusFailed = 'whatsapp.status_failed';
@@ -58,6 +59,7 @@ enum LabScenario: string
             self::WhatsAppButtonChange => 'Customer taps "Change" on the last message',
             self::WhatsAppButtonChangeItems => 'Customer picks "Items" in the change menu',
             self::WhatsAppReaction => 'Customer reacts to the last message',
+            self::WhatsAppStopWord => 'Customer replies "إيقاف" (opts out of campaigns)',
             self::WhatsAppStatusDelivered => 'The last message was delivered',
             self::WhatsAppStatusRead => 'The last message was read',
             self::WhatsAppStatusFailed => 'The last message failed (Meta 131026)',

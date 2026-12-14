@@ -103,6 +103,37 @@ final class NumberTemplates
             return;
         }
 
+        $this->check($number, $message, $categories);
+    }
+
+    /**
+     * The template as the number has it, approved and in one of `$categories` (campaigns need its category: it
+     * decides who may receive it). The same checks and answers as ensureSendable(), and 409 `number-disconnected`
+     * for a number that isn't active.
+     *
+     * @param  WhatsAppNumber|string  $number  the number or its id (other modules hold only the id)
+     * @param  list<string>  $categories  lowercase
+     *
+     * @throws Problem
+     */
+    public function approvedTemplate(WhatsAppNumber|string $number, TemplateMessage $message, array $categories): Template
+    {
+        $number = is_string($number) ? WhatsAppNumber::query()->findOrFail($number) : $number;
+
+        if ($number->status !== 'active') {
+            throw Problem::conflict('number-disconnected', 'This WhatsApp number is disconnected: connect it again to send.');
+        }
+
+        return $this->check($number, $message, $categories);
+    }
+
+    /**
+     * @param  list<string>|null  $categories
+     *
+     * @throws Problem
+     */
+    private function check(WhatsAppNumber $number, TemplateMessage $message, ?array $categories): Template
+    {
         $cached = $this->cached($number->id);
         $template = $cached === null ? null : self::find($cached['templates'], $message);
 
@@ -126,6 +157,8 @@ final class NumberTemplates
                 'allowed_categories' => $categories,
             ]);
         }
+
+        return $template;
     }
 
     public static function unavailable(): Problem

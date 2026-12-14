@@ -23,3 +23,58 @@ Add a row when you settle a new term.
 | Case-sensitive | الحروف الكبيرة والصغيرة فارقة | |
 
 Staff emails (`PlatformAlertNotice`, the staff copy of `WorkspaceDeletionNotice`) stay in English.
+
+More HQ terms (settled with the staff handbook, `docs/guides/hq/`):
+
+| English | Arabic | Notes |
+|---|---|---|
+| Help desk (page "Desk") | مكتب الدعم (in the menu: الدعم) | |
+| Ticket | تذكرة | |
+| Internal note | ملاحظة داخلية | Staff only |
+| Support access | صلاحية الدعم (card: دخول دعم تريك) | Records the seller's consent |
+| Step-up | أكّد إنه إنت + كود جديد من تطبيق المصادقة | |
+| Suspend / reactivate | وقّف / رجّع | |
+| Limit / ceiling | الحد / الحد الأقصى | Not "السقف" |
+| Health | حالة النظام | |
+| Operations | التشغيل | Not "العمليات" |
+| Status page | صفحة الحالة | |
+| Incident | عطل | Not "حادثة" |
+| Planned maintenance | صيانة متخطط لها | Not "الصيانة المجدولة" |
+| Maintenance mode | وضع الصيانة | |
+| Announcement | إعلان | |
+| Backup / restore drill | نسخة احتياطية / تجربة استرجاع | |
+| Release | إصدار | |
+| Deletion request | طلب حذف | |
+| Webhook | Webhook (Latin letters) | Not "ويب هوك" |
+| Webhook delivery | وصلة | Not "رسالة" |
+
+## Seller app (`apps/web`) and the user guides (`docs/guides/`)
+
+The app's labels are colloquial Egyptian; the guides quote them exactly and write the rest in clear Modern Standard
+Arabic.
+
+| English | Arabic | Notes |
+|---|---|---|
+| Workspace | مساحة العمل | The app still says "مساحة الشغل" in most places; new copy uses مساحة العمل |
+| Inbox | الرسايل | The page and the menu entry |
+| Confirmation board / Confirmations | لوحة التأكيدات / التأكيدات | Phone tab: التأكيد |
+| Needs a call (board stage) | محتاجة مكالمة | Feminine, as the other stages (مستنية العميل) |
+| Trik'd (confirmed stage) | اتأكدت (stage) / اتأكد (order status) | Lime only means this |
+| Cash on delivery (COD) | الدفع عند الاستلام | Order field: يتحصّل عند الاستلام |
+| Prepaid | مدفوع مقدمًا | |
+| Refusal risk | خطر الرفض | |
+| Flag line (risk threshold) | خط العلامة | |
+| Address needs fixing | العنوان محتاج يتصلّح | |
+| Message template | قالب (قوالب الرسايل) | |
+| Approved (template) | متوافق عليه / معتمد | Status badge: متوافق عليه |
+| 24-hour window | نافذة الـ 24 ساعة | |
+| Quick-reply button | زرار رد سريع | |
+| Owner / Admin / Agent / Custom role | المالك / مدير / موظف / دور مخصص | |
+| Two-step sign-in | الدخول بخطوتين | "2FA" only in HQ badges |
+| Audit log | سجل المراجعة | |
+| Timeline (order) | اللي حصل | Not "الخط الزمني" |
+| Go-live (results) | بداية التشغيل | |
+| Median | الوسيط | Not "المتوسط" (that is the mean) |
+| Meta | Meta (Latin letters) | Not "ميتا" |
+| Shopify, EasyOrders | Shopify، EasyOrders (Latin letters) | Not "شوبيفاي"، "إيزي أوردرز" |
+| Guide (help) | دليل (plural أدلة); in the app's Help menu: شرح | |

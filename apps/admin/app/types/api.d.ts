@@ -3074,6 +3074,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Campaigns, newest first
+         * @description Requires `campaigns.campaigns.view` (owners and admins). With live counters (`stats`) once a campaign has started. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        get: operations["listCampaigns"];
+        put?: never;
+        /**
+         * Create a draft campaign
+         * @description Requires `campaigns.campaigns.create`. The template must be approved on the number, in that language, and be MARKETING or UTILITY: its category (as WhatsApp has it) decides the audience. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        post: operations["createCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaign}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A campaign, with its live counters
+         * @description Requires `campaigns.campaigns.view`. Poll it while `sending`: `stats` moves as WhatsApp reports. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        get: operations["getCampaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a draft campaign
+         * @description Requires `campaigns.campaigns.create`. Drafts only (409 `campaign-state` otherwise). A new number or template is checked like on creation. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        patch: operations["updateCampaign"];
+        trace?: never;
+    };
+    "/campaigns/{campaign}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Who would receive a campaign, and when it would start
+         * @description Requires `campaigns.campaigns.view`. Reads only: the audience count now (the consent rules for the template's category), the daily cap, how long sending takes and when "send now" would start (quiet hours). The audience is frozen only when the campaign starts. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        post: operations["previewCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaign}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a draft now, or schedule it
+         * @description Requires `campaigns.campaigns.send`. Checks the template (approved, MARKETING or UTILITY), the audience (not empty) and the daily cap (a campaign bigger than the cap, or starting today and bigger than what is left today, is refused) and refuses with a problem: the campaign stays a draft. Then it becomes `scheduled` at `schedule_at` (default now), moved to the end of quiet hours for marketing (`deferred_for_quiet_hours`), and starts within a minute of that time: the audience is frozen and queued, and it moves to `sending`. A start that is refused then (the cap filled up meanwhile, the template was paused…) ends as `failed` with `failure`. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        post: operations["sendCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaign}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a campaign
+         * @description Requires `campaigns.campaigns.cancel`. A draft or scheduled campaign never starts; a sending one stops: every message still queued is cancelled at once (`stats.cancelled`), messages already sent keep their statuses. 409 `campaign-state` once it has ended. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        post: operations["cancelCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5731,6 +5839,116 @@ export interface components {
                 updated_at?: string;
             }[];
         };
+        /** @enum {string} */
+        CampaignStatus: "draft" | "scheduled" | "sending" | "completed" | "cancelled" | "failed";
+        /** @description A campaign's messages per status now (#354): `sent`, `delivered` and `read` count where each message is now (a read message counts only in `read`); `reached` is the funnel (at least sent / delivered / read). */
+        BroadcastStats: {
+            total: number;
+            queued: number;
+            sent: number;
+            delivered: number;
+            read: number;
+            failed: number;
+            cancelled: number;
+            reached: {
+                sent: number;
+                delivered: number;
+                read: number;
+            };
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Campaign: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** Format: uuid */
+            number_id: string;
+            template: {
+                name: string;
+                language: string;
+                /**
+                 * @description As WhatsApp had it at the last check.
+                 * @enum {string}
+                 */
+                category: "marketing" | "utility";
+                components: {
+                    [key: string]: unknown;
+                }[];
+            };
+            audience: {
+                purpose: components["schemas"]["ConsentPurpose"];
+                /** @description Frozen when the campaign started; null before. */
+                count: number | null;
+            };
+            /**
+             * Format: date-time
+             * @description When it starts (scheduled) or was due to.
+             */
+            schedule_at: string | null;
+            /** @description The start was moved to the end of quiet hours. */
+            deferred_for_quiet_hours: boolean;
+            failure: {
+                /** @description `broadcast-daily-cap`, `template-not-approved`, `template-category-not-allowed`, `number-disconnected`, `campaign-audience-empty` */
+                code: string;
+                detail: string;
+            } | null;
+            /** @description Null until it starts. */
+            stats: components["schemas"]["BroadcastStats"] | null;
+            /** Format: date-time */
+            scheduled_at: string | null;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            /** Format: date-time */
+            failed_at: string | null;
+            /** Format: uuid */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CampaignPreview: {
+            /** Format: uuid */
+            campaign_id: string;
+            purpose: components["schemas"]["ConsentPurpose"];
+            audience_count: number;
+            /** @description Sending time at the number's rate (80 messages a second by default). */
+            estimated_seconds: number;
+            daily_cap: {
+                cap: number;
+                /** @description Broadcast messages queued or sent today (UTC). */
+                used: number;
+                remaining: number;
+                fits: boolean;
+            };
+            quiet_hours: {
+                /** @description Marketing only. */
+                applies: boolean;
+                /** @example 22:00 */
+                start: string;
+                /** @example 09:00 */
+                end: string;
+                /**
+                 * @description The workspace's time zone (`/workspace/settings`), in which quiet hours are counted
+                 * @example Africa/Cairo
+                 */
+                timezone: string;
+            };
+            /**
+             * Format: date-time
+             * @description When "send now" would start.
+             */
+            starts_at: string;
+            deferred_for_quiet_hours: boolean;
+            /** @description What "send now" would be refused for. */
+            problems: ("campaign-audience-empty" | "broadcast-daily-cap")[];
+        };
     };
     responses: {
         /** @description Bad request */
@@ -5843,6 +6061,18 @@ export interface components {
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The campaign can't do that in its state (`campaign-state`, with `status`), or its number is disconnected (`number-disconnected`). */
+        CampaignState: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @description The campaign's state (for `campaign-state`). */
+                    status?: unknown;
+                };
             };
         };
     };
@@ -13597,6 +13827,341 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCampaigns: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CampaignStatus"];
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Campaigns */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    number_id: string;
+                    template: {
+                        name: string;
+                        /** @description Exactly as the number has it (e.g. `ar`, `en_US`). */
+                        language: string;
+                        /** @description WhatsApp template components (header/body/button parameters), the same for every recipient. */
+                        components?: ({
+                            /** @description `header`, `body` or `button`. */
+                            type: string;
+                        } & {
+                            [key: string]: unknown;
+                        })[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Invalid input (`validation-failed`: also an unknown or disconnected `number_id`), or a template the campaign can't use (`template-not-approved`: not approved on the number in that language; `template-category-not-allowed`: campaigns send MARKETING and UTILITY templates only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblem"] | components["schemas"]["TemplateSendProblem"];
+                };
+            };
+            /** @description The number's templates couldn't be checked with WhatsApp (`templates-unavailable`). Retry after `Retry-After` seconds. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaign */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** Format: uuid */
+                    number_id?: string;
+                    template?: {
+                        name: string;
+                        /** @description Exactly as the number has it (e.g. `ar`, `en_US`). */
+                        language: string;
+                        /** @description WhatsApp template components (header/body/button parameters), the same for every recipient. */
+                        components?: ({
+                            /** @description `header`, `body` or `button`. */
+                            type: string;
+                        } & {
+                            [key: string]: unknown;
+                        })[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CampaignState"];
+            /** @description Invalid input (`validation-failed`: also an unknown or disconnected `number_id`), or a template the campaign can't use (`template-not-approved`: not approved on the number in that language; `template-category-not-allowed`: campaigns send MARKETING and UTILITY templates only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblem"] | components["schemas"]["TemplateSendProblem"];
+                };
+            };
+            /** @description The number's templates couldn't be checked with WhatsApp (`templates-unavailable`). Retry after `Retry-After` seconds. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignPreview"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description In the future, at most 30 days ahead. Absent or null: now.
+                     */
+                    schedule_at?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Scheduled */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Missing the permission, or over the daily broadcast cap (`broadcast-daily-cap`, with `cap`, `used_today` and `audience_count`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CampaignState"];
+            /** @description Invalid input (`validation-failed`: also an unknown or disconnected `number_id`), or a template the campaign can't use (`template-not-approved`: not approved on the number in that language; `template-category-not-allowed`: campaigns send MARKETING and UTILITY templates only). `campaign-audience-empty`: nobody may receive it (with `purpose`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblem"] | components["schemas"]["TemplateSendProblem"];
+                };
+            };
+            /** @description The number's templates couldn't be checked with WhatsApp (`templates-unavailable`). Retry after `Retry-After` seconds. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CampaignState"];
         };
     };
 }

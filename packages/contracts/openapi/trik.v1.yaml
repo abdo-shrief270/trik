@@ -39,6 +39,8 @@ tags:
   description: 'The consent ledger (#76): per contact, channel and purpose, every grant and revocation with its source (`manual`, `csv_import`, `stop_word`, `api`), the team member and the seller''s attestation that the customer opted in. Defaults for Campaigns v1: consent is seller-attested; MARKETING needs an opt-in; UTILITY may go to existing customers except those who opted out; a customer who writes a stop word (stop, unsubscribe, إلغاء الاشتراك, ايقاف, توقف; whole message, normalised) is opted out of marketing at once, with no reply.'
 - name: Couriers
   description: 'Courier connectors (the contract and a fake courier so far; real couriers are #202), shipments and their tracking, delivery updates to customers (#113) and the review request after delivery (#114).'
+- name: Campaigns
+  description: 'Campaigns v1 (#123): one approved MARKETING or UTILITY template from one connected number to every contact the consent rules allow (marketing: opted in; utility: existing customers except those who opted out), now or at a set time. States: `draft` → `scheduled` → `sending` → `completed`, or `cancelled` (any time before it ends) or `failed` (refused when it was due to start: daily cap, template no longer approved, number disconnected, nobody left to send to; `failure` says why). Marketing never starts in quiet hours (#126, default 22:00–09:00 in the time zone of the workspace, from `/workspace/settings`) nor runs into them: the start moves to when they end (`deferred_for_quiet_hours`). The audience is frozen when the campaign starts. Owners and admins only.'
 paths:
   /auth/register:
     post:
@@ -8795,6 +8797,407 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      summary: Campaigns, newest first
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          $ref: '#/components/schemas/CampaignStatus'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: campaigns.campaigns.view
+      description: Requires `campaigns.campaigns.view` (owners and admins). With live counters (`stats`) once a campaign has started. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+      responses:
+        '200':
+          description: Campaigns
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Campaign'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createCampaign
+      summary: Create a draft campaign
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: campaigns.campaigns.create
+      description: 'Requires `campaigns.campaigns.create`. The template must be approved on the number, in that language, and be MARKETING or UTILITY: its category (as WhatsApp has it) decides the audience. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - number_id
+              - template
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                number_id:
+                  type: string
+                  format: uuid
+                template:
+                  type: object
+                  required:
+                  - name
+                  - language
+                  properties:
+                    name:
+                      type: string
+                      pattern: ^[a-z0-9_]{1,512}$
+                    language:
+                      type: string
+                      maxLength: 16
+                      description: Exactly as the number has it (e.g. `ar`, `en_US`).
+                    components:
+                      type: array
+                      maxItems: 20
+                      items:
+                        type: object
+                        additionalProperties: true
+                        required:
+                        - type
+                        properties:
+                          type:
+                            type: string
+                            description: '`header`, `body` or `button`.'
+                      description: WhatsApp template components (header/body/button parameters), the same for every recipient.
+      responses:
+        '201':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '422':
+          description: 'Invalid input (`validation-failed`: also an unknown or disconnected `number_id`), or a template the campaign can''t use (`template-not-approved`: not approved on the number in that language; `template-category-not-allowed`: campaigns send MARKETING and UTILITY templates only).'
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationProblem'
+                - $ref: '#/components/schemas/TemplateSendProblem'
+        '503':
+          description: The number's templates couldn't be checked with WhatsApp (`templates-unavailable`). Retry after `Retry-After` seconds.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /campaigns/{campaign}:
+    get:
+      operationId: getCampaign
+      summary: A campaign, with its live counters
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: campaigns.campaigns.view
+      description: 'Requires `campaigns.campaigns.view`. Poll it while `sending`: `stats` moves as WhatsApp reports. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      responses:
+        '200':
+          description: The campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateCampaign
+      summary: Edit a draft campaign
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: campaigns.campaigns.create
+      description: Requires `campaigns.campaigns.create`. Drafts only (409 `campaign-state` otherwise). A new number or template is checked like on creation. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                number_id:
+                  type: string
+                  format: uuid
+                template:
+                  type: object
+                  required:
+                  - name
+                  - language
+                  properties:
+                    name:
+                      type: string
+                      pattern: ^[a-z0-9_]{1,512}$
+                    language:
+                      type: string
+                      maxLength: 16
+                      description: Exactly as the number has it (e.g. `ar`, `en_US`).
+                    components:
+                      type: array
+                      maxItems: 20
+                      items:
+                        type: object
+                        additionalProperties: true
+                        required:
+                        - type
+                        properties:
+                          type:
+                            type: string
+                            description: '`header`, `body` or `button`.'
+                      description: WhatsApp template components (header/body/button parameters), the same for every recipient.
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '409':
+          $ref: '#/components/responses/CampaignState'
+        '422':
+          description: 'Invalid input (`validation-failed`: also an unknown or disconnected `number_id`), or a template the campaign can''t use (`template-not-approved`: not approved on the number in that language; `template-category-not-allowed`: campaigns send MARKETING and UTILITY templates only).'
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationProblem'
+                - $ref: '#/components/schemas/TemplateSendProblem'
+        '503':
+          description: The number's templates couldn't be checked with WhatsApp (`templates-unavailable`). Retry after `Retry-After` seconds.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /campaigns/{campaign}/preview:
+    post:
+      operationId: previewCampaign
+      summary: Who would receive a campaign, and when it would start
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: campaigns.campaigns.view
+      description: 'Requires `campaigns.campaigns.view`. Reads only: the audience count now (the consent rules for the template''s category), the daily cap, how long sending takes and when "send now" would start (quiet hours). The audience is frozen only when the campaign starts. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      responses:
+        '200':
+          description: The preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CampaignPreview'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /campaigns/{campaign}/send:
+    post:
+      operationId: sendCampaign
+      summary: Send a draft now, or schedule it
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: campaigns.campaigns.send
+      description: 'Requires `campaigns.campaigns.send`. Checks the template (approved, MARKETING or UTILITY), the audience (not empty) and the daily cap (a campaign bigger than the cap, or starting today and bigger than what is left today, is refused) and refuses with a problem: the campaign stays a draft. Then it becomes `scheduled` at `schedule_at` (default now), moved to the end of quiet hours for marketing (`deferred_for_quiet_hours`), and starts within a minute of that time: the audience is frozen and queued, and it moves to `sending`. A start that is refused then (the cap filled up meanwhile, the template was paused…) ends as `failed` with `failure`. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                schedule_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                  description: 'In the future, at most 30 days ahead. Absent or null: now.'
+      responses:
+        '202':
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: Missing the permission, or over the daily broadcast cap (`broadcast-daily-cap`, with `cap`, `used_today` and `audience_count`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          $ref: '#/components/responses/CampaignState'
+        '422':
+          description: 'Invalid input (`validation-failed`: also an unknown or disconnected `number_id`), or a template the campaign can''t use (`template-not-approved`: not approved on the number in that language; `template-category-not-allowed`: campaigns send MARKETING and UTILITY templates only). `campaign-audience-empty`: nobody may receive it (with `purpose`).'
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationProblem'
+                - $ref: '#/components/schemas/TemplateSendProblem'
+        '503':
+          description: The number's templates couldn't be checked with WhatsApp (`templates-unavailable`). Retry after `Retry-After` seconds.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /campaigns/{campaign}/cancel:
+    post:
+      operationId: cancelCampaign
+      summary: Cancel a campaign
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: campaigns.campaigns.cancel
+      description: 'Requires `campaigns.campaigns.cancel`. A draft or scheduled campaign never starts; a sending one stops: every message still queued is cancelled at once (`stats.cancelled`), messages already sent keep their statuses. 409 `campaign-state` once it has ended. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '409':
+          $ref: '#/components/responses/CampaignState'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -8931,6 +9334,17 @@ components:
             title: Too Many Requests
             status: 429
             code: too-many-attempts
+    CampaignState:
+      description: The campaign can't do that in its state (`campaign-state`, with `status`), or its number is disconnected (`number-disconnected`).
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  description: The campaign's state (for `campaign-state`).
   schemas:
     Problem:
       type: object
@@ -15467,3 +15881,262 @@ components:
               updated_at:
                 type: string
                 format: date-time
+    CampaignStatus:
+      type: string
+      enum:
+      - draft
+      - scheduled
+      - sending
+      - completed
+      - cancelled
+      - failed
+    BroadcastStats:
+      type: object
+      description: 'A campaign''s messages per status now (#354): `sent`, `delivered` and `read` count where each message is now (a read message counts only in `read`); `reached` is the funnel (at least sent / delivered / read).'
+      required:
+      - total
+      - queued
+      - sent
+      - delivered
+      - read
+      - failed
+      - cancelled
+      - reached
+      - updated_at
+      properties:
+        total:
+          type: integer
+        queued:
+          type: integer
+        sent:
+          type: integer
+        delivered:
+          type: integer
+        read:
+          type: integer
+        failed:
+          type: integer
+        cancelled:
+          type: integer
+        reached:
+          type: object
+          required:
+          - sent
+          - delivered
+          - read
+          properties:
+            sent:
+              type: integer
+            delivered:
+              type: integer
+            read:
+              type: integer
+        updated_at:
+          type: string
+          format: date-time
+    Campaign:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - number_id
+      - template
+      - audience
+      - schedule_at
+      - deferred_for_quiet_hours
+      - failure
+      - stats
+      - scheduled_at
+      - started_at
+      - completed_at
+      - cancelled_at
+      - failed_at
+      - created_by
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/CampaignStatus'
+        number_id:
+          type: string
+          format: uuid
+        template:
+          type: object
+          required:
+          - name
+          - language
+          - category
+          - components
+          properties:
+            name:
+              type: string
+            language:
+              type: string
+            category:
+              type: string
+              enum:
+              - marketing
+              - utility
+              description: As WhatsApp had it at the last check.
+            components:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+        audience:
+          type: object
+          required:
+          - purpose
+          - count
+          properties:
+            purpose:
+              $ref: '#/components/schemas/ConsentPurpose'
+            count:
+              type:
+              - integer
+              - 'null'
+              description: Frozen when the campaign started; null before.
+        schedule_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When it starts (scheduled) or was due to.
+        deferred_for_quiet_hours:
+          type: boolean
+          description: The start was moved to the end of quiet hours.
+        failure:
+          type:
+          - object
+          - 'null'
+          required:
+          - code
+          - detail
+          properties:
+            code:
+              type: string
+              description: '`broadcast-daily-cap`, `template-not-approved`, `template-category-not-allowed`, `number-disconnected`, `campaign-audience-empty`'
+            detail:
+              type: string
+        stats:
+          oneOf:
+          - $ref: '#/components/schemas/BroadcastStats'
+          - type: 'null'
+          description: Null until it starts.
+        scheduled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cancelled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        failed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CampaignPreview:
+      type: object
+      required:
+      - campaign_id
+      - purpose
+      - audience_count
+      - estimated_seconds
+      - daily_cap
+      - quiet_hours
+      - starts_at
+      - deferred_for_quiet_hours
+      - problems
+      properties:
+        campaign_id:
+          type: string
+          format: uuid
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        audience_count:
+          type: integer
+        estimated_seconds:
+          type: integer
+          description: Sending time at the number's rate (80 messages a second by default).
+        daily_cap:
+          type: object
+          required:
+          - cap
+          - used
+          - remaining
+          - fits
+          properties:
+            cap:
+              type: integer
+            used:
+              type: integer
+              description: Broadcast messages queued or sent today (UTC).
+            remaining:
+              type: integer
+            fits:
+              type: boolean
+        quiet_hours:
+          type: object
+          required:
+          - applies
+          - start
+          - end
+          - timezone
+          properties:
+            applies:
+              type: boolean
+              description: Marketing only.
+            start:
+              type: string
+              example: '22:00'
+            end:
+              type: string
+              example: 09:00
+            timezone:
+              type: string
+              example: Africa/Cairo
+              description: The workspace's time zone (`/workspace/settings`), in which quiet hours are counted
+        starts_at:
+          type: string
+          format: date-time
+          description: When "send now" would start.
+        deferred_for_quiet_hours:
+          type: boolean
+        problems:
+          type: array
+          items:
+            type: string
+            enum:
+            - campaign-audience-empty
+            - broadcast-daily-cap
+          description: What "send now" would be refused for.

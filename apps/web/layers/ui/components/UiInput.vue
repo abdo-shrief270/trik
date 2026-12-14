@@ -30,11 +30,13 @@ const props = withDefaults(
     step?: number | string
     maxlength?: number | string
     hideLabel?: boolean
+    /** The id of an element outside the field that also describes it (see UiField). */
+    describedby?: string
   }>(),
   {
     type: 'text', hint: undefined, error: undefined, autocomplete: undefined, dir: undefined, required: false, disabled: false, readonly: false,
     inputmode: undefined, placeholder: undefined, prefix: undefined, suffix: undefined, min: undefined, max: undefined, step: undefined,
-    maxlength: undefined, hideLabel: false,
+    maxlength: undefined, hideLabel: false, describedby: undefined,
   },
 )
 const model = defineModel<string>({ default: '' })
@@ -50,7 +52,7 @@ defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
-  <UiField :label="label" :hint="hint" :error="error" :hide-label="hideLabel">
+  <UiField :label="label" :hint="hint" :error="error" :hide-label="hideLabel" :describedby="describedby">
     <template v-if="$slots.help" #help><slot name="help" /></template>
     <template #default="{ id, describedBy: ids, invalid }">
       <div

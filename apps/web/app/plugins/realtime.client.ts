@@ -3,7 +3,7 @@ export default defineNuxtPlugin(() => {
   const session = useSessionStore()
   watch(
     () => [session.user?.id ?? null, session.workspaceId] as const,
-    ([userId, workspaceId]) => connectRealtime(userId, workspaceId),
+    ([userId, workspaceId]) => void connectRealtime(userId, workspaceId),
     { immediate: true },
   )
 })

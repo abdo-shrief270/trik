@@ -22,11 +22,14 @@ export default defineNuxtConfig({
       ],
     },
   },
-  // Self-hosted at build time: sellers' browsers never call Google.
+  // Self-hosted at build time: sellers' browsers never call Google. Only what the UI draws: upright styles, the
+  // Latin and Arabic subsets, and the weights the classes use (font-normal / medium / semibold / bold; the display
+  // face is only ever bold). A weight or subset added here costs every seller a download: check the usage first.
   fonts: {
+    defaults: { styles: ['normal'] },
     families: [
-      { name: 'Space Grotesk', weights: [500, 600, 700] },
-      { name: 'Inter', weights: [400, 500, 600, 700] },
+      { name: 'Space Grotesk', weights: [700], subsets: ['latin', 'latin-ext'] },
+      { name: 'Inter', weights: [400, 500, 600, 700], subsets: ['latin', 'latin-ext'] },
       { name: 'IBM Plex Sans Arabic', weights: [400, 500, 600, 700], subsets: ['arabic', 'latin'] },
     ],
   },

@@ -499,6 +499,50 @@ check("a manual change ignores forged source, actor and workspace", r.status_cod
 r = call("GET", f"/v1/contacts/{CONTACT}/consent/history?cursor=forged", A["token"], A["ws"])
 check("a forged consent history cursor is refused", r.status_code == 400, r.status_code)
 
+# ---------------- campaigns (#123): owners and admins only, workspace-scoped, behind the `campaigns` flag
+CAMPAIGN = str(uuid.uuid4())
+data_sql(f"insert into campaigns_campaigns (id, workspace_id, name, number_id, template_name, template_language, template_category) "
+         f"values ('{CAMPAIGN}', '{A['ws']}', 'Probe sale', '{NA}', 'summer_sale', 'ar', 'marketing')")
+r = call("GET", "/v1/campaigns", A["token"], A["ws"])
+check("an owner lists the workspace's campaigns", r.status_code == 200 and any(c["id"] == CAMPAIGN for c in r.json()["data"]), f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/campaigns?cursor=forged", A["token"], A["ws"])
+check("a forged campaigns cursor is refused", r.status_code == 400, r.status_code)
+r = call("POST", "/v1/campaigns", A["token"], A["ws"], {"name": "x", "number_id": NA, "template": {"name": "not_on_this_number", "language": "ar"}})
+check("a campaign needs a template approved on its number", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
+NB = data_sql(f"select id from whatsapp_numbers where workspace_id = '{B['ws']}' limit 1") or str(uuid.uuid4())
+r = call("POST", "/v1/campaigns", A["token"], A["ws"], {"name": "x", "number_id": NB, "template": {"name": "summer_sale", "language": "ar"}})
+check("a campaign can't use another workspace's number", r.status_code == 422 and r.json().get("code") == "validation-failed", f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/campaigns/{CAMPAIGN}", A["token"], A["ws"], {"name": "Renamed", "status": "sending", "workspace_id": B["ws"], "audience_count": 9, "created_by": B["id"]})
+row = data_sql(f"select name || '/' || status || '/' || workspace_id || '/' || coalesce(audience_count::text, '-') from campaigns_campaigns where id = '{CAMPAIGN}'")
+check("editing a campaign ignores forged state, workspace and counts", r.status_code == 200 and row == f"Renamed/draft/{A['ws']}/-", f"{r.status_code} {row}")
+r = call("POST", f"/v1/campaigns/{CAMPAIGN}/preview", A["token"], A["ws"])
+check("an owner previews a campaign's audience", r.status_code == 200 and isinstance(r.json()["data"]["audience_count"], int), f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/campaigns/{CAMPAIGN}/send", A["token"], A["ws"], {})
+check("sending a campaign needs an Idempotency-Key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/campaigns/{CAMPAIGN}/send", A["token"], A["ws"], {"schedule_at": None}, {"Idempotency-Key": str(uuid.uuid4())})
+status = data_sql(f"select status from campaigns_campaigns where id = '{CAMPAIGN}'")
+check("a send the number can't make is refused and the campaign stays a draft", r.status_code == 422 and status == "draft", f"{r.status_code} {status} {r.text[:120]}")
+for method, path, body, extra in [
+    ("GET", "/v1/campaigns", None, None),
+    ("GET", f"/v1/campaigns/{CAMPAIGN}", None, None),
+    ("POST", "/v1/campaigns", {"name": "x", "number_id": NA, "template": {"name": "summer_sale", "language": "ar"}}, None),
+    ("PATCH", f"/v1/campaigns/{CAMPAIGN}", {"name": "agent"}, None),
+    ("POST", f"/v1/campaigns/{CAMPAIGN}/preview", None, None),
+    ("POST", f"/v1/campaigns/{CAMPAIGN}/send", {}, {"Idempotency-Key": str(uuid.uuid4())}),
+    ("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", None, None),
+]:
+    r = call(method, path, AGENT["token"], A["ws"], body, extra)
+    check(f"an agent cannot {method} {path.replace(CAMPAIGN, '{id}')}", r.status_code == 403, r.status_code)
+    if path != "/v1/campaigns":
+        r = call(method, path, B["token"], B["ws"], body, extra)
+        check(f"IDOR {method} {path.replace(CAMPAIGN, '{A-campaign}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("GET", f"/v1/campaigns/{CAMPAIGN}", B["token"], A["ws"])
+check("a non-member cannot read a workspace's campaign", r.status_code == 403, r.status_code)
+r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
+check("an owner cancels a draft campaign", r.status_code == 200 and r.json()["data"]["status"] == "cancelled", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
+check("a cancelled campaign can't be cancelled again", r.status_code == 409 and r.json().get("code") == "campaign-state", f"{r.status_code} {r.text[:120]}")
+
 # ---------------- pilot results
 r = call("GET", "/v1/analytics/pilot", AGENT["token"], A["ws"])
 check("an agent cannot see the pilot results", r.status_code == 403, r.status_code)
@@ -895,6 +939,14 @@ if args.redis:
     check("account actions and limit changes need a fresh step-up code", removed == 1 and set(statuses.values()) == {401}, (removed, statuses))
 else:
     print("SKIP the step-up probes (no --redis)")
+
+# campaigns behind their flag: a fresh workspace with the feature turned off (at the end: a sign-up counts against the
+# per-IP auth limit, which the two-step sign-in probes above need)
+D = signup("dana")
+sql(f"insert into workspace_features (workspace_id, feature, enabled, reason) values ('{D['ws']}', 'campaigns', false, 'probe')")
+for method, path in [("GET", "/v1/campaigns"), ("POST", "/v1/campaigns"), ("GET", f"/v1/campaigns/{CAMPAIGN}"), ("POST", f"/v1/campaigns/{CAMPAIGN}/cancel")]:
+    r = call(method, path, D["token"], D["ws"], {} if method == "POST" else None)
+    check(f"campaigns are 404 where the feature is off: {method} {path.replace(CAMPAIGN, '{id}')}", r.status_code == 404, r.status_code)
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})

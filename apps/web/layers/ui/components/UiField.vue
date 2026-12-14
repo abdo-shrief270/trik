@@ -6,16 +6,20 @@
  *   <UiField :label="t('x.color')" :hint="t('x.colorHint')" v-slot="{ id, describedBy, invalid }">
  *     <MyPicker :id="id" :aria-describedby="describedBy" :aria-invalid="invalid" />
  *   </UiField>
+ *
+ * `describedby` adds the id of something outside the field that also describes it (a list of password rules under
+ * the input): it is read after the field's own error or hint.
  */
-const props = withDefaults(defineProps<{ label: string; hint?: string; error?: string; hideLabel?: boolean; id?: string }>(), {
+const props = withDefaults(defineProps<{ label: string; hint?: string; error?: string; hideLabel?: boolean; id?: string; describedby?: string }>(), {
   hint: undefined,
+  describedby: undefined,
   error: undefined,
   hideLabel: false,
   id: undefined,
 })
 const auto = useId()
 const fieldId = computed(() => props.id ?? auto)
-const ids = computed(() => describedBy(props.error && `${fieldId.value}-error`, props.hint && !props.error && `${fieldId.value}-hint`))
+const ids = computed(() => describedBy(props.error && `${fieldId.value}-error`, props.hint && !props.error && `${fieldId.value}-hint`, props.describedby))
 </script>
 
 <template>

@@ -79,9 +79,9 @@ const riskBar: Record<RiskLevel, string> = { high: 'bg-danger', medium: 'bg-[#D9
     <!-- relative: keeps the sr-only header label inside this scroll box (in RTL it otherwise sits off-screen and widens the page) -->
     <div class="relative overflow-x-auto">
       <!-- Below sm the order and risk columns fold into the customer cell, so Confirm stays on screen. -->
-      <table class="w-full text-[15px] sm:min-w-[640px]">
+      <table class="w-full text-body sm:min-w-[640px]">
         <thead>
-          <tr class="text-start text-[13px] text-muted">
+          <tr class="text-start text-caption text-muted">
             <th scope="col" class="hidden px-5 py-3 text-start font-medium sm:table-cell sm:px-6">{{ t('board.order') }}</th>
             <th scope="col" class="px-4 py-3 text-start font-medium sm:px-3">{{ t('board.customer') }}</th>
             <th scope="col" class="hidden px-3 py-3 text-start font-medium sm:table-cell">{{ t('board.risk') }}</th>
@@ -98,12 +98,12 @@ const riskBar: Record<RiskLevel, string> = { high: 'bg-danger', medium: 'bg-[#D9
           >
             <td class="hidden px-5 py-3.5 sm:table-cell sm:px-6">
               <div class="font-semibold text-indigo" dir="ltr">#{{ row.id }}</div>
-              <div class="text-[13px] text-muted" dir="ltr">EGP {{ formatNumber(row.amount) }}</div>
+              <div class="text-caption text-muted" dir="ltr">EGP {{ formatNumber(row.amount) }}</div>
             </td>
             <td class="px-4 py-3.5 sm:px-3">
               <div class="font-medium">{{ row.name[lang] }}</div>
-              <div class="text-[13px] text-muted">{{ row.city[lang] }}</div>
-              <div class="mt-1 flex items-center gap-2 text-[13px] sm:hidden">
+              <div class="text-caption text-muted">{{ row.city[lang] }}</div>
+              <div class="mt-1 flex items-center gap-2 text-caption sm:hidden">
                 <span class="font-semibold text-indigo" dir="ltr">#{{ row.id }}</span>
                 <span class="size-1.5 rounded-full" :class="riskBar[riskLevel(row.risk)]" />
                 <span class="whitespace-nowrap text-muted">{{ t('board.risk') }} {{ row.risk }}</span>
@@ -115,12 +115,12 @@ const riskBar: Record<RiskLevel, string> = { high: 'bg-danger', medium: 'bg-[#D9
                 <span class="h-1.5 w-16 overflow-hidden rounded-full bg-line">
                   <span class="block h-full rounded-full" :class="riskBar[riskLevel(row.risk)]" :style="{ width: `${row.risk}%` }" />
                 </span>
-                <span class="text-[13px] text-muted">{{ t(`board.riskLevels.${riskLevel(row.risk)}`) }}</span>
+                <span class="text-caption text-muted">{{ t(`board.riskLevels.${riskLevel(row.risk)}`) }}</span>
               </div>
             </td>
             <td class="px-3 py-3.5">
               <Transition mode="out-in" enter-active-class="transition duration-300" enter-from-class="opacity-0 translate-y-1" leave-active-class="transition duration-200" leave-to-class="opacity-0 -translate-y-1">
-                <span :key="row.step" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold whitespace-nowrap" :class="stepClass[row.step]">
+                <span :key="row.step" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-semibold whitespace-nowrap" :class="stepClass[row.step]">
                   <BrandMark v-if="row.step === 'trikd'" tone="ink" :size="20" />
                   {{ t(`board.steps.${row.step}`) }}
                 </span>
