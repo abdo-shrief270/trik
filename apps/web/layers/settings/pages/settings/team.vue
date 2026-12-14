@@ -73,7 +73,7 @@ const roleLabel = (role: string, custom?: { name?: string | undefined } | null) 
   role === 'custom' && custom?.name ? custom.name : t(`roles.${role}`)
 const fmt = (iso: string | null | undefined) =>
   iso
-    ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium' }).format(new Date(iso))
+    ? formatDate(iso, locale.value)
     : '—'
 
 function fail(e: unknown) {

@@ -4,7 +4,51 @@
     "cancel": "إلغاء",
     "showPassword": "اظهر كلمة السر",
     "hidePassword": "اخفي كلمة السر",
-    "count": "العدد"
+    "count": "العدد",
+    "confirm": {
+      "ok": "تأكيد"
+    },
+    "undo": "تراجع",
+    "loading": "جاري التحميل…",
+    "back": "رجوع",
+    "dismiss": "إخفاء",
+    "newTab": "(بيفتح في تبويب جديد)",
+    "search": {
+      "clear": "امسح البحث"
+    },
+    "help": {
+      "about": "شرح: {topic}",
+      "learnMore": "اعرف أكتر",
+      "guide": "الدليل"
+    },
+    "error": {
+      "title": "حصلت مشكلة",
+      "retry": "جرّب تاني",
+      "support": "كلّم الدعم",
+      "reference": "رقم المرجع:"
+    },
+    "pagination": {
+      "loaded": "معروض {n}",
+      "loadedOf": "معروض {n} من {total}",
+      "more": "حمّل كمان"
+    },
+    "filters": {
+      "remove": "شيل الفلتر: {label}",
+      "clear": "امسح الفلاتر"
+    },
+    "checklist": {
+      "progress": "{done} من {total} خلصوا",
+      "state": {
+        "todo": "لسه",
+        "pending": "مستني",
+        "done": "خلص",
+        "blocked": "محتاج خطوة قبلها"
+      }
+    },
+    "table": {
+      "selectAll": "اختار الكل",
+      "selectRow": "اختار {label}"
+    }
   },
   "shell": {
     "staff": "فريق تريك",

@@ -18,9 +18,9 @@ const { data, status, refresh } = useAsyncData(
 )
 
 const canManage = computed(() => can('analytics.reports.manage'))
-const dateFmt = (iso?: string | null, withTime = false) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }).format(new Date(iso)) : '')
-const dayFmt = (iso?: string) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' }).format(new Date(`${iso}T12:00:00`)) : '')
-const num = (n?: number | null) => new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB').format(n ?? 0)
+const dateFmt = (iso?: string | null, withTime = false) => (withTime ? formatDateTime(iso, locale.value) : formatDate(iso, locale.value))
+const dayFmt = (iso?: string) => (iso ? formatDate(`${iso}T12:00:00`, locale.value, 'short') : '')
+const num = (n?: number | null) => formatNumber(n, locale.value)
 
 const METRICS: { id: Metric; of: (c: Record<string, number>) => [number, number] }[] = [
   { id: 'refusal', of: (c) => [c.refused ?? 0, (c.delivered ?? 0) + (c.refused ?? 0)] },

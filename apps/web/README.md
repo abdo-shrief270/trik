@@ -84,3 +84,6 @@ apps/web/
 - Every string goes through i18n. Use logical CSS properties (`margin-inline-start`) so RTL works without extra code.
 - Server state through a typed API client generated from `packages/contracts/openapi`.
 - Real-time updates through Centrifugo channels, never polling.
+
+The design system (tokens, formatters, every `Ui*` component, the RTL and Western-digit rules) is documented in
+`docs/frontend/ui-kit.md`; `/dev/kit` in `pnpm dev` shows all of it live.

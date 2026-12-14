@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import type { PropType } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
+
+/**
+ * A stat tile: a label, one big number, and optionally a change and a hint. For home, results and the HQ overview.
+ *
+ *   <UiStat :label="t('results.confirmation')" :value="formatPercent(rate, locale)" :delta="t('results.points', { n: '+4.2' })"
+ *     delta-tone="success" delta-direction="up" :hint="t('results.vsBefore')" />
+ *
+ * `value` is shown as given when it is a string (format it with the shared formatters); a number is formatted with
+ * Western digits. The tone of a change is never colour alone: the arrow and the text carry it too.
+ * `to` makes the whole tile a link. Slots: `help` (a UiHelp after the label), default (a sparkline or extra line).
+ */
+const props = defineProps({
+  label: { type: String, required: true },
+  value: { type: [String, Number] as PropType<string | number | null>, default: null },
+  delta: { type: String, default: undefined },
+  deltaTone: { type: String as PropType<Tone>, default: 'neutral' },
+  deltaDirection: { type: String as PropType<'up' | 'down' | 'flat'>, default: undefined },
+  hint: { type: String, default: undefined },
+  loading: { type: Boolean, default: false },
+  to: { type: [String, Object] as PropType<RouteLocationRaw>, default: undefined },
+  tone: { type: String as PropType<'default' | 'danger' | 'warning' | 'success'>, default: 'default' },
+  size: { type: String as PropType<'md' | 'lg'>, default: 'md' },
+})
+const { locale } = useI18n()
+const shown = computed(() => (props.value === null || props.value === undefined ? '—' : typeof props.value === 'number' ? formatNumber(props.value, locale.value) : props.value))
+const arrow = computed(() => (props.deltaDirection === 'up' ? 'arrowUp' : props.deltaDirection === 'down' ? 'arrowDown' : props.deltaDirection === 'flat' ? 'minus' : null))
+</script>
+
+<template>
+  <component
+    :is="to ? resolveComponent('NuxtLink') : 'div'"
+    :to="to"
+    class="block rounded-card border border-line bg-surface p-5"
+    :class="{ 'transition-shadow duration-fast hover:shadow-1': to }"
+  >
+    <div class="flex min-h-6 items-center gap-1.5">
+      <p class="text-sm text-muted">{{ label }}</p>
+      <slot name="help" />
+    </div>
+    <UiSkeleton v-if="loading" class="mt-2 h-9 w-24" />
+    <p
+      v-else
+      class="mt-1 font-display font-bold tracking-[-0.02em] tabular-nums"
+      :class="[size === 'lg' ? 'text-display' : 'text-h1', { default: '', danger: 'text-danger', warning: 'text-warning', success: 'text-success' }[tone]]"
+    ><bdi>{{ shown }}</bdi></p>
+    <p v-if="(delta || hint) && !loading" class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted">
+      <span v-if="delta" class="inline-flex items-center gap-1 rounded-chip px-2 py-0.5 font-semibold tabular-nums" :class="TONE_SOFT[deltaTone]">
+        <UiIcon v-if="arrow" :name="arrow" :size="12" /><bdi>{{ delta }}</bdi>
+      </span>
+      <span v-if="hint">{{ hint }}</span>
+    </p>
+    <slot />
+  </component>
+</template>

@@ -28,7 +28,7 @@ const asked = ref<{ requested_by: string; message: string | null } | null>(null)
 const busy = ref(false)
 const open = ref(false)
 
-const when = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '')
+const when = (iso?: string | null) => formatDateTime(iso, locale.value)
 
 async function load() {
   access.value = (await call(useApi().GET('/workspace/support-access', { params: { ...inWorkspace() } }))).data

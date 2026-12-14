@@ -27,7 +27,7 @@ async function revoke(type: 'token' | 'browser', id: string) {
 }
 
 const fmt = (iso: string | null | undefined) =>
-  iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '—'
+  formatDateTime(iso, locale.value) || '—'
 </script>
 
 <template>

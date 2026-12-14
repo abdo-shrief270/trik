@@ -1,21 +1,35 @@
 <script setup lang="ts">
-const { toasts, dismiss } = useToast()
+/**
+ * Renders the toasts from `useToast()`. Mount it once per app (app.vue or the layout).
+ * One polite live region announces the latest message; the visible toasts are not live themselves, so nothing is
+ * read twice. A toast may carry one action (Undo, Try again).
+ */
+const { toasts, announcement, dismiss } = useToast()
 const { t } = useI18n()
 const icon = { success: 'checkCircle', error: 'alert', info: 'info' } as const
+
+function act(toast: { id: number; action?: { onClick: () => void } }) {
+  toast.action?.onClick()
+  dismiss(toast.id)
+}
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4 sm:items-end sm:pe-6" role="status" aria-live="polite">
+  <div class="pointer-events-none fixed inset-x-0 bottom-4 z-toast flex flex-col items-center gap-2 px-4 pb-[env(safe-area-inset-bottom)] sm:items-end sm:pe-6">
+    <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
     <TransitionGroup enter-active-class="transition duration-300 ease-out-expo" enter-from-class="opacity-0 translate-y-3" leave-active-class="transition duration-200" leave-to-class="opacity-0">
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl bg-ink px-4 py-3 text-[15px] text-white shadow-xl"
-        :role="toast.tone === 'error' ? 'alert' : undefined"
+        class="on-dark pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl bg-surface-inverse px-4 py-3 text-body text-white shadow-2"
       >
-        <UiIcon :name="icon[toast.tone]" :size="18" class="mt-0.5" :class="toast.tone === 'error' ? 'text-[#FF8A80]' : toast.tone === 'success' ? 'text-lime' : 'text-mist'" />
-        <p class="flex-1">{{ toast.message }}</p>
-        <button type="button" class="-me-1 text-mist hover:text-white" :aria-label="t('ui.close')" @click="dismiss(toast.id)">
+        <!-- lime only on ink, and only for "done": the brand rule -->
+        <UiIcon :name="icon[toast.tone]" :size="18" class="mt-0.5" :class="toast.tone === 'error' ? 'text-danger-on-dark' : toast.tone === 'success' ? 'text-lime' : 'text-mist'" />
+        <p class="min-w-0 flex-1">{{ toast.message }}</p>
+        <button v-if="toast.action" type="button" class="relative shrink-0 rounded-md font-semibold text-white underline underline-offset-4 hit-44 hover:text-mist" @click="act(toast)">
+          {{ toast.action.label }}
+        </button>
+        <button type="button" class="relative -me-1 shrink-0 rounded-md text-mist hit-44 hover:text-white" :aria-label="t('ui.close')" @click="dismiss(toast.id)">
           <UiIcon name="x" :size="16" />
         </button>
       </div>
