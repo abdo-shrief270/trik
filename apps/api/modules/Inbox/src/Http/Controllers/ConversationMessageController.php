@@ -8,6 +8,7 @@ use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use Modules\Contacts\Application\ContactDirectory;
@@ -88,8 +89,8 @@ final class ConversationMessageController
         }
 
         $id = $request->user()?->getAuthIdentifier();
+        $userId = is_string($id) ? $id : null;
         $phone = $this->phone($model, $contacts);
-        $this->guard($history, $phone, $data, is_string($id) ? $id : null);
 
         try {
             $message = OutgoingMessages::fromArray(array_diff_key($data, ['last_seen_message_id' => 0, 'force' => 0]));
@@ -103,9 +104,26 @@ final class ConversationMessageController
             $templates->ensureSendable($model->number_id, $message, NumberTemplates::INBOX_CATEGORIES);
         }
 
-        $row = $send->fromNumber($model->number_id, $to, $message, $data['reply_to'] ?? null, is_string($id) ? $id : null);
+        $numberId = $model->number_id;
+        $sendIt = fn () => $send->fromNumber($numberId, $to, $message, $data['reply_to'] ?? null, $userId);
+        // the guard and the send under the conversation's row lock: two agents sending at once are serialized, so the
+        // second one's guard sees the first one's reply (a check outside the lock would let both through)
+        $row = self::guarded($data)
+            ? DB::transaction(function () use ($model, $history, $phone, $data, $userId, $sendIt) {
+                Conversation::query()->whereKey($model->id)->lockForUpdate()->value('id');
+                $this->guard($history, $phone, $data, $userId);
+
+                return $sendIt();
+            })
+            : $sendIt();
 
         return response()->json(['data' => $row->refresh()->toApi()], 202);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function guarded(array $data): bool
+    {
+        return is_string($data['last_seen_message_id'] ?? null) && ! in_array($data['force'] ?? false, [true, 1, '1', 'true'], true);
     }
 
     /**
@@ -118,7 +136,7 @@ final class ConversationMessageController
     private function guard(MessageHistory $history, string $phone, array $data, ?string $userId): void
     {
         $seen = $data['last_seen_message_id'] ?? null;
-        if (! is_string($seen) || ($data['force'] ?? false) === true) {
+        if (! is_string($seen) || ! self::guarded($data)) {
             return;
         }
 

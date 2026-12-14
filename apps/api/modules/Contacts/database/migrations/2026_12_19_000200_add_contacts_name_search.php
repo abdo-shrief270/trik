@@ -10,12 +10,23 @@ use Illuminate\Support\Facades\DB;
  * trigram operator) isn't one: the search goes through a narrow SECURITY DEFINER function that applies the workspace
  * itself, from the same settings the policies read (the active workspace, which must also be readable), and returns
  * contact ids only. The GIN index holds the workspace and the normalised name (btree_gin).
+ *
+ * Built CONCURRENTLY (the webhook path upserts contacts), so not in a transaction; an interrupted build leaves an
+ * INVALID index, dropped and built again on the next run.
  */
 return new class extends Migration
 {
+    public $withinTransaction = false;
+
+    private const string INDEX = 'contacts_contacts_name_search_idx';
+
     public function up(): void
     {
-        DB::statement('create index if not exists contacts_contacts_name_search_idx on contacts_contacts using gin (workspace_id, trik_search_normalize(name) gin_trgm_ops)');
+        $invalid = DB::selectOne('select not i.indisvalid as invalid from pg_index i where i.indexrelid = to_regclass(?)', ['public.'.self::INDEX]);
+        if ($invalid !== null && (bool) $invalid->invalid) {
+            DB::statement('drop index concurrently if exists '.self::INDEX);
+        }
+        DB::statement('create index concurrently if not exists '.self::INDEX.' on contacts_contacts using gin (workspace_id, trik_search_normalize(name) gin_trgm_ops)');
         DB::statement(<<<'SQL'
             create or replace function contacts_search_names(p_query text, p_limit integer)
             returns setof uuid
@@ -46,6 +57,6 @@ return new class extends Migration
     public function down(): void
     {
         DB::statement('drop function if exists contacts_search_names(text, integer)');
-        DB::statement('drop index if exists contacts_contacts_name_search_idx');
+        DB::statement('drop index concurrently if exists '.self::INDEX);
     }
 };
