@@ -321,7 +321,6 @@ describe('the audience', function (): void {
                 select uuidv7(), workspace_id, id, 'whatsapp', 'marketing', 'granted', 'csv_import', true, now() from contacts_contacts");
             DB::statement("insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, created_at)
                 select uuidv7(), workspace_id, id, 'whatsapp', 'marketing', 'revoked', 'stop_word', false, now() from contacts_contacts where phone::bigint % 10 = 0");
-            DB::statement('analyze contacts_consents');
         });
         $consents = app(ContactConsents::class);
 
@@ -330,7 +329,7 @@ describe('the audience', function (): void {
             $queries++;
         });
 
-        foreach ([ConsentPurpose::Marketing, ConsentPurpose::Utility] as $purpose) {
+        foreach ([[ConsentPurpose::Marketing, 90], [ConsentPurpose::Utility, 100]] as [$purpose, $pages]) {
             $count = 0;
             $chunks = 0;
             $baseline = null;
@@ -348,8 +347,8 @@ describe('the audience', function (): void {
             });
 
             expect($count)->toBe(90_000)
-                ->and($chunks)->toBe(90)
-                ->and($used)->toBeLessThanOrEqual(91) // one per chunk, and the empty read that ends it
+                ->and($chunks)->toBe($pages) // marketing: 90 full chunks; utility: 100 pages of contacts, opt-outs dropped
+                ->and($used)->toBeLessThanOrEqual($pages + 1) // one per page, and the empty read that ends it
                 ->and($peak)->toBeLessThan(2 * 1024 * 1024)
                 ->and(inWs($this->ws, fn () => $consents->audienceCount($purpose)))->toBe(90_000);
         }
