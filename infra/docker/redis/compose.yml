@@ -1,0 +1,12 @@
+# Runs production's Redis pair (redis-queue, redis-cache from infra/production/compose.yml, unchanged) on this
+# machine: publishes their ports on localhost and lets Docker pick the network's subnet. Used by pair.sh (the drill,
+# CI); never on the server.
+services:
+  redis-queue:
+    ports: ["127.0.0.1:${REDIS_QUEUE_PORT:-6391}:6379"]
+  redis-cache:
+    ports: ["127.0.0.1:${REDIS_CACHE_PORT:-6392}:6379"]
+
+networks:
+  backend:
+    ipam: !reset {}

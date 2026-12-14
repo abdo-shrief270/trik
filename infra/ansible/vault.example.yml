@@ -9,7 +9,12 @@ image_repo: ghcr.io/<github-owner>
 postgres_superuser_password: ""
 db_owner_password: ""
 db_api_password: ""
+# Redis (#361): three different passwords. redis_password is the app's on the queue instance (it was the single
+# Redis's), redis_cache_password the app's on the cache instance, redis_admin_password the operators' on both (never
+# given to the app). The instances only see SHA-256 hashes (templates/redis-users.conf.j2).
 redis_password: ""
+redis_cache_password: ""
+redis_admin_password: ""
 centrifugo_api_key: ""
 centrifugo_token_hmac_secret: ""
 

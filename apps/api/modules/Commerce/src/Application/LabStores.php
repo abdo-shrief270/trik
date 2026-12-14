@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application;
 
-use Illuminate\Support\Facades\Cache;
+use App\Support\Cache\Durable;
 use Illuminate\Support\Str;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
@@ -16,6 +16,8 @@ use Modules\Commerce\Infrastructure\Models\StoreWebhookEvent;
  * System Lab stores (ADR 0014), for the Platform module. Call inside the sandbox workspace's tenant context.
  * Lab stores are real rows, fenced from the outside world: Shopify ones have a `trik-lab-*` domain the Shopify client
  * refuses, EasyOrders ones are answered from what the Lab sent, and their write-backs are recorded here, never sent.
+ * The orders and write-backs are kept on the durable store (#361): a cache eviction or restart would fail Lab checks
+ * spuriously. They are small: one order per scenario run, at most 200 write-backs per workspace.
  */
 final class LabStores
 {
@@ -49,13 +51,13 @@ final class LabStores
      */
     public function putEasyOrdersOrder(string $storeId, array $order): void
     {
-        Cache::put("lab:eo-order:{$storeId}:".(string) ($order['id'] ?? ''), $order, now()->addDays(self::KEEP_DAYS));
+        Durable::store()->put("lab:eo-order:{$storeId}:".(string) ($order['id'] ?? ''), $order, now()->addDays(self::KEEP_DAYS));
     }
 
     /** @return array<string, mixed>|null */
     public function easyOrdersOrder(string $storeId, string $orderId): ?array
     {
-        $order = Cache::get("lab:eo-order:{$storeId}:{$orderId}");
+        $order = Durable::store()->get("lab:eo-order:{$storeId}:{$orderId}");
 
         return is_array($order) ? $order : null;
     }
@@ -64,15 +66,15 @@ final class LabStores
     public function recordWriteBack(string $workspaceId, string $orderId, string $source, string $what, ?string $status): void
     {
         $key = "lab:write-backs:{$workspaceId}";
-        $list = Cache::get($key, []);
+        $list = Durable::store()->get($key, []);
         $list[] = ['order_id' => $orderId, 'source' => $source, 'what' => $what, 'status' => $status, 'at' => now()->toIso8601String()];
-        Cache::put($key, array_slice($list, -200), now()->addDays(self::KEEP_DAYS));
+        Durable::store()->put($key, array_slice($list, -200), now()->addDays(self::KEEP_DAYS));
     }
 
     /** @return list<array{order_id: string, source: string, what: string, status: string|null, at: string}> */
     public function writeBacks(string $workspaceId, ?string $orderId = null): array
     {
-        $list = Cache::get("lab:write-backs:{$workspaceId}", []);
+        $list = Durable::store()->get("lab:write-backs:{$workspaceId}", []);
 
         return array_values(array_filter($list, fn (array $w): bool => $orderId === null || $w['order_id'] === $orderId));
     }

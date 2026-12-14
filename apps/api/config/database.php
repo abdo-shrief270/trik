@@ -187,6 +187,9 @@ $config = [
             'persistent' => env('REDIS_PERSISTENT', false),
         ],
 
+        // Two Redis roles (#361). `default` is the queue instance (AOF, noeviction): queues, sessions, locks,
+        // rate limits and idempotency responses, nothing that may be lost. `cache` is the cache instance (may evict):
+        // only the plain cache store. REDIS_CACHE_* default to REDIS_*, so with one Redis both share it (db 0 and 1).
         'default' => [
             'url' => env('REDIS_URL'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
@@ -200,12 +203,28 @@ $config = [
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
         ],
 
-        'cache' => [
+        // The durable cache store's data (rate limits, idempotency responses, sign-in state) on the queue instance, in
+        // a database of its own: a `cache:clear` of that store runs FLUSHDB, which must never reach the queues.
+        'durable' => [
             'url' => env('REDIS_URL'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_DURABLE_DB', '2'),
+            'max_retries' => env('REDIS_MAX_RETRIES', 3),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
+            'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+        ],
+
+        'cache' => [
+            // REDIS_URL would override REDIS_CACHE_HOST: follow it only while the cache has no host of its own
+            'url' => env('REDIS_CACHE_URL', env('REDIS_CACHE_HOST') === null ? env('REDIS_URL') : null),
+            'host' => env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
+            'username' => env('REDIS_CACHE_USERNAME', env('REDIS_USERNAME')),
+            'password' => env('REDIS_CACHE_PASSWORD', env('REDIS_PASSWORD')),
+            'port' => env('REDIS_CACHE_PORT', env('REDIS_PORT', '6379')),
             'database' => env('REDIS_CACHE_DB', '1'),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),

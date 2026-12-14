@@ -7826,7 +7826,7 @@ components:
       schema:
         type: string
         maxLength: 255
-      description: Any write may send one; retries with the same key replay the first response for 24 h.
+      description: 'Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`.'
     IdempotencyKeyRequired:
       in: header
       name: Idempotency-Key
@@ -7834,7 +7834,7 @@ components:
       schema:
         type: string
         maxLength: 255
-      description: Required here. Use a new UUID per action and reuse it on retries.
+      description: Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`).
     PerPage:
       in: query
       name: per_page
@@ -11592,6 +11592,7 @@ components:
           - max_bytes
           - clients
           - version
+          description: 'The queue instance, as before the Redis split (#361): null when it could not be read. Kept for older readers: use redis_instances.'
         disk:
           type:
           - object
@@ -11622,6 +11623,13 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AdminFailedJobsWatch'
           - type: 'null'
+        redis_instances:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRedisInstance'
+          minItems: 2
+          maxItems: 2
+          description: The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read.
       required:
       - at
       - queues
@@ -11629,10 +11637,103 @@ components:
       - webhooks
       - postgres
       - redis
+      - redis_instances
       - disk
       - centrifugo
       - failed_jobs_watch
       description: System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest.
+    AdminRedisInstance:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - queue
+          - cache
+          description: 'queue: queues, sessions, locks, rate limits and idempotency (AOF, noeviction); cache: the plain cache (may evict).'
+        state:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - down
+          description: 'queue: down when unreadable; degraded without AOF, with a failed AOF write, a policy other than noeviction, evicted keys or memory at 90 %. cache: down when unreadable (workspace requests still read through it), degraded at 95 % of its memory (evicting is its job).'
+        reachable:
+          type: boolean
+        shared:
+          type: boolean
+          description: Both roles are on the same Redis server (one Redis, two databases).
+        used_bytes:
+          type:
+          - integer
+          - 'null'
+          description: null when unreachable
+        peak_bytes:
+          type:
+          - integer
+          - 'null'
+          description: null when unreachable
+        max_bytes:
+          type:
+          - integer
+          - 'null'
+          description: maxmemory; 0 is no limit, null when unreachable
+        policy:
+          type:
+          - string
+          - 'null'
+          description: maxmemory-policy, e.g. noeviction or allkeys-lru
+        aof_enabled:
+          type:
+          - boolean
+          - 'null'
+        aof_last_write_status:
+          type:
+          - string
+          - 'null'
+          description: ok or err
+        evicted_keys:
+          type:
+          - integer
+          - 'null'
+          description: keys evicted since the server started
+        clients:
+          type:
+          - integer
+          - 'null'
+          description: connected clients
+        version:
+          type:
+          - string
+          - 'null'
+        pending:
+          type:
+          - integer
+          - 'null'
+          description: 'queue instance only: jobs waiting in the queues the workers serve'
+        oldest_pending_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'queue instance only: when the oldest waiting job was queued'
+      required:
+      - role
+      - state
+      - reachable
+      - shared
+      - used_bytes
+      - peak_bytes
+      - max_bytes
+      - policy
+      - aof_enabled
+      - aof_last_write_status
+      - evicted_keys
+      - clients
+      - version
+      - pending
+      - oldest_pending_at
+      description: One Redis role (#361). Sizes and counters only.
     AdminFailedJob:
       type: object
       properties:

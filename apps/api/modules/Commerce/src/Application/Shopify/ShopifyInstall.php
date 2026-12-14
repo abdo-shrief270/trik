@@ -6,10 +6,10 @@ namespace Modules\Commerce\Application\Shopify;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -53,7 +53,7 @@ final class ShopifyInstall
         }
 
         $state = Str::random(40);
-        Cache::put(self::stateKey($state), ['workspace_id' => $workspaceId, 'user_id' => $userId, 'shop' => $shop->value], (int) config('commerce.shopify.oauth_max_age_seconds', 600));
+        Durable::store()->put(self::stateKey($state), ['workspace_id' => $workspaceId, 'user_id' => $userId, 'shop' => $shop->value], (int) config('commerce.shopify.oauth_max_age_seconds', 600));
 
         return "https://{$shop->value}/admin/oauth/authorize?".http_build_query([
             'client_id' => (string) config('commerce.shopify.client_id'),
@@ -86,7 +86,7 @@ final class ShopifyInstall
         }
 
         $state = is_string($query['state'] ?? null) ? $query['state'] : '';
-        $pending = $state === '' ? null : Cache::pull(self::stateKey($state)); // single use
+        $pending = $state === '' ? null : Durable::store()->pull(self::stateKey($state)); // single use
         if (! is_array($pending)) {
             throw new InstallFailed('expired');
         }

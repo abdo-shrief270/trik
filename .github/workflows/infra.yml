@@ -22,13 +22,13 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: ShellCheck
-        run: shellcheck -S warning infra/production/*.sh infra/production/postgres/trik-pgbackrest infra/production/postgres/*.sh
+        run: shellcheck -S warning infra/production/*.sh infra/production/postgres/trik-pgbackrest infra/production/postgres/*.sh infra/docker/redis/*.sh
 
       - name: Compose file
         working-directory: infra/production
         run: |
           printf '%s\n' IMAGE_REPO=x IMAGE_TAG=x POSTGRES_SUPERUSER_PASSWORD=x DB_OWNER_PASSWORD=x DB_API_PASSWORD=x \
-            REDIS_PASSWORD=x CENTRIFUGO_API_KEY=x CENTRIFUGO_TOKEN_HMAC_SECRET=x BACKUP_CIPHER_PASS=x > .env
+            CENTRIFUGO_API_KEY=x CENTRIFUGO_TOKEN_HMAC_SECRET=x BACKUP_CIPHER_PASS=x > .env
           touch app.env
           docker compose config --quiet
           # TLS verification of the off-server bucket stays on: only test-backups.sh's throwaway override turns it off
@@ -54,6 +54,11 @@ jobs:
           grep -qx 'APP_PREVIOUS_KEYS=' /tmp/app0.env
           grep -qx 'APP_PREVIOUS_KEYS=base64:old1,base64:old2' /tmp/app2.env
           grep -qx 'APP_KEY=base64:new' /tmp/app2.env
+
+      # production's redis-queue and redis-cache with the Ansible users: settings, ACLs, 1,000 jobs through clean and
+      # hard restarts and an AOF rewrite, noeviction when full, the cache evicting and coming back empty (#361)
+      - name: Redis roles drill
+        run: sh infra/docker/redis/drill.sh
 
       - name: Backups (build the image, back up, archive WAL, restore)
         run: infra/production/test-backups.sh

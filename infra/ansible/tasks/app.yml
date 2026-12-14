@@ -17,6 +17,26 @@
     group: "{{ deploy_user }}"
     mode: "0755"
 
+# Two Redis servers must never share the redis_data volume. The new compose.yml starts redis-queue (on that volume)
+# as a dependency of every app service, so while the old single `redis` container runs, any `docker compose up/run`
+# would start a second server on it. Refuse to install the file until the cutover (docs/runbooks/deploy.md
+# "Redis roles") is under way: -e redis_cutover=true (runbook step 2), run once, then do steps 3-6 in one sitting.
+- name: The old single Redis container (running?)
+  ansible.builtin.command: >-
+    docker ps -q --filter label=com.docker.compose.project=trik --filter label=com.docker.compose.service=redis
+  register: old_redis
+  changed_when: false
+  check_mode: false
+
+- name: Refuse the new compose.yml while the old single Redis runs, unless this is the cutover
+  ansible.builtin.assert:
+    that: (old_redis.stdout | trim | length == 0) or (redis_cutover | default(false) | bool)
+    fail_msg: >-
+      The old single Redis container (trik-redis-1) is running. Installing the new compose.yml now would let any
+      `docker compose up/run` start a second Redis on the same volume. Do the Redis roles cutover first (steps 2-6 in
+      one sitting, docs/runbooks/deploy.md "Redis roles"); at step 2 run this playbook with -e redis_cutover=true.
+    quiet: true
+
 - name: Production files from the repo
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../{{ item.src }}"
@@ -83,6 +103,46 @@
     owner: "{{ deploy_user }}"
     group: "{{ deploy_user }}"
     mode: "0600"
+
+# Redis roles (#361): each instance reads its users (hashes only) from redis/<role>-users.conf; see the template.
+- name: Redis passwords are set and all different
+  ansible.builtin.assert:
+    that:
+      - redis_password | default('') | length >= 20
+      - redis_cache_password | default('') | length >= 20
+      - redis_admin_password | default('') | length >= 20
+      - "[redis_password, redis_cache_password, redis_admin_password] | unique | length == 3"
+    fail_msg: Set redis_password, redis_cache_password and redis_admin_password in vault.yml, three different values (see vault.example.yml).
+    quiet: true
+  no_log: true
+
+- name: Redis users directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}/infra/production/redis"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0750"
+
+# Read inside the container by the redis user (uid 999 in redis:8-alpine). A changed file takes effect when the
+# instance restarts (docs/runbooks/deploy.md "Redis roles").
+- name: Redis users (queue and cache instances)
+  ansible.builtin.template:
+    src: templates/redis-users.conf.j2
+    dest: "{{ app_dir }}/infra/production/redis/{{ item.role }}-users.conf"
+    owner: "999"
+    group: "{{ deploy_user }}"
+    mode: "0440"
+  vars:
+    redis_role: "{{ item.role }}"
+    app_password_sha256: "{{ item.password | hash('sha256') }}"
+    app_flushdb_rule: "{{ '+flushdb' if item.role == 'cache' else '-flushdb' }}"
+    admin_password_sha256: "{{ redis_admin_password | hash('sha256') }}"
+  loop:
+    - { role: queue, password: "{{ redis_password }}" }
+    - { role: cache, password: "{{ redis_cache_password }}" }
+  loop_control: { label: "{{ item.role }}" }
+  no_log: true
 
 - name: Cloudflare origin certificate
   ansible.builtin.copy:

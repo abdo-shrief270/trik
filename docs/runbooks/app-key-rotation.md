@@ -179,7 +179,7 @@ a previous key, anyone holding it can still forge cookies and signed links.
      incident and get the legal review (#430) of what must be notified.
 4. If `app.env` or the vault leaked (not only the key), assume every secret in it leaked. What the vault holds today:
    - Database: `postgres_superuser_password`, `db_owner_password`, `db_api_password`.
-   - Redis: `redis_password`. Centrifugo: `centrifugo_api_key`, `centrifugo_token_hmac_secret`.
+   - Redis: `redis_password`, `redis_cache_password`, `redis_admin_password`. Centrifugo: `centrifugo_api_key`, `centrifugo_token_hmac_secret`.
    - Meta: `meta_app_secret`, `meta_webhook_verify_token`.
    - Shopify app: `shopify_client_secret` (put the old one in `shopify_previous_client_secret` while it changes).
    - Email (Resend): `mail_smtp_password` (the API key).

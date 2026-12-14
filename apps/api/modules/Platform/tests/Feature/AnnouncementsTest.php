@@ -69,7 +69,7 @@ describe('announcements (#434)', function (): void {
         expect(asUser($this->seller)->getJson('/v1/announcements')->json('data'))->toBe([]);
         paAs(paSignIn(paUser(PlatformRole::Engineer)))->postJson("/v1/admin/announcements/{$later['id']}/end", ['reason' => 'again'])
             ->assertStatus(409)->assertJsonPath('code', 'announcement-ended');
-        expect(Catalog::table('platform_audit_events')->where('target_id', $later['id'])->orderBy('at')->pluck('action')->all())->toBe(['announcement.created', 'announcement.ended']);
+        expect(Catalog::table('platform_audit_events')->where('target_id', $later['id'])->pluck('action')->sort()->values()->all())->toBe(['announcement.created', 'announcement.ended']);
     });
 });
 
@@ -94,7 +94,8 @@ describe('maintenance mode (#434)', function (): void {
 
         paAs($this->engineer)->putJson('/v1/admin/maintenance', ['enabled' => false, 'reason' => 'done'])->assertOk()->assertJsonPath('data.enabled', false)->assertJsonPath('data.message_en', null);
         asUser($this->seller)->postJson('/v1/workspaces', ['name' => 'Second'])->assertSuccessful();
-        expect(Catalog::table('platform_audit_events')->whereIn('action', ['maintenance.on', 'maintenance.off'])->orderBy('at')->orderBy('id')->pluck('reason')->all())->toBe(['database upgrade', 'done']);
+        // `at` defaults to now(), the transaction's start: one test's rows tie, so no order by it
+        expect(Catalog::table('platform_audit_events')->whereIn('action', ['maintenance.on', 'maintenance.off'])->pluck('reason', 'action')->sortKeys()->all())->toBe(['maintenance.off' => 'done', 'maintenance.on' => 'database upgrade']);
     });
 
     it('needs platform.maintenance.manage and a fresh code', function (): void {

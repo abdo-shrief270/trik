@@ -4275,6 +4275,7 @@ export interface components {
                     total_ms: number;
                 }[] | null;
             } | null;
+            /** @description The queue instance, as before the Redis split (#361): null when it could not be read. Kept for older readers: use redis_instances. */
             redis: {
                 used_bytes: number;
                 peak_bytes: number;
@@ -4293,6 +4294,47 @@ export interface components {
             } | null;
             /** @description The failed-jobs watch's last reading (platform:watch, every minute); null before its first run */
             failed_jobs_watch: components["schemas"]["AdminFailedJobsWatch"] | null;
+            /** @description The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read. */
+            redis_instances: components["schemas"]["AdminRedisInstance"][];
+        };
+        /** @description One Redis role (#361). Sizes and counters only. */
+        AdminRedisInstance: {
+            /**
+             * @description queue: queues, sessions, locks, rate limits and idempotency (AOF, noeviction); cache: the plain cache (may evict).
+             * @enum {string}
+             */
+            role: "queue" | "cache";
+            /**
+             * @description queue: down when unreadable; degraded without AOF, with a failed AOF write, a policy other than noeviction, evicted keys or memory at 90 %. cache: down when unreadable (workspace requests still read through it), degraded at 95 % of its memory (evicting is its job).
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down";
+            reachable: boolean;
+            /** @description Both roles are on the same Redis server (one Redis, two databases). */
+            shared: boolean;
+            /** @description null when unreachable */
+            used_bytes: number | null;
+            /** @description null when unreachable */
+            peak_bytes: number | null;
+            /** @description maxmemory; 0 is no limit, null when unreachable */
+            max_bytes: number | null;
+            /** @description maxmemory-policy, e.g. noeviction or allkeys-lru */
+            policy: string | null;
+            aof_enabled: boolean | null;
+            /** @description ok or err */
+            aof_last_write_status: string | null;
+            /** @description keys evicted since the server started */
+            evicted_keys: number | null;
+            /** @description connected clients */
+            clients: number | null;
+            version: string | null;
+            /** @description queue instance only: jobs waiting in the queues the workers serve */
+            pending: number | null;
+            /**
+             * Format: date-time
+             * @description queue instance only: when the oldest waiting job was queued
+             */
+            oldest_pending_at: string | null;
         };
         /** @description A failed job: never its serialized data (#425). */
         AdminFailedJob: {
@@ -4966,9 +5008,9 @@ export interface components {
     parameters: {
         /** @description The workspace to act in. The caller must be a member. */
         WorkspaceId: string;
-        /** @description Any write may send one; retries with the same key replay the first response for 24 h. */
+        /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. */
         IdempotencyKey: string;
-        /** @description Required here. Use a new UUID per action and reuse it on retries. */
+        /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
         IdempotencyKeyRequired: string;
         PerPage: number;
         /** @description meta.next_cursor or meta.prev_cursor from the previous page */
@@ -5904,7 +5946,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
@@ -6605,7 +6647,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
@@ -6721,7 +6763,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -7158,7 +7200,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -7389,7 +7431,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
@@ -7723,7 +7765,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -11202,7 +11244,7 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -11557,7 +11599,7 @@ export interface operations {
             query?: never;
             header: {
                 "X-Workspace-Id"?: string;
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path?: never;
@@ -11624,7 +11666,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Required here. Use a new UUID per action and reuse it on retries. */
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {

@@ -61,7 +61,8 @@ jobs:
           REDIS_HOST: 127.0.0.1
         run: |
           composer install --no-interaction --prefer-dist
-          cp .env.example .env && php artisan key:generate
+          # one Redis: the cache falls back to REDIS_* (#361)
+          cp .env.example .env && sed -i '/^REDIS_CACHE_/d' .env && php artisan key:generate
           vendor/bin/pest
 
       - name: Cluster logs

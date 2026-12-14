@@ -3,8 +3,15 @@
 declare(strict_types=1);
 
 return [
-    // Cache store for Idempotency-Key responses (null = the default store; Redis in production).
-    'idempotency_store' => env('IDEMPOTENCY_STORE'),
+    // Idempotency-Key responses (App\Support\Http\Idempotency). Only 2xx responses are kept, for 24 h, on the durable
+    // store (the never-evicting queue instance in production): keep entries small.
+    'idempotency' => [
+        // Cache store (null = `cache.durable`, else the default store).
+        'store' => env('IDEMPOTENCY_STORE'),
+        // A larger response body is not kept: a retry with the same key and body gets 409 `idempotency-replay-unavailable`
+        // (the write never runs twice), a different body still gets 422 `idempotency-key-reused`.
+        'max_body_bytes' => (int) env('IDEMPOTENCY_MAX_BODY_BYTES', 64 * 1024),
+    ],
 
     // Largest accepted request body (also enforce at the edge). Media uploads will get their own
     // route with a higher limit (or go straight to object storage with a signed URL).
