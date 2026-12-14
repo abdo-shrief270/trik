@@ -58,17 +58,23 @@ it('marks messages that were never sent as failed instead of sending them late',
     expect($row->status)->toBe('failed')->and(json_decode($row->error, true)['code'])->toBe('dispatch-lost');
 });
 
-it('marks broadcast sends stuck past the broadcast window as failed', function (): void {
+it('marks broadcast sends stuck past the broadcast window as failed, and moves the broadcast\'s counters', function (): void {
     $id = (string) Str::uuid7();
+    $broadcast = (string) Str::uuid7();
     DB::connection('owner')->table('whatsapp_broadcast_sends')->insert([
-        'id' => $id, 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'broadcast_id' => (string) Str::uuid7(),
+        'id' => $id, 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'broadcast_id' => $broadcast,
         'contact_phone' => '201012345678', 'template' => 'sale', 'status' => 'queued',
         'created_at' => now()->subHours(14), 'updated_at' => now()->subHours(14),
     ]);
+    DB::connection('owner')->table('whatsapp_broadcast_stats')->insert([
+        'broadcast_id' => $broadcast, 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'queued' => 1, 'sent' => 4,
+    ]);
 
-    $this->artisan('whatsapp:sweep')->assertSuccessful();
+    $this->artisan('whatsapp:sweep')->assertSuccessful()->expectsOutputToContain('1 messages marked failed');
 
-    expect(DB::connection('owner')->table('whatsapp_broadcast_sends')->where('id', $id)->value('status'))->toBe('failed');
+    expect(DB::connection('owner')->table('whatsapp_broadcast_sends')->where('id', $id)->value('status'))->toBe('failed')
+        ->and((array) DB::connection('owner')->table('whatsapp_broadcast_stats')->where('broadcast_id', $broadcast)->first(['queued', 'sent', 'failed']))
+        ->toEqual(['queued' => 0, 'sent' => 4, 'failed' => 1]);
 });
 
 it('still answers 200 when the queue is down, because the delivery is stored', function (): void {
