@@ -86,7 +86,29 @@
     "what": "What",
     "where": "From",
     "none": "Nothing yet.",
-    "more": "Load more"
+    "more": "Load more",
+    "target": "Target",
+    "details": "Details",
+    "filteredBy": "Filtered by",
+    "clearTarget": "Clear the target filter",
+    "noneFiltered": "Nothing matches this filter.",
+    "targets": {
+      "user": "User",
+      "workspace": "Workspace"
+    },
+    "detail": {
+      "change": "From {from} to {to}",
+      "from": "From:",
+      "to": "To:",
+      "checks": "Identity checks:",
+      "role": "Role:",
+      "status": "Status:",
+      "sep": ", "
+    },
+    "checks": {
+      "email_code": "email code",
+      "whatsapp_code": "WhatsApp code"
+    }
   },
   "staff": {
     "sub": "Who has access to this area. Granted and revoked only on the server:"
@@ -262,7 +284,9 @@
       "summary": "Summary",
       "timeline": "Timeline",
       "diagnostics": "Diagnostics"
-    }
+    },
+    "connected": "Connected",
+    "notConnected": "–"
   },
   "users": {
     "sub": "Everyone with a Trik account, newest first. Never passwords, codes or tokens.",
@@ -286,7 +310,23 @@
     "sessions": "Sessions and devices",
     "lastUsed": "used {when}",
     "noSessions": "No sessions.",
-    "privacy": "Networks only (a.b.*.*): never full IP addresses."
+    "privacy": "Networks only (a.b.*.*): never full IP addresses.",
+    "tokenCreated": "created {when}",
+    "neverUsed": "never used",
+    "sec": {
+      "title": "Recent security changes",
+      "passwordReset": "Last password reset",
+      "emailChange": "Last email change",
+      "twoFactorReset": "Last two-step sign-in reset",
+      "none": "None recorded",
+      "allInAudit": "All in the audit log",
+      "openAudit": "{what}: {when}. Open in the audit log",
+      "history": "Security history",
+      "noHistory": "No security changes recorded.",
+      "failed": "We couldn't load the history.",
+      "retry": "Try again",
+      "system": "System"
+    }
   },
   "timeline": {
     "none": "Nothing yet.",
@@ -801,5 +841,14 @@
       }
     },
     "off": "off"
+  },
+  "secActions": {
+    "password_reset": "Password reset",
+    "email_changed": "Email changed",
+    "two_factor_reset": "Two-step sign-in reset",
+    "sessions_revoked": "Sessions revoked",
+    "suspended": "Account suspended",
+    "reactivated": "Account reactivated",
+    "verification_resent": "Verification email resent"
   }
 }

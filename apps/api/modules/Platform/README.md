@@ -41,17 +41,23 @@ It's **append-only**:
 - the app role may only insert and read, on the parent and on every monthly partition (`AuditLockdown`, which runs after each partition is created);
 - `platform:maintain` (daily at 02:20) creates partitions ahead and drops those older than 24 months.
 
+**Reading it (#515):**
+- **`GET /admin/audit`** (`platform.audit.view`: owner, admin) filters by `staff_user_id`, `workspace_id`, `action`, `target_type` and `target_id` (index `platform_audit_events_target_idx` on `(target_id, at desc)`). Each row has `data_summary`: `PlatformAudit::dataSummary()` keeps only `from`, `to`, `identity_checks`, `role` and `status`, as plain strings of at most 200 characters (HQ renders them as text, never HTML); everything else in `data` stays out of the summary.
+- **`GET /admin/users/{id}/audit`** (`platform.users.audit`: owner, admin, **support**) is the narrow view for support: only rows whose target is that user and whose action is a security change (`SecurityChanges::ACTIONS`: `user.password_reset`, `user.email_changed`, `user.two_factor_reset`, `user.sessions_revoked`, `user.suspended`, `user.reactivated`, `user.verification_resent`), with time, actor, action, reason and `data_summary`; never the request (IP, user agent) or the raw `data`. Filter with `action` (one of those). Support still can't read the full log (default chosen for #515; Abdo may change it).
+- **Password resets** a seller makes from the reset email write `user.password_reset` (actor `system`, target the user, no staff id, `request` = `{"via": "password_reset"}`: never the token, the password or the IP). `SecurityChanges` listens to Laravel's `PasswordReset`, which Identity fires inside the reset's transaction, so the new password, the sign-outs and the row commit together; a failed reset writes nothing.
+
 ## Viewing and feature flags (A1: #419, #420; #422)
 
 **Screens:**
 - **`GET /admin/overview`:** sign-ups, orders and confirmations per Cairo day, active workspaces, numbers and stores, messages and failure codes (24 h), the real webhook backlog, failed jobs. Cached for 5 minutes.
-- **`GET /admin/workspaces`** (search by id, name, member email or number digits) and **`/admin/workspaces/{id}`:** members, flags, the setup checklist, numbers, stores, orders, confirmations and the inbox, as counts.
+- **`GET /admin/workspaces`** (search by id, name, member email or number digits) and **`/admin/workspaces/{id}`:** members, flags, the setup checklist, numbers (with `connected_at`), stores, orders, confirmations and the inbox, as counts.
 - **`GET /admin/users`** and **`/admin/users/{id}`:**
   - verification, two-step sign-in and staff role;
   - workspaces and organizations;
   - sessions (device and network a.b.\*.\* only, never the full IP);
-  - token names and when each was used (never a token itself);
-  - the sign-in lock.
+  - token names, when each was created and last used (never a token itself);
+  - the sign-in lock;
+  - the last security changes, from the audit log (#515): `password_reset_at`, `email_changed_at`, `two_factor_reset_at` (null when none), what the 2FA-reset runbook's "Stop first" table checks.
 
 **How it reads:**
 - **Metadata only (ADR 0013 §4).** Registry tables (workspaces, organizations, members, users, sessions, tokens) are read directly. Anything inside a workspace comes from owner-owned `SECURITY DEFINER` functions: `admin_overview`, `admin_workspace_metrics`, `admin_workspace_detail` and `admin_workspaces_by_number`.
@@ -393,6 +399,7 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
 | `StaffDirectory` | Role of a user; grant, revoke, list (grant and revoke: console only); owner staff's emails (`ownerEmails`) |
 | `PlatformAlerts` | Operational alert state (`platform_alerts`) and the failed-jobs watch's snapshot for HQ |
 | `StaffContext` | The staff member behind the current admin request (scoped per request) |
-| `PlatformAudit` | Record an audit event |
+| `PlatformAudit` | Record an audit event; `dataSummary()` for display |
+| `SecurityChanges` | One user's security changes (#515): records password resets, the latest of each, the per-user page |
 
 It uses Identity only through `Identity\Application\StaffCredentials` (password, code, scoped token, profile).

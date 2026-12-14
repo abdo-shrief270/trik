@@ -107,6 +107,8 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
 
         Route::get('users', [AccountsController::class, 'users'])->middleware('can:platform.users.view')->name('users.index');
         Route::get('users/{user}', [AccountsController::class, 'user'])->middleware('can:platform.users.view')->name('users.show');
+        // one user's security changes (#515): support staff can't read the full audit log
+        Route::get('users/{user}/audit', [AuditController::class, 'user'])->middleware('can:platform.users.audit')->name('users.audit');
 
         Route::get('audit', [AuditController::class, 'index'])->middleware('can:platform.audit.view')->name('audit.index');
         Route::get('staff', [AuditController::class, 'staff'])->middleware('can:platform.staff.view')->name('staff.index');

@@ -17,6 +17,7 @@ enum PlatformRole: string
     public const array PERMISSIONS = [
         'platform.workspaces.view' => 'See workspaces, organizations and their metadata (never customer content)',
         'platform.users.view' => 'See users and their accounts\' metadata',
+        'platform.users.audit' => 'See one user\'s security changes from the audit log (password resets, email changes, two-step resets), not the full log',
         'platform.diagnostics.view' => 'See delivery, sync and confirmation diagnostics (metadata, masked numbers)',
         'platform.flags.manage' => 'Turn features on and off per workspace',
         'platform.accounts.suspend' => 'Suspend and reactivate workspaces and users',
@@ -45,8 +46,8 @@ enum PlatformRole: string
 
         return match ($this) {
             self::Owner => ['platform.*'],
-            self::Admin => [...$view, 'platform.flags.manage', 'platform.accounts.suspend', 'platform.accounts.manage', 'platform.deletions.request', 'platform.notes.write', 'platform.desk.view', 'platform.desk.reply', 'platform.desk.assign', 'platform.maintenance.manage', 'platform.lab.run', 'platform.staff.view', 'platform.audit.view'],
-            self::Support => [...$view, 'platform.support.session', 'platform.notes.write', 'platform.desk.view', 'platform.desk.reply'],
+            self::Admin => [...$view, 'platform.flags.manage', 'platform.accounts.suspend', 'platform.accounts.manage', 'platform.deletions.request', 'platform.notes.write', 'platform.desk.view', 'platform.desk.reply', 'platform.desk.assign', 'platform.maintenance.manage', 'platform.lab.run', 'platform.staff.view', 'platform.audit.view', 'platform.users.audit'],
+            self::Support => [...$view, 'platform.users.audit', 'platform.support.session', 'platform.notes.write', 'platform.desk.view', 'platform.desk.reply'],
             self::Engineer => [...$view, 'platform.maintenance.manage', 'platform.lab.run', 'platform.notes.write', 'platform.desk.view'],
             self::Finance => ['platform.workspaces.view', 'platform.users.view', 'platform.billing.manage'],
         };

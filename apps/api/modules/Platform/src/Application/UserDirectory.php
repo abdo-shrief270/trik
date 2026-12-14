@@ -14,7 +14,7 @@ use stdClass;
 
 /**
  * Users for Trik HQ (#420): account metadata only. Never passwords, two-step secrets, recovery codes or tokens
- * (only a token's name and when it was last used). Session IPs are shortened to their network (a.b.*.*).
+ * (only a token's name, when it was created and last used). Session IPs are shortened to their network (a.b.*.*).
  */
 final class UserDirectory
 {
@@ -108,6 +108,8 @@ final class UserDirectory
             'tokens' => $tokens,
             // the account-wide sign-in limit (LoginRequest: 20 failures an hour, any IP)
             'sign_in' => ['failed_attempts' => RateLimiter::attempts($lockKey), 'locked' => RateLimiter::tooManyAttempts($lockKey, 20)],
+            // the 2FA-reset runbook's "Stop first" facts (#515): password_reset_at, email_changed_at, two_factor_reset_at
+            ...app(SecurityChanges::class)->latest($id),
         ];
     }
 

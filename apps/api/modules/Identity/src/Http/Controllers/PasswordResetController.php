@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Http\Controllers;
 
+use App\Support\Sharding\Catalog;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,12 +42,14 @@ final class PasswordResetController
                 'password_confirmation' => $request->string('password_confirmation')->toString(),
                 'token' => $request->string('token')->toString(),
             ],
-            function (User $user, string $password): void {
+            // one transaction: the new password, the sign-outs and the platform audit row (a PasswordReset listener)
+            // commit together. Only a valid token reaches this callback: a failed reset records nothing.
+            fn (User $user, string $password) => Catalog::transaction(function () use ($user, $password): void {
                 $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
                 $user->tokens()->delete(); // sign out every device…
                 DB::table((string) config('session.table', 'sessions'))->where('user_id', $user->id)->delete(); // …and every browser
                 event(new PasswordReset($user));
-            },
+            }),
         );
 
         if ($status !== Password::PASSWORD_RESET) {

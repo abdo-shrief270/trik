@@ -45,7 +45,7 @@ So this ADR decides **what platform staff may see and do, how each power is gate
 | **finance** | billing | viewing, plans, invoices, credits (when billing exists) |
 
 Permissions form their own `platform.*` catalogue, like the workspace and organization catalogues:
-- `platform.workspaces.view`, `platform.users.view`, `platform.diagnostics.view`, `platform.flags.manage`;
+- `platform.workspaces.view`, `platform.users.view`, `platform.users.audit` (one user's security changes, for support: #515), `platform.diagnostics.view`, `platform.flags.manage`;
 - `platform.accounts.suspend`, `platform.support.session`, `platform.support.break_glass`;
 - `platform.maintenance.manage`, `platform.staff.manage`, `platform.audit.view`, `platform.billing.manage`.
 
