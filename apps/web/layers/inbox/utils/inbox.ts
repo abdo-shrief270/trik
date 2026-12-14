@@ -64,18 +64,6 @@ export function messageView(type: string, content: Content): MessageView {
   return { ...base, kind: 'unsupported' }
 }
 
-/** "EGP 1,250" from minor units. Western digits in Arabic too (the brand book does the same). */
-export function formatMoney(money: { amount: number; currency: string } | null | undefined, locale: string): string {
-  if (!money) return '—'
-  const fmt = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
-    style: 'currency',
-    currency: money.currency,
-    currencyDisplay: 'code',
-    maximumFractionDigits: money.amount % 100 === 0 ? 0 : 2,
-  })
-  return fmt.format(money.amount / 100)
-}
-
 /** Time left in the 24-hour reply window, as hours and minutes, or null once it has closed. */
 export function windowLeft(closesAt: string | null | undefined, now: number): { hours: number; minutes: number } | null {
   if (!closesAt) return null

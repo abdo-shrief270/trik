@@ -1,0 +1,74 @@
+/**
+ * Links to the user guides on the marketing site: https://trik.chat/help/<slug> (Arabic) and
+ * https://trik.chat/en/help/<slug> (English). The guides live in docs/guides/<ar|en>/<slug>.md.
+ *
+ * Every in-app help link goes through `helpUrl(topic, locale)`, and every topic is listed here, so a guide that is
+ * renamed or missing is caught in one place (tests/unit/shell.spec.ts checks the list against docs/guides once the
+ * guides exist).
+ */
+export const HELP_GUIDES = [
+  'getting-started',
+  'connect-whatsapp',
+  'message-templates',
+  'connect-store',
+  'confirmation-rules',
+  'confirmation-board',
+  'refusal-risk',
+  'inbox',
+  'orders',
+  'team-and-roles',
+  'results',
+  'privacy-requests',
+  'get-support',
+] as const
+export type HelpGuide = (typeof HELP_GUIDES)[number]
+
+/** A topic is a guide, or a section of one (`anchor` is the heading id). `index` is the list of guides. */
+export const HELP_TOPICS = {
+  index: { guide: null },
+  'getting-started': { guide: 'getting-started' },
+  'connect-whatsapp': { guide: 'connect-whatsapp' },
+  'message-templates': { guide: 'message-templates' },
+  'message-window': { guide: 'message-templates', anchor: '24-hour-window' },
+  'connect-store': { guide: 'connect-store' },
+  'confirmation-rules': { guide: 'confirmation-rules' },
+  'confirmation-board': { guide: 'confirmation-board' },
+  'refusal-risk': { guide: 'refusal-risk' },
+  inbox: { guide: 'inbox' },
+  orders: { guide: 'orders' },
+  'team-and-roles': { guide: 'team-and-roles' },
+  results: { guide: 'results' },
+  'privacy-requests': { guide: 'privacy-requests' },
+  'get-support': { guide: 'get-support' },
+} as const satisfies Record<string, { guide: HelpGuide | null; anchor?: string }>
+export type HelpTopic = keyof typeof HELP_TOPICS
+
+/** The guide URL for a topic on a given site (pure: `helpUrl` passes the configured site). */
+export function buildHelpUrl(siteUrl: string, topic: HelpTopic, locale: string): string {
+  const entry: { guide: HelpGuide | null; anchor?: string } = HELP_TOPICS[topic]
+  const base = `${siteUrl.replace(/\/+$/, '')}${locale === 'en' ? '/en' : ''}/help`
+  return `${base}${entry.guide ? `/${entry.guide}` : ''}${entry.anchor ? `#${entry.anchor}` : ''}`
+}
+
+/** `helpUrl('inbox', locale)` → https://trik.chat/help/inbox. Open it in a new tab. */
+export function helpUrl(topic: HelpTopic, locale: string): string {
+  return buildHelpUrl(useRuntimeConfig().public.siteUrl as string, topic, locale)
+}
+
+/** The guide that explains the screen at `path` (the Help menu's "About this page" link), if there is one. */
+export function helpTopicForPath(path: string): HelpTopic | null {
+  const under = (p: string) => path === p || path.startsWith(`${p}/`)
+  if (under('/confirmations/settings')) return 'confirmation-rules'
+  if (under('/settings/team')) return 'team-and-roles'
+  if (under('/settings/whatsapp')) return 'connect-whatsapp'
+  if (under('/settings/stores')) return 'connect-store'
+  if (under('/settings/risk')) return 'refusal-risk'
+  if (under('/settings/privacy')) return 'privacy-requests'
+  if (under('/inbox')) return 'inbox'
+  if (under('/confirmations')) return 'confirmation-board'
+  if (under('/orders')) return 'orders'
+  if (under('/results') || under('/reports')) return 'results'
+  if (under('/support')) return 'get-support'
+  if (path === '/') return 'getting-started'
+  return null
+}

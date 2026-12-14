@@ -4,7 +4,51 @@
     "cancel": "Cancel",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
-    "count": "Count"
+    "count": "Count",
+    "confirm": {
+      "ok": "Confirm"
+    },
+    "undo": "Undo",
+    "loading": "Loading…",
+    "back": "Back",
+    "dismiss": "Dismiss",
+    "newTab": "(opens in a new tab)",
+    "search": {
+      "clear": "Clear search"
+    },
+    "help": {
+      "about": "Help: {topic}",
+      "learnMore": "Learn more",
+      "guide": "Guide"
+    },
+    "error": {
+      "title": "Something went wrong",
+      "retry": "Try again",
+      "support": "Contact support",
+      "reference": "Reference:"
+    },
+    "pagination": {
+      "loaded": "Showing {n}",
+      "loadedOf": "Showing {n} of {total}",
+      "more": "Load more"
+    },
+    "filters": {
+      "remove": "Remove filter: {label}",
+      "clear": "Clear filters"
+    },
+    "checklist": {
+      "progress": "{done} of {total} done",
+      "state": {
+        "todo": "To do",
+        "pending": "Waiting",
+        "done": "Done",
+        "blocked": "Needs an earlier step"
+      }
+    },
+    "table": {
+      "selectAll": "Select all",
+      "selectRow": "Select {label}"
+    }
   },
   "shell": {
     "staff": "Staff",
@@ -545,6 +589,84 @@
       "noMatchBack": "No match back to {when}.",
       "keepSearching": "Keep searching",
       "noneWindow": "None in the last 14 days."
+    },
+    "alerts": {
+      "heading": "Operational alerts",
+      "never": "The watch hasn't read the queues, webhooks, scheduled tasks, backups and Redis yet.",
+      "allOk": "Queues, webhooks, scheduled tasks, backups and Redis: all quiet · checked {when}",
+      "othersOk": "All other checks are OK ({n}) · checked {when}",
+      "stale": "The watch hasn't run for over 3 minutes: the scheduler may be down. What you see below may be old. Last check {when}.",
+      "state": {
+        "alert": "Alert",
+        "held": "Alert, recovering",
+        "warn": "Warning",
+        "unknown": "Unknown"
+      },
+      "title": {
+        "queue_lag": "The {name} queue is falling behind",
+        "webhooks_backlog": "Webhook deliveries are piling up",
+        "scheduler_overdue": "A critical scheduled task is late",
+        "backups_stale": "Backups need attention",
+        "redis_queue": "The queue's Redis is filling up",
+        "redis_cache": "The cache's Redis is nearly full",
+        "unknown": {
+          "queue_lag": "Can't read the {name} queue",
+          "webhooks_backlog": "Can't read the webhook backlog",
+          "scheduler_overdue": "Can't read the scheduled tasks",
+          "backups_stale": "Can't read the backup status",
+          "redis_queue": "Can't read the queue's Redis memory",
+          "redis_cache": "Can't read the cache's Redis memory"
+        }
+      },
+      "fact": {
+        "oldestJob": "The oldest job has waited {age}",
+        "pendingJobs": "{n} jobs waiting",
+        "deliveries": "{n} deliveries waiting",
+        "deliveriesCapped": "At least {n} deliveries waiting",
+        "oldestDelivery": "The oldest has waited {age}",
+        "source": {
+          "whatsapp": "WhatsApp: {n}, the oldest for {age}",
+          "whatsappNoAge": "WhatsApp: {n}",
+          "commerce": "Stores: {n}, the oldest for {age}",
+          "commerceNoAge": "Stores: {n}"
+        },
+        "taskLate": "Late by {age}:",
+        "tasksUnseen": "Never ran yet:",
+        "backup": {
+          "not_ok": "The backup check found problems ({n}): see Operations",
+          "check_stale": "The backup check last ran {age} ago",
+          "check_never": "The backup check has never run",
+          "no_recent_backup": "No recent backup",
+          "no_recent_full": "No recent full backup",
+          "last": "Last backup: {age} ago",
+          "lastNever": "Last backup: none",
+          "full": "Last full backup: {age} ago",
+          "fullNever": "Last full backup: none",
+          "checked": "Checked {age} ago"
+        },
+        "memory": "{used} of {max} used ({percent})",
+        "policy": "When full:",
+        "unreadable": {
+          "noMaxmemory": "This Redis has no memory limit (maxmemory), so there is no line to measure against",
+          "noBackupStatus": "The backup status file is missing or unreadable",
+          "noReading": "The watch got no reading",
+          "error": "The watch couldn't read it:",
+          "noReason": "The watch couldn't read it"
+        }
+      },
+      "unknownHint": "Not an alert: nothing was decided or sent.",
+      "since": "Started {when}",
+      "held": "The reading is back under the line. The alert stays open until {time}, in case it comes back.",
+      "heldNoTime": "The reading is back under the line. The alert stays open a little longer, in case it comes back.",
+      "runbook": "Runbook: first checks",
+      "say": {
+        "stale": "The operations watch has stopped.",
+        "alert": "Alert: {list}.",
+        "held": "Recovering, the alert stays open for now: {list}.",
+        "unknown": "Can't be read: {list}.",
+        "warn": "Warning: {list}.",
+        "ok": "Operational alerts: all clear."
+      }
     }
   },
   "ops": {

@@ -37,3 +37,26 @@ it('opens the total alert at 100,000 rows kept and closes it under 80,000', func
         ->and($total(AlertLevel::Ok, 85_000))->toBe(AlertLevel::Ok)
         ->and($total(AlertLevel::Alert, 0))->toBe(AlertLevel::Ok);
 });
+
+describe('forValue (a warn line, an alert line, a lower recovery line)', function (): void {
+    it('warns, alerts, and stays open down to the recovery line', function (): void {
+        expect(AlertLevel::forValue(AlertLevel::Ok, 0, 150, 300, 120))->toBe(AlertLevel::Ok)
+            ->and(AlertLevel::forValue(AlertLevel::Ok, 150, 150, 300, 120))->toBe(AlertLevel::Warn)
+            ->and(AlertLevel::forValue(AlertLevel::Warn, 300, 150, 300, 120))->toBe(AlertLevel::Alert)
+            ->and(AlertLevel::forValue(AlertLevel::Alert, 120, 150, 300, 120))->toBe(AlertLevel::Alert)
+            ->and(AlertLevel::forValue(AlertLevel::Alert, 119, 150, 300, 120))->toBe(AlertLevel::Ok)
+            ->and(AlertLevel::forValue(AlertLevel::Ok, 200, 150, 300, 120))->toBe(AlertLevel::Warn);
+    });
+
+    it('closes at the alert line when no recovery line is given, and never alerts without an alert line', function (): void {
+        expect(AlertLevel::forValue(AlertLevel::Alert, 299, 150, 300))->toBe(AlertLevel::Warn)
+            ->and(AlertLevel::forValue(AlertLevel::Ok, 0.99, 0.95, null))->toBe(AlertLevel::Warn)
+            ->and(AlertLevel::forValue(AlertLevel::Alert, 0.5, 0.95, null))->toBe(AlertLevel::Ok);
+    });
+
+    it('takes the loudest of several', function (): void {
+        expect(AlertLevel::loudest())->toBe(AlertLevel::Ok)
+            ->and(AlertLevel::loudest(AlertLevel::Warn, AlertLevel::Ok))->toBe(AlertLevel::Warn)
+            ->and(AlertLevel::loudest(AlertLevel::Warn, AlertLevel::Alert, AlertLevel::Ok))->toBe(AlertLevel::Alert);
+    });
+});

@@ -1,0 +1,310 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Contacts\Application;
+
+use App\Support\Tenancy\TenantContext;
+use Generator;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use Modules\Contacts\Domain\ConsentChannel;
+use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\Contacts\Domain\ConsentRules;
+use Modules\Contacts\Domain\ConsentSource;
+use Modules\Contacts\Domain\ConsentStatus;
+
+/**
+ * The consent ledger (#76), for other modules and the consent API. Every method works in the active workspace.
+ *
+ * The ledger is append-only: a change adds an entry, and only when it changes the current state (the newest entry),
+ * so repeating a grant or a revocation writes nothing. Grants need the seller's attestation that they hold the
+ * customer's opt-in. Who may receive what is ConsentRules (marketing: opted in; utility: everyone except opt-outs).
+ */
+final class ContactConsents
+{
+    public const AUDIENCE_CHUNK = 1000;
+
+    /** Phones per statement in the bulk writes. */
+    private const BULK_CHUNK = 1000;
+
+    private const FIRST_ID = '00000000-0000-0000-0000-000000000000';
+
+    public function __construct(private readonly TenantContext $tenant) {}
+
+    /**
+     * A contact's current state for every purpose on the channel (one query).
+     *
+     * @return array<value-of<ConsentPurpose>, ConsentState>
+     */
+    public function current(string $contactId, ConsentChannel $channel = ConsentChannel::WhatsApp): array
+    {
+        $rows = DB::select(
+            'select distinct on (purpose) purpose, status, source, attested, actor_id, created_at from contacts_consents'
+            .' where workspace_id = ?::uuid and channel = ? and contact_id = ?::uuid order by purpose, id desc',
+            [$this->tenant->require(), $channel->value, $contactId],
+        );
+
+        $out = [];
+        foreach (ConsentPurpose::cases() as $purpose) {
+            $out[$purpose->value] = new ConsentState($channel, $purpose, ConsentStatus::None);
+        }
+        foreach ($rows as $row) {
+            $purpose = ConsentPurpose::from((string) $row->purpose);
+            $out[$purpose->value] = new ConsentState(
+                $channel,
+                $purpose,
+                ConsentStatus::from((string) $row->status),
+                ConsentSource::from((string) $row->source),
+                (bool) $row->attested,
+                $row->actor_id === null ? null : (string) $row->actor_id,
+                Carbon::parse((string) $row->created_at),
+            );
+        }
+
+        return $out;
+    }
+
+    /** May this contact receive a message for this purpose (ConsentRules)? */
+    public function mayReceive(string $contactId, ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::WhatsApp): bool
+    {
+        $state = $this->current($contactId, $channel);
+
+        return ConsentRules::mayReceive($purpose, $state['marketing']->status, $state['utility']->status);
+    }
+
+    /**
+     * Records the contact's opt-in. The seller attests they hold it (`$attested` must be true).
+     *
+     * @return bool true when the state changed (false: already granted, nothing written)
+     */
+    public function grant(string $contactId, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId, bool $attested, ConsentChannel $channel = ConsentChannel::WhatsApp): bool
+    {
+        if (! $attested) {
+            throw new InvalidArgumentException('A grant needs the seller to attest the customer opted in.');
+        }
+        if ($source === ConsentSource::StopWord) {
+            throw new InvalidArgumentException('A stop word only ever revokes consent.');
+        }
+
+        return $this->append($contactId, $channel, $purpose, ConsentStatus::Granted, $source, true, $actorId);
+    }
+
+    /** @return bool true when the state changed (false: already revoked, nothing written) */
+    public function revoke(string $contactId, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId, ConsentChannel $channel = ConsentChannel::WhatsApp): bool
+    {
+        return $this->append($contactId, $channel, $purpose, ConsentStatus::Revoked, $source, false, $actorId);
+    }
+
+    /**
+     * Revokes consent for these phones (digits, wa_id format), creating the contacts that don't exist yet: one
+     * statement per 1,000 phones, whatever their state. Phones already revoked are left alone.
+     *
+     * @param  list<string>  $phones
+     * @return int entries written
+     */
+    public function revokePhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId = null, ConsentChannel $channel = ConsentChannel::WhatsApp): int
+    {
+        $written = 0;
+        foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
+            [$cte, $bindings] = $this->contactsFor($chunk);
+            $row = DB::selectOne(
+                $cte.', latest as (select t.id, ('.$this->latestOf('t', $channel, $purpose).') as status from t),'
+                .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
+                .' select uuidv7(), ?::uuid, id, ?, ?, ?, ?, false, ?::uuid, now() from latest where status is distinct from ? returning 1)'
+                .' select count(*) as n from ins',
+                [...$bindings, $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Revoked->value, $source->value, $actorId, ConsentStatus::Revoked->value],
+            );
+            $written += (int) ($row->n ?? 0);
+        }
+
+        return $written;
+    }
+
+    /**
+     * Grants consent for these phones (an import), creating the contacts that don't exist yet: one statement per
+     * 1,000 phones. Never grants again where consent was revoked (the customer said stop, or the team revoked it):
+     * only a team member can, one contact at a time. For utility, a marketing opt-out with no utility choice counts
+     * as an opt-out too (ConsentRules keeps such a contact out of utility sends; an import must not let them back in).
+     *
+     * @param  list<string>  $phones  digits, wa_id format
+     */
+    public function grantPhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId, bool $attested, ConsentChannel $channel = ConsentChannel::WhatsApp): ConsentImportResult
+    {
+        if (! $attested) {
+            throw new InvalidArgumentException('A grant needs the seller to attest the customers opted in.');
+        }
+        if ($source === ConsentSource::StopWord) {
+            throw new InvalidArgumentException('A stop word only ever revokes consent.');
+        }
+
+        // utility: a marketing opt-out (a stop word) with no utility choice is an opt-out (ConsentRules)
+        [$marketing, $optedOut] = $purpose === ConsentPurpose::Utility
+            ? ['('.$this->latestOf('t', $channel, ConsentPurpose::Marketing).')', "status = 'revoked' or (status is null and marketing = 'revoked')"]
+            : ['null::varchar', "status = 'revoked'"];
+
+        $result = new ConsentImportResult;
+        foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
+            [$cte, $bindings] = $this->contactsFor($chunk);
+            $row = DB::selectOne(
+                $cte.', latest as (select t.id, ('.$this->latestOf('t', $channel, $purpose).') as status, '.$marketing.' as marketing from t),'
+                .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
+                ." select uuidv7(), ?::uuid, id, ?, ?, ?, ?, true, ?::uuid, now() from latest where status is null and ({$optedOut}) is not true returning 1)"
+                .' select (select count(*) from ins) as granted,'
+                ." count(*) filter (where status = 'granted') as already, count(*) filter (where {$optedOut}) as opted_out from latest",
+                [...$bindings, $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Granted->value, $source->value, $actorId],
+            );
+            $result = $result->plus(new ConsentImportResult((int) ($row->granted ?? 0), (int) ($row->already ?? 0), (int) ($row->opted_out ?? 0)));
+        }
+
+        return $result;
+    }
+
+    /**
+     * The contacts that may receive a message for this purpose (ConsentRules), streamed in chunks: one query per
+     * chunk, memory flat whatever the audience size. Iterate it inside the workspace (each chunk is read when asked
+     * for). Revoked contacts are never in it. Order: unspecified (stable for one run).
+     *
+     * Each query works on one page (materialized, at most $chunk rows) and reaches the other table through an array
+     * of ids, so a chunk costs at most one pass over each table even when the planner's statistics are stale (a big
+     * import that autovacuum hasn't analysed yet): a stale plan can't turn into a nested loop over 100,000 rows.
+     * Utility chunks may hold fewer than $chunk contacts (opt-outs are dropped from each page); empty ones are skipped.
+     *
+     * @return Generator<int, list<array{contact_id: string, phone: string}>>
+     */
+    public function audience(ConsentPurpose $purpose, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp): Generator
+    {
+        $chunk = max(1, min(10_000, $chunk));
+        $workspace = $this->tenant->require();
+        $after = $purpose === ConsentPurpose::Marketing ? self::FIRST_ID : '';
+
+        while (true) {
+            if ($purpose === ConsentPurpose::Marketing) {
+                $rows = DB::select(
+                    'with page as materialized (select contact_id from ('
+                    .'select distinct on (contact_id) contact_id, status from contacts_consents'
+                    .' where workspace_id = ?::uuid and channel = ? and purpose = ? and contact_id > ?::uuid order by contact_id, id desc'
+                    .") s where status = 'granted' order by contact_id limit ?)"
+                    .' select c.id, c.phone, null as m, null as u from contacts_contacts c'
+                    .' where c.workspace_id = ?::uuid and c.id = any(array(select contact_id from page)) order by c.id',
+                    [$workspace, $channel->value, ConsentPurpose::Marketing->value, $after, $chunk, $workspace],
+                );
+            } else {
+                $rows = DB::select(
+                    'with page as materialized (select id, phone from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
+                    .' latest as materialized (select contact_id, '.$this->pivot().' from ('
+                    .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
+                    .' where workspace_id = ?::uuid and channel = ? and contact_id = any(array(select id from page)) order by contact_id, purpose, id desc'
+                    .') l group by contact_id)'
+                    .' select p.id, p.phone, latest.m, latest.u from page p left join latest on latest.contact_id = p.id order by p.phone',
+                    [$workspace, $after, $chunk, $workspace, $channel->value],
+                );
+            }
+
+            if ($rows === []) {
+                return;
+            }
+
+            $members = [];
+            foreach ($rows as $row) {
+                if ($purpose === ConsentPurpose::Marketing || ConsentRules::mayReceive($purpose, self::status($row->m), self::status($row->u))) {
+                    $members[] = ['contact_id' => (string) $row->id, 'phone' => (string) $row->phone];
+                }
+            }
+            $last = $rows[count($rows) - 1];
+            $after = (string) ($purpose === ConsentPurpose::Marketing ? $last->id : $last->phone);
+
+            if ($members !== []) {
+                yield $members;
+            }
+
+            if (count($rows) < $chunk) {
+                return;
+            }
+        }
+    }
+
+    /** How many contacts audience() would stream (one query, no join: robust to stale statistics like audience()). */
+    public function audienceCount(ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::WhatsApp): int
+    {
+        $workspace = $this->tenant->require();
+        $row = $purpose === ConsentPurpose::Marketing
+            ? DB::selectOne(
+                'select count(*) as n from (select distinct on (contact_id) status from contacts_consents'
+                ." where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s where status = 'granted'",
+                [$workspace, $channel->value, ConsentPurpose::Marketing->value],
+            )
+            // everyone, less the opt-outs (ConsentRules: utility revoked, or nothing for utility and marketing revoked)
+            : DB::selectOne(
+                'select (select count(*) from contacts_contacts where workspace_id = ?::uuid)'
+                .' - (select count(*) from (select '.$this->pivot().' from ('
+                .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
+                .' where workspace_id = ?::uuid and channel = ? order by contact_id, purpose, id desc'
+                .") l group by contact_id) st where st.u = 'revoked' or (st.u is null and st.m = 'revoked')) as n",
+                [$workspace, $workspace, $channel->value],
+            );
+
+        return (int) ($row->n ?? 0);
+    }
+
+    /** The newest marketing (m) and utility (u) status per contact, over rows already reduced to one per purpose. */
+    private function pivot(): string
+    {
+        return "min(status) filter (where purpose = 'marketing') as m, min(status) filter (where purpose = 'utility') as u";
+    }
+
+    private static function status(mixed $value): ConsentStatus
+    {
+        return is_string($value) ? ConsentStatus::from($value) : ConsentStatus::None;
+    }
+
+    /** One entry when the newest one has another status (one statement). */
+    private function append(string $contactId, ConsentChannel $channel, ConsentPurpose $purpose, ConsentStatus $status, ConsentSource $source, bool $attested, ?string $actorId): bool
+    {
+        if (! Str::isUuid($contactId)) {
+            return false;
+        }
+
+        return DB::affectingStatement(
+            'insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
+            .' select uuidv7(), c.workspace_id, c.id, ?, ?, ?, ?, ?, ?::uuid, now() from contacts_contacts c'
+            .' where c.workspace_id = ?::uuid and c.id = ?::uuid'
+            .' and ('.$this->latestOf('c', $channel, $purpose).') is distinct from ?',
+            [$channel->value, $purpose->value, $status->value, $source->value, $attested, $actorId, $this->tenant->require(), $contactId, $status->value],
+        ) > 0;
+    }
+
+    /** The newest status of a contact, as a scalar subquery (null: none recorded); $contacts aliases a row with `id` and `workspace_id`. */
+    private function latestOf(string $contacts, ConsentChannel $channel, ConsentPurpose $purpose): string
+    {
+        return "select k.status from contacts_consents k where k.workspace_id = {$contacts}.workspace_id and k.channel = '{$channel->value}'"
+            ." and k.purpose = '{$purpose->value}' and k.contact_id = {$contacts}.id order by k.id desc limit 1";
+    }
+
+    /**
+     * A `with t as (…)` CTE: the contacts of these phones (id, workspace_id), created when new. The no-op update makes
+     * an existing row come back too, even one a concurrent transaction just created.
+     *
+     * @param  list<string>  $phones
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private function contactsFor(array $phones): array
+    {
+        $workspace = $this->tenant->require();
+        sort($phones); // a stable lock order between concurrent writers
+        $values = [];
+        $bindings = [];
+        foreach ($phones as $phone) {
+            $values[] = '(?::uuid, ?::uuid, ?, now(), now())';
+            array_push($bindings, (string) Str::uuid7(), $workspace, $phone);
+        }
+
+        return [
+            'with t as (insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at) values '.implode(', ', $values)
+            .' on conflict (workspace_id, phone) do update set updated_at = contacts_contacts.updated_at returning id, workspace_id)',
+            $bindings,
+        ];
+    }
+}

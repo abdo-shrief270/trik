@@ -1,33 +1,49 @@
 <script setup lang="ts">
-/** The settings sections the member may open, as links (each section is its own page). */
+/**
+ * The settings sections the member may open, grouped, as a vertical list of links (each section is its own page).
+ * Beside the page from `md`; on a phone it is the list at /settings (`list`: rows with a chevron, nothing marked
+ * current, as no section is open yet).
+ */
+const props = withDefaults(defineProps<{ list?: boolean }>(), { list: false })
 const { t } = useI18n()
 const route = useRoute()
 const { can } = usePermissions()
 
-const items = computed(() => [
-  { to: '/settings', label: t('settingsNav.account'), show: true },
-  { to: '/settings/team', label: t('settingsNav.team'), show: can('workspace.members.view') },
-  { to: '/settings/whatsapp', label: t('settingsNav.whatsapp'), show: can('whatsapp.numbers.view') },
-  { to: '/settings/stores', label: t('settingsNav.stores'), show: can('commerce.stores.view') },
-  { to: '/confirmations/settings', label: t('settingsNav.confirmation'), show: can('confirmation.settings.view') },
-  { to: '/settings/risk', label: t('settingsNav.risk'), show: can('risk.settings.view') },
-  { to: '/settings/privacy', label: t('settingsNav.privacy'), show: can('compliance.requests.view') },
-].filter((i) => i.show))
+const groups = computed(() => settingsNav(can))
+const current = computed(() => settingsSection(route.path))
+const ICON: Record<string, IconName> = { account: 'user', team: 'building', whatsapp: 'phone', stores: 'store', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
+// On a phone the account page is /settings?section=account: /settings alone is the list of sections.
+// From `md`, /settings shows the account page beside this list, so Account is current there (`aria-current`).
+const desktop = ref(false)
+let mq: MediaQueryList | undefined
+const onMq = () => { desktop.value = !!mq?.matches }
+onMounted(() => { mq = window.matchMedia('(min-width: 48rem)'); onMq(); mq.addEventListener('change', onMq) })
+onBeforeUnmount(() => mq?.removeEventListener('change', onMq))
+const marked = (id: string) => current.value === id && (!props.list || desktop.value)
+const target = (item: { id: string; to: string }) => (item.id === 'account' ? { path: item.to, query: { section: 'account' } } : item.to)
 </script>
 
 <template>
-  <nav :aria-label="t('nav.settings')" class="mb-8 overflow-x-auto">
-    <ul class="flex gap-1 border-b border-line">
-      <li v-for="item in items" :key="item.to">
-        <NuxtLink
-          :to="item.to"
-          :aria-current="route.path === item.to ? 'page' : undefined"
-          class="-mb-px inline-block border-b-2 px-4 py-2.5 text-[15px] font-semibold whitespace-nowrap transition-colors"
-          :class="route.path === item.to ? 'border-indigo text-indigo' : 'border-transparent text-muted hover:text-ink'"
-        >
-          {{ item.label }}
-        </NuxtLink>
-      </li>
-    </ul>
+  <nav :aria-label="t('settingsNav.label')">
+    <div v-for="g in groups" :key="g.id" class="mb-4 last:mb-0">
+      <p v-if="g.id === 'workspace' || g.id === 'orders'" class="px-3 pb-1 text-caption font-semibold text-muted">{{ t(`settingsNav.groups.${g.id}`) }}</p>
+      <ul class="flex flex-col gap-0.5">
+        <li v-for="item in g.items" :key="item.id">
+          <NuxtLink
+            :to="target(item)"
+            :aria-current="marked(item.id) ? 'page' : undefined"
+            class="flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-body transition-colors duration-fast"
+            :class="[
+              current === item.id ? (props.list ? 'font-medium text-ink hover:bg-ink/5 md:bg-indigo-soft md:font-semibold md:text-indigo-strong' : 'bg-indigo-soft font-semibold text-indigo-strong') : 'font-medium text-ink hover:bg-ink/5',
+              props.list ? 'max-md:min-h-12 max-md:bg-surface' : '',
+            ]"
+          >
+            <UiIcon :name="ICON[item.id] ?? 'settings'" :size="18" :class="current === item.id && !props.list ? '' : 'text-muted'" />
+            <span class="min-w-0 flex-1">{{ t(`settingsNav.${item.id}`) }}</span>
+            <UiIcon name="chevronRight" :size="16" class="text-muted md:hidden" />
+          </NuxtLink>
+        </li>
+      </ul>
+    </div>
   </nav>
 </template>

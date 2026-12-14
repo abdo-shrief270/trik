@@ -21,4 +21,6 @@ const unavailable = computed(() => (session.unavailable && !session.user && rout
   <NuxtLayout v-else>
     <NuxtPage />
   </NuxtLayout>
+  <!-- answers useConfirm() anywhere in the app -->
+  <UiConfirmDialog />
 </template>

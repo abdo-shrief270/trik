@@ -421,6 +421,50 @@ if risk_order:
     r = call("GET", f"/v1/orders/{risk_order}/risk", B["token"], B["ws"])
     check("another workspace cannot read an order's risk (IDOR)", r.status_code == 404, r.status_code)
 
+# ---------------- consent ledger (#76) and the opt-in import
+def consent_import(token, ws, content, attested="1", key=True):
+    h = {"Accept": "application/json", "Authorization": f"Bearer {token}", "X-Workspace-Id": ws}
+    if key:
+        h["Idempotency-Key"] = str(uuid.uuid4())
+    data = {"attested": attested} if attested is not None else {}
+    return requests.post(BASE + "/v1/contacts/consent/imports", headers=h, data={**data, "source": "stop_word", "actor_id": B["id"]},
+                         files={"file": ("numbers.csv", content, "text/csv")}, timeout=60)
+
+
+r = consent_import(A["token"], A["ws"], "201077770001\n201077770002\nnot-a-phone\n")
+check("a seller imports opted-in numbers with a report", r.status_code == 200 and r.json()["data"]["granted"] == 2 and r.json()["data"]["rejected"] == 1, f"{r.status_code} {r.text[:160]}")
+stored = data_sql(f"select string_agg(distinct source || '/' || coalesce(actor_id::text, ''), ',') from contacts_consents where workspace_id = '{A['ws']}'")
+check("an import ignores a forged source and actor", stored == f"csv_import/{A['id']}", stored)
+r = consent_import(A["token"], A["ws"], "201077770003\n", attested=None)
+check("an import needs the opt-in attestation", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = consent_import(A["token"], A["ws"], "201077770003\n", key=False)
+check("an import needs an Idempotency-Key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = consent_import(AGENT["token"], A["ws"], "201077770003\n")
+check("an agent cannot import consent", r.status_code == 403, r.status_code)
+r = consent_import(B["token"], A["ws"], "201077770003\n")
+check("a non-member cannot import into another workspace", r.status_code == 403, r.status_code)
+r = consent_import(A["token"], A["ws"], "1\n" * 50001)
+check("an import refuses more than 50,000 rows", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+CONTACT = data_sql(f"select id from contacts_contacts where workspace_id = '{A['ws']}' and phone = '201077770001'") or str(uuid.uuid4())
+r = call("GET", f"/v1/contacts/{CONTACT}/consent", AGENT["token"], A["ws"])
+check("an agent can see a contact's consent", r.status_code == 200 and r.json()["data"]["may_receive"]["marketing"] is True, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", f"/v1/contacts/{CONTACT}/consent", AGENT["token"], A["ws"], {"purpose": "marketing", "status": "revoked"})
+check("an agent cannot change a contact's consent", r.status_code == 403, r.status_code)
+for method, path, body in [
+    ("GET", f"/v1/contacts/{CONTACT}/consent", None),
+    ("GET", f"/v1/contacts/{CONTACT}/consent/history", None),
+    ("PUT", f"/v1/contacts/{CONTACT}/consent", {"purpose": "marketing", "status": "revoked"}),
+]:
+    r = call(method, path, B["token"], B["ws"], body)
+    check(f"IDOR {method} {path.replace(CONTACT, '{A-contact}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", f"/v1/contacts/{CONTACT}/consent", A["token"], A["ws"], {"purpose": "utility", "status": "granted"})
+check("a manual grant needs the attestation", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", f"/v1/contacts/{CONTACT}/consent", A["token"], A["ws"], {"purpose": "marketing", "status": "revoked", "source": "api", "actor_id": B["id"], "workspace_id": B["ws"]})
+row = data_sql(f"select source || '/' || actor_id || '/' || workspace_id from contacts_consents where contact_id = '{CONTACT}' order by id desc limit 1")
+check("a manual change ignores forged source, actor and workspace", r.status_code == 200 and row == f"manual/{A['id']}/{A['ws']}", f"{r.status_code} {row}")
+r = call("GET", f"/v1/contacts/{CONTACT}/consent/history?cursor=forged", A["token"], A["ws"])
+check("a forged consent history cursor is refused", r.status_code == 400, r.status_code)
+
 # ---------------- pilot results
 r = call("GET", "/v1/analytics/pilot", AGENT["token"], A["ws"])
 check("an agent cannot see the pilot results", r.status_code == 403, r.status_code)

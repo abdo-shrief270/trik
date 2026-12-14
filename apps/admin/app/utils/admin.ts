@@ -1,5 +1,6 @@
 /** Pure helpers for the admin app (tested in tests/unit). */
 import type { components } from '../types/api'
+import { intlLocale, relativeTime } from '../../../web/layers/ui/utils/format'
 
 export interface ApiProblem {
   status: number
@@ -107,27 +108,15 @@ export function navActive(path: string, to: string): boolean {
 }
 
 /**
- * The Intl locale for the UI language. Arabic keeps Western digits (the brand book; `apps/web/app/utils/format.ts`):
- * plain ar-EG would print Arabic-Indic digits (١٬٠٠٠). Every Intl formatter in HQ goes through this.
+ * The Intl locale (Arabic keeps Western digits, the brand book) and "12 min ago" come from the shared kit, so HQ and
+ * the seller app format alike. Every Intl formatter in HQ goes through intlLocale(): a plain Arabic locale would print
+ * Arabic-Indic digits. Re-exported here because HQ's utils and tests import them from this file.
  */
-export function intlLocale(locale: string): string {
-  return locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'
-}
+export { intlLocale, relativeTime }
 
 /** "14:30", Cairo time, Western digits: a moment staff will compare with the clock (it doesn't tick like "in 40 minutes"). */
 export function clockTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date(iso))
-}
-
-/** "12 min ago", "3 days ago", "in 2 hours", in the UI language. */
-export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
-  const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
-  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), { numeric: 'auto' })
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
-  }
-  return rtf.format(0, 'minute')
 }
 
 /** How a timeline event is shown: problems in red, staff actions in indigo, the rest plain. */

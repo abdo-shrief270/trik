@@ -2358,7 +2358,7 @@ export interface paths {
         };
         /**
          * System health
-         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch's last reading. #425.
+         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, the failed-jobs watch's last reading and the other operational alerts (alerts). #425.
          */
         get: operations["adminHealth"];
         put?: never;
@@ -2872,6 +2872,70 @@ export interface paths {
         get: operations["deskAgents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A contact's consent, per purpose
+         * @description Requires `contacts.consent.view` (owners, admins and agents). The current state per purpose on WhatsApp (`none` when nothing is recorded) and whether the contact may receive each kind of message. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        get: operations["getContactConsent"];
+        /**
+         * Grant or revoke a contact's consent
+         * @description Requires `contacts.consent.manage` (owners and admins). A grant needs `attested: true`: the seller confirms they hold the customer's opt-in. Recorded with source `manual` and the caller as actor; repeating the current state writes nothing. A team member may grant again after a revocation (a stop word included: the customer opted in again). Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        put: operations["setContactConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/consent/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every consent change of a contact, newest first
+         * @description Requires `contacts.consent.view`. The ledger is append-only. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        get: operations["listContactConsentHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/consent/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import opted-in phone numbers
+         * @description Requires `contacts.consent.manage`. A file (CSV or text, at most 1 MB and 50,000 rows) with one phone number per row: the first column, or the column a header row names (phone, mobile, whatsapp, رقم, موبايل…). Numbers are normalised to international digits (local numbers get the default country code, Arabic-Indic digits are read); duplicates count once; refused rows are reported with their line (the first 100). `attested` must be true: the seller holds every customer's opt-in. Contacts are created for new numbers. Numbers that opted out (a stop word, or revoked by the team) are never granted again by an import (`opted_out`). Running the same file twice changes nothing. 422 `import-too-large` past 50,000 rows. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+         */
+        post: operations["importContactConsents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4437,6 +4501,8 @@ export interface components {
             failed_jobs_watch: components["schemas"]["AdminFailedJobsWatch"] | null;
             /** @description The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read. */
             redis_instances: components["schemas"]["AdminRedisInstance"][];
+            /** @description The other operational signals platform:watch keeps (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory), as last stored: loudest first (alert, unknown, warn, ok). Failed jobs are not here (failed_jobs_watch). A key appears after the watch's first run; empty when none is kept or they can't be read. Runbook docs/runbooks/ops-alerts.md */
+            alerts: components["schemas"]["AdminOpsAlert"][];
         };
         /** @description One Redis role (#361). Sizes and counters only. */
         AdminRedisInstance: {
@@ -5179,6 +5245,176 @@ export interface components {
              * @enum {string}
              */
             currency?: "EGP" | "SAR" | "AED" | "KWD" | "QAR" | "BHD" | "OMR" | "JOD" | "USD" | "EUR";
+        };
+        /** @description One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL. */
+        AdminOpsAlert: {
+            /** @description platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue */
+            key: string;
+            /** @enum {string} */
+            family: "queue_lag" | "webhooks_backlog" | "scheduler_overdue" | "backups_stale" | "redis_memory";
+            /** @description The queue's name (queue_lag) or the Redis role, queue or cache (redis_memory); null for the others */
+            subject: string | null;
+            /**
+             * @description unknown: the last run couldn't read the source (see reason); nothing was decided or sent. An open alert stays alert while unreadable (readable false)
+             * @enum {string}
+             */
+            state: "ok" | "warn" | "alert" | "unknown";
+            /** @description The last run could read the source */
+            readable: boolean;
+            /** @description Why it couldn't be read, when known (maxmemory is not set, backups.json is missing or unreadable); null otherwise */
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description When the state last changed
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When the watch last ran
+             */
+            checked_at: string;
+            /** @description The watch has not run for 3 minutes: the scheduler or the watch stopped */
+            stale: boolean;
+            /**
+             * Format: date-time
+             * @description When staff were last told about the open alert
+             */
+            notified_at: string | null;
+            /** @description The alert is open only because of its hold (an hour after its last notice): the reading is already back under the recovery line */
+            held: boolean;
+            /**
+             * Format: date-time
+             * @description While held: the earliest time the alert may close. Null otherwise
+             */
+            closes_after: string | null;
+            /** @description The last reading, its fields depending on family; null while unreadable */
+            reading: components["schemas"]["AdminOpsAlertReading"] | null;
+        };
+        /** @description queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at. */
+        AdminOpsAlertReading: {
+            queue?: string;
+            /** @description Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog) */
+            pending?: number;
+            /** @description How long the oldest job or delivery has waited; null when none waits */
+            oldest_seconds?: number | null;
+            /** @description pending reached the count limit: there are at least that many */
+            capped?: boolean;
+            by_source?: {
+                /** @enum {string} */
+                source: "whatsapp" | "commerce";
+                pending: number;
+                oldest_seconds: number | null;
+            }[];
+            /** @description Databases read */
+            shards?: number;
+            /** @description How late the latest critical task is (0: none) */
+            overdue_seconds?: number;
+            /** @description Late critical tasks, latest first */
+            tasks?: {
+                task: string;
+                overdue_seconds: number;
+            }[];
+            /** @description Critical tasks the scheduler has not run yet (no record) */
+            unseen?: string[];
+            /**
+             * Format: date-time
+             * @description When backup.sh check last ran
+             */
+            checked_at?: string | null;
+            check_age_seconds?: number | null;
+            /** @description What backup.sh check found */
+            ok?: boolean;
+            /** @description How many problems the check listed (their text: HQ Operations) */
+            problems?: number;
+            /**
+             * Format: date-time
+             * @description The newest backup of any kind, any repository
+             */
+            last_backup_at?: string | null;
+            last_backup_age_seconds?: number | null;
+            /** Format: date-time */
+            last_full_at?: string | null;
+            last_full_age_seconds?: number | null;
+            /** @description Why the backups alert is open (empty: it is not) */
+            reasons?: ("check_stale" | "not_ok" | "no_recent_backup" | "no_recent_full")[];
+            /** @enum {string} */
+            role?: "queue" | "cache";
+            used_bytes?: number;
+            /** @description maxmemory */
+            max_bytes?: number;
+            /** @description used_bytes / max_bytes */
+            ratio?: number;
+            /** @description maxmemory-policy */
+            policy?: string | null;
+        };
+        /**
+         * @description Meta's template categories: marketing needs an opt-in; utility goes to existing customers except those who opted out.
+         * @default marketing
+         * @enum {string}
+         */
+        ConsentPurpose: "marketing" | "utility";
+        ConsentState: {
+            /** @enum {string} */
+            channel: "whatsapp";
+            purpose: components["schemas"]["ConsentPurpose"];
+            /** @enum {string} */
+            status: "granted" | "revoked" | "none";
+            /** @enum {string|null} */
+            source: "manual" | "csv_import" | "stop_word" | "api" | null;
+            attested: boolean;
+            /**
+             * Format: uuid
+             * @description The team member (null for a stop word)
+             */
+            actor_id: string | null;
+            /** Format: date-time */
+            changed_at: string | null;
+        };
+        ContactConsent: {
+            contact: components["schemas"]["Contact"];
+            states: components["schemas"]["ConsentState"][];
+            /** @description marketing: granted; utility: granted, or nothing recorded for utility and marketing not revoked */
+            may_receive: {
+                marketing: boolean;
+                utility: boolean;
+            };
+        };
+        ConsentEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "whatsapp";
+            purpose: components["schemas"]["ConsentPurpose"];
+            /** @enum {string} */
+            status: "granted" | "revoked";
+            /** @enum {string} */
+            source: "manual" | "csv_import" | "stop_word" | "api";
+            attested: boolean;
+            /** Format: uuid */
+            actor_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ConsentImportReport: {
+            /** @description Rows read (the header and empty lines not counted) */
+            rows: number;
+            /** @description Valid numbers, each counted once */
+            accepted: number;
+            /** @description Newly granted */
+            granted: number;
+            already_granted: number;
+            /** @description Revoked numbers, left revoked */
+            opted_out: number;
+            /** @description Rows repeating a number already in the file */
+            duplicates: number;
+            /** @description Rows without a valid phone number */
+            rejected: number;
+            errors: {
+                line: number;
+                value: string;
+                /** @enum {string} */
+                reason: "missing-phone" | "invalid-phone";
+            }[];
         };
     };
     responses: {
@@ -12528,6 +12764,164 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    getContactConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The consent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactConsent"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setContactConsent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default whatsapp
+                     * @enum {string}
+                     */
+                    channel?: "whatsapp";
+                    purpose: components["schemas"]["ConsentPurpose"];
+                    /** @enum {string} */
+                    status: "granted" | "revoked";
+                    /** @description Required and true when granting: "I have the customer's opt-in proof". */
+                    attested?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The consent after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactConsent"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listContactConsentHistory: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConsentEntry"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importContactConsents: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description CSV or plain text, UTF-8, at most 1 MB
+                     */
+                    file: string;
+                    purpose?: components["schemas"]["ConsentPurpose"];
+                    /** @description Must be true: "I have opt-in proof for every number". */
+                    attested: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What the import did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConsentImportReport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

@@ -7,7 +7,7 @@ export function initials(name: string): string {
 }
 
 /** A stable tint per id, so the same person or workspace always gets the same colour. */
-const TINTS = ['bg-indigo-soft text-indigo-strong', 'bg-[#F6E3D7] text-[#8A4B22]', 'bg-success-bg text-success', 'bg-warning-bg text-warning', 'bg-[#E8E6F0] text-ink']
+const TINTS = ['bg-indigo-soft text-indigo-strong', 'bg-clay-bg text-clay', 'bg-success-bg text-success', 'bg-warning-bg text-warning', 'bg-haze-bg text-haze']
 export function tint(id: string): string {
   let h = 0
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0

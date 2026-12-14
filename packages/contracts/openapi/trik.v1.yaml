@@ -1,4 +1,3 @@
-# Source of truth for the HTTP API (change it first, then the code). tests/Feature/OpenApiCoverageTest.php checks the routes against it.
 openapi: 3.1.0
 info:
   title: Trik API
@@ -36,6 +35,8 @@ tags:
   description: The public status page data (ADR 0014 §5)
 - name: Support
   description: Contacting Trik support from the app (help desk)
+- name: Contacts
+  description: 'The consent ledger (#76): per contact, channel and purpose, every grant and revocation with its source (`manual`, `csv_import`, `stop_word`, `api`), the team member and the seller''s attestation that the customer opted in. Defaults for Campaigns v1: consent is seller-attested; MARKETING needs an opt-in; UTILITY may go to existing customers except those who opted out; a customer who writes a stop word (stop, unsubscribe, إلغاء الاشتراك, ايقاف, توقف; whole message, normalised) is opted out of marketing at once, with no reply.'
 paths:
   /auth/register:
     post:
@@ -6352,7 +6353,7 @@ paths:
       x-permission: platform.maintenance.manage
       operationId: adminHealth
       summary: System health
-      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch''s last reading. #425.'
+      description: 'Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, the failed-jobs watch''s last reading and the other operational alerts (alerts). #425.'
       responses:
         '200':
           description: The snapshot
@@ -8112,6 +8113,197 @@ paths:
           description: Missing the permission.
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
+  /contacts/{contact}/consent:
+    get:
+      operationId: getContactConsent
+      summary: A contact's consent, per purpose
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: contacts.consent.view
+      description: Requires `contacts.consent.view` (owners, admins and agents). The current state per purpose on WhatsApp (`none` when nothing is recorded) and whether the contact may receive each kind of message. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+      responses:
+        '200':
+          description: The consent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactConsent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: setContactConsent
+      summary: Grant or revoke a contact's consent
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: contacts.consent.manage
+      description: 'Requires `contacts.consent.manage` (owners and admins). A grant needs `attested: true`: the seller confirms they hold the customer''s opt-in. Recorded with source `manual` and the caller as actor; repeating the current state writes nothing. A team member may grant again after a revocation (a stop word included: the customer opted in again). Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - purpose
+              - status
+              properties:
+                channel:
+                  type: string
+                  enum:
+                  - whatsapp
+                  default: whatsapp
+                purpose:
+                  $ref: '#/components/schemas/ConsentPurpose'
+                status:
+                  type: string
+                  enum:
+                  - granted
+                  - revoked
+                attested:
+                  type: boolean
+                  description: 'Required and true when granting: "I have the customer''s opt-in proof".'
+      responses:
+        '200':
+          description: The consent after the change
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactConsent'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/{contact}/consent/history:
+    get:
+      operationId: listContactConsentHistory
+      summary: Every consent change of a contact, newest first
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: contacts.consent.view
+      description: Requires `contacts.consent.view`. The ledger is append-only. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).
+      responses:
+        '200':
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConsentEntry'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/consent/imports:
+    post:
+      operationId: importContactConsents
+      summary: Import opted-in phone numbers
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: contacts.consent.manage
+      description: 'Requires `contacts.consent.manage`. A file (CSV or text, at most 1 MB and 50,000 rows) with one phone number per row: the first column, or the column a header row names (phone, mobile, whatsapp, رقم, موبايل…). Numbers are normalised to international digits (local numbers get the default country code, Arabic-Indic digits are read); duplicates count once; refused rows are reported with their line (the first 100). `attested` must be true: the seller holds every customer''s opt-in. Contacts are created for new numbers. Numbers that opted out (a stop word, or revoked by the team) are never granted again by an import (`opted_out`). Running the same file twice changes nothing. 422 `import-too-large` past 50,000 rows. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`).'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              - attested
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV or plain text, UTF-8, at most 1 MB
+                purpose:
+                  $ref: '#/components/schemas/ConsentPurpose'
+                attested:
+                  type: boolean
+                  description: 'Must be true: "I have opt-in proof for every number".'
+      responses:
+        '200':
+          description: What the import did
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConsentImportReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -12007,6 +12199,11 @@ components:
           minItems: 2
           maxItems: 2
           description: The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read.
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOpsAlert'
+          description: 'The other operational signals platform:watch keeps (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory), as last stored: loudest first (alert, unknown, warn, ok). Failed jobs are not here (failed_jobs_watch). A key appears after the watch''s first run; empty when none is kept or they can''t be read. Runbook docs/runbooks/ops-alerts.md'
       required:
       - at
       - queues
@@ -12018,6 +12215,7 @@ components:
       - disk
       - centrifugo
       - failed_jobs_watch
+      - alerts
       description: System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest.
     AdminRedisInstance:
       type: object
@@ -13986,3 +14184,380 @@ components:
           - USD
           - EUR
           description: Default EGP
+    AdminOpsAlert:
+      type: object
+      description: One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL.
+      properties:
+        key:
+          type: string
+          description: platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue
+        family:
+          type: string
+          enum:
+          - queue_lag
+          - webhooks_backlog
+          - scheduler_overdue
+          - backups_stale
+          - redis_memory
+        subject:
+          type:
+          - string
+          - 'null'
+          description: The queue's name (queue_lag) or the Redis role, queue or cache (redis_memory); null for the others
+        state:
+          type: string
+          enum:
+          - ok
+          - warn
+          - alert
+          - unknown
+          description: 'unknown: the last run couldn''t read the source (see reason); nothing was decided or sent. An open alert stays alert while unreadable (readable false)'
+        readable:
+          type: boolean
+          description: The last run could read the source
+        reason:
+          type:
+          - string
+          - 'null'
+          description: Why it couldn't be read, when known (maxmemory is not set, backups.json is missing or unreadable); null otherwise
+        since:
+          type: string
+          format: date-time
+          description: When the state last changed
+        checked_at:
+          type: string
+          format: date-time
+          description: When the watch last ran
+        stale:
+          type: boolean
+          description: 'The watch has not run for 3 minutes: the scheduler or the watch stopped'
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When staff were last told about the open alert
+        held:
+          type: boolean
+          description: 'The alert is open only because of its hold (an hour after its last notice): the reading is already back under the recovery line'
+        closes_after:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'While held: the earliest time the alert may close. Null otherwise'
+        reading:
+          oneOf:
+          - $ref: '#/components/schemas/AdminOpsAlertReading'
+          - type: 'null'
+          description: The last reading, its fields depending on family; null while unreadable
+      required:
+      - key
+      - family
+      - subject
+      - state
+      - readable
+      - reason
+      - since
+      - checked_at
+      - stale
+      - notified_at
+      - held
+      - closes_after
+      - reading
+    AdminOpsAlertReading:
+      type: object
+      description: 'queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at.'
+      properties:
+        queue:
+          type: string
+        pending:
+          type: integer
+          description: Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog)
+        oldest_seconds:
+          type:
+          - integer
+          - 'null'
+          description: How long the oldest job or delivery has waited; null when none waits
+        capped:
+          type: boolean
+          description: 'pending reached the count limit: there are at least that many'
+        by_source:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                type: string
+                enum:
+                - whatsapp
+                - commerce
+              pending:
+                type: integer
+              oldest_seconds:
+                type:
+                - integer
+                - 'null'
+            required:
+            - source
+            - pending
+            - oldest_seconds
+        shards:
+          type: integer
+          description: Databases read
+        overdue_seconds:
+          type: integer
+          description: 'How late the latest critical task is (0: none)'
+        tasks:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              task:
+                type: string
+              overdue_seconds:
+                type: integer
+            required:
+            - task
+            - overdue_seconds
+          description: Late critical tasks, latest first
+        unseen:
+          type: array
+          items:
+            type: string
+          description: Critical tasks the scheduler has not run yet (no record)
+        checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When backup.sh check last ran
+        check_age_seconds:
+          type:
+          - integer
+          - 'null'
+        ok:
+          type: boolean
+          description: What backup.sh check found
+        problems:
+          type: integer
+          description: 'How many problems the check listed (their text: HQ Operations)'
+        last_backup_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The newest backup of any kind, any repository
+        last_backup_age_seconds:
+          type:
+          - integer
+          - 'null'
+        last_full_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_full_age_seconds:
+          type:
+          - integer
+          - 'null'
+        reasons:
+          type: array
+          items:
+            type: string
+            enum:
+            - check_stale
+            - not_ok
+            - no_recent_backup
+            - no_recent_full
+          description: 'Why the backups alert is open (empty: it is not)'
+        role:
+          type: string
+          enum:
+          - queue
+          - cache
+        used_bytes:
+          type: integer
+        max_bytes:
+          type: integer
+          description: maxmemory
+        ratio:
+          type: number
+          description: used_bytes / max_bytes
+        policy:
+          type:
+          - string
+          - 'null'
+          description: maxmemory-policy
+    ConsentPurpose:
+      type: string
+      enum:
+      - marketing
+      - utility
+      default: marketing
+      description: 'Meta''s template categories: marketing needs an opt-in; utility goes to existing customers except those who opted out.'
+    ConsentState:
+      type: object
+      required:
+      - channel
+      - purpose
+      - status
+      - source
+      - attested
+      - actor_id
+      - changed_at
+      properties:
+        channel:
+          type: string
+          enum:
+          - whatsapp
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        status:
+          type: string
+          enum:
+          - granted
+          - revoked
+          - none
+        source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - manual
+          - csv_import
+          - stop_word
+          - api
+          - null
+        attested:
+          type: boolean
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The team member (null for a stop word)
+        changed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ContactConsent:
+      type: object
+      required:
+      - contact
+      - states
+      - may_receive
+      properties:
+        contact:
+          $ref: '#/components/schemas/Contact'
+        states:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsentState'
+        may_receive:
+          type: object
+          required:
+          - marketing
+          - utility
+          properties:
+            marketing:
+              type: boolean
+            utility:
+              type: boolean
+          description: 'marketing: granted; utility: granted, or nothing recorded for utility and marketing not revoked'
+    ConsentEntry:
+      type: object
+      required:
+      - id
+      - channel
+      - purpose
+      - status
+      - source
+      - attested
+      - actor_id
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+          - whatsapp
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        status:
+          type: string
+          enum:
+          - granted
+          - revoked
+        source:
+          type: string
+          enum:
+          - manual
+          - csv_import
+          - stop_word
+          - api
+        attested:
+          type: boolean
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    ConsentImportReport:
+      type: object
+      required:
+      - rows
+      - accepted
+      - granted
+      - already_granted
+      - opted_out
+      - duplicates
+      - rejected
+      - errors
+      properties:
+        rows:
+          type: integer
+          description: Rows read (the header and empty lines not counted)
+        accepted:
+          type: integer
+          description: Valid numbers, each counted once
+        granted:
+          type: integer
+          description: Newly granted
+        already_granted:
+          type: integer
+        opted_out:
+          type: integer
+          description: Revoked numbers, left revoked
+        duplicates:
+          type: integer
+          description: Rows repeating a number already in the file
+        rejected:
+          type: integer
+          description: Rows without a valid phone number
+        errors:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required:
+            - line
+            - value
+            - reason
+            properties:
+              line:
+                type: integer
+              value:
+                type: string
+              reason:
+                type: string
+                enum:
+                - missing-phone
+                - invalid-phone

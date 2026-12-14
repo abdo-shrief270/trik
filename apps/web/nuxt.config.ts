@@ -13,7 +13,7 @@ export default defineNuxtConfig({
     head: {
       title: 'Trik',
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         { name: 'robots', content: 'noindex' },
         { name: 'theme-color', content: '#14121F' },
       ],
@@ -55,4 +55,7 @@ export default defineNuxtConfig({
     },
   },
   typescript: { strict: true },
+  // The kit preview (/dev/kit, every Ui* component) is a development page: production builds leave it out.
+  // TRIK_KIT_PREVIEW=1 pnpm generate builds it in, for screenshots.
+  $production: { ignore: process.env.TRIK_KIT_PREVIEW ? [] : ['**/pages/dev/**'] },
 })

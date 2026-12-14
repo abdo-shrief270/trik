@@ -1,0 +1,115 @@
+/**
+ * The one place numbers, money, dates and durations are formatted (seller app and Trik HQ share it through the ui
+ * layer; functions are auto-imported).
+ *
+ * Brand rule: Western digits (0-9) in both languages. Every Intl formatter must use `intlLocale()`: a plain Arabic
+ * locale prints Arabic-Indic digits. ESLint (`no-restricted-syntax`) and `tests/unit/digits.spec.ts` reject the
+ * plain literal everywhere else.
+ *
+ * All functions are pure and take the UI language (`'ar' | 'en'`, from `useI18n().locale.value`).
+ */
+
+/** The Intl locale for a UI language: Arabic with Latin digits, British English otherwise. */
+export function intlLocale(locale: string): string {
+  return locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'
+}
+
+type DateInput = string | number | Date | null | undefined
+
+function toDate(value: DateInput): Date | null {
+  if (value === null || value === undefined || value === '') return null
+  const d = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/** 1234567.5 → "1,234,567.5"; null → "0" (a count that is not there yet reads as none). */
+export function formatNumber(n: number | null | undefined, locale: string, options: Intl.NumberFormatOptions = {}): string {
+  return new Intl.NumberFormat(intlLocale(locale), options).format(n ?? 0)
+}
+
+/** A ratio as a percentage: 0.3333 → "33.3%"; null → "—" (nothing to measure yet). */
+export function formatPercent(ratio: number | null | undefined, locale: string, maximumFractionDigits = 1): string {
+  if (ratio === null || ratio === undefined) return '—'
+  // ICU wraps the Arabic percent sign in left-to-right marks: drop them, the caller sets the direction
+  return new Intl.NumberFormat(intlLocale(locale), { style: 'percent', maximumFractionDigits }).format(ratio).replace(/[\u200e\u200f\u061c]/g, '')
+}
+
+/** "EGP 1,250" from minor units (piastres); whole amounts drop the decimals; null → "—". */
+export function formatMoney(money: { amount: number; currency: string } | null | undefined, locale: string): string {
+  if (!money) return '—'
+  return new Intl.NumberFormat(intlLocale(locale), {
+    style: 'currency',
+    currency: money.currency,
+    currencyDisplay: 'code',
+    maximumFractionDigits: money.amount % 100 === 0 ? 0 : 2,
+  }).format(money.amount / 100)
+}
+
+/** "14 Dec 2026" (`medium`), "14 December 2026" (`long`) or "14 Dec" (`short`); empty or invalid → "". */
+export function formatDate(value: DateInput, locale: string, style: 'short' | 'medium' | 'long' = 'medium', timeZone?: string): string {
+  const d = toDate(value)
+  if (!d) return ''
+  const options: Intl.DateTimeFormatOptions = style === 'short' ? { day: 'numeric', month: 'short' } : { dateStyle: style }
+  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone }).format(d)
+}
+
+/** "14 Dec 2026, 15:04"; empty or invalid → "". Pass `timeZone` (e.g. "Africa/Cairo") when the viewer's zone is wrong. */
+export function formatDateTime(value: DateInput, locale: string, timeZone?: string): string {
+  const d = toDate(value)
+  return d ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(d) : ''
+}
+
+/** "15:04" (or "3:04 م"); empty or invalid → "". */
+export function formatTime(value: DateInput, locale: string, timeZone?: string): string {
+  const d = toDate(value)
+  return d ? new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', timeZone }).format(d) : ''
+}
+
+/** Minutes as "1 h 30 min" / "13 min"; null → "—". The unit words come from the caller's i18n. */
+export function formatDuration(minutes: number | null | undefined, locale: string, units: { h: string; min: string }): string {
+  if (minutes === null || minutes === undefined) return '—'
+  const total = Math.round(minutes)
+  const h = formatNumber(Math.floor(total / 60), locale, { maximumFractionDigits: 0 })
+  const m = formatNumber(total % 60, locale, { maximumFractionDigits: 0 })
+  if (total < 60) return `${m} ${units.min}`
+  return total % 60 === 0 ? `${h} ${units.h}` : `${h} ${units.h} ${m} ${units.min}`
+}
+
+/** "12 minutes ago", "3 days ago", "in 2 hours", in the UI language. Don't put it in a live region: it ticks. */
+export function relativeTime(iso: string, locale: string, now: number = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000)
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), { numeric: 'auto' })
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
+  }
+  return rtf.format(0, 'minute')
+}
+
+/** "201012345678" → "+20 101 234 5678" (Egyptian mobiles grouped; others just get the +). Show it with dir="ltr". */
+export function formatPhone(digits: string | null | undefined): string {
+  if (!digits) return '—'
+  const d = digits.replace(/\D/g, '')
+  const eg = d.match(/^20(1\d)(\d{4})(\d{4})$/)
+  return eg ? `+20 ${eg[1]} ${eg[2]} ${eg[3]}` : `+${d}`
+}
+
+/**
+ * An order number without its leading "#": stores send "#1001" (Shopify's `name`, EasyOrders' short id) while
+ * manual orders have none, and every screen and message adds its own "#".
+ */
+export function orderNo(n: string | number | null | undefined): string {
+  return n == null ? '' : String(n).replace(/^#+/, '').trim()
+}
+
+const EASTERN_DIGITS = /[\u0660-\u0669\u06f0-\u06f9]/g
+
+/** Is there an Arabic-Indic (٠-٩) or Persian (۰-۹) digit in the text? Copy and formatted output must have none. */
+export function hasEasternDigits(text: string): boolean {
+  return text.search(EASTERN_DIGITS) !== -1
+}
+
+/** What a seller typed on an Arabic keyboard ("١٢٥٠") as Western digits ("1250"), before parsing or sending it. */
+export function toWesternDigits(text: string): string {
+  return text.replace(EASTERN_DIGITS, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+}

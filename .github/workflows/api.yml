@@ -103,6 +103,7 @@ jobs:
           PGPASSWORD: trik
           FEATURE_COMMERCE: all
           FEATURE_RISK: all
+          FEATURE_CAMPAIGNS: all
           SHOPIFY_CLIENT_ID: probe-client
           SHOPIFY_CLIENT_SECRET: probe-shopify-secret
           CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
@@ -172,6 +173,7 @@ jobs:
           PGPASSWORD: trik
           FEATURE_COMMERCE: all
           FEATURE_RISK: all
+          FEATURE_CAMPAIGNS: all
           SHOPIFY_CLIENT_ID: probe-client
           SHOPIFY_CLIENT_SECRET: probe-shopify-secret
           CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars
@@ -245,6 +247,7 @@ jobs:
           PGPASSWORD: trik
           FEATURE_COMMERCE: all
           FEATURE_RISK: all
+          FEATURE_CAMPAIGNS: all
           SHOPIFY_CLIENT_ID: probe-client
           SHOPIFY_CLIENT_SECRET: probe-shopify-secret
           CENTRIFUGO_TOKEN_HMAC_SECRET: probe-centrifugo-secret-at-least-32-chars

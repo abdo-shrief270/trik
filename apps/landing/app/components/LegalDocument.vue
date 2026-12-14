@@ -11,7 +11,7 @@ const { t, locale } = useI18n()
 const { list } = useCopy()
 const sections = computed(() => list<Section>(`legal.${props.doc}.sections`))
 const date = computed(() =>
-  new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${props.updated}T00:00:00Z`)),
+  new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${props.updated}T00:00:00Z`)),
 )
 const anchor = (i: number) => `section-${i + 1}`
 const { startLink } = useStart()

@@ -16,7 +16,7 @@ const { data: requests, status, error } = useAsyncData(
   { default: () => [] as PrivacyRequest[], watch: [() => session.workspaceId] },
 )
 
-const when = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '')
+const when = (iso?: string | null) => formatDateTime(iso, locale.value)
 const tone = (s: string) => (s === 'done' ? 'success' : s === 'failed' ? 'danger' : 'indigo')
 const counts = (r: PrivacyRequest) => Object.entries(r.result as Record<string, number>).filter(([, n]) => n > 0).map(([k, n]) => t(`privacy.count.${k}`, { n }, n))
 
@@ -41,10 +41,7 @@ async function download(r: PrivacyRequest) {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <h1 class="mb-6 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('nav.settings') }}</h1>
-    <SettingsNav />
-
+  <SettingsFrame>
     <header>
       <h2 class="text-2xl font-bold">{{ t('privacy.title') }}</h2>
       <p class="mt-1 text-[15px] text-muted">{{ t('privacy.sub') }}</p>
@@ -70,5 +67,5 @@ async function download(r: PrivacyRequest) {
         </div>
       </li>
     </ul>
-  </div>
+  </SettingsFrame>
 </template>

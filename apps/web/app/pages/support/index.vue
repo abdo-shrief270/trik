@@ -45,12 +45,12 @@ async function send() {
     busy.value = false
   }
 }
-const when = (iso: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+const when = (iso: string) => formatDateTime(iso, locale.value)
 const tone = (s: string) => (s === 'waiting' ? 'warning' : s === 'solved' || s === 'closed' ? 'success' : 'neutral')
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-6 py-8">
+  <UiPage width="form">
     <h1 class="text-2xl font-bold">{{ t('support.title') }}</h1>
     <p class="mt-1 text-[15px] text-muted">{{ t('support.sub') }}</p>
 
@@ -73,5 +73,5 @@ const tone = (s: string) => (s === 'waiting' ? 'warning' : s === 'solved' || s =
       </li>
       <li v-if="!tickets.length" class="px-5 py-6 text-center text-muted">{{ t('support.none') }}</li>
     </ul>
-  </div>
+  </UiPage>
 </template>

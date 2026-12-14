@@ -1,13 +1,8 @@
-/** Display helpers shared by screens. Western digits in both languages (as the brand book does). */
-const loc = (locale: string) => (locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')
-
-/** "201012345678" → "+20 101 234 5678" (Egyptian mobiles grouped; others just get the +). */
-export function formatPhone(digits: string | null | undefined): string {
-  if (!digits) return '—'
-  const d = digits.replace(/\D/g, '')
-  const eg = d.match(/^20(1\d)(\d{4})(\d{4})$/)
-  return eg ? `+20 ${eg[1]} ${eg[2]} ${eg[3]}` : `+${d}`
-}
+/**
+ * Chat-style times for the seller app (viewer's own time zone). Everything else (numbers, money, dates, phones,
+ * order numbers) is in the shared kit: layers/ui/utils/format.ts.
+ */
+import { intlLocale as loc } from '../../layers/ui/utils/format'
 
 /** 10:44 today, "Tue" this week, "28 Nov" before that. */
 export function shortTime(iso: string | null | undefined, locale: string, now = new Date()): string {
@@ -35,12 +30,4 @@ export function dayLabel(day: string, locale: string, labels: { today: string; y
   if (diff === 0) return labels.today
   if (diff === 1) return labels.yesterday
   return new Intl.DateTimeFormat(loc(locale), { weekday: 'long', day: 'numeric', month: 'long' }).format(date)
-}
-
-/**
- * An order number without its leading "#": stores send "#1001" (Shopify's `name`, EasyOrders' short id) while
- * manual orders have none, and every screen and message adds its own "#".
- */
-export function orderNo(n: string | number | null | undefined): string {
-  return n == null ? '' : String(n).replace(/^#+/, '').trim()
 }

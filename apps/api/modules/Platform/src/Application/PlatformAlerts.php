@@ -7,8 +7,12 @@ namespace Modules\Platform\Application;
 use App\Support\Sharding\Catalog;
 use Closure;
 use Illuminate\Support\Carbon;
+use Modules\Platform\Application\Alerts\AlertSource;
+use Modules\Platform\Application\Alerts\AlertSources;
+use Modules\Platform\Application\Alerts\SourceUnreadable;
 use Modules\Platform\Domain\AlertLevel;
 use stdClass;
+use Throwable;
 
 /**
  * Operational alert state, one row per signal in platform_alerts (catalog). Each run of `platform:watch`:
@@ -28,6 +32,9 @@ use stdClass;
  *
  * `warn` never notifies. The scheduler runs the watch on one server without overlapping; the compare-and-set claims
  * keep two runs from sending the same notice anyway.
+ *
+ * A source that can't be read (unknown()) changes no state and sends nothing: an open alert stays open, unreminded, and
+ * its reading says `unknown` until the next good read.
  */
 final class PlatformAlerts
 {
@@ -97,6 +104,103 @@ final class PlatformAlerts
     }
 
     /**
+     * A key whose source couldn't be read this run: neither ok nor alert. Its state, since and notices stay as they
+     * were; the reading becomes `{"unknown": true, "error": <class>, "reason": <SourceUnreadable's message>}`.
+     *
+     * @return array{state: AlertLevel, fresh: bool} the stored state, and whether the key was readable on the run before
+     *                                               (the watch logs an unreadable source once, not every minute)
+     */
+    public function unknown(string $key, Throwable $error): array
+    {
+        $now = self::stamp(now());
+        $json = (string) json_encode([
+            'unknown' => true, 'error' => $error::class,
+            'reason' => $error instanceof SourceUnreadable ? mb_substr($error->getMessage(), 0, 200) : null,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        Catalog::connection()->insert(
+            "insert into platform_alerts (key, state, since, last_reading, checked_at, updated_at) values (?, 'ok', ?, '{}'::jsonb, ?, ?) on conflict (key) do nothing",
+            [$key, $now, $now, $now],
+        );
+        /** @var stdClass $row */
+        $row = Catalog::select(
+            "update platform_alerts p set last_reading = ?::jsonb, checked_at = ?
+             from (select key, coalesce(last_reading->>'unknown', 'false') as was from platform_alerts where key = ? for update) o
+             where p.key = o.key returning p.state, o.was",
+            [$json, $now, $key],
+        )[0];
+
+        return ['state' => AlertLevel::from((string) $row->state), 'fresh' => $row->was !== 'true'];
+    }
+
+    /**
+     * Every operational signal but failed jobs (their own banner: failedJobsSnapshot()), for Trik HQ's health page:
+     * stored rows only, never a new measurement. Only the keys the sources keep now (a queue taken out of the
+     * configuration drops out), loudest first: alert, unknown, warn, ok. A key appears after its first run.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function snapshot(): array
+    {
+        /** @var array<string, AlertSource> $sources */
+        $sources = [];
+        foreach (app(AlertSources::class)->all() as $source) {
+            if ($source->family() === FailedJobsWatch::FAMILY) {
+                continue;
+            }
+            foreach ($source->keys() as $key) {
+                $sources[$key] = $source;
+            }
+        }
+        if ($sources === []) {
+            return [];
+        }
+
+        $alerts = [];
+        foreach (Catalog::table('platform_alerts')->whereIn('key', array_keys($sources))->get() as $row) {
+            /** @var stdClass $row */
+            $source = $sources[(string) $row->key];
+            $alerts[] = self::present($row, $source);
+        }
+        $rank = ['alert' => 3, 'unknown' => 2, 'warn' => 1, 'ok' => 0];
+        usort($alerts, fn (array $a, array $b): int => [$rank[$b['state']] ?? 0, $a['key']] <=> [$rank[$a['state']] ?? 0, $b['key']]);
+
+        return $alerts;
+    }
+
+    /** @return array<string, mixed> */
+    private static function present(stdClass $row, AlertSource $source): array
+    {
+        $key = (string) $row->key;
+        $reading = self::decode($row->last_reading);
+        $unknown = ($reading['unknown'] ?? false) === true;
+        $checkedAt = Carbon::parse((string) $row->checked_at);
+        $closes = null;
+        if (! $unknown && $row->state === AlertLevel::Alert->value && $row->notified_at !== null
+            && $source->rule($key, AlertLevel::Alert, $reading) !== AlertLevel::Alert) {
+            $until = Carbon::parse((string) $row->notified_at)->addSeconds($source->holdSeconds($key))->utc();
+            $closes = $until->greaterThan($checkedAt) ? $until : null;
+        }
+        $family = $source->family();
+
+        return [
+            'key' => $key,
+            'family' => str_replace('.', '_', $family),
+            'subject' => $key === $family ? null : substr($key, strlen($family) + 1),
+            // an open alert stays "alert" while unreadable: it is still open, and still holds the alert URL failing
+            'state' => $unknown && $row->state !== AlertLevel::Alert->value ? 'unknown' : (string) $row->state,
+            'readable' => ! $unknown,
+            'reason' => $unknown && is_string($reading['reason'] ?? null) ? $reading['reason'] : null,
+            'since' => self::iso($row->since),
+            'checked_at' => $checkedAt->utc()->toIso8601String(),
+            'stale' => $checkedAt->lt(now()->subSeconds(self::STALE_SECONDS)),
+            'notified_at' => $row->notified_at !== null ? self::iso($row->notified_at) : null,
+            'held' => $closes !== null,
+            'closes_after' => $closes?->toIso8601String(),
+            'reading' => $unknown ? null : $source->present($reading),
+        ];
+    }
+
+    /**
      * The failed-jobs watch's last reading for Trik HQ's health page: stored rows only, never a new measurement.
      *
      * @return array<string, mixed>|null null before the watch's first run
@@ -152,7 +256,7 @@ final class PlatformAlerts
             || FailedJobsWatch::next($key, AlertLevel::Alert, $reading) === AlertLevel::Alert) {
             return null;
         }
-        $until = Carbon::parse((string) $row->notified_at)->addSeconds(FailedJobsWatch::holdSeconds())->utc();
+        $until = Carbon::parse((string) $row->notified_at)->addSeconds(FailedJobsWatch::hold())->utc();
 
         return $until->greaterThan(Carbon::parse((string) $row->checked_at)) ? $until : null;
     }
