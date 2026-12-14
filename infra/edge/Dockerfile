@@ -12,6 +12,8 @@ RUN npm install -g pnpm@12.23.0
 WORKDIR /repo
 # Design tokens are imported by the landing CSS.
 COPY packages/design-tokens packages/design-tokens
+# The seller guides become the Help Center's pages (/help) at build time.
+COPY docs/guides docs/guides
 COPY apps/landing/package.json apps/landing/pnpm-lock.yaml apps/landing/pnpm-workspace.yaml apps/landing/
 WORKDIR /repo/apps/landing
 RUN pnpm install --frozen-lockfile --ignore-scripts

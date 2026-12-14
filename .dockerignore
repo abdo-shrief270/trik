@@ -14,7 +14,11 @@ apps/api/vendor
 apps/api/storage
 apps/mobile
 services
-docs
+# Only the seller guides: the landing site builds its Help Center from them (apps/landing/modules/help).
+docs/*
+!docs/guides
+docs/guides/hq
+docs/guides/README.md
 design
 infra/ansible/vault.yml
 infra/ansible/inventory.ini

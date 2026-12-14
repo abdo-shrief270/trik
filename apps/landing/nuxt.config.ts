@@ -50,11 +50,15 @@ export default defineNuxtConfig({
       // Trik's business WhatsApp number for "Start on WhatsApp", digits with country code, no "+"
       // (NUXT_PUBLIC_WHATSAPP_NUMBER at build time). Empty: the buttons go to How it works instead.
       whatsappNumber: '',
+      // The seller app (NUXT_PUBLIC_APP_URL): the Help Center's "Contact support" opens its support page.
+      appUrl: 'https://app.trik.chat',
+      // Where "Was this guide helpful?" posts its answer (NUXT_PUBLIC_HELP_FEEDBACK_URL). Empty: the question is not shown.
+      helpFeedbackUrl: '',
     },
   },
 
   nitro: {
-    prerender: { crawlLinks: true, routes: ['/', '/en', '/404.html'] },
+    prerender: { crawlLinks: true, routes: ['/', '/en', '/404.html'] }, // modules/help adds /help and every guide
   },
 
   typescript: { strict: true },

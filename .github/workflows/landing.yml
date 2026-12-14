@@ -2,10 +2,10 @@ name: Landing
 
 on:
   pull_request:
-    paths: ["apps/landing/**", "packages/design-tokens/**", ".github/workflows/landing.yml"]
+    paths: ["apps/landing/**", "packages/design-tokens/**", "docs/guides/**", "apps/web/app/utils/help.ts", ".github/workflows/landing.yml"]
   push:
     branches: [main]
-    paths: ["apps/landing/**", "packages/design-tokens/**"]
+    paths: ["apps/landing/**", "packages/design-tokens/**", "docs/guides/**", "apps/web/app/utils/help.ts"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -39,8 +39,19 @@ jobs:
           for p in index.html en/index.html features/index.html en/features/index.html \
                    features/confirmation/index.html features/risk/index.html features/inbox/index.html features/stores/index.html \
                    how-it-works/index.html en/how-it-works/index.html pricing/index.html en/pricing/index.html \
+                   help/index.html en/help/index.html help/getting-started/index.html en/help/getting-started/index.html \
                    404.html; do
             test -s ".output/public/$p" || { echo "missing $p"; exit 1; }
           done
           grep -q 'dir="rtl"' .output/public/index.html
           grep -q 'dir="ltr"' .output/public/en/index.html
+      - name: The Help Center has a page for every guide in docs/guides, in both languages
+        run: |
+          for f in ../../docs/guides/en/*.md; do
+            slug=$(basename "$f" .md); [ "$slug" = index ] && continue
+            for p in "help/$slug/index.html" "en/help/$slug/index.html"; do
+              test -s ".output/public/$p" || { echo "missing $p"; exit 1; }
+            done
+          done
+          grep -q 'id="24-hour-window"' .output/public/help/message-templates/index.html
+          grep -q 'id="24-hour-window"' .output/public/en/help/message-templates/index.html
