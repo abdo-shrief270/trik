@@ -6,6 +6,7 @@ use App\Support\Cache\Durable;
 use App\Support\Http\Idempotency;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\CacheEventMutex;
 use Illuminate\Console\Scheduling\CacheSchedulingMutex;
 use Illuminate\Console\Scheduling\Schedule;
@@ -25,6 +26,8 @@ use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Providers\LabProvider;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 // The two Redis roles (#361): the queue instance (queues, sessions, locks, rate limits, idempotency) and the
 // evictable cache instance (the plain cache store only).
@@ -262,10 +265,15 @@ describe('with two instances', function (): void {
     });
 
     it('runs a queue worker while the cache instance is unreachable', function (): void {
+        // RedisManager copies its config when built: build a new one for each change
+        $rebuild = function (): void {
+            app()->forgetInstance('redis');
+            Redis::clearResolvedInstance('redis');
+            app('cache')->forgetDriver(['redis', 'redis-durable']);
+        };
         $cache = config('database.redis.cache');
-        config(['database.redis.cache' => [...(array) $cache, 'port' => 1, 'max_retries' => 0]]);
-        Redis::purge('cache');
-        app('cache')->forgetDriver(['redis']);
+        config(['database.redis.cache' => [...(array) $cache, 'host' => '127.0.0.1', 'port' => 1, 'url' => null, 'max_retries' => 0]]);
+        $rebuild();
         try {
             expect(fn () => Cache::get("{$this->tag}:x"))->toThrow(Throwable::class); // the cache instance really is down
 
@@ -273,15 +281,18 @@ describe('with two instances', function (): void {
             expect($exit)->toBe(0);
         } finally {
             config(['database.redis.cache' => $cache]);
-            Redis::purge('cache');
-            app('cache')->forgetDriver(['redis']);
+            $rebuild();
         }
     });
 
-    it('warns that queue:pause does nothing', function (): void {
-        $this->artisan('queue:pause', ['queue' => "redis:{$this->tag}"])->expectsOutputToContain('Queue pausing is off in Trik');
-        Cache::store()->forget("illuminate:queue:paused:redis:{$this->tag}");
-    });
+    // the console kernel sends CommandStarting outside unit tests only: send it as `php artisan queue:pause` would
+    it('warns that queue:pause and queue:resume do nothing', function (string $command): void {
+        event(new CommandStarting($command, new ArrayInput([]), $output = new BufferedOutput));
+        expect($output->fetch())->toContain('Queue pausing is off in Trik');
+
+        event(new CommandStarting('queue:work', new ArrayInput([]), $output = new BufferedOutput));
+        expect($output->fetch())->toBe('');
+    })->with(['queue:pause', 'queue:resume']);
 
     // review of #513: System Lab checks failed spuriously after a cache eviction or restart
     it('keeps System Lab state on the queue instance: orders, write-backs and lab templates survive a cache flush', function (): void {

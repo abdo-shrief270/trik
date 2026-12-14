@@ -23,7 +23,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\ConnectionEstablished;
@@ -83,16 +83,16 @@ final class AppServiceProvider extends ServiceProvider
      * Queue workers never depend on the evictable cache instance (#361): unreachable, it would crash every worker on
      * its next loop; evicted, a lost `illuminate:queue:restart` would restart them all.
      *  - The restart signal (`queue:restart`) and the worker's per-job crash and exception counters use the durable
-     *    store: `WorkCommand` and `RestartCommand` take the cache repository in their constructor.
+     *    store. Laravel builds `WorkCommand` and `RestartCommand` with `cache.store` (the default store); `extend()`
+     *    rebuilds them with the durable one, and an extender outlives the deferred provider registering them later.
      *  - Pause polling is off. `QueueManager` keeps pause flags on the default store with no way to point it
      *    elsewhere, and the worker would read them on every loop. Trik never pauses queues: stop the worker
      *    containers instead (`docker compose stop worker lab-worker`). `queue:pause` and `queue:resume` say so.
      */
     private function bootQueueSignals(): void
     {
-        $this->app->when([WorkCommand::class, RestartCommand::class])
-            ->needs(CacheRepository::class)
-            ->give(fn (): CacheRepository => Durable::store());
+        $this->app->extend(WorkCommand::class, fn (WorkCommand $command, Application $app): WorkCommand => new WorkCommand($app->make('queue.worker'), Durable::store()));
+        $this->app->extend(RestartCommand::class, fn (RestartCommand $command): RestartCommand => new RestartCommand(Durable::store()));
 
         Worker::$pausable = false;
 
