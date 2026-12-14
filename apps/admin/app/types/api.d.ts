@@ -4204,7 +4204,7 @@ export interface paths {
         get?: never;
         /**
          * Set one's own status: online, away or offline
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. Everyone starts offline: only online agents get conversations automatically. Going offline can send one's conversations back through assignment (`assignment.reassign_offline`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Everyone starts offline: only online agents get conversations automatically. Going offline can send one's conversations back through assignment (`assignment.reassign_offline`). 30 changes a minute. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         put: operations["setMyAgentStatus"];
         post?: never;
@@ -9521,7 +9521,7 @@ export interface operations {
                 snoozed?: "exclude" | "only" | "include";
                 /** @description Only conversations where a note mentions you (the Mentions view) */
                 mentioned?: boolean;
-                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits) and message text (at least 3 letters, the last 180 days). Arabic letter forms (أ إ آ ا, ى ي, ة ه), diacritics and tatweel are ignored. Up to 200 matching customers; 30 searches a minute per person (429 `rate-limited`). */
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, */
                 q?: string;
                 /** @description A team id, or `none` (no team) (#84) */
                 team?: string;
@@ -9798,7 +9798,7 @@ export interface operations {
                 status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
                 contact_id?: string;
                 needs_address_fix?: boolean;
-                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. */
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
                 phone?: string;
             };
             header: {
@@ -17289,7 +17289,7 @@ export interface operations {
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
-                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. */
+                /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
                 phone?: string;
             };
             header: {
@@ -18487,6 +18487,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     agentHeartbeat: {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application;
 
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -67,7 +68,8 @@ final class ContactDirectory
     public function search(string $text, int $limit = 200): array
     {
         $ids = [];
-        $prefix = preg_match('/^[\s\d٠-٩۰-۹+()\-]+$/u', $text) === 1
+        // people who see phones masked search names only (#85: a prefix search would unmask a number digit by digit)
+        $prefix = preg_match('/^[\s\d٠-٩۰-۹+()\-]+$/u', $text) === 1 && PersonalDataMask::reveals()
             ? PhoneNumber::searchPrefix($text, (string) config('whatsapp.default_country_code', '20'))
             : null;
 

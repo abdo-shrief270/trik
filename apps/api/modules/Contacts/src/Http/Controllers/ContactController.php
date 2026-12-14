@@ -17,13 +17,14 @@ final class ContactController
 {
     /**
      * The workspace's contacts, newest first (#91). `?phone=` as typed (local `010…`, `+20…`, `0020…`, Arabic-Indic or
-     * Persian digits) matches the start of the stored digits; a whole number matches itself.
+     * Persian digits) matches the start of the stored digits; a whole number matches itself. Needs contacts.pii.view.
      */
     public function index(Request $request): JsonResponse
     {
         $request->validate(['phone' => ['sometimes', 'string', 'max:40']]);
         $phone = null;
         if ($request->filled('phone')) {
+            PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
             $phone = PhoneNumber::searchPrefix($request->string('phone')->toString(), (string) config('whatsapp.default_country_code', '20'))
                 ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
         }

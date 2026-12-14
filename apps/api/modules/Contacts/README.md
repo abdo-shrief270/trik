@@ -64,7 +64,10 @@ logs the messages: no query for a batch without a stop word, one statement for a
 `contacts.pii.view` (registered here) shows customers' phone numbers in full. Without it, every API response that carries
 one masks it through `App\Support\Privacy\PersonalDataMask` (`+2010••••5678`; email `m•••@example.com`): contacts,
 consent, conversations and messages, orders and the board, the order draft, the message log. Only signed-in people are
-masked: jobs, webhooks and connectors work with the real number. `DataMaskingTest` checks every endpoint.
+masked: jobs, webhooks and connectors work with the real number. Searching by phone needs the permission too (the
+search matches the start of the number, so it would unmask the hidden digits one request at a time): `?phone=` on
+contacts and orders answers 403 `pii-required`, and the inbox search matches only names and message text. `DataMaskingTest`
+checks every endpoint.
 
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id`, feature flag `campaigns`)
 

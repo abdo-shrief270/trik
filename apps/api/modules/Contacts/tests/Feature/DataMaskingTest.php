@@ -115,3 +115,23 @@ it('creates the order with the real number even when the person sees it masked',
     expect($order['customer']['phone'])->toBe(PII_MASKED)
         ->and(maskAs($this->owner)->getJson("/v1/orders/{$order['id']}")->json('data.customer.phone'))->toBe(PII_CLEAR);
 });
+
+it('keeps phone search to people who see phones: a prefix search would unmask a number digit by digit', function (WorkspaceRole $role, bool $inbox): void {
+    $member = teammate($this->ws, $role);
+
+    // walking the hidden digits (2010 1…, 2010 2…) or checking whether a number is a customer: refused, not answered
+    maskAs($member)->getJson('/v1/contacts?phone=20101')->assertForbidden()->assertJsonPath('code', 'pii-required');
+    maskAs($member)->getJson('/v1/orders?phone=01012345678')->assertForbidden()->assertJsonPath('code', 'pii-required');
+    if ($inbox) {
+        // the inbox search matches names (and message text) only for them
+        expect(maskAs($member)->getJson('/v1/inbox/conversations?q=01012345678')->assertOk()->json('data'))->toBe([]);
+    }
+
+    expect(maskAs($this->owner)->getJson('/v1/contacts?phone=20101')->assertOk()->json('data.0.phone'))->toBe(PII_CLEAR)
+        ->and(maskAs($this->owner)->getJson('/v1/orders?phone=01012345678')->assertOk()->json('data.0.customer.phone'))->toBe(PII_CLEAR)
+        ->and(maskAs($this->owner)->getJson('/v1/inbox/conversations?q=01012345678')->assertOk()->json('data.0.contact.phone'))->toBe(PII_CLEAR)
+        ->and(maskAs(teammate($this->ws, WorkspaceRole::ConfirmationAgent))->getJson('/v1/orders?phone=01012345678')->assertOk()->json('data.0.customer.phone'))->toBe(PII_CLEAR);
+})->with([
+    'read-only' => [WorkspaceRole::ReadOnly, true],
+    'marketer' => [WorkspaceRole::Marketer, false],
+]);

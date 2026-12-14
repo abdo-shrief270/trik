@@ -21,7 +21,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
         Route::delete('teams/{team}', [TeamController::class, 'destroy'])->whereUuid('team')->middleware('can:workspace.teams.manage')->name('teams.destroy');
 
         Route::get('agents', [AgentController::class, 'index'])->middleware('can:workspace.members.view')->name('agents.index');
-        Route::put('agents/me/status', [AgentController::class, 'status'])->middleware('can:inbox.conversations.reply')->name('agents.status');
+        Route::put('agents/me/status', [AgentController::class, 'status'])->middleware(['can:inbox.conversations.reply', 'throttle:30,1'])->name('agents.status');
         Route::post('agents/me/heartbeat', [AgentController::class, 'heartbeat'])->middleware(['can:inbox.conversations.reply', 'throttle:20,1'])->name('agents.heartbeat');
         Route::patch('agents/{user}', [AgentController::class, 'update'])->whereUuid('user')->middleware('can:workspace.teams.manage')->name('agents.update');
 

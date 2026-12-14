@@ -448,6 +448,11 @@ set_role("read_only")
 masked = [call("GET", "/v1/inbox/conversations", agent["token"], A["ws"]).json()["data"][0]["contact"]["phone"],
           call("GET", "/v1/contacts", agent["token"], A["ws"]).json()["data"][0]["phone"]]
 check("read-only sees customers' phones masked (#85)", all("•" in p and "201000000001" not in p for p in masked), masked)
+for path in ["/v1/contacts?phone=2010000", "/v1/orders?phone=01000000001"]:
+    r = call("GET", path, agent["token"], A["ws"])
+    check(f"read-only cannot search by phone (would unmask digit by digit): {path}", r.status_code == 403 and r.json().get("code") == "pii-required", f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/inbox/conversations?q=01000000001", agent["token"], A["ws"])
+check("read-only's inbox search doesn't match phone numbers", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:120]}")
 set_role("agent")
 r = call("GET", "/v1/inbox/conversations", agent["token"], A["ws"])
 check("an agent sees customers' phones in full", any(c["contact"]["phone"] == "201000000001" for c in r.json()["data"]), r.text[:160])

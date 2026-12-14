@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Privacy;
 
+use App\Support\Http\Problem;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
@@ -28,6 +29,18 @@ final class PersonalDataMask
         $user = Auth::user();
 
         return $user === null || Gate::forUser($user)->allows(self::PERMISSION);
+    }
+
+    /**
+     * Searching by phone number needs the permission too: the search matches the start of the stored digits, so
+     * someone who sees `+2010••••5678` could walk the hidden digits one request at a time (`20101`, `20102`, …) and
+     * unmask the number, or check which numbers are customers. 403 `pii-required` for people without it.
+     */
+    public static function guardPhoneSearch(): void
+    {
+        if (! self::reveals()) {
+            throw Problem::forbidden('pii-required', 'Searching by phone number needs permission to see customers\' phone numbers.');
+        }
     }
 
     public static function phone(?string $phone, ?bool $reveal = null): ?string

@@ -100,3 +100,27 @@ it('answers customers in the language they wrote in', function (): void {
         ->and(CustomerLanguage::pick(['ar' => 'أهلاً', 'en' => null], 'en'))->toBe('أهلاً')
         ->and(CustomerLanguage::pick(['ar' => ' ', 'en' => null], 'ar'))->toBeNull();
 });
+
+it('follows daylight saving time: opening hours are local, targets count real minutes', function (): void {
+    $zone = new DateTimeZone('America/New_York'); // 2026-03-08 02:00 → 03:00, 2026-11-01 02:00 → 01:00
+    $calendar = new BusinessCalendar(WeeklyHours::fromArray([
+        'sun' => [['from' => '00:00', 'to' => '24:00']],
+        'mon' => [['from' => '09:00', 'to' => '17:00']],
+    ]), Closures::fromArray([]), $zone);
+    $local = fn (string $at): DateTimeImmutable => new DateTimeImmutable($at, $zone);
+    $due = fn (string $from, int $minutes): string => $calendar->addOpenMinutes($local($from), $minutes)?->setTimezone($zone)->format('D Y-m-d H:i T') ?? 'never';
+
+    // Monday after the spring change: 09:00 EDT is 13:00 UTC (12:59 UTC is still closed)
+    expect($calendar->isOpen(new DateTimeImmutable('2026-03-09 13:00', new DateTimeZone('UTC'))))->toBeTrue()
+        ->and($calendar->isOpen(new DateTimeImmutable('2026-03-09 12:59', new DateTimeZone('UTC'))))->toBeFalse()
+        // …and after the autumn change 09:00 EST is 14:00 UTC
+        ->and($calendar->isOpen(new DateTimeImmutable('2026-11-02 13:30', new DateTimeZone('UTC'))))->toBeFalse()
+        ->and($calendar->isOpen(new DateTimeImmutable('2026-11-02 14:00', new DateTimeZone('UTC'))))->toBeTrue()
+        // two real hours from Sunday's midnight on the spring day end at 03:00 EDT, not 02:00
+        ->and($due('2026-03-07 23:00', 120))->toBe('Sun 2026-03-08 03:00 EDT')
+        // that Sunday is 23 hours long, the autumn one 25
+        ->and($due('2026-03-08 00:00', 23 * 60))->toBe('Mon 2026-03-09 00:00 EDT')
+        ->and($due('2026-03-08 00:00', 23 * 60 + 1))->toBe('Mon 2026-03-09 09:01 EDT')
+        ->and($due('2026-11-01 00:00', 25 * 60))->toBe('Mon 2026-11-02 00:00 EST')
+        ->and($due('2026-11-01 00:00', 25 * 60 + 1))->toBe('Mon 2026-11-02 09:01 EST');
+});
