@@ -55,7 +55,7 @@ const links = computed(() => [
           v-for="l in links"
           :key="l.to"
           :to="l.to"
-          class="relative rounded-lg px-4 py-2.5 text-[15px] font-medium opacity-80 transition-opacity hover:opacity-100"
+          class="relative rounded-lg px-4 py-2.5 text-body font-medium opacity-80 transition-opacity hover:opacity-100"
           active-class="!opacity-100 after:absolute after:inset-x-4 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-current"
         >
           {{ l.label }}
@@ -66,7 +66,7 @@ const links = computed(() => [
         <NuxtLink
           :to="switchLocalePath(otherLocale)"
           :lang="otherLocale"
-          class="rounded-lg px-3 py-2.5 text-[15px] font-medium opacity-80 transition-opacity hover:opacity-100"
+          class="rounded-lg px-3 py-2.5 text-body font-medium opacity-80 transition-opacity hover:opacity-100"
           :class="otherLocale === 'ar' ? 'font-arabic' : 'font-sans'"
         >
           {{ t('nav.otherLanguage') }}

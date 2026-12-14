@@ -21,4 +21,7 @@ export default withNuxt(
   { rules: westernDigits },
   // nuxt.config.ts names the language for <html lang>, which is not a number format
   { files: ['nuxt.config.ts'], rules: { 'no-restricted-syntax': 'off' } },
+  // the visual checks give the test browser an Egyptian locale on purpose: a formatter that forgets the shared
+  // helpers then prints Arabic-Indic digits in the screenshots
+  { files: ['tests/visual/**'], rules: { 'no-restricted-syntax': 'off' } },
 )

@@ -11,7 +11,7 @@ const icons: Record<FeatureSlug, string> = {
 </script>
 
 <template>
-  <ul class="grid gap-5 sm:grid-cols-2">
+  <ul class="grid grid-cols-1 gap-5 sm:grid-cols-2">
     <li v-for="(slug, i) in FEATURE_SLUGS" :key="slug" v-reveal="i * 90">
       <NuxtLink
         :to="localePath(`/features/${slug}`)"

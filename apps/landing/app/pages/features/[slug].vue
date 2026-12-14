@@ -22,7 +22,7 @@ usePageSeo('features', {
   <div>
     <section class="relative overflow-hidden px-5 pt-36 pb-24 sm:px-8 sm:pt-44">
       <div class="glow -end-40 top-0 size-[520px] bg-indigo/15" aria-hidden="true" />
-      <div class="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1.1fr_1fr]">
+      <div class="relative mx-auto grid grid-cols-1 max-w-7xl items-center gap-14 lg:grid-cols-[1.1fr_1fr]">
         <div>
           <NuxtLink :to="localePath('/features')" class="inline-flex items-center gap-2 text-sm font-semibold text-indigo">
             <svg class="size-4 rotate-180 rtl:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
@@ -45,7 +45,7 @@ usePageSeo('features', {
     </section>
 
     <section class="bg-white px-5 py-24 sm:px-8">
-      <ol class="mx-auto grid max-w-7xl gap-6 md:grid-cols-3">
+      <ol class="mx-auto grid grid-cols-1 max-w-7xl gap-6 md:grid-cols-3">
         <li v-for="(p, i) in points" :key="i" v-reveal="i * 100" class="spotlight rounded-3xl border border-line p-8" @pointermove="spotlight">
           <span class="font-display text-4xl font-bold text-indigo tabular-nums" dir="ltr">0{{ i + 1 }}</span>
           <h2 class="mt-6 text-xl font-bold">{{ p.title }}</h2>
@@ -57,7 +57,7 @@ usePageSeo('features', {
     <section class="px-5 py-24 sm:px-8">
       <div class="mx-auto max-w-7xl">
         <h2 v-reveal class="font-display text-3xl font-bold">{{ t('features.title') }}</h2>
-        <ul class="mt-8 grid gap-4 md:grid-cols-3">
+        <ul class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
           <li v-for="(s, i) in others" :key="s" v-reveal="i * 80">
             <NuxtLink :to="localePath(`/features/${s}`)" class="group flex h-full flex-col rounded-2xl border border-line bg-white p-6 transition-all duration-500 ease-out-expo hover:-translate-y-1 hover:border-indigo/40">
               <span class="text-lg font-bold">{{ t(`features.items.${s}.title`) }}</span>

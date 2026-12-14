@@ -74,7 +74,7 @@ function onLeave() {
         <div class="grid size-11 place-items-center rounded-full bg-[#F6E3D7] text-lg font-bold text-[#8A4B22]">{{ t('chat.name').charAt(0) }}</div>
         <div class="min-w-0 flex-1">
           <div class="font-semibold">{{ t('chat.name') }}</div>
-          <div class="truncate text-[13px] text-muted">
+          <div class="truncate text-caption text-muted">
             <span v-if="step === 5" class="text-indigo">{{ t('chat.typing') }}…</span>
             <span v-else>{{ t('chat.meta') }}</span>
           </div>
@@ -89,7 +89,7 @@ function onLeave() {
             class="rounded-2xl border p-4 transition-colors duration-500"
             :class="confirmed ? 'border-ink bg-ink text-white' : 'border-indigo/20 bg-indigo-soft'"
           >
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div class="flex items-center gap-2 font-semibold">
                 <BrandMark :tone="confirmed ? 'ink' : 'light'" :size="26" />
                 <span class="whitespace-nowrap">{{ t('chat.order') }}</span>
@@ -111,7 +111,7 @@ function onLeave() {
 
         <!-- Store message -->
         <Transition enter-active-class="transition duration-500 ease-out-expo" enter-from-class="opacity-0 translate-y-3">
-          <div v-if="step >= 3" class="max-w-[88%] self-end rounded-2xl rounded-ee-md bg-indigo-soft px-4 py-3 text-[15px] leading-relaxed">
+          <div v-if="step >= 3" class="max-w-[88%] self-end rounded-2xl rounded-ee-md bg-indigo-soft px-4 py-3 text-body leading-relaxed">
             {{ t('chat.message') }}
             <div class="mt-3 grid grid-cols-2 gap-2">
               <span
@@ -134,7 +134,7 @@ function onLeave() {
 
         <!-- Customer reply -->
         <Transition enter-active-class="transition duration-500 ease-out-expo" enter-from-class="opacity-0 translate-y-3">
-          <div v-if="step >= 6" class="self-start rounded-2xl rounded-es-md border border-line bg-white px-4 py-2.5 text-[15px]">
+          <div v-if="step >= 6" class="self-start rounded-2xl rounded-es-md border border-line bg-white px-4 py-2.5 text-body">
             {{ t('chat.reply') }}
             <span class="ms-3 text-xs text-muted" dir="ltr">10:42</span>
           </div>

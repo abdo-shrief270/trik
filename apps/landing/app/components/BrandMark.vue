@@ -10,11 +10,11 @@ const props = withDefaults(defineProps<{ tone?: 'light' | 'ink' | 'indigo'; draw
   size: 40,
 })
 
-// On Indigo: white ticks at two strengths and the lime third tick, as on the app icon.
+// The same token colours as the kit's BrandMark. Lime is the third tick on the dark tones only: never on light.
 const palettes = {
-  light: ['#C9C6D6', '#8C88A8', '#4F3BF0'],
-  ink: ['#3F3C52', '#7D7998', '#B8F25B'],
-  indigo: ['rgba(255,255,255,.42)', 'rgba(255,255,255,.78)', '#B8F25B'],
+  light: ['var(--trik-color-mist)', 'var(--trik-color-dusk)', 'var(--trik-color-indigo)'],
+  ink: ['var(--trik-color-mark-ink-1)', 'var(--trik-color-mark-ink-2)', 'var(--trik-color-lime)'],
+  indigo: ['rgb(255 255 255 / .42)', 'rgb(255 255 255 / .78)', 'var(--trik-color-lime)'],
 }
 const colors = computed(() => palettes[props.tone])
 const paths = ['M3 19 L11 27 L27 9', 'M15 19 L23 27 L39 9', 'M27 19 L35 27 L51 9']
@@ -30,7 +30,7 @@ const paths = ['M3 19 L11 27 L27 9', 'M15 19 L23 27 L39 9', 'M27 19 L35 27 L51 9
     class="shrink-0"
   >
     <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-      <path v-for="(d, i) in paths.slice(0, ticks)" :key="i" :d="d" :stroke="colors[i]" />
+      <path v-for="(d, i) in paths.slice(0, ticks)" :key="i" :d="d" :style="{ stroke: colors[i] }" />
     </g>
   </svg>
 </template>

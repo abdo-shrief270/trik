@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+// The visual checks: screenshots of every page of the seller app, Trik HQ and the landing site, in Arabic and
+// English, at 1440 and 390 px, from static builds with the API mocked from the contract (invented data only).
+// The run FAILS when a page scrolls sideways, cuts content off at the edge, has a control without a name or a
+// field without a label. How to run it and read the result: docs/frontend/visual-checks.md.
+//
+//   pnpm visual                       all three apps (builds them first)
+//   pnpm visual web --no-build        one app, reusing its last `pnpm generate`
+//   pnpm visual landing --filter 390  only the screenshots whose path matches the regular expression
+//   pnpm visual --out /tmp/shots      where the screenshots and the report go (default tests/visual/output)
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from '@playwright/test'
+import { audit, failures } from './audit.mjs'
+import { mockApi, WORKSPACES } from './mock.mjs'
+import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const APPS_DIR = path.resolve(HERE, '../../..')
+const APPS = ['web', 'admin', 'landing']
+const PARALLEL = 4
+
+// ---------- arguments ----------
+const args = process.argv.slice(2)
+const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefined; const [, v] = args.splice(i, 2); return v }
+const has = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0 }
+if (has('--help') || has('-h')) {
+  console.log('Usage: pnpm visual [web|admin|landing|all] [--no-build] [--filter <regex>] [--out <dir>]')
+  process.exit(0)
+}
+const OUT = path.resolve(flag('--out') ?? process.env.VISUAL_OUT ?? path.join(HERE, 'output'))
+const FILTER = new RegExp(flag('--filter') ?? '')
+const BUILD = !has('--no-build')
+const which = args[0] ?? 'all'
+if (which !== 'all' && !APPS.includes(which)) {
+  console.error(`Unknown app "${which}". Use web, admin, landing or all.`)
+  process.exit(2)
+}
+const apps = which === 'all' ? APPS : [which]
+
+// ---------- static build ----------
+function build(app) {
+  const dir = path.join(APPS_DIR, app)
+  if (!fs.existsSync(path.join(dir, 'node_modules'))) {
+    console.error(`apps/${app} has no node_modules: run \`pnpm install\` there first.`)
+    process.exit(2)
+  }
+  console.log(`building apps/${app} (pnpm generate)…`)
+  // The kit preview (/dev/kit) is left out, as in production. NUXT_PUBLIC_* are unset so the build talks to the
+  // default API origin, which is the one the mock answers.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NUXT_PUBLIC_')))
+  const log = path.join(OUT, `build-${app}.log`)
+  const res = spawnSync('pnpm', ['generate'], { cwd: dir, env, encoding: 'utf8' })
+  fs.writeFileSync(log, `${res.stdout ?? ''}\n${res.stderr ?? ''}`)
+  if (res.status !== 0) {
+    console.error(`apps/${app} did not build. Log: ${log}`)
+    process.exit(2)
+  }
+}
+
+// ---------- static server with the single-page-app fallback ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain', '.ico': 'image/x-icon' }
+function serve(dir) {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+      let file = path.join(dir, pathname)
+      if (!file.startsWith(dir)) return res.writeHead(403).end()
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html')
+      if (!fs.existsSync(file)) file = path.extname(pathname) ? null : path.join(dir, '200.html')
+      if (!file || !fs.existsSync(file)) return res.writeHead(404).end('not found')
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' })
+      fs.createReadStream(file).pipe(res)
+    })
+    // Port 0: any free port, on loopback only.
+    server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` }))
+  })
+}
+
+// ---------- one screenshot ----------
+const fileOf = (job) => `${job.app}/${job.name}${job.variant ? '.' + job.variant : ''}-${job.locale}-${job.viewport.width}.png`
+
+/** What a page needs before the picture: an open sheet, two ticked rows, a form submitted with mistakes. */
+async function act(page, job) {
+  const click = async (selector) => {
+    const el = page.locator(selector).first()
+    if (await el.isVisible().catch(() => false)) {
+      await el.click()
+      await page.waitForTimeout(500)
+    }
+  }
+  if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
+  if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
+  if (job.name === 'confirmations-selected') {
+    const boxes = page.locator('main tbody input[type=checkbox]')
+    if ((await boxes.count()) > 1) {
+      await boxes.nth(0).check({ force: true })
+      await boxes.nth(1).check({ force: true })
+      await page.waitForTimeout(300)
+    }
+  }
+  if (job.variant === 'invalid') {
+    // A password that meets one rule of three, so the live checklist shows both states; everything else empty.
+    const password = page.locator('main input[autocomplete=new-password]').first()
+    if (await password.count()) await password.fill('trik')
+    await page.locator('main form button[type=submit]').first().click()
+    await page.waitForTimeout(400)
+  }
+}
+
+async function shoot(browser, base, job) {
+  const file = fileOf(job)
+  const { viewport, locale, app, state } = job
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    deviceScaleFactor: 1,
+    reducedMotion: 'reduce',
+    locale: locale === 'ar' ? 'ar-EG' : 'en-GB',
+    timezoneId: 'Africa/Cairo',
+    isMobile: viewport.phone,
+    hasTouch: viewport.phone,
+  })
+  const page = await context.newPage()
+  const errors = []
+  // "Failed to load resource" is the browser logging a 401 / 404 / 500 answer: the mock gives those on purpose.
+  page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errors.push(m.text().slice(0, 160)))
+  page.on('pageerror', (e) => errors.push(`page error: ${String(e).slice(0, 160)}`))
+  if (app !== 'landing') {
+    await mockApi(page, app, state)
+    await page.addInitScript(([workspace, lang, isAdmin, signedIn]) => {
+      if (isAdmin) {
+        if (signedIn) sessionStorage.setItem('trik.admin.token', 'demo-token')
+        document.cookie = `trik_admin_locale=${lang}; path=/`
+      } else {
+        localStorage.setItem('trik.workspace', workspace)
+        document.cookie = `trik_locale=${lang}; path=/`
+      }
+    }, [WORKSPACES[0], locale, app === 'admin', state !== 'signedout'])
+  }
+  let result
+  try {
+    await page.goto(base + job.url, { waitUntil: 'load', timeout: 30_000 })
+    await page.waitForTimeout(state === 'loading' ? 1500 : 1800)
+    if (app === 'landing') {
+      // Scroll through once so everything revealed on scroll is in the picture.
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 700) {
+          scrollTo(0, y)
+          await new Promise((r) => setTimeout(r, 60))
+        }
+        scrollTo(0, 0)
+      })
+      await page.waitForTimeout(400)
+    }
+    await act(page, job)
+    fs.mkdirSync(path.join(OUT, app), { recursive: true })
+    await page.screenshot({ path: path.join(OUT, file), fullPage: true })
+    result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid' }
+  } catch (e) {
+    result = { failed: String(e).slice(0, 200) }
+  }
+  await context.close()
+  return { app, file, state, ...result, errors: [...new Set(errors)].slice(0, 4) }
+}
+
+// ---------- run ----------
+fs.mkdirSync(OUT, { recursive: true })
+if (BUILD) for (const app of apps) build(app)
+for (const app of apps) {
+  if (!fs.existsSync(path.join(APPS_DIR, app, '.output/public'))) {
+    console.error(`apps/${app} has no static build (.output/public): run without --no-build.`)
+    process.exit(2)
+  }
+}
+
+let browser
+try {
+  browser = await chromium.launch()
+} catch (e) {
+  console.error(`Chromium did not start: run \`pnpm exec playwright install chromium\` in apps/web (or set PLAYWRIGHT_BROWSERS_PATH).\n${String(e).split('\n')[0]}`)
+  process.exit(2)
+}
+
+const report = []
+for (const app of apps) {
+  const { server, base } = await serve(path.join(APPS_DIR, app, '.output/public'))
+  const jobs = jobsFor(app).filter((job) => FILTER.test(fileOf(job)))
+  let next = 0
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
+    while (next < jobs.length) report.push(await shoot(browser, base, jobs[next++]))
+  }))
+  server.close()
+}
+await browser.close()
+
+report.sort((a, b) => a.file.localeCompare(b.file))
+const failing = report.map((r) => ({ file: r.file, why: failures(r) })).filter((r) => r.why.length)
+const knownReason = (file) => KNOWN_FAILURES.find(([pattern]) => pattern.test(file))?.[1]
+const failed = failing.filter((f) => !knownReason(f.file))
+const known = failing.filter((f) => knownReason(f.file))
+// A known failure that no longer fails: its entry should go (only judged on a full run of the app).
+const stale = FILTER.source === '(?:)' ? KNOWN_FAILURES.filter(([pattern]) => report.some((r) => pattern.test(r.file)) && !known.some((f) => pattern.test(f.file))) : []
+fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1))
+
+const lines = ['# Visual checks', '', '| App | Screenshots | Failed | Known, not counted | Scroll sideways | Cut off | Unnamed controls | Unlabelled fields |', '|---|---|---|---|---|---|---|---|']
+for (const app of apps) {
+  const rows = report.filter((r) => r.app === app)
+  const count = (f) => rows.filter((r) => !r.failed && f(r)).length
+  const of = (list) => list.filter((f) => f.file.startsWith(app + '/')).length
+  lines.push(`| ${app} | ${rows.length} | ${of(failed)} | ${of(known)} | ${count((r) => r.overflowX > 0)} | ${count((r) => r.overflowX <= 0 && r.clipped.length)} | ${count((r) => r.unnamed.length)} | ${count((r) => r.unlabelled.length)} |`)
+}
+lines.push('', failed.length ? `**${failed.length} of ${report.length} screenshots failed:**` : `No failures in ${report.length} screenshots${known.length ? ` (${known.length} known, below)` : ''}.`, '')
+for (const f of failed) lines.push(`- \`${f.file}\`: ${f.why.join('; ')}`)
+if (known.length) {
+  lines.push('', 'Known failures (reported, not counted; listed in `tests/visual/pages.mjs`):', '')
+  for (const f of known) lines.push(`- \`${f.file}\`: ${f.why.join('; ')}. ${knownReason(f.file)}`)
+}
+if (stale.length) {
+  lines.push('', 'These known failures no longer fail: delete them from `KNOWN_FAILURES` in `tests/visual/pages.mjs`:', '')
+  for (const [pattern, why] of stale) lines.push(`- \`${pattern.source}\`: ${why}`)
+}
+const withErrors = report.filter((r) => r.errors?.length)
+if (withErrors.length) lines.push('', `Script errors in the console on ${withErrors.length} page(s) (not a failure; see report.json).`)
+fs.writeFileSync(path.join(OUT, 'summary.md'), lines.join('\n') + '\n')
+console.log('\n' + lines.join('\n'))
+console.log(`\nScreenshots, report.json and summary.md: ${OUT}`)
+process.exit(failed.length || !report.length ? 1 : 0)

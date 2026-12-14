@@ -17,7 +17,7 @@ const localePath = useLocalePath()
     </section>
 
     <section v-for="(slug, i) in FEATURE_SLUGS" :key="slug" class="px-5 py-16 sm:px-8 lg:py-24">
-      <div class="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2 lg:gap-20">
+      <div class="mx-auto grid grid-cols-1 max-w-7xl items-center gap-12 lg:grid-cols-2 lg:gap-20">
         <div :class="i % 2 ? 'lg:order-2' : ''">
           <p v-reveal class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t(`features.items.${slug}.eyebrow`) }}</p>
           <h2 v-reveal="80" class="mt-4 font-display text-[clamp(32px,4vw,52px)] leading-[1.08] font-bold tracking-[-0.03em]">{{ t(`features.items.${slug}.headline`) }}</h2>

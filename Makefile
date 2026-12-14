@@ -108,6 +108,9 @@ test: ## Run all test suites that exist
 	@for s in $(SERVICES); do if [ -f services/$$s/go.mod ]; then (cd services/$$s && go test -race ./...); fi; done
 	@if [ -f $(MOBILE)/pubspec.yaml ]; then cd $(MOBILE) && flutter test; fi
 
+visual: ## Screenshots of web, admin and landing (ar/en, 1440/390); fails on overflow, unnamed controls, unlabelled fields
+	@cd $(WEB) && pnpm visual $(args)
+
 fmt: ## Format code
 	@if [ -f $(API)/composer.json ]; then cd $(API) && vendor/bin/pint; fi
 	@if [ -f $(WEB)/package.json ]; then cd $(WEB) && pnpm format; fi
@@ -115,4 +118,4 @@ fmt: ## Format code
 	@for s in $(SERVICES); do if [ -f services/$$s/go.mod ]; then (cd services/$$s && gofmt -w .); fi; done
 	@if [ -f $(MOBILE)/pubspec.yaml ]; then cd $(MOBILE) && dart format .; fi
 
-.PHONY: help up down reset ps logs migrate demo landing scaffold-api scaffold-web scaffold-mobile module lint test fmt
+.PHONY: help up down reset ps logs migrate demo landing scaffold-api scaffold-web scaffold-mobile module lint test visual fmt

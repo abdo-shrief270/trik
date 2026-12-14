@@ -1,0 +1,202 @@
+// The API mock for the visual checks: every answer is generated from the OpenAPI contract
+// (packages/contracts/openapi/trik.v1.yaml) with invented Egyptian sample data, so no backend, database or real
+// customer data is involved. A few bodies are written by hand where the screens need a coherent story
+// (the signed-in user, permissions, a conversation's messages).
+import fs from 'node:fs'
+import { parse } from 'yaml'
+
+const SPEC = parse(fs.readFileSync(new URL('../../../../packages/contracts/openapi/trik.v1.yaml', import.meta.url), 'utf8'))
+
+/** Where the static builds expect the API (the default `apiBase` in each app's nuxt.config.ts). */
+export const API_ORIGIN = 'http://localhost:8080'
+
+// ---------- sample values ----------
+const NAMES = ['منى أحمد', 'كريم عبد الله', 'سارة محمود', 'يوسف إبراهيم', 'نهى السيد', 'أحمد فتحي', 'هدى مصطفى', 'عمر خالد', 'ريم طارق', 'Mahmoud Adel']
+const STORES = ['بيت القطن', 'Nile Gadgets', 'عطور الشرق', 'Cairo Kicks', 'مطبخ ستي', 'Delta Home']
+const TEXTS = ['هو الأوردر هيوصل إمتى؟', 'تمام، أكّد الطلب', 'ممكن أغيّر العنوان؟', 'عايزة مقاس أكبر لو سمحت', 'الشحن بكام للإسكندرية؟', 'شكراً جداً', 'مش هقدر أستلم بكرة']
+const PRODUCTS = ['طقم ملايات قطن', 'سماعة بلوتوث', 'عطر عود 50 مل', 'حذاء رياضي أبيض', 'طقم حلل جرانيت']
+const GOVS = ['القاهرة', 'الجيزة', 'الإسكندرية', 'الدقهلية', 'الشرقية', 'أسيوط']
+const TITLES = ['الرسائل مش بتوصل للعملاء', 'عايز أربط متجر شوبيفاي', 'Templates stuck in review', 'سؤال عن الفاتورة']
+
+/** A stable fake UUID: the same key and index always give the same id, so links between screens resolve. */
+export function uuid(key, i) {
+  const h = [...`${key}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(8, '0')
+  return `${h}-6a43-4c55-9f1e-${String(i).padStart(12, '0')}`
+}
+const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
+const pick = (list, i) => list[i % list.length]
+
+function deref(schema) {
+  while (schema && schema.$ref) schema = SPEC.components.schemas[schema.$ref.split('/').pop()]
+  return schema
+}
+
+/** A sample value for a schema. `key` is the property name (it decides what a string or number looks like). */
+function sample(schema, key = '', i = 0, depth = 0) {
+  schema = deref(schema)
+  if (!schema || depth > 7) return null
+  if (schema.allOf) return Object.assign({}, ...schema.allOf.map((s) => sample(s, key, i, depth) ?? {}))
+  if (schema.oneOf || schema.anyOf) return sample((schema.oneOf ?? schema.anyOf).find((s) => deref(s).type !== 'null') ?? {}, key, i, depth)
+  if (schema.enum) return pick(schema.enum.filter((v) => v !== null), i)
+  let type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type
+  if (!type && schema.properties) type = 'object'
+  const k = key.toLowerCase()
+
+  if (type === 'object') {
+    const o = {}
+    for (const [name, s] of Object.entries(schema.properties ?? {})) o[name] = sample(s, name, i, depth + 1)
+    return o
+  }
+  if (type === 'array') {
+    const n = depth > 1 ? 2 : 7
+    return Array.from({ length: n }, (_, j) => sample(schema.items, key, depth > 1 ? i + j : j, depth + 1))
+  }
+  if (type === 'boolean') {
+    if (/enabled|verified|active|ok|healthy|open|approved/.test(k)) return true
+    if (/needs_fix|suspended|deleted|two_factor|revoked/.test(k)) return i % 4 === 3
+    return i % 2 === 0
+  }
+  if (type === 'integer' || type === 'number') {
+    if (k === 'amount') return (350 + ((i * 137) % 9) * 85) * 100
+    if (/risk|score/.test(k)) return pick([12, 35, 48, 67, 82, 91, 24], i)
+    if (/seconds/.test(k)) return pick([540, 3600 * 3, 3600 * 26, 1200, 3600 * 50, 86400 * 3, 300], i)
+    if (/rate|percent|pct/.test(k)) return pick([72, 64, 81, 58], i)
+    if (/unread|assigned/.test(k)) return pick([3, 0, 12, 1, 0, 5, 0], i)
+    if (/quantity|qty/.test(k)) return 1 + (i % 3)
+    if (/days|hours|minutes/.test(k)) return 2 + i
+    return pick([42, 7, 128, 3, 19, 64, 0], i)
+  }
+  // strings
+  if (/cursor/.test(k)) return null
+  if (schema.format === 'uuid' || k === 'id' || /_id$/.test(k)) return uuid(k === 'id' ? 'id' : k, i)
+  if (schema.format === 'date-time' || /_at$|^at$/.test(k)) return /cancelled|deleted|closed|revoked|suspended|resolved/.test(k) ? null : ago(pick([0.2, 1.5, 5, 20, 30, 52, 100], i))
+  if (schema.format === 'date' || /^day$|date/.test(k)) return new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10)
+  if (schema.format === 'email' || /email/.test(k)) return `user${i + 1}@example.test`
+  if (/phone|wa_id|msisdn/.test(k)) return `2010${String(12345678 + i * 1111111).slice(0, 8)}`
+  if (/currency/.test(k)) return 'EGP'
+  if (/timezone/.test(k)) return 'Africa/Cairo'
+  if (/^number$/.test(k)) return `#${1041 + i}`
+  if (/governorate|city|area/.test(k)) return pick(GOVS, i)
+  if (/domain|url|link/.test(k)) return `https://store${i + 1}.example.test`
+  if (/slug/.test(k)) return `store-${i + 1}`
+  if (/workspace.*name|store|shop/.test(k)) return pick(STORES, i)
+  if (/^name$|_name$|customer|actor|author|by$/.test(k)) return pick(NAMES, i)
+  if (/title|subject/.test(k)) return pick(TITLES, i)
+  if (/product|item/.test(k)) return pick(PRODUCTS, i)
+  if (/text|preview|body|note|message|reason|description|summary|street|line/.test(k)) return pick(TEXTS, i)
+  if (/language|locale/.test(k)) return 'ar'
+  if (/ip/.test(k)) return `197.50.${i + 3}.${20 + i}`
+  if (/token|key|secret|code/.test(k)) return `demo_${k}_${i + 1}`
+  return `${key || 'value'} ${i + 1}`
+}
+
+// Most specific path first: /orders/export before /orders/{id}.
+const PATHS = Object.keys(SPEC.paths)
+  .map((p) => ({ p, re: new RegExp('^' + p.replace(/\{[^}]+\}/g, '([^/]+)') + '$'), statics: p.split('/').filter((s) => !s.startsWith('{')).length }))
+  .sort((a, b) => b.statics - a.statics)
+
+/** The contract's success response for a request, filled with sample data; null when the contract has no such route. */
+function fromSpec(pathname, method) {
+  const hit = PATHS.find((x) => x.re.test(pathname))
+  const op = hit && SPEC.paths[hit.p][method.toLowerCase()]
+  if (!op) return null
+  const code = Object.keys(op.responses).find((c) => `${c}`.startsWith('2'))
+  const schema = op.responses[code]?.content?.['application/json']?.schema
+  return { status: Number(code) || 200, body: schema ? sample(schema, '', 0, 0) : null }
+}
+
+// ---------- hand-made data ----------
+export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
+/** The id every generated list starts with: the conversation, order and ticket the detail pages open. */
+export const FIRST_ID = uuid('id', 0)
+
+const SELLER_PERMS = ['analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
+const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view']
+
+function sellerHandlers(state) {
+  const fresh = state === 'firstrun' || state === 'empty'
+  return {
+    '/auth/me': () => ({
+      user: { id: uuid('user', 1), name: 'Abdo Sherif', email: 'owner@example.test', email_verified: state !== 'firstrun', two_factor: false },
+      workspaces: (fresh ? ['بيت القطن'] : ['بيت القطن', 'Nile Gadgets', 'عطور الشرق']).map((name, i) => ({
+        id: WORKSPACES[i], name, slug: `store-${i + 1}`, role: 'owner',
+        badges: fresh ? { unread: 0, assigned_to_me: 0 } : { unread: [14, 3, 0][i], assigned_to_me: [5, 1, 0][i] },
+      })),
+      organizations: [],
+    }),
+    '/workspace/permissions': () => ({ data: { permissions: SELLER_PERMS } }),
+    // No real-time server here: the app falls back to polling.
+    '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
+  }
+}
+
+const staffHandlers = () => ({
+  '/admin/me': () => ({ data: { id: uuid('staff', 1), name: 'Abdo Sherif', email: 'staff@example.test', role: 'owner', permissions: STAFF_PERMS } }),
+})
+
+function walk(o, f) {
+  if (!o || typeof o !== 'object') return
+  for (const [k, v] of Object.entries(o)) { f(o, k, v); walk(v, f) }
+}
+
+/** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
+function polish(pathname, body, state) {
+  if (!body || typeof body !== 'object') return body
+  if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
+  if (pathname.startsWith('/analytics')) {
+    walk(body, (o, k, v) => {
+      if (k === 'rates' && v) Object.keys(v).forEach((name, i) => { v[name] = pick([0.71, 0.12, 0.09, 0.64, 0.18], i) })
+      if (k === 'change' && v && typeof v === 'object') Object.keys(v).forEach((name, i) => { if (typeof v[name] === 'number') v[name] = pick([13.4, -6.2, -4.1], i) })
+    })
+  }
+  if (/^\/inbox\/conversations(\/[^/]+)?$/.test(pathname)) {
+    const closed = state.startsWith('closed')
+    walk(body, (o, k, v) => {
+      if (k === 'window' && v) Object.assign(v, closed ? { open: false, closes_at: null } : { open: true, closes_at: new Date(Date.now() + 20 * 3_600_000).toISOString() })
+    })
+  }
+  if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
+    body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text } }))
+  }
+  if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
+    body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
+  }
+  return body
+}
+
+/**
+ * Answer every API request of a page from the contract.
+ *
+ * `state`: `data` (lists with rows), `empty` and `firstrun` (a new workspace), `error` (every load fails with a 500),
+ * `loading` (nothing ever answers), `guest` (signed out), `closed` / `closedsheet` (inbox with the 24-hour window shut).
+ */
+export async function mockApi(page, app, state = 'data') {
+  const hand = app === 'web' ? sellerHandlers(state) : staffHandlers()
+  await page.route(`${API_ORIGIN}/**`, async (route) => {
+    const req = route.request()
+    const pathname = new URL(req.url()).pathname.replace(/^\/v1/, '')
+    const json = (status, body) => route.fulfill({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', body: JSON.stringify(body) })
+
+    if (pathname === '/sanctum/csrf-cookie') return route.fulfill({ status: 204 })
+    if (state === 'guest' && pathname === '/auth/me') return json(401, { code: 'unauthenticated', status: 401, title: 'Unauthenticated' })
+    if (hand[pathname]) {
+      const b = hand[pathname]()
+      return b.__status ? json(b.__status, b) : json(200, b)
+    }
+    if (state === 'loading') return // never answers: the page stays on its skeletons
+    if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
+
+    const gen = fromSpec(pathname, req.method())
+    if (!gen) return json(404, { code: 'not-found', status: 404, title: 'Not found' })
+    let body = gen.body
+    if ((state === 'empty' || state === 'firstrun') && body && typeof body === 'object') {
+      if (Array.isArray(body.data)) body.data = []
+      if (body.counts) for (const k of Object.keys(body.counts)) body.counts[k] = 0
+      if (pathname === '/confirmation/settings' && body.data) body.data.enabled = false
+      if (pathname === '/analytics/pilot' && body.data) Object.assign(body.data, { live_at: null, baseline: null, after: null, change: null, daily: [] })
+    }
+    if (body?.meta && 'next_cursor' in body.meta) body.meta.next_cursor = null
+    body = polish(pathname, body, state)
+    return json(gen.status === 204 ? 200 : gen.status, body ?? {})
+  })
+}

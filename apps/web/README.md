@@ -75,11 +75,14 @@ apps/web/
 │   └── settings/          # Workspace, billing, developers, compliance
 ├── i18n/locales/          # ar.json, en.json
 ├── public/
-└── tests/                 # Vitest unit tests, Playwright end-to-end tests
+└── tests/                 # Vitest unit tests, Playwright end-to-end tests, visual checks (pnpm visual)
 ```
 
 ## Rules
 
+- Before a PR that touches a screen: `pnpm visual` (screenshots of web, admin and landing in Arabic and English at
+  1440 and 390 px; fails on sideways scrolling, unnamed controls and unlabelled fields). See
+  `docs/frontend/visual-checks.md`. CI does not run it yet.
 - Colours, fonts and spacing come only from `packages/design-tokens`. No hard-coded hex values.
 - Every string goes through i18n. Use logical CSS properties (`margin-inline-start`) so RTL works without extra code.
 - Server state through a typed API client generated from `packages/contracts/openapi`.
