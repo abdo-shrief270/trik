@@ -170,8 +170,8 @@ it('finishes a run that was killed half way when it runs again', function (): vo
     $updates = 0;
     $armed = true;
     Event::listen(QueryExecuted::class, function (QueryExecuted $q) use (&$updates, &$armed): void {
-        if ($armed && str_starts_with($q->sql, 'update') && ++$updates === 2) {
-            throw new RuntimeException('killed'); // inside the second batch's transaction: it rolls back
+        if ($armed && str_starts_with($q->sql, 'update') && ++$updates === 3) {
+            throw new RuntimeException('killed'); // one update per column: inside a later batch's transaction, which rolls back
         }
     });
 
@@ -182,6 +182,26 @@ it('finishes a run that was killed half way when it runs again', function (): vo
         ->and(rkReadsWith(rkEncrypter($this->b), $this->owner, 'users', $this->catalog['users']))->toBeTrue()
         ->and(rkReadsWith(rkEncrypter($this->b), $this->owner, 'whatsapp_numbers', $this->shard['whatsapp_numbers']))->toBeTrue()
         ->and(rkReadsWith(rkEncrypter($this->a), $this->owner, 'commerce_stores', $this->shard['commerce_stores']))->toBeTrue(); // not asked for
+});
+
+it('still re-encrypts a column when the app writes another column of the same row meanwhile', function (): void {
+    // e.g. a seller regenerates their recovery codes while the command runs: the update only sets that column, so
+    // two_factor_secret keeps the old key's ciphertext and must still be rewritten (it is lost once A is removed)
+    useAppKeys($this->b, [$this->a]);
+    $codes = rkEncrypter($this->b)->encrypt((string) json_encode(['new-1', 'new-2']), false);
+    $armed = true;
+    Event::listen(QueryExecuted::class, function (QueryExecuted $q) use (&$armed, $codes): void {
+        if ($armed && str_starts_with($q->sql, 'select') && str_contains($q->sql, 'from "users"')) {
+            $armed = false; // between the command's read and its write
+            $this->owner->table('users')->where('id', $this->catalog['users'])->update(['two_factor_recovery_codes' => $codes]);
+        }
+    });
+
+    expect(Artisan::call('trik:keys:reencrypt', ['--table' => ['users']]))->toBe(0);
+
+    $raw = rkRaw($this->owner, 'users', $this->catalog['users']);
+    expect($raw['two_factor_recovery_codes'])->toBe($codes) // the app's write is kept
+        ->and(rkEncrypter($this->b)->decrypt((string) $raw['two_factor_secret'], false))->toBe('JBSWY3DPEHPK3PXP');
 });
 
 it('re-encrypts a second shard, and --shard picks the databases', function (): void {

@@ -128,7 +128,10 @@ Commands with `ansible-playbook` run on your machine, in `infra/ansible`. The ot
     <date + 5 weeks>". Take a fresh full backup (`./backup.sh full`): it is the first one that needs only the new key.
 11. **Wait 14 days.** Old cookies and signed links still carry the old key. 14 days is well past the session lifetime
     and the 60-minute verification links.
-12. **Remove the old key** from the vault: `app_previous_keys: []`. Run step 4 and step 5 again.
+12. **Remove the old key** from the vault: `app_previous_keys: []`. First, with the old key still listed, run the dry
+    run (step 7) once more: it must report **0 to re-encrypt** and 0 undecryptable. Anything still on the old key (a
+    container or one-off run that was started before step 5 and kept writing with it) is lost the moment the key goes:
+    run step 8 again until it reports 0. Then run step 4 and step 5 again.
 13. **Check:** step 6 shows `previous=0` everywhere. The dry run (step 7) still reports 0 rows and 0 undecryptable.
     Sign in to the web app.
 14. **After 5 more weeks** (when no backup needs it), delete the old key from both escrow copies.
@@ -167,6 +170,9 @@ a previous key, anyone holding it can still forge cookies and signed links.
      secrets (the seller reconnects the store).
    - **Two-step sign-in:** reset it for every user who has it; they set it up again.
    - **System Lab:** a new `shopify_lab_secret`; lab environments can be deleted and created again.
+   - **Privacy requests:** `compliance_requests` holds customers' personal data (the subject of a request and its
+     export). A leaked key with a copy of the database is a possible personal-data breach: record it in the
+     incident and get the legal review (#430) of what must be notified.
 4. If `app.env` or the vault leaked (not only the key), assume every secret in it leaked. What the vault holds today:
    - Database: `postgres_superuser_password`, `db_owner_password`, `db_api_password`.
    - Redis: `redis_password`. Centrifugo: `centrifugo_api_key`, `centrifugo_token_hmac_secret`.

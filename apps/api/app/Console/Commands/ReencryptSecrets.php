@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\DB;
  *
  *  - Owner connections, query builder only (no Eloquent events, no `updated_at` change): the catalog's tables on the
  *    catalog, the shard tables on each shard's database (ADR 0015).
- *  - Keyset batches by primary key; each batch is one transaction on its database. A value is written only if it
- *    still holds the ciphertext that was read (compare-and-set), so a concurrent write by the app is never undone.
+ *  - Keyset batches by primary key; each batch is one transaction on its database. A value is written only if its
+ *    column still holds the ciphertext that was read (compare-and-set, column by column), so a concurrent write by
+ *    the app is never undone, and one to another column of the row doesn't leave this one on the old key.
  *  - Idempotent and resumable: a value APP_KEY already decrypts is left alone, so a second run changes nothing and a
  *    killed run is finished by running it again.
  *  - A value no key decrypts is reported (table, column, id), left as it is, and the command exits non-zero.
@@ -143,12 +144,12 @@ final class ReencryptSecrets extends Command
             } elseif ($writes !== []) {
                 $db->transaction(function () use ($db, $table, $pk, $writes, &$counts): void {
                     foreach ($writes as $id => $values) {
-                        $query = $db->table($table)->where($pk, $id);
-                        foreach ($values as $column => [$read]) {
-                            $query->where($column, $read);
+                        // column by column: the app writing another column of the row meanwhile (e.g. new recovery
+                        // codes) must not hold back this one, which would stay on the old key
+                        foreach ($values as $column => [$read, $rewritten]) {
+                            $updated = $db->table($table)->where($pk, $id)->where($column, $read)->update([$column => $rewritten]);
+                            $counts[$updated === 1 ? 'rotated' : 'changed']++;
                         }
-                        $updated = $query->update(array_map(fn (array $v): string => $v[1], $values));
-                        $counts[$updated === 1 ? 'rotated' : 'changed'] += count($values);
                     }
                 });
             }

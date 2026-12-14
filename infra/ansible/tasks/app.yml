@@ -41,6 +41,8 @@
   ansible.builtin.slurp: { src: "{{ app_dir }}/infra/production/.env" }
   register: live_env
   failed_when: false
+  # its content is every database, Redis and backup password: keep it out of -v output
+  no_log: true
 
 - name: Compose environment (.env), keeping the live image tag
   ansible.builtin.template:
@@ -49,6 +51,8 @@
     owner: "{{ deploy_user }}"
     group: "{{ deploy_user }}"
     mode: "0600"
+  # it holds the database, Redis and backup passwords: never print it, even with --diff
+  diff: false
   vars:
     image_tag: >-
       {{ ((live_env.content | default('') | b64decode) | regex_search('(?m)^IMAGE_TAG=(\S+)$', '\1') | default(['latest'], true) | first) }}
