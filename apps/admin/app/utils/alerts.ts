@@ -169,14 +169,18 @@ function titleKey(a: Pick<OpsAlert, 'family' | 'subject'>): string {
  * What the page's live region says: per state that is open, the title keys behind it, with no count and no time (the
  * page polls every 30 seconds; a live region must change only when a state does). `ok` when nothing is open, which
  * the page speaks only after something else was announced.
+ *
+ * `stoppedSaid`: the failed-jobs region already says "the watch has stopped". It is one watch (`platform:watch`), so
+ * a stop is announced once, there: here it is left out, and with nothing else open this region stays silent (not
+ * "all clear": the readings are old).
  */
-export function opsAnnouncement(view: { lines: readonly OpsAlertLine[]; stale: boolean }): { key: 'stale' | 'alert' | 'held' | 'unknown' | 'warn' | 'ok'; titles: string[] }[] {
+export function opsAnnouncement(view: { lines: readonly OpsAlertLine[]; stale: boolean }, stoppedSaid = false): { key: 'stale' | 'alert' | 'held' | 'unknown' | 'warn' | 'ok'; titles: string[] }[] {
   const out: { key: 'stale' | 'alert' | 'held' | 'unknown' | 'warn' | 'ok'; titles: string[] }[] = []
-  if (view.stale) out.push({ key: 'stale', titles: [] })
+  if (view.stale && !stoppedSaid) out.push({ key: 'stale', titles: [] })
   for (const key of ['alert', 'held', 'unknown', 'warn'] as const) {
     const of = view.lines.filter((l) => (key === 'alert' ? l.state === 'alert' && !l.held : key === 'held' ? l.held : l.state === key))
     if (of.length) out.push({ key, titles: of.map((l) => l.key) })
   }
-  if (!out.length) out.push({ key: 'ok', titles: [] })
+  if (!out.length && !(view.stale && stoppedSaid)) out.push({ key: 'ok', titles: [] })
   return out
 }

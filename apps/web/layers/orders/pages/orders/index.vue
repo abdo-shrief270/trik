@@ -2,6 +2,7 @@
 import type { components } from '~/types/api'
 import { ORDER_STATUSES, isOrderStatus, itemsSummary } from '../../utils/orders'
 import { orderTone } from '../../../inbox/utils/inbox'
+import type { TableColumn } from '../../../ui/components/UiTable.vue'
 
 type Order = components['schemas']['Order']
 
@@ -68,79 +69,105 @@ const groups = computed(() => [{
   items: [{ id: 'all', label: t('orders.all') }, ...ORDER_STATUSES.map((s) => ({ id: s, label: t(`order.status.${s}`) }))],
 }])
 const placed = (iso?: string) => (iso ? `${shortTime(iso, locale.value)}` : '')
+
+// From `2xl` the filter column carries the page title and the statuses; below it the page does (title, status chips, a filter sheet).
+const desktop = useBreakpoint('2xl')
+const filtersOpen = ref(false)
+const statusChip = chipModel(status)
+const statusChips = computed(() => groups.value[0]!.items)
+const filterCount = computed(() => (needsFix.value ? 1 : 0))
+const filtered = computed(() => needsFix.value || status.value !== 'all')
+function clearFilters() {
+  router.replace({ query: { ...route.query, status: undefined, fix: undefined } })
+}
+
+const columns = computed<TableColumn[]>(() => [
+  { id: 'order', label: t('board.col.order'), primary: true },
+  { id: 'customer', label: t('board.col.customer') },
+  { id: 'items', label: t('orders.items'), class: 'md:max-w-52' },
+  { id: 'amount', label: t('board.col.amount'), numeric: true },
+  { id: 'status', label: t('orders.statusCol') },
+  { id: 'placed', label: t('orders.placed'), class: 'whitespace-nowrap' },
+])
+const summary = (o: Order) => itemsSummary(o.items)
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1">
-    <AppFilterPanel v-model="status" :title="t('nav.orders')" :groups="groups" class="hidden lg:flex">
-      <label class="mx-2 mt-6 flex cursor-pointer items-center gap-2.5 border-t border-line pt-5 text-[15px]">
-        <input v-model="needsFix" type="checkbox" class="size-4 accent-indigo">{{ t('orders.needsFix') }}
-      </label>
+    <AppFilterPanel v-model="status" v-model:open="filtersOpen" heading-tag="h1" from="2xl" :title="t('nav.orders')" :groups="groups" :count="filterCount" @clear="clearFilters">
+      <div class="mx-2 mt-6 border-t border-line pt-5">
+        <UiCheckbox v-model="needsFix" :label="t('orders.needsFix')" :description="t('orders.needsFixHint')" />
+      </div>
     </AppFilterPanel>
 
-    <section class="flex min-w-0 flex-1 flex-col bg-paper" :aria-label="t('nav.orders')">
-      <header class="flex flex-wrap items-center gap-3 px-6 pt-6 pb-4">
-        <h1 class="font-display text-3xl font-bold tracking-[-0.02em]">{{ status === 'all' ? t('orders.all') : t(`order.status.${status}`) }}</h1>
-        <UiSelect v-model="status" class="w-48 lg:hidden" :label="t('orders.status')" :options="[{ value: 'all', label: t('orders.all') }, ...ORDER_STATUSES.map((s) => ({ value: s, label: t(`order.status.${s}`) }))]" />
-        <span class="flex-1" />
-        <UiButton v-if="can('orders.orders.create')" to="/orders/new" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
-      </header>
+    <section class="flex min-w-0 flex-1 flex-col px-gutter pt-5 pb-6 lg:pt-6" :aria-label="t('nav.orders')">
+      <AppListHeader :title="!desktop ? t('nav.orders') : status === 'all' ? t('orders.all') : t(`order.status.${status}`)" :tag="desktop ? 'h2' : 'h1'" :help-href="helpUrl('orders', locale)">
+        <template #actions>
+          <AppFilterButton from="2xl" :count="filterCount" @click="filtersOpen = true" />
+          <UiButton v-if="can('orders.orders.create')" to="/orders/new" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
+        </template>
+        <UiFilterChips v-if="!desktop" v-model="statusChip" :label="t('orders.status')" :chips="statusChips" />
+      </AppListHeader>
 
-      <div class="mx-6 mb-6 flex-1 overflow-hidden rounded-2xl border border-line bg-white">
-        <div class="h-full overflow-y-auto">
-          <template v-if="loading && !rows.length">
-            <div v-for="i in 6" :key="i" class="flex items-center gap-4 border-b border-line px-5 py-4"><UiSkeleton class="h-4 w-16" /><UiSkeleton class="h-4 w-48" /><UiSkeleton class="ms-auto h-4 w-24" /></div>
-          </template>
-          <div v-else-if="error" class="p-10 text-center">
-            <p class="text-danger">{{ t(problemMessageKey(error.problem)) }}</p>
-            <UiButton variant="secondary" size="sm" class="mt-4" @click="reload">{{ t('inbox.tryAgain') }}</UiButton>
-          </div>
-          <UiEmptyState v-else-if="!rows.length" icon="orders" :title="t('orders.empty.title')" :body="needsFix || status !== 'all' ? t('orders.empty.filtered') : t('orders.empty.body')">
-            <UiButton v-if="can('orders.orders.create') && status === 'all' && !needsFix" to="/orders/new" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
+      <UiTable
+        class="md:flex md:min-h-0 md:flex-col"
+        :caption="status === 'all' ? t('orders.all') : t(`order.status.${status}`)"
+        :columns="columns"
+        :rows="rows"
+        stack
+        sticky
+        :loading="loading && !rows.length"
+        :error="!!error"
+        :skeleton-rows="8"
+        :row-to="(o) => `/orders/${o.id}`"
+        :loaded="rows.length"
+        :has-more="!!next"
+        :loading-more="loading && rows.length > 0"
+        @load-more="loadMore"
+      >
+        <template #cell-order="{ row: o }">
+          <bdi dir="ltr">#{{ orderNo(o.number) }}</bdi>
+          <span class="text-caption font-normal text-muted max-md:ms-2 md:block">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span>
+        </template>
+        <template #cell-customer="{ row: o }">
+          <span class="block font-medium"><bdi>{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
+          <span class="block text-caption text-muted"><bdi>{{ governorates.nameOf(o.address?.governorate) ?? o.address?.area ?? '' }}</bdi></span>
+        </template>
+        <template #cell-items="{ row: o }">
+          <span class="block truncate"><bdi>{{ summary(o).titles.join('، ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
+          <span class="block text-caption text-muted">{{ t('orders.pieces', { n: summary(o).count }, summary(o).count) }}</span>
+        </template>
+        <template #cell-amount="{ row: o }"><bdi class="font-medium">{{ formatMoney(o.total, locale) }}</bdi></template>
+        <template #cell-status="{ row: o }">
+          <span class="inline-flex flex-wrap items-center gap-1.5 max-md:justify-end">
+            <UiBadge :tone="orderTone(o.status)"><BrandMark v-if="o.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${o.status}`) }}</UiBadge>
+            <UiBadge v-if="o.address?.needs_fix" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.fixAddress') }}</UiBadge>
+          </span>
+        </template>
+        <template #cell-placed="{ row: o }"><span class="text-muted">{{ placed(o.placed_at) }}</span></template>
+
+        <template #error>
+          <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" />
+        </template>
+        <template #empty>
+          <UiEmptyState v-if="filtered" variant="filtered" :title="t('orders.empty.filtered')" :body="t('orders.empty.filteredBody')">
+            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
           </UiEmptyState>
-          <div v-else class="overflow-x-auto">
-            <table class="w-full min-w-[820px] text-[15px]">
-              <thead>
-                <tr class="border-b border-line text-[13px] text-muted">
-                  <th scope="col" class="px-5 py-3 text-start font-medium">{{ t('board.col.order') }}</th>
-                  <th scope="col" class="px-3 py-3 text-start font-medium">{{ t('board.col.customer') }}</th>
-                  <th scope="col" class="px-3 py-3 text-start font-medium">{{ t('orders.items') }}</th>
-                  <th scope="col" class="px-3 py-3 text-end font-medium">{{ t('board.col.amount') }}</th>
-                  <th scope="col" class="px-3 py-3 text-start font-medium">{{ t('orders.statusCol') }}</th>
-                  <th scope="col" class="px-5 py-3 text-start font-medium">{{ t('orders.placed') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="o in rows" :key="o.id" class="border-b border-line hover:bg-paper/70">
-                  <td class="px-5 py-3">
-                    <NuxtLink :to="`/orders/${o.id}`" class="font-semibold text-indigo hover:underline" dir="ltr">#{{ orderNo(o.number) }}</NuxtLink>
-                    <div class="text-[13px] text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</div>
-                  </td>
-                  <td class="px-3 py-3">
-                    <div class="font-medium"><bdi>{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></div>
-                    <div class="text-[13px] text-muted"><bdi>{{ governorates.nameOf(o.address?.governorate) ?? o.address?.area ?? '' }}</bdi></div>
-                  </td>
-                  <td class="max-w-[16rem] px-3 py-3">
-                    <div class="truncate"><bdi>{{ itemsSummary(o.items).titles.join('، ') }}</bdi><template v-if="itemsSummary(o.items).more"> +{{ itemsSummary(o.items).more }}</template></div>
-                    <div class="text-[13px] text-muted">{{ t('orders.pieces', { n: itemsSummary(o.items).count }, itemsSummary(o.items).count) }}</div>
-                  </td>
-                  <td class="px-3 py-3 text-end font-medium tabular-nums" dir="ltr">{{ formatMoney(o.total, locale) }}</td>
-                  <td class="px-3 py-3">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <UiBadge :tone="orderTone(o.status)"><BrandMark v-if="o.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${o.status}`) }}</UiBadge>
-                      <UiBadge v-if="o.address?.needs_fix" tone="warning"><UiIcon name="alert" :size="13" />{{ t('orders.fixAddress') }}</UiBadge>
-                    </div>
-                  </td>
-                  <td class="px-5 py-3 text-muted">{{ placed(o.placed_at) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div v-if="next" class="p-4 text-center">
-            <UiButton variant="ghost" size="sm" :loading="loading" @click="loadMore">{{ t('inbox.more') }}</UiButton>
-          </div>
-        </div>
-      </div>
+          <UiEmptyState
+            v-else
+            variant="first-run"
+            icon="orders"
+            :title="t('orders.empty.title')"
+            :body="t('orders.empty.body')"
+            :steps="[t('orders.empty.step1'), t('orders.empty.step2')]"
+            :learn-more-href="helpUrl('orders', locale)"
+            :learn-more-label="t('orders.empty.guide')"
+          >
+            <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('orders.empty.connect') }}</UiButton>
+            <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
+          </UiEmptyState>
+        </template>
+      </UiTable>
     </section>
   </div>
 </template>

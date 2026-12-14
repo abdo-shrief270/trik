@@ -17,8 +17,30 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
 - **Sign-in:** email, password and a code from the authenticator app (`POST /v1/admin/session`). The bearer token lives in **sessionStorage**, so it's gone when the tab closes. Sessions end after 30 idle minutes or 8 hours.
 - **Session end:** any 404 or 401 from `/v1/admin` means the session is over (the admin API hides itself), so the app goes back to sign-in.
 - **Step-up:** a 401 `step-up-required` opens the step-up dialog for a fresh code, then retries the call once (`adminCall` in `app/composables/useAdmin.ts`).
-- **Navigation** shows only what the staff member's `platform.*` permissions allow. The API checks every request anyway.
-- **Pages (phase A0):** overview (your role and permissions), audit log, staff. Viewing, control, support and maintenance screens come in the next phases (#419–#434).
+- **Navigation** shows only what the staff member's `platform.*` permissions allow, in three groups: Support, Platform,
+  Governance (`app/utils/shell.ts`: `NAV`, `navGroups()`). The API checks every request anyway.
+- **Shell** (`app/layouts/default.vue`, `app/components/HqNav.vue`): from `lg` up a sticky full-height sidebar; below it
+  a top bar (menu button, the section's name, the Staff tag) and the same navigation in a drawer. The drawer is a native
+  `<dialog>` (`useDialog`): focus is trapped, Esc closes it, focus returns to the menu button.
+- **Pages:** overview (alert summary linking to Health, numbers, two charts with a scale, per-day values and a table
+  view, "Show my permissions"), desk, workspaces, users, health, operations, status page, announcements, System Lab,
+  deletions, audit log, staff.
+- **Phone:** HQ is fully usable on a phone. Every page fits 390 px and nothing scrolls sideways: tables turn into
+  cards (`UiTable stack`: desk, workspaces, users, audit log, staff, the queues and failed jobs on Health, the restore
+  drills on Operations), forms go to one column, and action buttons wrap under their card's title. Reading, triage and
+  every action (retry or forget failed jobs, publish an incident or an announcement, maintenance mode, approve or
+  cancel a deletion, System Lab runs) work from the drawer navigation. `tests/unit/shell.spec.ts` keeps it that way
+  (no raw `<table>`, every `UiTable` stacks, no fixed minimum widths).
+- **States:** every page shows a skeleton while loading, an empty state that says what would appear there, and an
+  error state with a retry (`UiTable` + `UiEmptyState` / `UiErrorState`, or a card with them). A background refresh
+  that fails keeps what is on screen and adds a quiet note. The result of an action is a toast; a form's own error is
+  a `UiAlert` in the form. A confirmation is `useConfirm()` (never `window.confirm`); an action that needs a reason is
+  `ActionDialog`.
+- **Live regions:** pages never write `role="alert"` / `role="status"` / `aria-live`. Toasts, `UiErrorState` and
+  `UiAlert live` own them, and `HqAnnounce` is the one local live region (Health: one stable sentence per state of
+  the watch, so a 30-second poll announces nothing; a stopped watch is said once, not once per region).
+- **Screenshots:** there is no e2e suite yet. Check a screen with Playwright against a `pnpm generate` build with the
+  API route-mocked from the contract, in Arabic and English, at 1440 and 390 px.
 
 ## Design system
 
@@ -28,6 +50,10 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
   `apps/web`'s `package.json` or lockfile change, and Dependabot updates both apps in one PR. Bump them together.
 - **Deliberately different:** the shell is a different colour, with a red **Staff** badge, so the admin area is never mistaken for a seller's.
 - **Own copy:** this app has its own text (`i18n/locales/{en,ar}.json`, English by default), including the `ui.*` keys the shared components use.
+- **Local components that may move to the kit:** `HqBarChart` (daily bars with a round scale, hover / arrow-key values
+  and a table view), `HqNav` + the drawer in the layout, `HqDetailSkeleton`, `HqAnnounce` (a polite live region for
+  one stable sentence), `HqDateTimeField` (a `datetime-local` field in the kit's frame). Formatting goes through the
+  kit's formatters (`apps/web/layers/ui/utils/format.ts`), never `Intl.*` directly.
 
 ## Deploying
 

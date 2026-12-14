@@ -67,9 +67,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="rounded-2xl border border-line bg-white p-5" :aria-label="t('limits.title')">
+  <section class="rounded-card border border-line bg-surface p-5 sm:p-6" :aria-label="t('limits.title')">
     <div class="flex flex-wrap items-baseline gap-2">
-      <h2 class="font-display text-lg font-bold">{{ t('limits.title') }}</h2>
+      <h2 class="text-title font-bold">{{ t('limits.title') }}</h2>
       <p v-if="!canEdit" class="ms-auto text-xs text-muted">{{ t('limits.readOnly') }}</p>
     </div>
     <p class="text-xs text-muted">{{ t('limits.hint') }}</p>
@@ -89,7 +89,7 @@ onMounted(() => {
         <p v-else-if="!sections[scope].limits!.length" class="mt-3 text-sm text-muted">{{ t('limits.none') }}</p>
         <ul v-else class="mt-2 divide-y divide-line">
           <li v-for="l in sections[scope].limits!" :key="l.key" class="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 text-sm">
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <p class="font-medium">{{ label(l.key) }} <span v-if="!limitText(l.key)" class="sr-only">{{ l.key }}</span></p>
               <p v-if="limitText(l.key)" class="text-xs text-muted">{{ t(limitText(l.key)!.hint) }}</p>
               <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">

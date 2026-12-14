@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { ChecklistItem } from '../../layers/ui/components/UiChecklist.vue'
+
 /** Home: where work is waiting in each workspace, and what's left to set up in this one. */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const session = useSessionStore()
 useHead({ title: () => `${t('nav.home')} · ${t('brand.name')}` })
 
@@ -56,38 +58,60 @@ const { data: setup, status } = useAsyncData(
 
 const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', ...setup.value }))
 const doneCount = computed(() => steps.value.filter((s) => s.state === 'done').length)
-const next = computed(() => nextStep(steps.value))
 const complete = computed(() => setupComplete(steps.value))
 const showAll = ref(false)
+
+// The kit's checklist: the next step opens with its one action; a step someone else must unblock says who.
+const checklist = computed<ChecklistItem[]>(() => steps.value.map((s) => {
+  const waiting = status.value === 'pending' && s.state === 'unknown'
+  const note = s.state === 'noAccess' || s.state === 'needsEmail' || s.state === 'soon' || s.state === 'pending' ? t(`home.state.${s.state}`) : s.optional && s.state !== 'done' ? t('home.optional') : undefined
+  return {
+    id: s.id,
+    title: t(`home.steps.${s.id}.title`),
+    body: t(`home.steps.${s.id}.body`),
+    state: s.state === 'done' ? 'done' : s.state === 'pending' ? 'pending' : s.state === 'todo' ? 'todo' : 'blocked',
+    meta: waiting ? t('ui.loading') : note,
+    actionLabel: s.state === 'todo' ? t(`home.steps.${s.id}.action`) : undefined,
+    to: s.to,
+  }
+}))
 
 const firstName = computed(() => session.user?.name?.split(/\s+/)[0] ?? '')
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-6xl px-8 py-10">
-    <h1 class="font-display text-4xl font-bold tracking-[-0.03em]">{{ t('home.hello', { name: firstName }) }}</h1>
-    <p class="mt-2 text-lg text-muted">{{ t('home.sub', { workspace: session.workspace?.name ?? '' }) }}</p>
+  <UiPage>
+    <UiPageHeader :title="t('home.hello', { name: firstName })" :subtitle="t('home.sub', { workspace: session.workspace?.name ?? '' })" />
+
+    <!-- Setup comes first until the workspace can confirm orders -->
+    <UiCard v-if="!complete" class="mb-8" :aria-label="t('home.setupTitle')">
+      <UiChecklist :title="t('home.setupTitle')" :steps="checklist" />
+      <p class="mt-4 text-sm text-muted">
+        {{ t('home.setupSub') }}
+        <a :href="helpUrl('getting-started', locale)" target="_blank" rel="noopener" class="font-semibold text-indigo hover:underline">{{ t('shell.help.start') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a>
+      </p>
+    </UiCard>
+
+    <ResultsCard class="mb-8" />
 
     <!-- Where work is waiting -->
-    <ResultsCard class="mt-10" />
-
-    <section class="mt-10" :aria-labelledby="'waiting'">
+    <section aria-labelledby="waiting">
       <h2 id="waiting" class="text-sm font-semibold text-muted">{{ t('home.waiting') }}</h2>
       <ul class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <li v-for="w in session.workspaces" :key="w.id">
           <button
             type="button"
-            class="flex w-full items-center gap-4 rounded-2xl border bg-white p-5 text-start transition-colors hover:border-indigo/40"
+            class="flex w-full items-center gap-4 rounded-card border bg-surface p-4 text-start transition-colors duration-fast hover:border-indigo/40 sm:p-5"
             :class="w.id === session.workspaceId ? 'border-indigo ring-4 ring-indigo/10' : 'border-line'"
             :aria-current="w.id === session.workspaceId ? 'true' : undefined"
             @click="session.selectWorkspace(w.id!)"
           >
             <UiAvatar :id="w.id" :name="w.name ?? '?'" size="lg" square />
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-lg font-bold">{{ w.name }}</span>
+              <span class="block truncate text-title font-bold">{{ w.name }}</span>
               <span class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-                <span><strong class="font-semibold text-ink tabular-nums">{{ w.badges?.unread ?? 0 }}</strong> {{ t('home.unread') }}</span>
-                <span><strong class="font-semibold text-ink tabular-nums">{{ w.badges?.assigned_to_me ?? 0 }}</strong> {{ t('home.mine') }}</span>
+                <span><strong class="font-semibold text-ink tabular-nums">{{ formatNumber(w.badges?.unread ?? 0, locale) }}</strong> {{ t('home.unread') }}</span>
+                <span><strong class="font-semibold text-ink tabular-nums">{{ formatNumber(w.badges?.assigned_to_me ?? 0, locale) }}</strong> {{ t('home.mine') }}</span>
               </span>
             </span>
           </button>
@@ -95,40 +119,13 @@ const firstName = computed(() => session.user?.name?.split(/\s+/)[0] ?? '')
       </ul>
     </section>
 
-    <!-- Setup -->
-    <section class="mt-12 rounded-2xl border border-line bg-white" aria-labelledby="setup">
-      <header class="flex flex-wrap items-center justify-between gap-4 border-b border-line px-6 py-5">
-        <div>
-          <h2 id="setup" class="text-xl font-bold">{{ t('home.setupTitle') }}</h2>
-          <p class="mt-1 text-muted">{{ t('home.setupSub') }}</p>
-        </div>
-        <div class="flex items-center gap-3" :aria-label="t('home.progress', { done: doneCount, total: steps.length })">
-          <span class="text-sm font-semibold tabular-nums">{{ doneCount }}/{{ steps.length }}</span>
-          <span class="h-2 w-32 overflow-hidden rounded-full bg-line"><span class="block h-full rounded-full bg-indigo transition-[width] duration-500" :style="{ width: `${(doneCount / steps.length) * 100}%` }" /></span>
-          <UiButton v-if="complete" variant="ghost" size="sm" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? t('home.hideSteps') : t('home.showSteps') }}</UiButton>
-        </div>
-      </header>
-      <ol v-if="!complete || showAll" class="divide-y divide-line">
-        <li v-for="s in steps" :key="s.id" class="flex flex-wrap items-center gap-4 px-6 py-4">
-          <span class="grid size-10 shrink-0 place-items-center rounded-xl" :class="s.state === 'done' ? 'bg-success-bg text-success' : 'bg-paper text-muted'">
-            <UiIcon :name="s.state === 'done' ? 'check' : s.icon" :size="20" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <NuxtLink :to="s.to" class="font-semibold hover:text-indigo">
-              {{ t(`home.steps.${s.id}.title`) }}<span v-if="s.optional" class="ms-1 text-sm font-normal text-muted">({{ t('home.optional') }})</span>
-            </NuxtLink>
-            <p class="text-sm text-muted">{{ t(`home.steps.${s.id}.body`) }}</p>
-          </div>
-          <UiButton v-if="next?.id === s.id" :to="s.to" size="sm">{{ t(`home.steps.${s.id}.action`) }}</UiButton>
-          <UiSkeleton v-if="status === 'pending' && s.state === 'unknown'" class="h-6 w-20" />
-          <UiBadge v-else-if="s.state === 'done'" tone="success">{{ t('home.state.done') }}</UiBadge>
-          <UiBadge v-else-if="s.state === 'noAccess'">{{ t('home.state.noAccess') }}</UiBadge>
-          <UiBadge v-else-if="s.state === 'needsEmail'" tone="warning">{{ t('home.state.needsEmail') }}</UiBadge>
-          <UiBadge v-else-if="s.state === 'soon'">{{ t('home.state.soon') }}</UiBadge>
-          <UiBadge v-else-if="s.state === 'pending'" tone="indigo">{{ t('home.state.pending') }}</UiBadge>
-          <UiBadge v-else-if="s.state === 'todo' && next?.id !== s.id" tone="warning">{{ t('home.state.todo') }}</UiBadge>
-        </li>
-      </ol>
-    </section>
-  </div>
+    <!-- Setup, once done: folded away -->
+    <UiCard v-if="complete" class="mt-8" :aria-label="t('home.setupTitle')">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="flex items-center gap-2 font-semibold"><UiIcon name="checkCircle" :size="18" class="text-success" />{{ t('home.setupTitle') }}<span class="text-sm font-normal text-muted tabular-nums">{{ t('ui.checklist.progress', { done: doneCount, total: steps.length }) }}</span></p>
+        <UiButton variant="ghost" size="sm" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? t('home.hideSteps') : t('home.showSteps') }}</UiButton>
+      </div>
+      <UiChecklist v-if="showAll" class="mt-4" :steps="checklist" />
+    </UiCard>
+  </UiPage>
 </template>

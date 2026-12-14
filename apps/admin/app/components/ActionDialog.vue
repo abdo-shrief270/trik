@@ -57,17 +57,17 @@ async function submit() {
 <template>
   <UiModal v-model="open" :title="title">
     <form class="flex flex-col gap-3" @submit.prevent="submit">
-      <p class="text-[15px] text-muted">{{ description }}</p>
+      <p class="text-body text-muted">{{ description }}</p>
       <UiInput v-if="fields?.email" v-model="email" :label="t('actions.newEmail')" type="email" dir="ltr" />
       <fieldset v-if="fields?.identityChecks" class="rounded-xl bg-paper p-3 text-sm">
         <legend class="font-semibold">{{ t('actions.identity') }}</legend>
-        <label class="mt-1 flex gap-2"><input v-model="emailCode" type="checkbox"> {{ t('actions.emailCode') }}</label>
-        <label class="mt-1 flex gap-2"><input v-model="whatsappCode" type="checkbox"> {{ t('actions.whatsappCode') }}</label>
+        <UiCheckbox v-model="emailCode" class="mt-2" :label="t('actions.emailCode')" />
+        <UiCheckbox v-model="whatsappCode" class="mt-2" :label="t('actions.whatsappCode')" />
       </fieldset>
       <UiInput v-if="!fields?.noReason" v-model="reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
       <UiInput v-if="fields?.confirmText" v-model="confirm" :label="t('actions.typeName', { name: fields.confirmText })" />
-      <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
-      <div class="flex justify-end gap-2">
+      <UiAlert v-if="error" tone="danger" live="assertive">{{ error }}</UiAlert>
+      <div class="flex flex-wrap justify-end gap-2">
         <UiButton variant="ghost" @click="emit('close')">{{ t('workspace.cancel') }}</UiButton>
         <UiButton type="submit" :variant="danger ? 'danger' : 'primary'" :loading="busy" :disabled="!ready">{{ title }}</UiButton>
       </div>

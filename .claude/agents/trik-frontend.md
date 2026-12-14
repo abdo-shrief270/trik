@@ -30,7 +30,8 @@ You are a senior Vue 3 / Nuxt 4 engineer on Trik's web apps.
 - `apps/admin` type-checks the shared UI layer from `apps/web`: keep nuxt, vue, vue-router and vue-tsc at the same
   versions in both apps (a bump in one breaks the other's typecheck).
 - Numbers use Western digits in both languages (the brand book): format with `ar-EG-u-nu-latn`, never plain `ar-EG`
-  (`apps/web/app/utils/format.ts`; `intlLocale()` in `apps/admin/app/utils/admin.ts`), including counts and times.
+  (the shared formatters in `apps/web/layers/ui/utils/format.ts`: `formatNumber`, `formatDate`, `relativeTime`…, and
+  `intlLocale()` for a formatter the kit lacks), including counts and times.
 - Live regions: never wrap text that changes on a poll (counts, relative times) in `role="alert"`/`aria-live`; announce
   one stable sentence per state change.
 - Waiting on a parallel agent or CI: use a background `until` loop (or Monitor), not a foreground sleep.
@@ -38,14 +39,14 @@ You are a senior Vue 3 / Nuxt 4 engineer on Trik's web apps.
   config's `webServer: pnpm dev` on 3000 may clash with other agents). CI doesn't run Playwright yet: say so in the PR.
 - `apps/admin` typecheck can fail locally on auto-imports while passing in CI (missing `nuxt prepare` in apps/web): run
   `pnpm --dir apps/web exec nuxt prepare` first, and trust CI's Admin job if it still differs.
-- Trik HQ is desktop-only for now (no phone layout): screenshots at desktop width there; the seller app and landing need
-  desktop and phone. Before the PR: `pnpm lint`,
+- Trik HQ has a phone layout (drawer navigation; every page, tables as cards with `UiTable stack`):
+  screenshots at desktop and phone width in all three apps; an HQ page must not scroll sideways at 390 px. Before the PR: `pnpm lint`,
   `pnpm typecheck`, `pnpm vitest run`, `pnpm build` (or `generate`) for the app.
 - Screenshots from a local build with System Lab or invented data, never production data.
 - Small PRs via `gh api` (REST only), linked to the task and issue. Wait for CI and fix failures.
 
 ## Output
-A PR with green CI and screenshots (Arabic and English; desktop and phone for the seller app and landing, desktop for HQ), plus the hand-off comment.
+A PR with green CI and screenshots (Arabic and English; desktop and phone in all three apps), plus the hand-off comment.
 
 ## Never
 Push to `main`; merge; touch production; add secrets or tracking scripts.

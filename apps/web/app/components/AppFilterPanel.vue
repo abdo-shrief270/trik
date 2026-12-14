@@ -1,54 +1,51 @@
 <script lang="ts">
 /**
- * The side filter column of the helpdesk layout (inbox, orders, confirmations): collapsible groups of
- * filters with counts. Pages pass their own groups; the selected item gets aria-current.
+ * The filters of the helpdesk layout (inbox, orders, confirmations): collapsible groups with counts, then the
+ * page's own filters in the default slot.
+ *
+ * From `lg` it is the side column. Below `lg` it is a sheet (bottom sheet on phones, a drawer from `md`) that the
+ * page opens with an AppFilterButton showing how many filters are on. A page with a wide table passes `from="2xl"`
+ * (to both), so the table gets the room on laptops and the column only appears on large screens:
+ *
+ *   <AppFilterPanel v-model="stage" v-model:open="filtersOpen" :title="t('nav.orders')" :groups="groups" :count="n" @clear="reset">…</AppFilterPanel>
+ *   …
+ *   <AppFilterButton :count="n" @click="filtersOpen = true" />
+ *
+ * Filters apply as they change; the sheet's button only closes it. `heading-tag="h1"` makes the column's title the
+ * page's `h1` (below the breakpoint the page shows its own).
  */
 export interface FilterItem { id: string; label: string; count?: number; tone?: 'danger' | 'indigo' }
 export interface FilterGroup { id: string; label: string; items: FilterItem[] }
 </script>
 
 <script setup lang="ts">
-defineProps<{ title: string; groups: FilterGroup[] }>()
+const props = withDefaults(defineProps<{ title: string; groups: FilterGroup[]; headingTag?: 'h1' | 'h2'; count?: number; from?: 'lg' | '2xl' }>(), { headingTag: 'h2', count: 0, from: 'lg' })
+defineEmits<{ clear: [] }>()
 const selected = defineModel<string>({ default: '' })
+const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
-const collapsed = ref<Record<string, boolean>>({})
+const desktop = useBreakpoint(props.from)
+watch(desktop, (wide) => wide && (open.value = false))
 </script>
 
 <template>
-  <aside class="flex w-64 shrink-0 flex-col border-e border-line bg-white" :aria-label="title">
-    <header class="flex h-16 items-center justify-between px-5">
-      <h2 class="text-lg font-bold">{{ title }}</h2>
+  <aside v-if="desktop" class="flex w-64 shrink-0 flex-col border-e border-line bg-surface" :aria-label="title">
+    <header class="flex h-16 items-center justify-between gap-2 px-5">
+      <component :is="headingTag" class="text-title font-bold">{{ title }}</component>
       <slot name="action" />
     </header>
     <div class="flex-1 overflow-y-auto px-3 pb-6">
-      <section v-for="g in groups" :key="g.id" class="mt-2">
-        <button
-          type="button"
-          class="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-semibold text-muted hover:text-ink"
-          :aria-expanded="!collapsed[g.id]"
-          @click="collapsed[g.id] = !collapsed[g.id]"
-        >
-          <UiIcon name="chevronDown" :size="16" class="transition-transform" :class="{ '-rotate-90 rtl:rotate-90': collapsed[g.id] }" />
-          {{ g.label }}
-        </button>
-        <ul v-show="!collapsed[g.id]" class="mt-1 space-y-0.5">
-          <li v-for="item in g.items" :key="item.id">
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-[15px] transition-colors"
-              :class="selected === item.id ? 'bg-indigo-soft font-semibold text-indigo-strong' : 'hover:bg-paper'"
-              :aria-current="selected === item.id ? 'true' : undefined"
-              @click="selected = item.id"
-            >
-              <span class="truncate">{{ item.label }}</span>
-              <span v-if="item.count !== undefined" class="text-sm tabular-nums" :class="item.tone === 'danger' ? 'font-semibold text-danger' : 'text-muted'">
-                <span class="sr-only">{{ t('ui.count') }}: </span>{{ item.count }}
-              </span>
-            </button>
-          </li>
-        </ul>
-      </section>
+      <AppFilterGroups v-model="selected" :groups="groups" />
       <slot />
     </div>
   </aside>
+  <UiSheet v-else v-model="open" :title="t('shell.filters.title')">
+    <div v-if="$slots.action" class="mb-2 px-2"><slot name="action" /></div>
+    <AppFilterGroups v-model="selected" :groups="groups" />
+    <slot />
+    <template #footer>
+      <UiButton v-if="count" variant="ghost" @click="$emit('clear')">{{ t('ui.filters.clear') }}</UiButton>
+      <UiButton @click="open = false">{{ t('shell.filters.done') }}</UiButton>
+    </template>
+  </UiSheet>
 </template>
