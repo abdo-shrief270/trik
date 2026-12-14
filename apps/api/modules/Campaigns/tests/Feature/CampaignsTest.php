@@ -20,6 +20,7 @@ use Modules\Contacts\Domain\ConsentSource;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\LabNumbers;
+use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -478,6 +479,54 @@ describe('cancelling', function (): void {
         expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2);
         inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.status', 'cancelled')->assertJsonPath('data.stats.cancelled', 3);
         expect(campaignAudit($this->ws))->toContain('campaign.cancelled');
+    });
+
+    it('lets only one of two campaigns started at the same moment pass the daily cap', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 3]);
+        Queue::fake([DrainBroadcast::class]);
+        campaignOptIns($this->ws, 2);
+        $a = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        $b = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        $at = now()->addMinutes(5)->toIso8601String();
+        campaignSend($this->owner['headers'], $a, ['schedule_at' => $at])->assertStatus(202);
+        campaignSend($this->owner['headers'], $b, ['schedule_at' => $at])->assertStatus(202);
+        $this->travel(6)->minutes();
+
+        $outcomes = inWs($this->ws, fn () => [app(StartCampaign::class)->handle($a), app(StartCampaign::class)->handle($b)]);
+        expect($outcomes[0])->toBe(StartOutcome::Started)->and($outcomes[1])->not->toBe(StartOutcome::Started);
+        expect(campaignSends($this->ws, $a))->toBe(2)->and(campaignSends($this->ws, $b))->toBe(0);
+        inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$b}")->assertJsonPath('data.status', 'failed')->assertJsonPath('data.failure.code', 'broadcast-daily-cap');
+    });
+
+    it('keeps the counters right after duplicate and out-of-order status webhooks', function (): void {
+        campaignOptIns($this->ws, 2);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        $w = array_column(app(FakeWhatsApp::class)->sent, 'id');
+
+        deliver($this->number, campaignStatuses('PNID-C1', [[$w[0], 'read'], [$w[0], 'delivered'], [$w[0], 'read'], [$w[1], 'delivered'], [$w[1], 'delivered']]));
+        deliver($this->number, campaignStatuses('PNID-C1', [[$w[0], 'delivered'], [$w[1], 'delivered']]));
+
+        $stats = inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->json('data.stats');
+        expect([$stats['sent'], $stats['delivered'], $stats['read'], $stats['failed']])->toBe([0, 1, 1, 0]);
+        $actual = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $id)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status')->all());
+        expect($actual)->toEqual(['delivered' => 1, 'read' => 1]);
+    });
+
+    it('lets a STOP during a campaign leave its frozen audience alone but exclude the contact from later campaigns', function (): void {
+        Queue::fake([DrainBroadcast::class]);
+        $phones = campaignOptIns($this->ws, 2);
+        $a = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $a)->assertStatus(202);
+        expect(campaignSends($this->ws, $a))->toBe(2);
+
+        inWs($this->ws, fn () => app(ContactConsents::class)->revokePhones([$phones[0]], ConsentPurpose::Marketing, ConsentSource::Manual));
+        inWs($this->ws, fn () => (new DrainBroadcast($this->number->id, $a, new TemplateMessage('summer_sale', 'ar')))->handle(app(ProviderRegistry::class)));
+        expect(campaignSentTo())->toEqualCanonicalizing($phones);
+
+        $b = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $b)->assertStatus(202);
+        expect(campaignSends($this->ws, $b))->toBe(1);
     });
 });
 
