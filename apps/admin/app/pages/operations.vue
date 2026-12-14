@@ -20,7 +20,12 @@ onMounted(async () => {
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
 const bytes = (n?: number | null) => (n == null ? '–' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.round(n / 1e3)} KB`)
 const old = (iso: string | null | undefined, hours: number) => !iso || Date.now() - Date.parse(iso) > hours * 3_600_000
+const took = (seconds: number | null) => {
+  const d = drillDuration(seconds)
+  return d ? t(`ops.${d.key}`, { m: d.m, s: d.s }) : '–'
+}
 const outcomeTone = (o: string) => (o === 'live' ? 'success' : o === 'unknown' ? 'neutral' : 'danger')
+const drills = computed(() => (ops.value ? drillRows(ops.value) : []))
 const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.release.live && ops.value.release.running !== ops.value.release.live)
 </script>
 
@@ -52,7 +57,10 @@ const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.rele
           </p>
           <div class="mt-3 grid gap-3 md:grid-cols-2">
             <div v-for="r in ops.backups.repos" :key="r.repo" class="rounded-xl bg-paper p-4 text-sm">
-              <p class="font-semibold">{{ t(`ops.repo.${r.kind}`, { n: r.repo }) }} <span class="font-normal text-muted">· {{ t('ops.count', { n: r.backups }) }}</span></p>
+              <p class="flex flex-wrap items-center gap-2 font-semibold">
+                <span>{{ t(`ops.repo.${r.kind}`, { n: r.repo }) }} <span class="font-normal text-muted">· {{ t('ops.count', { n: r.backups }) }}</span></span>
+                <UiBadge v-if="repoHealth(r.ok)" :tone="repoHealth(r.ok)!.tone">{{ t(`ops.${repoHealth(r.ok)!.key}`) }}</UiBadge>
+              </p>
               <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                 <dt class="text-muted">{{ t('ops.full') }}</dt>
                 <dd :class="old(r.last_full?.at, 24 * 8) ? 'text-danger' : ''">{{ ago(r.last_full?.at) }}<template v-if="r.last_full"> · {{ bytes(r.last_full.stored_bytes) }} · {{ r.last_full.seconds }} s</template></dd>
@@ -64,14 +72,36 @@ const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.rele
             </div>
           </div>
         </template>
-        <p class="mt-4 border-t border-line pt-3 text-sm">
-          <span class="font-semibold">{{ t('ops.drill') }}:</span>
-          <template v-if="ops.drill">
-            <span :class="ops.drill.ok ? '' : 'text-danger'"> {{ ops.drill.ok ? t('ops.drillOk', { n: ops.drill.repo, s: ops.drill.seconds ?? '–' }) : t('ops.drillFailed', { n: ops.drill.repo }) }} · {{ ago(ops.drill.at) }}</span>
-            <UiBadge v-if="ops.drill.due" class="ms-2" tone="warning">{{ t('ops.drillDue') }}</UiBadge>
-          </template>
-          <span v-else class="text-muted"> {{ t('ops.noDrill') }}</span>
-        </p>
+      </section>
+
+      <!-- restore drills, one row per repository (#352) -->
+      <section class="mt-4 rounded-2xl border border-line bg-white p-5">
+        <h2 class="font-display text-lg font-bold">{{ t('ops.drills') }}</h2>
+        <p class="mt-1 text-sm text-muted">{{ t('ops.drillsHint') }}</p>
+        <p v-if="!drills.length" class="mt-3 text-sm text-muted">{{ t('ops.noDrills') }}</p>
+        <table v-else class="mt-3 w-full text-start text-sm">
+          <thead class="text-muted">
+            <tr>
+              <th scope="col" class="py-2 pe-4 text-start font-medium">{{ t('ops.drillRepo') }}</th>
+              <th scope="col" class="py-2 pe-4 text-start font-medium">{{ t('ops.drillLast') }}</th>
+              <th scope="col" class="py-2 pe-4 text-start font-medium">{{ t('ops.drillTook') }}</th>
+              <th scope="col" class="py-2 text-start font-medium">{{ t('ops.drillResult') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line border-t border-line">
+            <tr v-for="d in drills" :key="d.repo">
+              <th scope="row" class="py-3 pe-4 text-start font-semibold">{{ t(`ops.repo.${d.kind}`, { n: d.repo }) }}</th>
+              <td class="py-3 pe-4" :title="d.at ?? undefined">{{ d.at ? ago(d.at) : '–' }}</td>
+              <td class="py-3 pe-4">{{ took(d.seconds) }}</td>
+              <td class="py-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <UiBadge :tone="drillResult(d).tone">{{ t(`ops.${drillResult(d).key}`) }}</UiBadge>
+                  <UiBadge v-if="d.due" tone="warning">{{ t('ops.drillDue') }}</UiBadge>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       <!-- releases -->

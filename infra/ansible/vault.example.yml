@@ -17,7 +17,8 @@ centrifugo_token_hmac_secret: ""
 # the off-server backups can't be read after losing it. Generate: openssl rand -base64 48 | tr -d '/+=\n'
 backup_cipher_pass: ""
 # Off-server copy, any S3-compatible bucket (e.g. Cloudflare R2: endpoint <account-id>.r2.cloudflarestorage.com,
-# region auto, an API token with Object Read & Write on that bucket only). Empty = backups stay on this server.
+# region auto, an API token with Object Read & Write on that bucket only). Set all five, or leave bucket, endpoint
+# and keys empty (backups stay on this server); Ansible refuses a partial set. docs/runbooks/backups.md
 backup_s3_bucket: ""
 backup_s3_endpoint: ""
 backup_s3_region: auto
