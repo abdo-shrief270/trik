@@ -13,6 +13,29 @@ Nothing here is live until the next release is published.
   `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
   priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
   a new Quick replies guide.
+- **Team, working hours and smart assignment** ([#544](https://github.com/abdo-shrief270/trik/pull/544), API): teams
+  (queues) on conversations, agent status (online, away, offline, with auto-away) and capacity, working hours and
+  closures, welcome and away messages, assignment by round-robin or least-busy, response-time targets with overdue
+  alerts, and an assignment timeline. Everything automatic is off by default. The screens are still to do.
+- **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
+  masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
+- Owners and admins can delete anyone's internal note (`inbox.notes.delete_any`, audited with the note's author); only
+  the author edits a note ([#552](https://github.com/abdo-shrief270/trik/pull/552)).
+
+### Changed
+- Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
+  - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
+    order confirmations, address requests and shipping updates for the customer's own orders still go out; review
+    requests don't. Customers who wrote STOP before keep only marketing revoked (they were already left out of
+    utility campaigns);
+  - people whose language was never set get their browser's language once, on their next sign-in or app load; a
+    choice is never changed;
+  - snoozed chats don't count in the unread badge until they wake, and the badge updates when the snooze ends;
+  - address capture in chat is off for workspaces that never saved their confirmation settings, and for new ones;
+    workspaces whose settings were saved keep what they had (the confidence line stays 60);
+  - WhatsApp webhooks accept up to 5 MiB, at the edge and in the app (Meta batches changes); the other webhooks stay
+    at 1 MiB;
+  - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
 
 ## [1.6.0] - 2026-12-14
 

@@ -38,7 +38,11 @@ final class RegisterUser
         }
 
         [$user, $workspace] = Catalog::transaction(function () use ($name, $email, $password, $workspaceName, $invitation, $locale): array {
-            $user = User::query()->create(['name' => $name, 'email' => $email, 'password' => $password, 'locale' => in_array($locale, User::LOCALES, true) ? $locale : 'ar']);
+            // the language chosen at sign-up (or the browser's) counts as set: the browser never changes it later
+            $user = User::query()->forceCreate([
+                'name' => $name, 'email' => $email, 'password' => $password,
+                'locale' => in_array($locale, User::LOCALES, true) ? $locale : 'ar', 'locale_set_at' => now(),
+            ]);
 
             if ($invitation !== null) {
                 $workspaceId = $this->invitations->accept($invitation, $user->id);

@@ -29,7 +29,9 @@ Before your first campaign you need:
 | **Marketing** | Only customers who opted in, and you recorded their agreement. |
 | **Utility** | Your existing customers, unless they opted out. |
 
-A customer who writes STOP (or "إيقاف") is opted out of marketing at once. The list of customers is fixed when the
+A customer who writes STOP (or "إيقاف") is opted out of every campaign at once, marketing and utility. Messages
+about their own orders (the order confirmation, the address request, delivery updates) still reach them: they are
+not campaigns. The list of customers is fixed when the
 campaign starts: anyone who opts out before then is left out.
 
 ## Import customers who agreed

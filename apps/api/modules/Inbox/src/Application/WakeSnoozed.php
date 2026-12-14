@@ -13,11 +13,11 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
 /**
  * Wakes snoozed conversations whose time came (#67): found across workspaces on a shard's owner connection (ids only,
  * the partial index), then woken inside each workspace. The team gets `conversation.updated`, and whoever snoozed it
- * `conversation.snooze_ended` on their own channel.
+ * `conversation.snooze_ended` on their own channel, and every member their new badges (a woken chat counts as unread).
  */
 final class WakeSnoozed
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime, private readonly BadgeCounts $badges) {}
 
     /** @return array<string, list<string>> workspace id => due conversation ids */
     public function due(ConnectionInterface $owner, int $limit): array
@@ -51,7 +51,12 @@ final class WakeSnoozed
                     ]];
                 }
             }
-            DB::afterCommit(fn () => $this->realtime->publish($events));
+            DB::afterCommit(function () use ($events): void {
+                $this->realtime->publish($events);
+                if ($events !== []) {
+                    $this->badges->push(); // a woken chat counts as unread again
+                }
+            });
 
             return $rows->count();
         }));

@@ -29,6 +29,9 @@ return [
     'max_body_bytes' => [
         'api' => (int) env('MAX_BODY_BYTES_API', 2 * 1024 * 1024),
         'webhooks' => (int) env('MAX_BODY_BYTES_WEBHOOKS', 1024 * 1024),
+        // WhatsApp (/webhooks/whatsapp*): Meta batches several changes in one delivery (up to ~3 MB seen); a refused
+        // batch is retried and then dropped, so it gets more room than the other webhooks. Caddy matches it (5 MiB).
+        'whatsapp_webhooks' => (int) env('MAX_BODY_BYTES_WHATSAPP_WEBHOOKS', 5 * 1024 * 1024),
     ],
 
     // Per-account limits (#424): `default` applies unless staff set an override in Trik HQ (platform_limit_overrides);

@@ -226,7 +226,7 @@ test('no approved templates: a way to settings', async ({ page }) => {
   await mockApi(page, { templates: [TEMPLATES[3]] })
   await openInbox(page, 'ar')
   await expect(page.getByText('مفيش قوالب معتمدة لسه')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'روح لإعدادات واتساب' })).toHaveAttribute('href', '/settings/whatsapp')
+  await expect(page.getByRole('link', { name: 'روح لإعدادات WhatsApp' })).toHaveAttribute('href', '/settings/whatsapp')
   await shot(page, 'empty-ar')
 })
 

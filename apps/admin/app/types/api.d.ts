@@ -62,7 +62,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in user and their workspaces */
+        /**
+         * The signed-in user and their workspaces
+         * @description Someone whose language was never set (`locale`: everyone from before languages, #89) gets the first of ar/en in their browser's Accept-Language (else ar) once, on this call or their next sign-in; from then on only they change it (PATCH). Without Accept-Language nothing changes.
+         */
         get: operations["me"];
         put?: never;
         post?: never;
@@ -71,7 +74,7 @@ export interface paths {
         head?: never;
         /**
          * Change your own settings: your language (#89)
-         * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). 30 changes a minute.
+         * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
          */
         patch: operations["updateMe"];
         trace?: never;
@@ -3982,14 +3985,14 @@ export interface paths {
         post?: never;
         /**
          * Delete your note
-         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). Written to the audit log (`inbox.note_deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.notes.create` permission in the workspace. Its author, or anyone with `inbox.notes.delete_any` (owners and admins); 403 `not-note-author` otherwise. Written to the audit log (`inbox.note_deleted`, with the note's `author_id`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         delete: operations["deleteInboxNote"];
         options?: never;
         head?: never;
         /**
          * Edit your note
-         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author, owners and admins included (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateInboxNote"];
         trace?: never;
@@ -4896,7 +4899,7 @@ export interface components {
          * @description Where work is waiting (from maintained counters). Live updates: `badges.updated` on the real-time channel `user:{id}`.
          */
         WorkspaceBadges: {
-            /** @description Open conversations with unread customer messages */
+            /** @description Open conversations with unread customer messages, except snoozed ones (they count again when they wake) */
             unread: number;
             /** @description Open conversations assigned to the signed-in user */
             assigned_to_me: number;
@@ -4995,8 +4998,8 @@ export interface components {
             cancelled_reply?: string | null;
             change_reply?: string | null;
             /**
-             * @description When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person.
-             * @default true
+             * @description When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person. Off until the seller turns it on.
+             * @default false
              */
             address_capture: boolean;
             /** @description Approved utility template to ask for the address outside the 24-hour window ({{1}} customer name, {{2}} order number). Without it, an agent can ask only inside the window. */

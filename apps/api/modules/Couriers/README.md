@@ -52,8 +52,9 @@ on, `SendShippingUpdate` sends one message per (order, status) (`couriers_order_
 - outside it: the seller's template for that status, which must be approved as **utility** on the number
   (`NumberTemplates::ensureSendable`); `picked_up`, `in_transit`, `out_for_delivery`, `failed_attempt` take {{1}} name,
   {{2}} order number, {{3}} tracking link (or number); `delivered` and `returned` take {{1}} and {{2}};
-- otherwise skipped, and recorded with the reason: `opted_out` (utility consent revoked), `window_closed` (no
-  template), `no_number`, `template-not-approved`…; the timeline shows `shipping_update_sent` / `_skipped`.
+- otherwise skipped, and recorded with the reason: `window_closed` (no template), `no_number`, `template-not-approved`…; the timeline shows `shipping_update_sent` / `_skipped`.
+  A customer who wrote STOP still gets these: they are about their own order, not a broadcast (#127). Only the review
+  request checks consent (`opted_out` when utility consent is revoked).
 
 Defaults: **out for delivery and delivered on**, the others off; language `ar`. Orders placed more than
 `COURIERS_MAX_ORDER_AGE_DAYS` (30) ago get nothing (a store backfill must not message old customers). Sends go through

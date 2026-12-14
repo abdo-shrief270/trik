@@ -83,7 +83,7 @@ the customer still counts. **Send reminder** on the board does nothing while con
 
 Under **Ask for the address in chat**:
 
-- **Ask the customer for the address**: on, Trik asks in the chat when the customer taps **Confirm** on an order
+- **Ask the customer for the address** (off until you turn it on): on, Trik asks in the chat when the customer taps **Confirm** on an order
   whose address needs fixing. Off, those orders go straight to **Needs a call**.
 - **Address template**: the approved template Trik sends when your team chooses **Ask for address on WhatsApp**
   after the 24-hour window has closed. Its first variable is the customer name, the second the order number.

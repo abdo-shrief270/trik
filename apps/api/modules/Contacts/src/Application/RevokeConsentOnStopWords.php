@@ -11,11 +11,12 @@ use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Domain\Direction;
 
 /**
- * A customer who writes a stop word (StopWords) opts out of marketing at once (#127): their WhatsApp marketing
- * consent is revoked, with source `stop_word`. No reply is sent.
+ * A customer who writes a stop word (StopWords) opts out of every broadcast at once (#127): their WhatsApp marketing
+ * AND utility consent are revoked, with source `stop_word`. No reply is sent. Messages about the customer's own orders
+ * (the confirmation, an address request, shipping updates) are not broadcasts and still go out.
  *
  * Runs inside the transaction that logs the messages (MessagesLogged's documented in-transaction listener): no query
- * at all for a batch without a stop word, one statement for a batch with any number of them (contacts created when
+ * at all for a batch without a stop word, one statement per purpose for a batch with any number of them (contacts created when
  * new, already revoked ones left alone). Redeliveries never reach it (the drain drops them), and a repeated stop word
  * writes nothing. Lab workspaces work the same (they never call WhatsApp anyway).
  */
@@ -36,7 +37,10 @@ final class RevokeConsentOnStopWords
         }
 
         if ($phones !== []) {
-            $this->consents->revokePhones(array_map('strval', array_keys($phones)), ConsentPurpose::Marketing, ConsentSource::StopWord);
+            $phones = array_map('strval', array_keys($phones));
+            foreach (ConsentPurpose::cases() as $purpose) {
+                $this->consents->revokePhones($phones, $purpose, ConsentSource::StopWord);
+            }
         }
     }
 }

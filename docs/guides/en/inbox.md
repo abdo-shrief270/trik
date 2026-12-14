@@ -87,7 +87,8 @@ A note is for your team only. It is never sent to the customer.
 2. Write the note. To ask a teammate, type **@** and pick their name (arrow keys and Enter work).
 3. Choose **Save note**. The note appears in the chat where it was written, marked **Internal note**.
 
-You can **Edit** or **Delete** your own notes. Notes work even when the 24-hour window is closed.
+You can **Edit** or **Delete** your own notes. Owners and admins can also **Delete** a teammate's note (it is recorded
+in the audit log), but only its author can edit it. Notes work even when the 24-hour window is closed.
 
 A mentioned teammate gets "A teammate mentioned you in a note." with **Open**, and the bell (**Mentions**) shows how
 many they haven't read. Choose the bell to see every mention; opening one goes to its conversation and marks it read,
@@ -118,7 +119,8 @@ Snooze hides a conversation from the open list until you need it again.
 2. The conversation moves to **Snoozed** and shows **Snoozed until** with the time.
 
 It comes back by itself at that time, or sooner if the customer writes; whoever snoozed it sees "A conversation you
-snoozed is back." **Wake now** brings it back at once. A closed conversation can't be snoozed.
+snoozed is back." **Wake now** brings it back at once. A closed conversation can't be snoozed. A snoozed conversation
+doesn't count in the unread number until it comes back.
 
 ## Act on many conversations
 

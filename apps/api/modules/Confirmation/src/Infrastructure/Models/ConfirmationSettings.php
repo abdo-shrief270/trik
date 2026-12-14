@@ -52,7 +52,7 @@ final class ConfirmationSettings extends Model
         'reminder_after_minutes' => 120,
         'max_reminders' => 1,
         'escalate_after_minutes' => 120,
-        'address_capture' => true,
+        'address_capture' => false, // off until the seller turns it on (decided 2026-12-14)
         'change_options' => true,
         ...self::DEFAULT_REPLIES,
     ];

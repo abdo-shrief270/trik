@@ -128,7 +128,7 @@ it('sends a customer message through the real intake and follows it into the inb
     }
 
     // the stop word opted the lab customer out of marketing (Campaigns v1, #127)
-    expect(inWs($env['workspace_id'], fn () => DB::table('contacts_consents')->where('source', 'stop_word')->where('status', 'revoked')->count()))->toBe(1);
+    expect(inWs($env['workspace_id'], fn () => DB::table('contacts_consents')->where('source', 'stop_word')->where('status', 'revoked')->count()))->toBe(2); // marketing and utility (#127)
 });
 
 it('needs a sent message before "the last message" scenarios, then tracks its statuses', function (): void {

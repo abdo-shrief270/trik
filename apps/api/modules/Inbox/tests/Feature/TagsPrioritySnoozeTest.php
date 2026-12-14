@@ -3,30 +3,10 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
-use Modules\Inbox\Application\WakeSnoozed;
 use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 /** Tags and priority (#68), snooze (#67). */
-
-/**
- * What inbox:wake-snoozed does on each shard. Its owner connection can't see the test's uncommitted rows, so the
- * workspace's own connection reads as the owner for a moment (inside the test's transaction), then wakes as the app.
- */
-function wakeSnoozed(string $ws): int
-{
-    $db = shardOf($ws);
-    $appRole = (string) config('database.connections.pgsql.role');
-    $db->statement('set role "'.$db->scalar('select session_user').'"');
-    $due = app(WakeSnoozed::class)->due($db, 100);
-    $db->statement('set role "'.$appRole.'"');
-    $woken = 0;
-    foreach ($due as $workspaceId => $ids) {
-        $woken += app(WakeSnoozed::class)->wake($workspaceId, $ids);
-    }
-
-    return $woken;
-}
 beforeEach(function (): void {
     $this->realtime = new RecordingRealtime;
     app()->instance(Realtime::class, $this->realtime);
@@ -111,8 +91,10 @@ it('snoozes until 9 tomorrow in the workspace time zone, and hides the conversat
     $this->realtime->sent = [];
     expect(wakeSnoozed($this->ws))->toBe(1);
     expect(inboxAs($this->agent['headers'])->getJson('/v1/inbox/conversations')->json('data.0.snoozed_until'))->toBeNull()
-        ->and(collect($this->realtime->sent)->map(fn (array $m): string => $m['channel'].' '.$m['data']['type'])->all())
-        ->toBe(["inbox:{$this->ws} conversation.updated", "user:{$this->agent['user']->id} conversation.snooze_ended"]);
+        ->and(collect($this->realtime->sent)->map(fn (array $m): string => $m['channel'].' '.$m['data']['type'])->reject(fn (string $e): bool => str_ends_with($e, 'badges.updated'))->values()->all())
+        ->toBe(["inbox:{$this->ws} conversation.updated", "user:{$this->agent['user']->id} conversation.snooze_ended"])
+        // and every member hears the new badges (a woken chat counts as unread again)
+        ->and(collect($this->realtime->sent)->where('data.type', 'badges.updated')->pluck('channel')->all())->toContain("user:{$this->agent['user']->id}");
 });
 
 it('wakes a snoozed conversation when the customer writes, and when someone wakes it', function (): void {

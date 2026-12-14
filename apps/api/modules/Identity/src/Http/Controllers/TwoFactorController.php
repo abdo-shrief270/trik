@@ -6,6 +6,7 @@ namespace Modules\Identity\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Modules\Identity\Application\BrowserLocale;
 use Modules\Identity\Application\TwoFactor;
 use Modules\Identity\Http\Controllers\Concerns\StartsSessions;
 use Modules\Identity\Infrastructure\Models\User;
@@ -47,7 +48,7 @@ final class TwoFactorController
     }
 
     /** The second step of signing in: a code (or recovery code) for the challenge the password step gave. */
-    public function challenge(Request $request): JsonResponse
+    public function challenge(Request $request, BrowserLocale $browser): JsonResponse
     {
         $data = $request->validate([
             'challenge' => ['required', 'string', 'size:64'],
@@ -56,6 +57,7 @@ final class TwoFactorController
         ]);
 
         $user = $this->twoFactor->completeChallenge($data['challenge'], $data['code']);
+        $browser->adopt($user, $request);
 
         return response()->json(['user' => AuthController::payload($user, true), ...$this->startSession($request, $user)]);
     }
