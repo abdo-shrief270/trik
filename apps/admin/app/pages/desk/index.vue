@@ -15,78 +15,112 @@ const items = ref<Row[]>([])
 const counts = ref({ mine: 0, unassigned: 0, open: 0 })
 const next = ref<string | null>(null)
 const failed = ref(false)
+/** a background refresh failed: the list on screen stays, with a quiet note (never a live region: it is a poll) */
+const stale = ref(false)
 const loading = ref(false)
+const loadingMore = ref(false)
+const searched = ref('')
 
-async function load(cursor?: string) {
-  loading.value = true
+let run = 0
+async function load(cursor?: string, background = false) {
+  const mine = ++run
+  if (cursor) loadingMore.value = true
+  else if (!background) loading.value = true
+  const term = q.value.trim()
   try {
-    const res = await adminCall(() => api.GET('/admin/desk/tickets', { params: { query: { view: view.value, per_page: 50, ...(q.value.trim() ? { q: q.value.trim() } : {}), ...(cursor ? { cursor } : {}) } } }))
+    const res = await adminCall(() => api.GET('/admin/desk/tickets', { params: { query: { view: view.value, per_page: 50, ...(term ? { q: term } : {}), ...(cursor ? { cursor } : {}) } } }))
+    if (mine !== run) return
     items.value = cursor ? [...items.value, ...res.data] : res.data
     next.value = res.meta.next_cursor ?? null
     counts.value = res.meta.counts
+    searched.value = term
     failed.value = false
+    stale.value = false
   } catch {
-    failed.value = true
+    if (mine !== run) return
+    if (cursor) useToast().error(t('states.error.more'))
+    else if (background && items.value.length) stale.value = true
+    else {
+      items.value = []
+      failed.value = true
+    }
   } finally {
-    loading.value = false
+    if (mine === run) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
 }
 onMounted(() => load())
-watch(view, () => load())
+watch(view, () => {
+  items.value = []
+  load()
+})
 let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && load(), 30_000)))
+// the refresh re-reads the first page, so it waits while more pages are loaded: it must not drop rows the agent is reading
+onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !loading.value && !loadingMore.value && items.value.length <= 50 && load(undefined, true), 30_000)))
 onBeforeUnmount(() => clearInterval(timer))
+function clear() {
+  q.value = ''
+  load()
+}
 
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
 const priorityTone = { urgent: 'danger', high: 'warning', normal: 'neutral', low: 'neutral' } as const
-const views = computed(() => ([
-  { key: 'mine', n: counts.value.mine }, { key: 'unassigned', n: counts.value.unassigned }, { key: 'open', n: counts.value.open }, { key: 'all', n: null },
-] as const))
+const statusTone = { new: 'indigo', open: 'info', waiting: 'warning', solved: 'success', closed: 'neutral' } as const
+const tabs = computed(() => [
+  { id: 'mine', label: t('desk.views.mine'), count: counts.value.mine },
+  { id: 'unassigned', label: t('desk.views.unassigned'), count: counts.value.unassigned },
+  { id: 'open', label: t('desk.views.open'), count: counts.value.open },
+  { id: 'all', label: t('desk.views.all') },
+])
+const columns = computed<HqColumn[]>(() => [
+  { id: 'subject', label: t('desk.subject'), primary: true },
+  { id: 'seller', label: t('desk.seller') },
+  { id: 'priority', label: t('desk.priority') },
+  { id: 'status', label: t('desk.status') },
+  { id: 'assignee', label: t('desk.assignee'), class: 'text-muted' },
+  { id: 'updated_at', label: t('desk.updated'), class: 'text-muted whitespace-nowrap' },
+])
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl px-8 py-10">
-    <h1 class="font-display text-3xl font-bold">{{ t('nav.desk') }}</h1>
-    <p class="mt-2 text-muted">{{ t('desk.sub') }}</p>
+  <UiPage width="wide">
+    <UiPageHeader :title="t('nav.desk')" :subtitle="t('desk.sub')">
+      <div class="w-full sm:max-w-md"><UiSearchField v-model="q" :label="t('desk.searchLabel')" :placeholder="t('desk.search')" @search="load()" /></div>
+    </UiPageHeader>
 
-    <div class="mt-6 flex flex-wrap items-end gap-3">
-      <div class="flex gap-1" role="tablist">
-        <UiButton v-for="v in views" :key="v.key" size="sm" role="tab" :aria-selected="view === v.key" :variant="view === v.key ? 'primary' : 'ghost'" @click="view = v.key">
-          {{ t(`desk.views.${v.key}`) }}<span v-if="v.n !== null" class="ms-1 opacity-70">{{ v.n }}</span>
-        </UiButton>
-      </div>
-      <form class="ms-auto flex items-end gap-2" role="search" @submit.prevent="load()">
-        <div class="w-72"><UiInput v-model="q" :label="t('desk.search')" /></div>
-        <UiButton type="submit" variant="secondary" :loading="loading">{{ t('workspaces.find') }}</UiButton>
-      </form>
+    <UiTabs :model-value="view" :label="t('desk.viewsLabel')" :tabs="tabs" class="mb-4" @update:model-value="(v) => (view = v as View)" />
+    <div :id="`panel-${view}`" role="tabpanel" :aria-labelledby="`tab-${view}`">
+      <UiAlert v-if="stale" tone="warning" class="mb-4">
+        {{ t('states.stale') }}
+        <template #action><UiButton size="sm" variant="secondary" @click="load()">{{ t('ui.error.retry') }}</UiButton></template>
+      </UiAlert>
+      <UiTable
+        :caption="t(`desk.views.${view}`)" :columns="columns" :rows="items" stack
+        :loading="loading" :error="failed" :row-to="(r) => `/desk/${r.id}`"
+        :loaded="items.length" :has-more="!!next" :loading-more="loadingMore" @load-more="next && load(next)"
+      >
+        <template #cell-subject="{ row }"><bdi>#{{ row.number }}</bdi> · <span dir="auto">{{ row.subject }}</span></template>
+        <template #cell-seller="{ row }">
+          <span class="block font-medium">{{ row.workspace_name ?? row.requester.name }}</span>
+          <span class="block text-caption text-muted"><bdi class="break-all" dir="ltr">{{ row.requester.email }}</bdi> · {{ t(`desk.channels.${row.channel}`) }}</span>
+        </template>
+        <template #cell-priority="{ row }"><UiBadge :tone="priorityTone[row.priority]">{{ t(`desk.priorities.${row.priority}`) }}</UiBadge></template>
+        <template #cell-status="{ row }"><UiBadge :tone="statusTone[row.status]">{{ t(`desk.statuses.${row.status}`) }}</UiBadge></template>
+        <template #cell-assignee="{ row }">{{ row.assignee?.name ?? t('desk.nobody') }}</template>
+        <template #cell-updated_at="{ row }">{{ ago(row.updated_at) }}</template>
+        <template #empty>
+          <UiEmptyState v-if="searched" variant="filtered" :title="t('states.empty.deskSearchTitle')" :body="t('states.empty.searchBody', { q: searched })">
+            <UiButton variant="secondary" @click="clear">{{ t('states.empty.clearSearch') }}</UiButton>
+          </UiEmptyState>
+          <UiEmptyState v-else-if="view === 'all'" icon="inbox" :title="t('states.empty.deskAllTitle')" :body="t('states.empty.deskAllBody')" />
+          <UiEmptyState v-else variant="done" :title="t(`states.empty.desk.${view}Title`)" :body="t(`states.empty.desk.${view}Body`)">
+            <UiButton v-if="view !== 'open'" variant="secondary" @click="view = 'open'">{{ t('states.empty.deskSeeOpen') }}</UiButton>
+          </UiEmptyState>
+        </template>
+        <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>
+      </UiTable>
     </div>
-
-    <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
-    <div class="mt-4 overflow-x-auto rounded-2xl border border-line bg-white">
-      <table class="w-full text-start text-sm">
-        <thead class="border-b border-line text-muted">
-          <tr>
-            <th class="px-4 py-3 text-start font-semibold">{{ t('desk.seller') }}</th>
-            <th class="px-4 py-3 text-start font-semibold">{{ t('desk.subject') }}</th>
-            <th class="px-4 py-3 text-start font-semibold">{{ t('desk.priority') }}</th>
-            <th class="px-4 py-3 text-start font-semibold">{{ t('desk.status') }}</th>
-            <th class="px-4 py-3 text-start font-semibold">{{ t('desk.assignee') }}</th>
-            <th class="px-4 py-3 text-start font-semibold">{{ t('desk.updated') }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-line">
-          <tr v-for="r in items" :key="r.id" class="hover:bg-paper">
-            <td class="px-4 py-3"><span class="font-medium">{{ r.workspace_name ?? r.requester.name }}</span><div class="text-xs text-muted" dir="ltr">{{ r.requester.email }} · {{ t(`desk.channels.${r.channel}`) }}</div></td>
-            <td class="px-4 py-3"><NuxtLink :to="`/desk/${r.id}`" class="font-medium text-indigo-strong hover:underline" dir="auto">#{{ r.number }} · {{ r.subject }}</NuxtLink></td>
-            <td class="px-4 py-3"><UiBadge :tone="priorityTone[r.priority]">{{ t(`desk.priorities.${r.priority}`) }}</UiBadge></td>
-            <td class="px-4 py-3">{{ t(`desk.statuses.${r.status}`) }}</td>
-            <td class="px-4 py-3 text-muted">{{ r.assignee?.name ?? '–' }}</td>
-            <td class="px-4 py-3 text-muted">{{ ago(r.updated_at) }}</td>
-          </tr>
-          <tr v-if="!items.length && !loading"><td colspan="6" class="px-4 py-8 text-center text-muted">{{ t('desk.none') }}</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div v-if="next" class="mt-4 flex justify-center"><UiButton variant="secondary" :loading="loading" @click="load(next)">{{ t('audit.more') }}</UiButton></div>
-  </div>
+  </UiPage>
 </template>

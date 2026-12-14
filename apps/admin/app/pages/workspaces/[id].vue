@@ -12,12 +12,14 @@ const ws = ref<Workspace | null>(null)
 // after `ws`: the title is read at once, and reading `ws` before its declaration crashed the page
 useHead({ title: () => `${ws.value?.name ?? t('nav.workspaces')} · Trik admin` })
 const failed = ref(false)
+const loading = ref(false)
+const toast = useToast()
 const editing = ref<{ flag: Flag; to: boolean | null } | null>(null)
 const reason = ref('')
 const saving = ref(false)
 const notice = ref<string | null>(null)
 type Tab = 'summary' | 'timeline' | 'diagnostics'
-const tab = ref<Tab>('summary')
+const tab = ref<string>('summary')
 type Dialog = { title: string; description: string; danger?: boolean; fields?: { confirmText?: string; email?: boolean; identityChecks?: boolean }; run: (input: { reason: string; email?: string; identity_checks?: { email_code: boolean; whatsapp_code: boolean } }) => Promise<void> }
 const dialog = ref<Dialog | null>(null)
 
@@ -34,14 +36,13 @@ function workspaceAction(action: 'suspend' | 'reactivate') {
     },
   }
 }
-const replayed = ref<string | null>(null)
 function replay() {
   dialog.value = {
     title: t('health.replay'),
     description: t('health.replayHint'),
     run: async ({ reason }) => {
       const res = await adminCall(() => api.POST('/admin/workspaces/{workspace}/webhooks/replay', { params: { path: { workspace: id.value } }, body: { source: 'all', reason } }))
-      replayed.value = t('health.replayDone', { w: res.data.whatsapp, c: res.data.commerce })
+      toast.success(t('health.replayDone', { w: res.data.whatsapp, c: res.data.commerce }))
     },
   }
 }
@@ -62,8 +63,13 @@ async function askAccess() {
   }
 }
 async function copyLink() {
-  await navigator.clipboard.writeText(ask.link)
-  ask.error = ''
+  try {
+    await navigator.clipboard.writeText(ask.link)
+    ask.error = ''
+    toast.success(t('states.copied'))
+  } catch {
+    ask.error = t('states.copyFailed')
+  }
 }
 function requestDeletion() {
   const name = ws.value!.name
@@ -91,13 +97,17 @@ function disconnect(kind: 'numbers' | 'stores', target: string, label: string) {
     },
   }
 }
-const tabs = computed<Tab[]>(() => (session.can('platform.diagnostics.view') ? ['summary', 'timeline', 'diagnostics'] : ['summary', 'timeline']))
+const tabs = computed(() => ((session.can('platform.diagnostics.view') ? ['summary', 'timeline', 'diagnostics'] : ['summary', 'timeline']) as Tab[]).map((k) => ({ id: k, label: t(`workspace.tabs.${k}`) })))
 
 async function load() {
+  loading.value = true
+  failed.value = false
   try {
     ws.value = (await adminCall(() => useAdminApi().GET('/admin/workspaces/{workspace}', { params: { path: { workspace: id.value } } }))).data
   } catch {
     failed.value = true
+  } finally {
+    loading.value = false
   }
 }
 onMounted(load)
@@ -127,189 +137,196 @@ async function save() {
 
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
 const checklist = computed(() => (ws.value ? (['email', 'whatsapp', 'store', 'confirmation', 'team'] as const).map((k) => ({ key: k, done: ws.value!.checklist[k] })) : []))
+const n = (v: number | null | undefined) => formatNumber(v ?? 0, locale.value)
+const durations = computed(() => (['1h', '24h', '7d'] as const).map((d) => ({ value: d, label: t(`access.durations.${d}`) })))
+const modes = computed(() => (['view', 'act'] as const).map((m) => ({ value: m, label: t(`access.modes.${m}`) })))
+const numberColumns = computed<HqColumn[]>(() => [
+  { id: 'number', label: t('workspace.number'), primary: true },
+  { id: 'status', label: t('workspace.status') },
+  { id: 'connected_at', label: t('workspace.connected'), class: 'text-muted' },
+  { id: 'last_message_at', label: t('workspace.last'), class: 'text-muted' },
+  { id: 'sent_24h', label: t('workspace.sent24') },
+  { id: 'webhook_backlog', label: t('workspace.backlog') },
+  { id: 'actions', label: t('states.actions'), hideLabel: true, align: 'end' },
+])
+const storeColumns = computed<HqColumn[]>(() => [
+  { id: 'store', label: t('workspace.store'), primary: true },
+  { id: 'status', label: t('workspace.status') },
+  { id: 'last_webhook_at', label: t('workspace.lastWebhook'), class: 'text-muted' },
+  { id: 'backfill_status', label: t('workspace.backfill') },
+  { id: 'problems', label: t('workspace.problems7') },
+  { id: 'actions', label: t('states.actions'), hideLabel: true, align: 'end' },
+])
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl px-8 py-10">
-    <NuxtLink to="/workspaces" class="text-sm text-indigo-strong hover:underline">← {{ t('nav.workspaces') }}</NuxtLink>
-    <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
-    <UiSpinner v-if="!ws && !failed" class="mt-8" />
-
-    <template v-if="ws">
-      <div class="mt-3 flex flex-wrap items-center gap-3">
-        <h1 class="font-display text-3xl font-bold">{{ ws.name }}</h1>
-        <UiBadge v-if="ws.lab" tone="warning">LAB</UiBadge>
+  <UiPage width="wide">
+    <UiPageHeader :title="ws?.name ?? t('nav.workspaces')" back-to="/workspaces" :back-label="t('nav.workspaces')">
+      <template v-if="ws" #badge>
+        <UiBadge v-if="ws.lab" tone="warning">{{ t('states.lab') }}</UiBadge>
         <UiBadge v-if="ws.suspended_at" tone="danger">{{ t('actions.suspended') }}</UiBadge>
-        <span class="text-sm text-muted" dir="ltr">{{ ws.slug }} · {{ ws.id }}</span>
-        <span class="ms-auto flex gap-2">
-          <template v-if="session.can('platform.accounts.suspend')">
-            <UiButton v-if="!ws.suspended_at" variant="danger" size="sm" @click="workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiButton>
-            <UiButton v-else-if="ws.deletion?.status !== 'scheduled'" variant="secondary" size="sm" @click="workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiButton>
-          </template>
-          <UiButton v-if="session.can('platform.maintenance.manage')" variant="ghost" size="sm" @click="replay">{{ t('health.replay') }}</UiButton>
-          <UiButton v-if="session.can('platform.deletions.request') && !ws.deletion" variant="ghost" size="sm" class="text-danger" @click="requestDeletion">{{ t('deletions.request') }}</UiButton>
-        </span>
-      </div>
-      <p v-if="replayed" role="status" class="mt-3 text-sm text-success">{{ replayed }}</p>
-      <p v-if="ws.deletion" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm font-semibold text-danger">
-        {{ ws.deletion.status === 'scheduled' ? t('deletions.scheduledBanner', { when: ago(ws.deletion.run_after) }) : t('deletions.requestedBanner', { by: ws.deletion.requested_by }) }}
-        <NuxtLink to="/deletions" class="ms-2 underline">{{ t('nav.deletions') }}</NuxtLink>
-      </p>
-      <p v-if="ws.suspended_at" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm text-danger">{{ t('actions.suspendedSince', { when: ago(ws.suspended_at), reason: ws.suspended_reason ?? '' }) }}</p>
-      <p class="mt-1 text-sm text-muted">{{ ws.organization?.name }} · {{ t('workspace.created', { when: ago(ws.created_at) }) }}</p>
-
-      <div class="mt-6 flex gap-4 border-b border-line text-sm" role="tablist">
-        <button
-v-for="k in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k"
-          class="-mb-px border-b-2 px-1 py-2" :class="tab === k ? 'border-indigo font-semibold' : 'border-transparent text-muted'" @click="tab = k">{{ t(`workspace.tabs.${k}`) }}</button>
-      </div>
-      <div v-if="tab === 'timeline'" class="mt-6"><WorkspaceTimeline :workspace-id="ws.id" /></div>
-      <div v-if="tab === 'diagnostics'" class="mt-6"><WorkspaceDiagnostics :workspace-id="ws.id" /></div>
-
-      <template v-if="tab === 'summary'">
-      <div class="mt-6 grid gap-4 lg:grid-cols-2">
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <div class="flex items-center gap-2">
-            <h2 class="font-display text-lg font-bold">{{ t('access.title') }}</h2>
-            <UiBadge :tone="ws.support_access.active ? 'warning' : 'neutral'">{{ ws.support_access.active ? t(`access.modes.${ws.support_access.active.mode}`) : t('access.none') }}</UiBadge>
-          </div>
-          <p class="mt-2 text-sm text-muted">
-            <template v-if="ws.support_access.active">{{ t('access.until', { when: ago(ws.support_access.active.expires_at), by: ws.support_access.active.granted_by ?? '–' }) }}</template>
-            <template v-else-if="ws.support_access.pending_request">{{ t('access.pending', { by: ws.support_access.pending_request.requested_by, when: ago(ws.support_access.pending_request.expires_at) }) }}</template>
-            <template v-else>{{ t('access.hint') }}</template>
-          </p>
-          <UiButton v-if="session.can('platform.support.session') && !ask.open" class="mt-3" size="sm" variant="secondary" @click="ask.open = true">{{ t('access.request') }}</UiButton>
-          <form v-if="ask.open && !ask.link" class="mt-3 grid gap-2 rounded-xl bg-paper p-3 text-sm" @submit.prevent="askAccess">
-            <label class="flex flex-col gap-1 font-semibold">{{ t('access.duration') }}
-              <select v-model="ask.duration" class="rounded-lg border border-line bg-white px-2 py-1 font-normal"><option v-for="d in (['1h', '24h', '7d'] as const)" :key="d" :value="d">{{ t(`access.durations.${d}`) }}</option></select>
-            </label>
-            <label class="flex flex-col gap-1 font-semibold">{{ t('access.mode') }}
-              <select v-model="ask.mode" class="rounded-lg border border-line bg-white px-2 py-1 font-normal"><option v-for="m in (['view', 'act'] as const)" :key="m" :value="m">{{ t(`access.modes.${m}`) }}</option></select>
-            </label>
-            <UiInput v-model="ask.message" :label="t('access.message')" :hint="t('access.messageHint')" />
-            <UiInput v-model="ask.reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
-            <p v-if="ask.error" role="alert" class="text-danger">{{ ask.error }}</p>
-            <div class="flex justify-end gap-2">
-              <UiButton variant="ghost" size="sm" @click="ask.open = false">{{ t('workspace.cancel') }}</UiButton>
-              <UiButton type="submit" size="sm" :loading="ask.busy" :disabled="ask.reason.trim().length < 3">{{ t('access.create') }}</UiButton>
-            </div>
-          </form>
-          <div v-if="ask.link" class="mt-3 rounded-xl bg-paper p-3 text-sm">
-            <p>{{ t('access.linkHint') }}</p>
-            <code class="mt-2 block break-all text-xs" dir="ltr">{{ ask.link }}</code>
-            <div class="mt-2 flex gap-2"><UiButton size="sm" @click="copyLink">{{ t('access.copy') }}</UiButton><UiButton size="sm" variant="ghost" @click="Object.assign(ask, { open: false, link: '', reason: '', message: '' })">{{ t('access.done') }}</UiButton></div>
-          </div>
-        </section>
-        <NotesPanel subject-type="workspace" :subject-id="ws.id" />
-      </div>
-      <div class="mt-4 grid gap-4 lg:grid-cols-3">
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('workspace.checklist') }}</h2>
-          <ul class="mt-3 flex flex-col gap-1.5 text-sm">
-            <li v-for="c in checklist" :key="c.key" class="flex items-center gap-2">
-              <span :class="c.done ? 'text-success' : 'text-muted'" aria-hidden="true">{{ c.done ? '✓' : '○' }}</span>
-              <span>{{ t(`workspace.steps.${c.key}`) }}</span><span class="sr-only">{{ c.done ? t('workspace.done') : t('workspace.todo') }}</span>
-            </li>
-          </ul>
-        </section>
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('workspace.orders') }}</h2>
-          <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div><dt class="text-xs text-muted">{{ t('workspace.total') }}</dt><dd class="font-display text-xl font-bold">{{ ws.orders.total }}</dd></div>
-            <div><dt class="text-xs text-muted">{{ t('workspace.last30') }}</dt><dd class="font-display text-xl font-bold">{{ ws.orders.last_30d }}</dd></div>
-            <div><dt class="text-xs text-muted">COD</dt><dd class="font-display text-xl font-bold">{{ ws.orders.cod_30d }}</dd></div>
-          </dl>
-          <ul class="mt-3 flex flex-wrap gap-1.5 text-xs">
-            <li v-for="(n, k) in ws.confirmations_30d" :key="k"><UiBadge>{{ k }} · {{ n }}</UiBadge></li>
-          </ul>
-        </section>
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('workspace.inbox') }}</h2>
-          <p class="mt-3 text-sm">{{ t('workspace.inboxLine', { open: ws.inbox?.open ?? 0, total: ws.inbox?.total ?? 0 }) }}</p>
-          <p class="text-xs text-muted">{{ t('workspace.lastMessage', { when: ago(ws.inbox?.last_message_at) }) }}</p>
-          <p class="mt-3 text-sm">{{ ws.confirmation?.enabled ? t('workspace.confirmationOn', { template: ws.confirmation?.template_name ?? '' }) : t('workspace.confirmationOff') }}</p>
-        </section>
-      </div>
-
-      <section class="mt-4 rounded-2xl border border-line bg-white p-5">
-        <h2 class="font-display text-lg font-bold">{{ t('workspace.numbers') }}</h2>
-        <p v-if="!ws.numbers.length" class="mt-2 text-sm text-muted">{{ t('workspace.noNumbers') }}</p>
-        <div v-else class="overflow-x-auto"><table class="mt-3 w-full min-w-[44rem] text-sm">
-          <thead class="text-muted"><tr><th class="py-1 text-start">{{ t('workspace.number') }}</th><th class="text-start">{{ t('workspace.status') }}</th><th class="text-start">{{ t('workspace.connected') }}</th><th class="text-start">{{ t('workspace.last') }}</th><th class="text-start">{{ t('workspace.sent24') }}</th><th class="text-start">{{ t('workspace.backlog') }}</th></tr></thead>
-          <tbody class="divide-y divide-line">
-            <tr v-for="n in ws.numbers" :key="n.id">
-              <td class="py-2"><span dir="ltr">{{ n.display_phone_number ?? '–' }}</span> <span class="text-xs text-muted">{{ n.verified_name }} · {{ n.provider }}</span></td>
-              <td><UiBadge :tone="n.status === 'active' ? 'success' : 'neutral'">{{ n.status }}</UiBadge></td>
-              <td class="whitespace-nowrap text-muted"><span v-if="n.connected_at" :title="ago(n.connected_at)">{{ dateTime(n.connected_at, locale) }}</span><span v-else>{{ t('workspace.notConnected') }}</span></td>
-              <td class="text-muted">{{ ago(n.last_message_at) }}</td>
-              <td>
-                {{ n.sent_24h }} <span v-if="n.failed_24h" class="text-danger">· {{ t('workspace.failed', { n: n.failed_24h }) }}</span>
-                <span v-for="(c, code) in n.failure_codes_24h" :key="code" class="ms-1 font-mono text-xs text-muted" dir="ltr">{{ code }}×{{ c }}</span>
-              </td>
-              <td><UiBadge :tone="n.webhook_backlog > 50 ? 'warning' : 'neutral'">{{ n.webhook_backlog }}</UiBadge></td>
-              <td class="text-end"><UiButton v-if="n.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('numbers', n.id, n.display_phone_number ?? n.id)">{{ t('actions.disconnect.short') }}</UiButton></td>
-            </tr>
-          </tbody>
-        </table></div>
-      </section>
-
-      <section class="mt-4 rounded-2xl border border-line bg-white p-5">
-        <h2 class="font-display text-lg font-bold">{{ t('workspace.stores') }}</h2>
-        <p v-if="!ws.stores.length" class="mt-2 text-sm text-muted">{{ t('workspace.noStores') }}</p>
-        <table v-else class="mt-3 w-full text-sm">
-          <thead class="text-muted"><tr><th class="py-1 text-start">{{ t('workspace.store') }}</th><th class="text-start">{{ t('workspace.status') }}</th><th class="text-start">{{ t('workspace.lastWebhook') }}</th><th class="text-start">{{ t('workspace.backfill') }}</th><th class="text-start">{{ t('workspace.problems7') }}</th></tr></thead>
-          <tbody class="divide-y divide-line">
-            <tr v-for="s in ws.stores" :key="s.id">
-              <td class="py-2"><span dir="ltr">{{ s.shop_domain }}</span> <span class="text-xs text-muted">{{ s.platform }}</span></td>
-              <td><UiBadge :tone="s.status === 'active' ? 'success' : 'neutral'">{{ s.status }}</UiBadge></td>
-              <td class="text-muted">{{ ago(s.last_webhook_at) }}</td>
-              <td>{{ s.backfill_status ?? '–' }}</td>
-              <td :class="s.errors_7d || s.skipped_7d ? 'text-danger' : 'text-muted'">{{ t('workspace.problems', { e: s.errors_7d, s: s.skipped_7d, b: s.webhook_backlog }) }}</td>
-              <td class="text-end"><UiButton v-if="s.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('stores', s.id, s.shop_domain)">{{ t('actions.disconnect.short') }}</UiButton></td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <div class="mt-4 grid gap-4 lg:grid-cols-2">
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('workspace.features') }}</h2>
-          <p class="text-xs text-muted">{{ t('workspace.featuresHint') }}</p>
-          <ul class="mt-3 divide-y divide-line">
-            <li v-for="f in ws.features" :key="f.feature" class="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <span class="w-24 font-mono" dir="ltr">{{ f.feature }}</span>
-              <UiBadge :tone="f.enabled ? 'success' : 'neutral'">{{ f.enabled ? t('workspace.on') : t('workspace.off') }}</UiBadge>
-              <span class="text-xs text-muted">{{ t(`workspace.source.${f.source}`) }}<template v-if="f.reason"> · “{{ f.reason }}”</template></span>
-              <span v-if="session.can('platform.flags.manage')" class="ms-auto flex gap-1">
-                <UiButton v-if="!f.enabled" size="sm" variant="secondary" @click="change(f, true)">{{ t('workspace.turnOn') }}</UiButton>
-                <UiButton v-if="f.enabled" size="sm" variant="secondary" @click="change(f, false)">{{ t('workspace.turnOff') }}</UiButton>
-                <UiButton v-if="f.source === 'override'" size="sm" variant="ghost" @click="change(f, null)">{{ t('workspace.useDefault') }}</UiButton>
-              </span>
-            </li>
-          </ul>
-          <form v-if="editing" class="mt-3 rounded-xl bg-paper p-3" @submit.prevent="save">
-            <p class="text-sm font-medium">{{ t(editing.to === null ? 'workspace.confirmDefault' : editing.to ? 'workspace.confirmOn' : 'workspace.confirmOff', { feature: editing.flag.feature }) }}</p>
-            <div class="mt-2"><UiInput v-model="reason" :label="t('workspace.reason')" :hint="t('workspace.reasonHint')" /></div>
-            <p v-if="notice" role="alert" class="mt-2 text-sm text-danger">{{ notice }}</p>
-            <div class="mt-2 flex gap-2"><UiButton type="submit" :loading="saving" :disabled="reason.trim().length < 3">{{ t('workspace.apply') }}</UiButton><UiButton variant="ghost" @click="editing = null">{{ t('workspace.cancel') }}</UiButton></div>
-          </form>
-        </section>
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('workspace.membersTitle') }}</h2>
-          <ul class="mt-3 divide-y divide-line">
-            <li v-for="m in ws.members" :key="m.user_id" class="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <NuxtLink v-if="session.can('platform.users.view')" :to="`/users/${m.user_id}`" class="font-medium text-indigo-strong hover:underline">{{ m.name }}</NuxtLink>
-              <span v-else class="font-medium">{{ m.name }}</span>
-              <span class="text-muted" dir="ltr">{{ m.email }}</span>
-              <UiBadge>{{ m.role }}</UiBadge>
-              <UiBadge v-if="!m.two_factor" tone="warning">{{ t('workspace.no2fa') }}</UiBadge>
-            </li>
-          </ul>
-        </section>
-      </div>
-      <LimitsCard class="mt-4" :workspace-id="ws.id" :organization="ws.organization" />
       </template>
+      <template v-if="ws" #actions>
+        <template v-if="session.can('platform.accounts.suspend')">
+          <UiButton v-if="!ws.suspended_at" variant="danger" size="sm" @click="workspaceAction('suspend')">{{ t('actions.workspace.suspend') }}</UiButton>
+          <UiButton v-else-if="ws.deletion?.status !== 'scheduled'" variant="secondary" size="sm" @click="workspaceAction('reactivate')">{{ t('actions.workspace.reactivate') }}</UiButton>
+        </template>
+        <UiButton v-if="session.can('platform.maintenance.manage')" variant="secondary" size="sm" @click="replay">{{ t('health.replay') }}</UiButton>
+        <UiButton v-if="session.can('platform.deletions.request') && !ws.deletion" variant="ghost" size="sm" class="text-danger" @click="requestDeletion">{{ t('deletions.request') }}</UiButton>
+      </template>
+      <template v-if="ws">
+        <p class="text-sm text-muted">{{ ws.organization?.name }} · {{ t('workspace.created', { when: ago(ws.created_at) }) }}</p>
+        <p class="mt-1 text-caption text-muted"><bdi class="font-mono break-all" dir="ltr">{{ ws.slug }} · {{ ws.id }}</bdi></p>
+      </template>
+    </UiPageHeader>
+
+    <UiCard v-if="failed && !ws"><UiErrorState :message="t('states.error.workspace')" :retrying="loading" @retry="load" /></UiCard>
+    <HqDetailSkeleton v-else-if="!ws" />
+
+    <template v-else>
+      <div class="mb-4 flex flex-col gap-3 empty:hidden">
+        <UiAlert v-if="ws.deletion" tone="danger">
+          {{ ws.deletion.status === 'scheduled' ? t('deletions.scheduledBanner', { when: ago(ws.deletion.run_after) }) : t('deletions.requestedBanner', { by: ws.deletion.requested_by }) }}
+          <template #action><UiButton to="/deletions" size="sm" variant="secondary">{{ t('nav.deletions') }}</UiButton></template>
+        </UiAlert>
+        <UiAlert v-if="ws.suspended_at" tone="danger">{{ t('actions.suspendedSince', { when: ago(ws.suspended_at), reason: ws.suspended_reason ?? '' }) }}</UiAlert>
+      </div>
+
+      <UiTabs v-model="tab" :label="t('workspace.tabsLabel')" :tabs="tabs" class="mb-6" />
+      <div :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`">
+        <WorkspaceTimeline v-if="tab === 'timeline'" :workspace-id="ws.id" />
+        <WorkspaceDiagnostics v-if="tab === 'diagnostics'" :workspace-id="ws.id" />
+
+        <div v-if="tab === 'summary'" class="flex flex-col gap-4">
+          <div class="grid gap-4 lg:grid-cols-2">
+            <UiCard :title="t('access.title')">
+              <template #actions>
+                <UiBadge :tone="ws.support_access.active ? 'warning' : 'neutral'">{{ ws.support_access.active ? t(`access.modes.${ws.support_access.active.mode}`) : t('access.none') }}</UiBadge>
+              </template>
+              <p class="text-sm text-muted">
+                <template v-if="ws.support_access.active">{{ t('access.until', { when: ago(ws.support_access.active.expires_at), by: ws.support_access.active.granted_by ?? '–' }) }}</template>
+                <template v-else-if="ws.support_access.pending_request">{{ t('access.pending', { by: ws.support_access.pending_request.requested_by, when: ago(ws.support_access.pending_request.expires_at) }) }}</template>
+                <template v-else>{{ t('access.hint') }}</template>
+              </p>
+              <UiButton v-if="session.can('platform.support.session') && !ask.open" class="mt-3" size="sm" variant="secondary" @click="ask.open = true">{{ t('access.request') }}</UiButton>
+              <form v-if="ask.open && !ask.link" class="mt-3 grid gap-3 rounded-control bg-paper p-3" @submit.prevent="askAccess">
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <UiSelect v-model="ask.duration" :label="t('access.duration')" :options="durations" />
+                  <UiSelect v-model="ask.mode" :label="t('access.mode')" :options="modes" />
+                </div>
+                <UiInput v-model="ask.message" :label="t('access.message')" :hint="t('access.messageHint')" />
+                <UiInput v-model="ask.reason" :label="t('actions.reason')" :hint="t('actions.reasonHint')" />
+                <UiAlert v-if="ask.error" tone="danger" live="assertive">{{ ask.error }}</UiAlert>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <UiButton variant="ghost" size="sm" @click="ask.open = false">{{ t('workspace.cancel') }}</UiButton>
+                  <UiButton type="submit" size="sm" :loading="ask.busy" :disabled="ask.reason.trim().length < 3">{{ t('access.create') }}</UiButton>
+                </div>
+              </form>
+              <div v-if="ask.link" class="mt-3 rounded-control bg-paper p-3 text-sm">
+                <p>{{ t('access.linkHint') }}</p>
+                <code class="mt-2 block text-xs break-all" dir="ltr">{{ ask.link }}</code>
+                <UiAlert v-if="ask.error" class="mt-2" tone="danger" live="assertive">{{ ask.error }}</UiAlert>
+                <div class="mt-2 flex flex-wrap gap-2"><UiButton size="sm" @click="copyLink"><UiIcon name="copy" :size="16" />{{ t('access.copy') }}</UiButton><UiButton size="sm" variant="ghost" @click="Object.assign(ask, { open: false, link: '', reason: '', message: '', error: '' })">{{ t('access.done') }}</UiButton></div>
+              </div>
+            </UiCard>
+            <NotesPanel subject-type="workspace" :subject-id="ws.id" />
+          </div>
+
+          <div class="grid gap-4 lg:grid-cols-3">
+            <UiCard :title="t('workspace.checklist')">
+              <ul class="flex flex-col gap-2 text-sm">
+                <li v-for="c in checklist" :key="c.key" class="flex items-center gap-2">
+                  <UiIcon :name="c.done ? 'checkCircle' : 'minus'" :size="16" class="shrink-0" :class="c.done ? 'text-success' : 'text-muted'" />
+                  <span :class="c.done ? '' : 'text-muted'">{{ t(`workspace.steps.${c.key}`) }}</span><span class="sr-only">{{ c.done ? t('workspace.done') : t('workspace.todo') }}</span>
+                </li>
+              </ul>
+            </UiCard>
+            <UiCard :title="t('workspace.orders')">
+              <dl class="grid grid-cols-3 gap-2 text-center">
+                <div><dt class="text-caption text-muted">{{ t('workspace.total') }}</dt><dd class="font-display text-h2 font-bold tabular-nums">{{ n(ws.orders.total) }}</dd></div>
+                <div><dt class="text-caption text-muted">{{ t('workspace.last30') }}</dt><dd class="font-display text-h2 font-bold tabular-nums">{{ n(ws.orders.last_30d) }}</dd></div>
+                <div><dt class="text-caption text-muted">{{ t('states.cod') }}</dt><dd class="font-display text-h2 font-bold tabular-nums">{{ n(ws.orders.cod_30d) }}</dd></div>
+              </dl>
+              <ul class="mt-3 flex flex-wrap gap-1.5">
+                <li v-for="(count, k) in ws.confirmations_30d" :key="k"><UiBadge><bdi>{{ k }} · {{ n(count) }}</bdi></UiBadge></li>
+              </ul>
+            </UiCard>
+            <UiCard :title="t('workspace.inbox')">
+              <p class="text-sm">{{ t('workspace.inboxLine', { open: n(ws.inbox?.open), total: n(ws.inbox?.total) }) }}</p>
+              <p class="text-caption text-muted">{{ t('workspace.lastMessage', { when: ago(ws.inbox?.last_message_at) }) }}</p>
+              <p class="mt-3 text-sm">{{ ws.confirmation?.enabled ? t('workspace.confirmationOn', { template: ws.confirmation?.template_name ?? '' }) : t('workspace.confirmationOff') }}</p>
+            </UiCard>
+          </div>
+
+          <UiCard :title="t('workspace.numbers')" flush>
+            <UiEmptyState v-if="!ws.numbers.length" compact icon="phone" :title="t('workspace.noNumbers')" :body="t('states.empty.numbersBody')" />
+            <div v-else class="max-md:p-4">
+              <UiTable :caption="t('workspace.numbers')" :columns="numberColumns" :rows="ws.numbers" stack class="md:rounded-none md:border-0">
+                <template #cell-number="{ row }"><bdi dir="ltr">{{ row.display_phone_number ?? '–' }}</bdi> <span class="text-caption font-normal text-muted">{{ row.verified_name }} · {{ row.provider }}</span></template>
+                <template #cell-status="{ row }"><UiBadge :tone="row.status === 'active' ? 'success' : 'neutral'">{{ row.status }}</UiBadge></template>
+                <template #cell-connected_at="{ row }"><span v-if="row.connected_at" :title="ago(row.connected_at)">{{ dateTime(row.connected_at, locale) }}</span><span v-else>{{ t('workspace.notConnected') }}</span></template>
+                <template #cell-last_message_at="{ row }">{{ ago(row.last_message_at) }}</template>
+                <template #cell-sent_24h="{ row }">
+                  <span>{{ n(row.sent_24h) }} <span v-if="row.failed_24h" class="text-danger">· {{ t('workspace.failed', { n: n(row.failed_24h) }) }}</span>
+                    <bdi v-for="(c, code) in row.failure_codes_24h" :key="code" class="ms-1 font-mono text-xs text-muted" dir="ltr">{{ code }}×{{ c }}</bdi></span>
+                </template>
+                <template #cell-webhook_backlog="{ row }"><UiBadge :tone="row.webhook_backlog > 50 ? 'warning' : 'neutral'">{{ n(row.webhook_backlog) }}</UiBadge></template>
+                <template #cell-actions="{ row }"><UiButton v-if="row.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('numbers', row.id, row.display_phone_number ?? row.id)">{{ t('actions.disconnect.short') }}</UiButton></template>
+              </UiTable>
+            </div>
+          </UiCard>
+
+          <UiCard :title="t('workspace.stores')" flush>
+            <UiEmptyState v-if="!ws.stores.length" compact icon="store" :title="t('workspace.noStores')" :body="t('states.empty.storesBody')" />
+            <div v-else class="max-md:p-4">
+              <UiTable :caption="t('workspace.stores')" :columns="storeColumns" :rows="ws.stores" stack class="md:rounded-none md:border-0">
+                <template #cell-store="{ row }"><bdi class="break-all" dir="ltr">{{ row.shop_domain }}</bdi> <span class="text-caption font-normal text-muted">{{ row.platform }}</span></template>
+                <template #cell-status="{ row }"><UiBadge :tone="row.status === 'active' ? 'success' : 'neutral'">{{ row.status }}</UiBadge></template>
+                <template #cell-last_webhook_at="{ row }">{{ ago(row.last_webhook_at) }}</template>
+                <template #cell-backfill_status="{ row }">{{ row.backfill_status ?? '–' }}</template>
+                <template #cell-problems="{ row }"><span :class="row.errors_7d || row.skipped_7d ? 'text-danger' : 'text-muted'">{{ t('workspace.problems', { e: n(row.errors_7d), s: n(row.skipped_7d), b: n(row.webhook_backlog) }) }}</span></template>
+                <template #cell-actions="{ row }"><UiButton v-if="row.status === 'active' && session.can('platform.accounts.manage')" size="sm" variant="ghost" @click="disconnect('stores', row.id, row.shop_domain)">{{ t('actions.disconnect.short') }}</UiButton></template>
+              </UiTable>
+            </div>
+          </UiCard>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            <UiCard :title="t('workspace.features')" :description="t('workspace.featuresHint')">
+              <ul class="divide-y divide-line">
+                <li v-for="f in ws.features" :key="f.feature" class="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                  <bdi class="min-w-24 font-mono" dir="ltr">{{ f.feature }}</bdi>
+                  <UiBadge :tone="f.enabled ? 'success' : 'neutral'">{{ f.enabled ? t('workspace.on') : t('workspace.off') }}</UiBadge>
+                  <span class="text-caption text-muted">{{ t(`workspace.source.${f.source}`) }}<template v-if="f.reason"> · “{{ f.reason }}”</template></span>
+                  <span v-if="session.can('platform.flags.manage')" class="ms-auto flex flex-wrap gap-1">
+                    <UiButton v-if="!f.enabled" size="sm" variant="secondary" @click="change(f, true)">{{ t('workspace.turnOn') }}</UiButton>
+                    <UiButton v-if="f.enabled" size="sm" variant="secondary" @click="change(f, false)">{{ t('workspace.turnOff') }}</UiButton>
+                    <UiButton v-if="f.source === 'override'" size="sm" variant="ghost" @click="change(f, null)">{{ t('workspace.useDefault') }}</UiButton>
+                  </span>
+                </li>
+              </ul>
+              <form v-if="editing" class="mt-3 rounded-control bg-paper p-3" @submit.prevent="save">
+                <p class="text-sm font-medium">{{ t(editing.to === null ? 'workspace.confirmDefault' : editing.to ? 'workspace.confirmOn' : 'workspace.confirmOff', { feature: editing.flag.feature }) }}</p>
+                <div class="mt-2"><UiInput v-model="reason" :label="t('workspace.reason')" :hint="t('workspace.reasonHint')" /></div>
+                <UiAlert v-if="notice" class="mt-2" tone="danger" live="assertive">{{ notice }}</UiAlert>
+                <div class="mt-3 flex flex-wrap gap-2"><UiButton type="submit" :loading="saving" :disabled="reason.trim().length < 3">{{ t('workspace.apply') }}</UiButton><UiButton variant="ghost" @click="editing = null">{{ t('workspace.cancel') }}</UiButton></div>
+              </form>
+            </UiCard>
+            <UiCard :title="t('workspace.membersTitle')">
+              <ul class="divide-y divide-line">
+                <li v-for="m in ws.members" :key="m.user_id" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 text-sm">
+                  <NuxtLink v-if="session.can('platform.users.view')" :to="`/users/${m.user_id}`" class="font-semibold text-indigo hover:underline">{{ m.name }}</NuxtLink>
+                  <span v-else class="font-semibold">{{ m.name }}</span>
+                  <bdi class="break-all text-muted" dir="ltr">{{ m.email }}</bdi>
+                  <UiBadge>{{ m.role }}</UiBadge>
+                  <UiBadge v-if="!m.two_factor" tone="warning">{{ t('workspace.no2fa') }}</UiBadge>
+                </li>
+              </ul>
+            </UiCard>
+          </div>
+          <LimitsCard :workspace-id="ws.id" :organization="ws.organization" />
+        </div>
+      </div>
     </template>
     <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
-  </div>
+  </UiPage>
 </template>
