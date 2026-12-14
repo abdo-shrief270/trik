@@ -34,8 +34,14 @@ One helper, `App\Support\Cache\Generational`, used by all four:
 - Redis down on read: `report()`, then load directly and cache nothing. So a suspended workspace stays suspended,
   a lowered limit stays lowered and a feature that was turned off stays off while the cache is out. Maintenance still
   fails open, but only when the catalog cannot be read either.
-- Keys stay on the **default** (evictable) cache store: one counter per workspace must never fill the non-evicting
-  durable store (#513).
+- Keys stay on the **default** cache store: one counter per workspace must not fill the non-evicting durable store (#513).
+  Production's Redis runs `noeviction` (`infra/production/compose.yml`), so a full Redis refuses the bump and an HQ
+  change (suspend, reactivate, flags, maintenance, limits) fails with a 5xx and changes nothing: no silent staleness.
+  Reads fall back to the database. When #513 splits the stores, keep these counters on the one that fails loudly, not on
+  one that evicts. If a key is evicted anyway between `add` and `increment`, the bump re-sets it to a fresh random
+  generation with its TTL.
+- The after-commit and after-rollback bumps attach to the last pending transaction **on the catalog connection**
+  (not the manager's last one on any connection), and run at once when no catalog transaction is open.
 - The old `forget()` methods remain as aliases of `invalidate()`.
 
 An architecture test (`tests/Architecture/GenerationalCacheTest.php`) keeps direct `Cache::` calls out of these classes

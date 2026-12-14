@@ -154,3 +154,53 @@ it('reports, not throws, when only the after-commit bump fails: the change has h
     expect($calls)->toBe(2);
     Exceptions::assertReported(RedisException::class);
 });
+
+it('bumps after the catalog commits, not after a shard transaction nested in it', function (): void {
+    $shard = useSecondShard();
+    try {
+        $before = Generational::generation('t', 'nest');
+        Catalog::connection()->transaction(function () use ($shard, $before): void {
+            $shard->transaction(function () use ($before): void {
+                Generational::invalidate('t', 'nest');
+                expect(Generational::generation('t', 'nest'))->toBe($before + 1); // the in-transaction bump
+            });
+            // the shard committed: the catalog hasn't, so no second bump yet
+            expect(Generational::generation('t', 'nest'))->toBe($before + 1);
+        });
+        expect(Generational::generation('t', 'nest'))->toBe($before + 2); // after the catalog's commit
+    } finally {
+        leaveSecondShard();
+    }
+});
+
+it('bumps after a rollback of the catalog transaction around a shard transaction', function (): void {
+    $shard = useSecondShard();
+    try {
+        $before = Generational::generation('t', 'nest2');
+        try {
+            Catalog::connection()->transaction(function () use ($shard): void {
+                $shard->transaction(fn () => Generational::invalidate('t', 'nest2'));
+                throw new RuntimeException('boom');
+            });
+        } catch (RuntimeException) {
+        }
+        expect(Generational::generation('t', 'nest2'))->toBe($before + 2);
+    } finally {
+        leaveSecondShard();
+    }
+});
+
+it('bumps at once when no catalog transaction is open', function (): void {
+    $before = Generational::generation('t', 'plain');
+    Generational::invalidate('t', 'plain');
+    expect(Generational::generation('t', 'plain'))->toBe($before + 2);
+});
+
+it('re-sets a generation key that was evicted between add and increment, with its TTL', function (): void {
+    $key = Generational::generationKey('t', 'evict');
+    Cache::shouldReceive('add')->once()->andReturnTrue();
+    Cache::shouldReceive('increment')->once()->with($key)->andReturn(1);
+    Cache::shouldReceive('put')->once()->withArgs(fn ($k, $v, $ttl) => $k === $key && $v > 1 && $ttl === Generational::GENERATION_TTL);
+
+    Generational::bump('t', 'evict');
+});

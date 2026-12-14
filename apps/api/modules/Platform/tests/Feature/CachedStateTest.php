@@ -8,6 +8,8 @@ use App\Support\Maintenance\Maintenance;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Workspaces\WorkspaceStatus;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +58,99 @@ function changeMidRead(callable $match, callable $change): Closure
     return function () use (&$fired): bool {
         return $fired;
     };
+}
+
+/** The shared cache, but refusing every call for the suspension keys while $down is true (Redis out). */
+function flakyCache(): object
+{
+    $flaky = new class(Cache::getStore()) implements Store
+    {
+        public bool $down = false;
+
+        public function __construct(private readonly Store $inner) {}
+
+        private function guard(mixed $key): void
+        {
+            if ($this->down && str_starts_with((string) $key, 'ws-suspended')) {
+                throw new RedisException('Connection refused');
+            }
+        }
+
+        public function get($key): mixed
+        {
+            $this->guard($key);
+
+            return $this->inner->get($key);
+        }
+
+        public function many(array $keys): array
+        {
+            array_map($this->guard(...), $keys);
+
+            return $this->inner->many($keys);
+        }
+
+        public function put($key, $value, $seconds): bool
+        {
+            $this->guard($key);
+
+            return $this->inner->put($key, $value, $seconds);
+        }
+
+        public function putMany(array $values, $seconds): bool
+        {
+            return $this->inner->putMany($values, $seconds);
+        }
+
+        public function increment($key, $value = 1): int|bool
+        {
+            $this->guard($key);
+
+            return $this->inner->increment($key, $value);
+        }
+
+        public function decrement($key, $value = 1): int|bool
+        {
+            return $this->inner->decrement($key, $value);
+        }
+
+        public function forever($key, $value): bool
+        {
+            return $this->inner->forever($key, $value);
+        }
+
+        public function forget($key): bool
+        {
+            return $this->inner->forget($key);
+        }
+
+        public function touch($key, $seconds): bool
+        {
+            return $this->inner->touch($key, $seconds);
+        }
+
+        public function flush(): bool
+        {
+            return $this->inner->flush();
+        }
+
+        public function getPrefix(): string
+        {
+            return $this->inner->getPrefix();
+        }
+
+        public function add(string $key, mixed $value, int $seconds): bool
+        {
+            $this->guard($key);
+
+            return method_exists($this->inner, 'add') ? $this->inner->add($key, $value, $seconds) : $this->inner->put($key, $value, $seconds);
+        }
+    };
+    Cache::extend('flaky', fn () => new Repository($flaky));
+    config(['cache.default' => 'flaky', 'cache.stores.flaky' => ['driver' => 'flaky']]);
+    Cache::purge('flaky');
+
+    return $flaky;
 }
 
 function actAsStaff(array $staff): void
@@ -133,6 +228,67 @@ describe('a workspace suspension', function (): void {
     });
 });
 
+describe('Redis out during a seller session', function (): void {
+    it('keeps a suspended workspace blocked, and HQ suspend/reactivate answer 5xx and change nothing', function (): void {
+        $ws = $this->seller['workspace'];
+        $cache = flakyCache();
+        cachedStateSeller($this->seller)->getJson('/v1/inbox/conversations')->assertOk();
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'Meta spam complaints #2291'])->assertOk();
+        $audits = Catalog::table('platform_audit_events')->where('action', 'workspace.reactivated')->count();
+
+        $cache->down = true;
+        Exceptions::fake();
+        cachedStateSeller($this->seller)->getJson('/v1/inbox/conversations')->assertStatus(423)->assertJsonPath('code', 'workspace-suspended');
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/reactivate", ['reason' => 'resolved'])->assertStatus(500);
+        expect(Catalog::table('workspaces')->where('id', $ws)->value('suspended_at'))->not->toBeNull()
+            ->and(Catalog::table('platform_audit_events')->where('action', 'workspace.reactivated')->count())->toBe($audits);
+        cachedStateSeller($this->seller)->getJson('/v1/inbox/conversations')->assertStatus(423);
+
+        $cache->down = false;
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/reactivate", ['reason' => 'resolved'])->assertOk();
+        cachedStateSeller($this->seller)->getJson('/v1/inbox/conversations')->assertOk();
+    });
+
+    it('an HQ suspend call answers 5xx with no audit row and no suspension', function (): void {
+        $ws = $this->seller['workspace'];
+        $cache = flakyCache();
+        $cache->down = true;
+        Exceptions::fake();
+
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'Meta spam complaints #2291'])->assertStatus(500);
+
+        expect(Catalog::table('workspaces')->where('id', $ws)->value('suspended_at'))->toBeNull()
+            ->and(Catalog::table('platform_audit_events')->where('action', 'workspace.suspended')->exists())->toBeFalse();
+    });
+
+    it('on a second shard, a refused HQ reactivation changes nothing on either copy', function (): void {
+        $shard2 = useSecondShard();
+        config(['shards.placement' => 2]);
+        $seller2 = ownerWithWorkspace('Shard Two');
+        try {
+            $ws = $seller2['workspace'];
+            $cache = flakyCache();
+            paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'shard two spam'])->assertOk();
+            $audits = Catalog::table('platform_audit_events')->where('action', 'workspace.reactivated')->count();
+            $cache->down = true;
+            Exceptions::fake();
+
+            paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/reactivate", ['reason' => 'resolved'])->assertStatus(500);
+
+            expect(Catalog::table('workspaces')->where('id', $ws)->value('suspended_at'))->not->toBeNull()
+                ->and(shardOf($ws)->table('workspaces')->where('id', $ws)->value('suspended_at'))->not->toBeNull()
+                ->and(Catalog::table('platform_audit_events')->where('action', 'workspace.reactivated')->count())->toBe($audits);
+            cachedStateSeller($seller2)->getJson('/v1/inbox/conversations')->assertStatus(423);
+        } finally {
+            app(TenantContext::class)->forget();
+            if (! secondShardIsConfigured()) {
+                DB::connection('shard_2_owner')->statement('truncate workspaces, workspaces_organizations cascade');
+            }
+            leaveSecondShard();
+        }
+    });
+});
+
 describe('a suspension on a second shard', function (): void {
     beforeEach(function (): void {
         $this->shard2 = useSecondShard();
@@ -159,6 +315,18 @@ describe('a suspension on a second shard', function (): void {
             ->and($fired())->toBeTrue()
             ->and(WorkspaceStatus::suspended($ws))->toBeTrue();
         cachedStateSeller($this->seller2)->getJson('/v1/inbox/conversations')->assertStatus(423)->assertJsonPath('code', 'workspace-suspended');
+    });
+
+    it('HQ suspend then reactivate while the seller keeps requesting: 423 on the next request, 200 on the one after', function (): void {
+        $ws = $this->seller2['workspace'];
+        cachedStateSeller($this->seller2)->getJson('/v1/inbox/conversations')->assertOk();
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/suspend", ['reason' => 'shard two spam'])->assertOk();
+        cachedStateSeller($this->seller2)->getJson('/v1/inbox/conversations')->assertStatus(423)->assertJsonPath('code', 'workspace-suspended');
+        expect(shardOf($ws)->table('workspaces')->where('id', $ws)->value('suspended_at'))->not->toBeNull();
+
+        paAs($this->admin)->postJson("/v1/admin/workspaces/{$ws}/reactivate", ['reason' => 'resolved'])->assertOk();
+        cachedStateSeller($this->seller2)->getJson('/v1/inbox/conversations')->assertOk();
+        expect(shardOf($ws)->table('workspaces')->where('id', $ws)->value('suspended_at'))->toBeNull();
     });
 
     it('a reactivation refused for a cache that can\'t be bumped leaves the shard\'s copy suspended too', function (): void {

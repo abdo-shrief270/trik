@@ -83,8 +83,19 @@ final class Generational
                 report($e);
             }
         };
-        Catalog::afterCommit($again);
-        Catalog::connection()->afterRollBack($again);
+
+        // attach to the last pending transaction ON THE CATALOG: the manager's own addCallback would use the last one on
+        // any connection, so inside a shard transaction nested in a catalog one the "after commit" bump would fire early
+        $catalog = Catalog::connection()->getName();
+        $transaction = app('db.transactions')->callbackApplicableTransactions()
+            ->last(static fn ($t): bool => $t->connection === $catalog);
+        if ($transaction === null) {
+            $again();
+
+            return;
+        }
+        $transaction->addCallback($again);
+        $transaction->addCallbackForRollback($again);
     }
 
     /** A new generation: every entry cached so far for this id is never read again. Throws when the cache is down. */
@@ -92,7 +103,10 @@ final class Generational
     {
         $key = self::generationKey($name, $id);
         Cache::add($key, self::randomStart(), self::GENERATION_TTL);
-        Cache::increment($key);
+        if (Cache::increment($key) === 1) {
+            // the key was evicted between add and increment: INCR recreated it at 1 with no TTL
+            Cache::put($key, self::randomStart(), self::GENERATION_TTL);
+        }
     }
 
     /** The current generation; a missing one restarts at random (atomic: a concurrent reader or writer that got there first wins). */
