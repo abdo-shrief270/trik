@@ -1,0 +1,145 @@
+# Team
+
+Teams (departments), agents' status and capacity, working hours, smart assignment, welcome and away messages, and
+response-time targets: how conversations find a person and how fast they get an answer.
+
+**Phase:** Launch  ·  **Table prefix:** `team_`  ·  **Feature flag:** the inbox's (`FEATURE_INBOX`)
+
+Everything automatic is **off by default**: no working hours (always open), assignment `off`, no welcome or away
+message, no response targets. Auto-away after 10 minutes is on (it only matters for agents who set themselves online).
+
+## Tables (the workspace's shard, row-level security)
+
+| Table | What |
+|---|---|
+| `team_settings` | one row per workspace (defaults when absent): hours and closures, the assignment rule, auto-away, the two messages, response targets |
+| `team_teams`, `team_team_members` | teams (unique name per workspace, up to 50) and their members; a team may have its own assignment rule |
+| `team_agents` | each member's status (`online`, `away`, `offline`, manual or auto), last heartbeat, capacity, shift, round-robin position. No row = offline, no limit, the workspace's hours |
+| `team_auto_messages` | welcome and away messages sent: unique per customer message (idempotency), and the per-contact cooldown; pruned after 30 days |
+| `team_assignment_events` | the conversation's assignment timeline (who, by whom, why) |
+| `team_response_breaches` | each wait that passed its response target, for reports |
+
+Conversations carry `team_id`, `assignment_source` (`person` or `auto`), the response clock (`awaiting_since`,
+`first_reply_at`, `last_reply_at`, `response_due_at`, `response_breached_at`) and `last_message_automatic` (Inbox's
+migration `2026_12_19_000200`).
+
+## Working hours (#59)
+
+`hours.days`: ranges per weekday (`mon`…`sun`), `HH:MM` to `HH:MM` in the workspace's time zone (Settings → local
+formats), end excluded (`24:00` = midnight), at most 4 a day, sorted, no overlaps; a shift past midnight is two ranges.
+`hours.closures`: whole local days (`from`–`to`, a name), up to 100. Hours off = always open (closures ignored).
+`Domain\BusinessCalendar` answers `isOpen(at)` and adds opening minutes (for targets); `Application\WorkingHours` builds
+it for the workspace, or for an agent's own `shift` (the workspace's closures apply to shifts too).
+
+## Agents (#86)
+
+- Status by hand: `PUT /v1/team/agents/me/status`. **Everyone starts offline**: only online agents get conversations
+  automatically.
+- `POST /v1/team/agents/me/heartbeat` (about once a minute while the app is open): an agent who went away on their own
+  comes back online; nobody offline or away by choice is changed.
+- `team:tick` (every minute): online and silent for `auto_away_minutes` (default 10, null = never) → away (auto); away
+  (auto) and silent an hour more → offline (auto). Each move is re-checked under the row's lock.
+- Every change: `agent.status_changed` on `inbox:{workspace}` (`user_id`, `status`, `source`, `at`), after commit.
+- `GET /v1/team/agents`: the team panel, everyone who can reply, with status, open conversations (from the badge
+  counters: one index lookup), capacity, shift, `on_shift` and teams. A fixed number of queries.
+- Owners and admins set capacity (open conversations, 1–1000, null = no limit), a shift, or someone's status:
+  `PATCH /v1/team/agents/{user}` (audited `team.agent_changed`).
+
+## Smart assignment (#58)
+
+Rule per workspace (`assignment.strategy`) or per team (overrides): `off`, `round_robin` (the agent who got one
+longest ago), `least_busy` (fewest open, ties by turn). Candidates: members who can view and reply, in the
+conversation's team when it has one, **online**, **on shift**, **under capacity**. Nobody fits: it stays unassigned (the
+queue). Runs for new and reopened conversations (a reopened one keeps its agent), and when a person moves an unassigned
+conversation to a team. One assignment at a time per workspace (`pg_advisory_xact_lock`), re-reading the conversation
+under it, so concurrent conversations never overfill an agent; the turn uses the database clock (`clock_timestamp()`).
+
+`assignment.reassign_offline`: an agent going offline sends their open conversations back through assignment
+(`ReleaseAgent`); conversations a **person** assigned stay unless `assignment.reassign_manual`. Every change (person or
+automatic) is on the timeline: `GET /v1/inbox/conversations/{id}/assignments` (`source`, `reason`: `new`, `reopened`,
+`team`, `agent_offline`).
+
+## Welcome and away messages (#132)
+
+Off by default; each needs a text in Arabic or English (or both, 1,000 characters). Outside working hours the away
+message answers; otherwise a new or reopened conversation gets the welcome message (away wins when both apply).
+
+- Free-form text (the customer just wrote, so the 24-hour window is open; checked again before sending).
+- In the language the customer wrote in (Arabic script → `ar`, Latin letters → `en`, else Arabic), or the other one when
+  only one is set.
+- Never to a contact who opted out (`ContactConsents::mayReceive(utility)`: a stop word or a revoked consent).
+- At most once per contact and kind per `messages.cooldown_hours` (default 12), under a per-contact lock; never twice
+  for one customer message (unique key on it), so retries and redeliveries send nothing more.
+- Sent as **automatic** (`SendMessage(..., automatic: true)`): it doesn't mark the conversation read nor stop the response
+  clock; `last_message.automatic` shows it. A disconnected number skips it.
+
+## Response-time targets (#231)
+
+`response_targets.first_response_minutes` (until a person has ever answered this customer) and
+`next_response_minutes` (after), counted in opening time when `business_hours` and working hours are on.
+
+- The clock: `awaiting_since` is the oldest customer message no **person** has answered (automatic messages and
+  confirmations don't count); a person's reply stops it; a new wait clears the due time.
+- `RouteConversations` sets `response_due_at` for the wait (once; a changed wait is never given a stale due time).
+- `team:tick` marks waits past their due time (`response_breached_at`), records them in `team_response_breaches`, and
+  sends `conversation.response_overdue` (`id`, `assignee_id`, `team_id`, `due_at`) on `inbox:{workspace}`.
+- The inbox list has `response` (`awaiting_since`, `due_at`, `overdue`, `breached_at`) and `?overdue=1`.
+- `GET /v1/team/response-times?from&to` (reports): overdue now, waits that missed their target in the period, and the
+  average first response of conversations started in it (default 7 days, at most 92).
+- A target turned on later applies from the customer's next message.
+
+## How a customer message flows
+
+1. Inbox's `RecordConversationActivity` (in the webhook drain's transaction) updates the conversation and, after commit,
+   emits `Inbox\Application\Events\CustomersWrote` for the batch.
+2. `Listeners::customersWrote` queues **one** `RouteConversations` job for the batch, only when the workspace uses a rule
+   that acts on it (`TeamSettings::anyRuleActs`: cached per workspace with `Generational`, bumped by every change of the
+   rules or the teams; one statement on a miss, nothing queued otherwise).
+3. The job, per conversation (each step idempotent, one failure doesn't hold the others): the due time, the assignment
+   (new or reopened), then the welcome or away message.
+
+## Public API (Application layer)
+
+| Contract | Purpose |
+|---|---|
+| `WorkingHours` | `isOpen(at)`, the workspace's or an agent's `BusinessCalendar` |
+| `AgentPresence` | set status, heartbeat, expire (auto-away/offline), capacity and shift |
+| `Assigner` | assign one conversation by the rules |
+| `AutoReplies` | the welcome or away message for a customer message |
+| `ResponseTargets` | the due time of a wait; record and count breaches |
+| `Teams`, `AgentRoster`, `InboxRules` | teams, the team panel, the rules as the API shows them |
+| `TeamDirectory` (implements `App\Support\Inbox\TeamDirectory`) | lets the inbox check a team id |
+
+## Events
+
+| Emits | Listens to |
+|---|---|
+| real time on `inbox:{workspace}`: `agent.status_changed`; `conversation.response_overdue` (through Inbox's `ConversationRouting`) | `Inbox\CustomersWrote` (after commit → `RouteConversations`), `Inbox\ConversationAssigned` (in transaction → the timeline) |
+
+## HTTP API (`/v1`, signed in, `X-Workspace-Id`, flag `inbox`)
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/team/rules` | `workspace.teams.view` |
+| PATCH | `/team/rules` (audited `team.settings_changed`) | `workspace.teams.manage` |
+| GET | `/team/teams` | `workspace.teams.view` |
+| POST, PATCH, DELETE | `/team/teams[/{team}]` (audited) | `workspace.teams.manage` |
+| GET | `/team/agents` | `workspace.members.view` |
+| PUT | `/team/agents/me/status` | `inbox.conversations.reply` |
+| POST | `/team/agents/me/heartbeat` (20 a minute) | `inbox.conversations.reply` |
+| PATCH | `/team/agents/{user}` (audited `team.agent_changed`) | `workspace.teams.manage` |
+| GET | `/team/response-times` | `analytics.reports.view` |
+| GET | `/inbox/conversations/{id}/assignments` | `inbox.conversations.view` |
+
+`workspace.teams.manage`: owners and admins. `workspace.teams.view`: also supervisors and read-only.
+
+## Scheduler
+
+`team:tick` every minute (auto-away/offline, overdue waits; reads each shard's owner connection, ids only, then acts
+inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 04:20.
+
+## Not yet
+
+- Routing new conversations to a team by number or keyword (today a person moves them; reopened ones keep theirs).
+- Skills-based routing; a resolution-time target; warnings before a target is missed (only the breach is sent).
+- Placeholders in welcome and away texts (`{name}`).

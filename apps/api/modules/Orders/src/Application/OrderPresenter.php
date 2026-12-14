@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Support\Collection;
 use Modules\Addresses\Application\AddressReasons;
 use Modules\Orders\Domain\BoardStage;
@@ -23,6 +24,7 @@ final class OrderPresenter
     public function many(array $orders): array
     {
         $ids = array_map(fn (Order $o): string => $o->id, $orders);
+        $reveal = PersonalDataMask::reveals(); // #85: once per list
         $items = OrderItem::query()
             ->whereIn('order_id', $ids)
             ->orderBy('position')
@@ -30,15 +32,16 @@ final class OrderPresenter
             ->groupBy('order_id');
         $open = $this->changes->openFor($ids);
 
-        return array_map(fn (Order $o): array => $this->one($o, $items->get($o->id) ?? collect(), $open[$o->id] ?? null), $orders);
+        return array_map(fn (Order $o): array => $this->one($o, $items->get($o->id) ?? collect(), $open[$o->id] ?? null, $reveal), $orders);
     }
 
     /**
      * @param  Collection<int, OrderItem>|null  $items
      * @param  OrderChangeRequest|false|null  $change  the open change request (null: none; false: not loaded yet)
+     * @param  bool|null  $reveal  show the customer's phone in clear (#85; null: ask the request)
      * @return array<string, mixed>
      */
-    public function one(Order $o, ?Collection $items = null, OrderChangeRequest|false|null $change = false): array
+    public function one(Order $o, ?Collection $items = null, OrderChangeRequest|false|null $change = false, ?bool $reveal = null): array
     {
         $items ??= $o->items()->get();
         if ($change === false) {
@@ -58,7 +61,7 @@ final class OrderPresenter
             'needs_call' => $o->needs_call_at === null ? null : ['since' => $o->needs_call_at->toIso8601String(), 'reason' => $o->needs_call_reason],
             'next_action' => $o->nextAction()?->value,
             'contact_id' => $o->contact_id,
-            'customer' => ['name' => $o->customer_name, 'phone' => $o->customer_phone],
+            'customer' => ['name' => $o->customer_name, 'phone' => PersonalDataMask::phone($o->customer_phone, $reveal)],
             'payment_method' => $o->payment_method,
             'subtotal' => $money($o->subtotal),
             'shipping' => $money($o->shipping),

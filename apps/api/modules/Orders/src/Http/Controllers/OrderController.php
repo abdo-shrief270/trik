@@ -9,6 +9,7 @@ use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
 use App\Support\Http\QueryFlag;
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -198,6 +199,7 @@ final class OrderController
         if (! $request->filled('phone')) {
             return null;
         }
+        PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
 
         return PhoneNumber::searchPrefix($request->string('phone')->toString(), (string) config('whatsapp.default_country_code', '20'))
             ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);

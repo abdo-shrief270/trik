@@ -25,7 +25,8 @@ beforeEach(function (): void {
 });
 
 it('gives read-only every view permission and nothing else', function (): void {
-    $views = array_values(array_filter(array_keys(app(PermissionRegistry::class)->all()), fn (string $k): bool => str_ends_with($k, '.view')));
+    // except customers' personal data in clear (#85): read-only sees phones masked
+    $views = array_values(array_filter(array_keys(app(PermissionRegistry::class)->all()), fn (string $k): bool => str_ends_with($k, '.view') && $k !== 'contacts.pii.view'));
 
     expect(app(PermissionRegistry::class)->expand(WorkspaceRole::ReadOnly->grants()))->toBe($views);
 });
@@ -109,6 +110,15 @@ it('enforces each role on representative endpoints', function (string $method, s
     'change courier settings' => ['PUT', '/v1/couriers/settings', [], ['owner', 'admin']],
     'change pilot targets' => ['PUT', '/v1/analytics/pilot', [], ['owner', 'admin']],
     'connect a store' => ['POST', '/v1/commerce/shopify/install', [], ['owner', 'admin']],
+    // teams, working hours and the inbox rules (#84, #59, #58, #132, #231)
+    'see the inbox rules' => ['GET', '/v1/team/rules', [], ['owner', 'admin', 'supervisor', 'read_only']],
+    'change the inbox rules' => ['PATCH', '/v1/team/rules', [], ['owner', 'admin']],
+    'see teams' => ['GET', '/v1/team/teams', [], ['owner', 'admin', 'supervisor', 'read_only']],
+    'create a team' => ['POST', '/v1/team/teams', [], ['owner', 'admin']],
+    'see the team panel' => ['GET', '/v1/team/agents', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent', 'marketer', 'read_only']],
+    'set one\'s own status' => ['PUT', '/v1/team/agents/me/status', ['status' => 'away'], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent']],
+    'change an agent' => ['PATCH', '/v1/team/agents/{id}', [], ['owner', 'admin']],
+    'read response times' => ['GET', '/v1/team/response-times', [], ['owner', 'admin', 'supervisor', 'marketer', 'read_only']],
 ]);
 
 it('lets no new role change its own role, or make anyone an owner or admin', function (WorkspaceRole $role): void {

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Modules\Inbox\Application;
 
 use App\Support\Realtime\Realtime;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Inbox\Application\Events\CustomersWrote;
+use Modules\Inbox\Application\Events\CustomerWrote;
 use Modules\Inbox\Domain\MessagingWindow;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
@@ -19,13 +22,15 @@ use Modules\WhatsApp\Domain\Direction;
  * Runs inside the transaction that wrote the messages, with a fixed number of queries per batch:
  * contacts (2), conversations (1), and the free-entry window (1, only when the business sends).
  *  - a customer message opens (or reopens) the conversation, wakes it if snoozed, and counts as unread;
- *  - a reply from the business marks the conversation read;
- *  - replies go out from the number the customer last wrote to.
- * Real-time notifications go out after commit.
+ *  - a reply from the business marks the conversation read (not an automatic one: welcome, away);
+ *  - replies go out from the number the customer last wrote to;
+ *  - the response clock (#231): `awaiting_since` is the oldest customer message no person has answered; a person's
+ *    reply (a message with `sentBy`) stops it, and a changed wait clears its due time for Team to set again.
+ * Real-time notifications and CustomersWrote (Team's routing) go out after commit.
  */
 final class RecordConversationActivity
 {
-    public function __construct(private readonly ContactDirectory $contacts, private readonly Realtime $realtime, private readonly BadgeCounts $badges) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly Dispatcher $events) {}
 
     public function handle(MessagesLogged $event): void
     {
@@ -46,6 +51,22 @@ final class RecordConversationActivity
         }
         $this->openFreeEntryWindows($replied);
 
+        $wrote = [];
+        foreach ($byPhone as $phone => $s) {
+            $r = $rows[$contactIds[(string) $phone]];
+            if ($s['lastInbound'] !== null) {
+                $old = $r['old_status'] ?? null;
+                $wrote[] = new CustomerWrote(
+                    conversationId: (string) $r['id'],
+                    contactId: (string) $r['contact_id'],
+                    numberId: $s['lastInbound']->numberId,
+                    messageId: $s['lastInbound']->messageId,
+                    text: $s['lastInbound']->preview,
+                    opened: $old === null ? 'new' : ($old === 'closed' ? 'reopened' : null),
+                );
+            }
+        }
+
         // Small on purpose: clients refetch the conversation (and its messages) from the API.
         $messages = array_map(fn (array $r): array => [
             'channel' => Channels::inbox($event->workspaceId),
@@ -58,12 +79,17 @@ final class RecordConversationActivity
                 'last_message_at' => (string) $r['last_message_at'],
                 'priority' => (string) $r['priority'],
                 'snoozed_until' => $r['snoozed_until'] === null ? null : (string) $r['snoozed_until'],
+                'team_id' => $r['team_id'],
             ],
         ], array_values($rows));
 
-        DB::afterCommit(function () use ($messages): void {
+        $workspaceId = $event->workspaceId;
+        DB::afterCommit(function () use ($messages, $wrote, $workspaceId): void {
             $this->realtime->publish($messages);
             $this->badges->push();
+            if ($wrote !== []) {
+                $this->events->dispatch(new CustomersWrote($workspaceId, $wrote));
+            }
         });
     }
 
@@ -72,14 +98,14 @@ final class RecordConversationActivity
      * latest customer message (for the window and the reply-from number).
      *
      * @param  list<LoggedMessage>  $messages
-     * @return array<string, array{last: LoggedMessage, inbound: int, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string}>
+     * @return array<string, array{last: LoggedMessage, inbound: int, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string, replyAt: ?\DateTimeInterface, awaitingFrom: ?\DateTimeInterface}>
      */
     private function summarise(array $messages): array
     {
         $out = [];
 
         foreach ($messages as $m) {
-            $s = $out[$m->contactPhone] ?? ['last' => $m, 'inbound' => 0, 'lastInbound' => null, 'adAt' => null, 'outbound' => false, 'name' => null];
+            $s = $out[$m->contactPhone] ?? ['last' => $m, 'inbound' => 0, 'lastInbound' => null, 'adAt' => null, 'outbound' => false, 'name' => null, 'replyAt' => null, 'awaitingFrom' => null];
 
             if ($m->at >= $s['last']->at) {
                 $s['last'] = $m;
@@ -96,16 +122,30 @@ final class RecordConversationActivity
                 }
             } else {
                 $s['outbound'] = true;
+                if ($m->sentBy !== null && ($s['replyAt'] === null || $m->at > $s['replyAt'])) {
+                    $s['replyAt'] = $m->at; // a person answered
+                }
             }
 
             $out[$m->contactPhone] = $s;
+        }
+
+        // the oldest customer message after the last person's reply of the batch still waits for an answer
+        foreach ($out as $phone => $s) {
+            foreach ($messages as $m) {
+                if ($m->contactPhone === (string) $phone && $m->direction === Direction::Inbound && ($s['replyAt'] === null || $m->at > $s['replyAt'])
+                    && ($s['awaitingFrom'] === null || $m->at < $s['awaitingFrom'])) {
+                    $s['awaitingFrom'] = $m->at;
+                }
+            }
+            $out[$phone] = $s;
         }
 
         return $out;
     }
 
     /**
-     * @param  array<string, array{last: LoggedMessage, inbound: int, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string}>  $byPhone
+     * @param  array<string, array{last: LoggedMessage, inbound: int, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string, replyAt: ?\DateTimeInterface, awaitingFrom: ?\DateTimeInterface}>  $byPhone
      * @param  array<string, string>  $contactIds
      * @return array<string, array<string, mixed>> contact id => the conversation after the change
      */
@@ -122,9 +162,9 @@ final class RecordConversationActivity
 
         foreach ($ordered as $contactId => $s) {
             $last = $s['last'];
-            // a reply that is newer than every customer message marks the conversation read
-            $readByReply = $last->direction === Direction::Outbound;
-            $values[] = '(?::uuid, ?::uuid, ?::uuid, ?::int, ?::boolean, ?::timestamptz, ?, ?, ?, ?::timestamptz, ?::timestamptz)';
+            // a reply that is newer than every customer message marks the conversation read (an automatic one doesn't)
+            $readByReply = $last->direction === Direction::Outbound && ! $last->automatic;
+            $values[] = '(?::uuid, ?::uuid, ?::uuid, ?::int, ?::boolean, ?::timestamptz, ?, ?, ?, ?::timestamptz, ?::timestamptz, ?::boolean, ?::timestamptz, ?::timestamptz)';
             array_push(
                 $bindings,
                 (string) Str::uuid7(),
@@ -138,18 +178,27 @@ final class RecordConversationActivity
                 $last->preview === null ? null : Str::limit($last->preview, 195),
                 $s['lastInbound']?->at->format(DATE_ATOM),
                 $s['adAt']?->format(DATE_ATOM),
+                $last->automatic,
+                $s['replyAt']?->format(DATE_ATOM),
+                $s['awaitingFrom']?->format(DATE_ATOM),
             );
         }
 
-        $sql = <<<'SQL'
+        // The wait after this batch: a reopened conversation starts a new one; a person's reply answers everything before it.
+        $reopened = "c.status = 'closed' and excluded.last_inbound_at is not null";
+        $awaiting = "case when {$reopened} then excluded.awaiting_since"
+            .' when excluded.last_reply_at is not null and excluded.last_reply_at >= coalesce(c.awaiting_since, excluded.last_reply_at) then excluded.awaiting_since'
+            .' else coalesce(c.awaiting_since, excluded.awaiting_since) end';
+
+        $sql = <<<SQL
             insert into inbox_conversations as c (
                 id, workspace_id, contact_id, number_id, status, unread_count,
                 last_message_at, last_message_direction, last_message_type, last_message_preview,
-                last_inbound_at, ad_referral_at, created_at, updated_at
+                last_inbound_at, ad_referral_at, last_message_automatic, last_reply_at, first_reply_at, awaiting_since, created_at, updated_at
             )
             select v.id, ?::uuid, v.contact_id, v.number_id, 'open', v.unread,
-                   v.last_at, v.direction, v.type, v.preview, v.inbound_at, v.ad_at, now(), now()
-            from (values %s) as v (id, contact_id, number_id, unread, read_by_reply, last_at, direction, type, preview, inbound_at, ad_at)
+                   v.last_at, v.direction, v.type, v.preview, v.inbound_at, v.ad_at, v.automatic, v.reply_at, v.reply_at, v.awaiting_from, now(), now()
+            from (values %s) as v (id, contact_id, number_id, unread, read_by_reply, last_at, direction, type, preview, inbound_at, ad_at, automatic, reply_at, awaiting_from)
             on conflict (workspace_id, contact_id) do update set
                 -- the customer writing again reopens a closed conversation (redeliveries never get here)
                 status = case when excluded.last_inbound_at is not null then 'open' else c.status end,
@@ -158,18 +207,25 @@ final class RecordConversationActivity
                 snoozed_until = case when excluded.last_inbound_at is not null then null else c.snoozed_until end,
                 snoozed_by = case when excluded.last_inbound_at is not null then null else c.snoozed_by end,
                 unread_count = case
-                    when excluded.last_message_direction = 'out' and excluded.last_message_at >= c.last_message_at then 0
+                    when excluded.last_message_direction = 'out' and not excluded.last_message_automatic and excluded.last_message_at >= c.last_message_at then 0
                     else c.unread_count + excluded.unread_count
                 end,
                 number_id = case when excluded.last_inbound_at is not null then excluded.number_id else coalesce(c.number_id, excluded.number_id) end,
                 last_message_direction = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_direction else c.last_message_direction end,
                 last_message_type = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_type else c.last_message_type end,
                 last_message_preview = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_preview else c.last_message_preview end,
+                last_message_automatic = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_automatic else c.last_message_automatic end,
                 last_message_at = greatest(c.last_message_at, excluded.last_message_at),
+                -- the response clock (#231): a reopened conversation starts a new wait
+                awaiting_since = {$awaiting},
+                first_reply_at = coalesce(c.first_reply_at, excluded.first_reply_at),
+                last_reply_at = greatest(c.last_reply_at, excluded.last_reply_at),
+                response_due_at = case when ({$awaiting}) is distinct from c.awaiting_since then null else c.response_due_at end,
+                response_breached_at = case when ({$awaiting}) is distinct from c.awaiting_since then null else c.response_breached_at end,
                 last_inbound_at = greatest(c.last_inbound_at, excluded.last_inbound_at),
                 ad_referral_at = greatest(c.ad_referral_at, excluded.ad_referral_at),
                 updated_at = now()
-            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until
+            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id, old.status as old_status
             SQL;
 
         $rows = [];

@@ -6,16 +6,24 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Planned as v1.6.0. The deploy checklist is in `docs/releases/v1.6.0.md` (Redis roles cutover, concurrent index builds,
-new settings, Meta templates to create). Nothing here is live until the release is published.
+Nothing here is live until the next release is published.
+
+### Added
+- **Inbox tools screens** ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer,
+  `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
+  priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
+  a new Quick replies guide.
+
+## [1.6.0] - 2026-12-14
+
+The deploy checklist is in `docs/releases/v1.6.0.md` (Redis roles cutover, concurrent index builds, new settings, Meta
+templates to create).
 
 ### Added
 - **Inbox tools** ([#542](https://github.com/abdo-shrief270/trik/pull/542), API): internal notes and @mentions, quick
   replies with shortcuts, tags and priority, snooze (the chat comes back when the customer writes or the time ends),
-  saved views, who is looking at a chat, bulk actions, and search over customers' names and message text. Their screens
-  ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer, `@` mentions, `/` quick
-  replies, a warning when a teammate replied first, filters and saved views, snooze, tags, priority, bulk actions and
-  new keyboard shortcuts; Settings has Quick replies and Tags pages, and a new Quick replies guide.
+  saved views, who is looking at a chat, bulk actions, and search over customers' names and message text. The screens
+  for these are still to do.
 - **Send approved templates after the 24-hour window** ([#511](https://github.com/abdo-shrief270/trik/pull/511)). When
   the window is closed, the composer shows the number's approved templates with a live preview of their values.
 - **Address capture** ([#526](https://github.com/abdo-shrief270/trik/pull/526), [#536](https://github.com/abdo-shrief270/trik/pull/536)).
