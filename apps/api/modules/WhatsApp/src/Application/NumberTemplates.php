@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Http\Problem;
+use Carbon\CarbonInterface;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Capability;
@@ -14,14 +17,21 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /**
  * A number's message templates as its provider reports them, and the check a template send from a person passes
- * before it is queued: the template exists on the number in that language, it is approved, and its category is
- * allowed there. Without it an unknown or unapproved name was queued and only failed later at Meta (132001).
+ * before it is queued: the template exists on the number in exactly that language code, it is approved, and its
+ * category is allowed there. Without it an unknown or unapproved name was queued and only failed later at Meta (132001).
  *
  * Templates live at the provider (Meta / 360dialog), not in Trik's database. Every listing (the inbox picker, Settings
- * → WhatsApp) asks the provider and keeps the result here for 5 minutes per number, so the send that follows a pick
- * reads the cache and never waits on the provider. A name the cache doesn't show as approved is looked up again, at
- * most once every 30 seconds per number (a template approved a minute ago still goes out; a flood of made-up names
- * can't turn into provider calls). Creating or deleting a template through Trik forgets the number's entry.
+ * → WhatsApp) asks the provider and keeps an index of the result (no components) for 5 minutes per number, so the send
+ * that follows a pick reads the cache and never waits on the provider. A name the cache doesn't show as approved is
+ * looked up again, at most once every 30 seconds per number (a template approved a minute ago still goes out; a flood
+ * of made-up names can't turn into provider calls). Creating or deleting a template through Trik forgets the entries of
+ * every number on the same WABA in the workspace (templates belong to the WABA).
+ *
+ * Time: a send checks under Idempotency's 60 s lock, so its lookup gets SEND_BUDGET_SECONDS in all (paging a large
+ * WABA included) and answers 503 when that runs out; a retry with the same key then finds the lock free and the
+ * check runs again, rather than the lock expiring under a request that is still running and a retry sending twice.
+ * Concurrent sends that need a lookup share one (a lock per number): the others wait for it and read its result.
+ * The listing gets LIST_BUDGET_SECONDS (Octane stops a request at 30 s).
  *
  * The cache key is the number's id: callers load the number through the tenant scope first (RLS), so a number of
  * another workspace is never reached.
@@ -32,6 +42,12 @@ final class NumberTemplates
 
     public const int RECHECK_AFTER_SECONDS = 30;
 
+    /** The most a send's template lookup takes, waiting for another send's lookup included. */
+    public const int SEND_BUDGET_SECONDS = 10;
+
+    /** The most the listing (inbox picker, Settings) waits for the provider. */
+    public const int LIST_BUDGET_SECONDS = 20;
+
     /** Categories the inbox sends: never AUTHENTICATION (one-time codes are a login flow, not a conversation). */
     public const array INBOX_CATEGORIES = ['marketing', 'utility'];
 
@@ -40,29 +56,38 @@ final class NumberTemplates
     /**
      * The provider's list now; refreshes the cache.
      *
+     * @param  CarbonInterface|null  $deadline  null: LIST_BUDGET_SECONDS from now
      * @return list<Template>
      *
-     * @throws ProviderRequestFailed
+     * @throws ProviderRequestFailed also when the deadline passes first (retryable)
      */
-    public function fresh(WhatsAppNumber $number): array
+    public function fresh(WhatsAppNumber $number, ?CarbonInterface $deadline = null): array
     {
-        $templates = $this->providers->for($number->toConnected())->templates();
+        $templates = $this->providers->for($number->toConnected())->templates($deadline ?? now()->addSeconds(self::LIST_BUDGET_SECONDS));
+        // only what the send check reads (a WABA can have 6,000 templates; their components stay out of every send)
         $this->cache->put(self::key($number->id), [
             'at' => now()->getTimestamp(),
-            'templates' => array_map(fn (Template $t): array => (array) $t, $templates),
+            'index' => array_map(fn (Template $t): array => [$t->name, $t->language, $t->status, $t->category], $templates),
         ], self::TTL_SECONDS);
 
         return $templates;
     }
 
-    public function forget(string $numberId): void
+    /** Forgets the number's entry and those of the workspace's other numbers on the same WABA (they share templates). */
+    public function forget(WhatsAppNumber $number): void
     {
-        $this->cache->forget(self::key($numberId));
+        $ids = $number->waba_id === null ? [$number->id] : WhatsAppNumber::query()->where('waba_id', $number->waba_id)->pluck('id')->push($number->id)->unique();
+
+        foreach ($ids as $id) {
+            $this->cache->forget(self::key((string) $id));
+        }
     }
 
     /**
-     * Refuses (422) a template the number doesn't have as approved in that language, or whose category isn't in
-     * `$categories`. Answers 503 when the provider can't be asked and nothing is cached.
+     * Refuses (422) a template the number doesn't have as approved in that language code (exactly as the provider
+     * registered it: Meta matches it exactly), or whose category isn't in `$categories`. Answers 503 when the template
+     * had to be looked up (the cache doesn't show it as approved) and the provider couldn't answer within
+     * SEND_BUDGET_SECONDS.
      *
      * @param  WhatsAppNumber|string  $number  the number or its id (other modules hold only the id)
      * @param  list<string>  $categories  lowercase; null allows every category
@@ -83,9 +108,9 @@ final class NumberTemplates
 
         if (! self::approved($template) && ($cached === null || now()->getTimestamp() - $cached['at'] >= self::RECHECK_AFTER_SECONDS)) {
             try {
-                $template = self::find($this->fresh($number), $message);
+                $template = $this->lookUp($number, $message, $cached['at'] ?? null, now()->addSeconds(self::SEND_BUDGET_SECONDS));
             } catch (ProviderRequestFailed) {
-                throw new Problem(503, 'templates-unavailable', 'Service Unavailable', 'We couldn\'t check this number\'s templates with WhatsApp. Try again in a moment.', ['retry_after' => 30], ['Retry-After' => '30']);
+                throw self::unavailable();
             }
         }
 
@@ -103,26 +128,73 @@ final class NumberTemplates
         }
     }
 
-    /** @return array{at: int, templates: list<Template>}|null */
+    public static function unavailable(): Problem
+    {
+        return new Problem(503, 'templates-unavailable', 'Service Unavailable', 'We couldn\'t check this number\'s templates with WhatsApp. Try again in a moment.', ['retry_after' => 30], ['Retry-After' => '30']);
+    }
+
+    /**
+     * The template as the provider has it now. One lookup per number at a time: a send that finds another one running
+     * waits for it (until the deadline) and reads what it stored, without asking the provider again.
+     *
+     * @param  int|null  $seenAt  the cache entry's time when this send read it (null: there was none)
+     *
+     * @throws ProviderRequestFailed
+     */
+    private function lookUp(WhatsAppNumber $number, TemplateMessage $message, ?int $seenAt, CarbonInterface $deadline): ?Template
+    {
+        $store = $this->cache->getStore();
+
+        if (! $store instanceof LockProvider) {
+            return self::find($this->fresh($number, $deadline), $message);
+        }
+
+        $lock = $store->lock(self::key($number->id).':refresh', self::SEND_BUDGET_SECONDS + 5);
+
+        try {
+            // whole seconds, rounded down: never waits past the deadline
+            $lock->block(max(0, (int) floor(now()->diffInSeconds($deadline, false))));
+        } catch (LockTimeoutException) {
+            return self::find($this->refreshedSince($number->id, $seenAt) ?? throw new ProviderRequestFailed('Another template lookup is still running.', retryable: true), $message);
+        }
+
+        try {
+            return self::find($this->refreshedSince($number->id, $seenAt) ?? $this->fresh($number, $deadline), $message);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * The cached templates if another lookup stored them after this send read the cache, else null.
+     *
+     * @return list<Template>|null
+     */
+    private function refreshedSince(string $numberId, ?int $seenAt): ?array
+    {
+        $cached = $this->cached($numberId);
+
+        return $cached !== null && $cached['at'] !== $seenAt ? $cached['templates'] : null;
+    }
+
+    /**
+     * The cached index: name, language, status and category of each template (no components).
+     *
+     * @return array{at: int, templates: list<Template>}|null
+     */
     private function cached(string $numberId): ?array
     {
         $entry = $this->cache->get(self::key($numberId));
 
-        if (! is_array($entry) || ! is_int($entry['at'] ?? null) || ! is_array($entry['templates'] ?? null)) {
+        if (! is_array($entry) || ! is_int($entry['at'] ?? null) || ! is_array($entry['index'] ?? null)) {
             return null;
         }
 
         $templates = [];
-        foreach ($entry['templates'] as $t) {
-            if (is_array($t) && is_string($t['name'] ?? null) && is_string($t['language'] ?? null)) {
-                $templates[] = new Template(
-                    $t['name'],
-                    $t['language'],
-                    (string) ($t['status'] ?? ''),
-                    (string) ($t['category'] ?? ''),
-                    array_values(array_filter((array) ($t['components'] ?? []), 'is_array')),
-                    isset($t['id']) && is_scalar($t['id']) ? (string) $t['id'] : null,
-                );
+        foreach ($entry['index'] as $t) {
+            [$name, $language, $status, $category] = is_array($t) ? array_pad(array_values($t), 4, null) : [null, null, null, null];
+            if (is_string($name) && is_string($language) && is_string($status) && is_string($category)) {
+                $templates[] = new Template($name, $language, $status, $category);
             }
         }
 
@@ -133,7 +205,7 @@ final class NumberTemplates
     private static function find(array $templates, TemplateMessage $message): ?Template
     {
         foreach ($templates as $t) {
-            if ($t->name === $message->name && self::language($t->language) === self::language($message->language)) {
+            if ($t->name === $message->name && $t->language === $message->language) {
                 return $t;
             }
         }
@@ -144,12 +216,6 @@ final class NumberTemplates
     private static function approved(?Template $template): bool
     {
         return $template !== null && strtolower($template->status) === 'approved';
-    }
-
-    /** `en_US`, `en-us` and `EN_US` are the same language code. */
-    private static function language(string $code): string
-    {
-        return strtolower(str_replace('-', '_', $code));
     }
 
     private static function key(string $numberId): string

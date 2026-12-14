@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
+use DateTimeInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
@@ -25,6 +26,10 @@ abstract class CloudApiProvider implements WhatsAppProvider
      * https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes
      */
     private const RETRYABLE_CODES = ['1', '2', '4', '80007', '130429', '131000', '131016', '131048', '131056', '133004'];
+
+    private const int TIMEOUT_SECONDS = 15;
+
+    private const int CONNECT_TIMEOUT_SECONDS = 5;
 
     public function __construct(
         protected readonly ConnectedNumber $number,
@@ -77,15 +82,30 @@ abstract class CloudApiProvider implements WhatsAppProvider
     /**
      * @param  'get'|'post'|'delete'  $method
      * @param  array<string, mixed>  $data  JSON body (post) or query (get/delete)
+     * @param  DateTimeInterface|null  $deadline  not sent once it has passed, and never waits past it (the timeouts
+     *                                            shrink to the time left)
      * @return array<string, mixed>
+     *
+     * @throws ProviderRequestFailed
      */
-    protected function request(string $method, string $path, array $data = []): array
+    protected function request(string $method, string $path, array $data = [], ?DateTimeInterface $deadline = null): array
     {
+        $client = $this->client();
+
+        if ($deadline !== null) {
+            $left = now()->diffInMilliseconds($deadline, false) / 1000;
+            // under 100 ms isn't worth a request (and curl reads a timeout under 1 ms as none)
+            if ($left < 0.1) {
+                throw new ProviderRequestFailed('Ran out of time asking '.$this->provider()->value.'.', retryable: true);
+            }
+            $client = $client->timeout(min(self::TIMEOUT_SECONDS, $left))->connectTimeout(min(self::CONNECT_TIMEOUT_SECONDS, $left));
+        }
+
         try {
             $response = match ($method) {
-                'get' => $this->client()->get($path, $data),
-                'post' => $this->client()->post($path, $data),
-                'delete' => $this->client()->delete($path.($data === [] ? '' : '?'.http_build_query($data))),
+                'get' => $client->get($path, $data),
+                'post' => $client->post($path, $data),
+                'delete' => $client->delete($path.($data === [] ? '' : '?'.http_build_query($data))),
             };
         } catch (ConnectionException $e) {
             throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.$e->getMessage(), retryable: true, previous: $e);
@@ -117,6 +137,6 @@ abstract class CloudApiProvider implements WhatsAppProvider
 
     protected function base(PendingRequest $request): PendingRequest
     {
-        return $request->acceptJson()->asJson()->timeout(15)->connectTimeout(5);
+        return $request->acceptJson()->asJson()->timeout(self::TIMEOUT_SECONDS)->connectTimeout(self::CONNECT_TIMEOUT_SECONDS);
     }
 }

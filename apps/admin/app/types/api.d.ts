@@ -5642,6 +5642,16 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            /** @description The provider is down, throttling, or didn't answer within 20 seconds (`templates-unavailable`). Retry after `Retry-After` seconds. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     createTemplate: {
@@ -5847,7 +5857,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The number's templates couldn't be checked with the provider and none are cached (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key. */
+            /** @description The number's templates couldn't be checked with the provider (it is down, throttling, or didn't answer within the send's 10-second budget) and the cache doesn't show the template as approved (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key (this answer isn't stored, so the retry checks again). */
             503: {
                 headers: {
                     "Retry-After"?: number;
@@ -6523,7 +6533,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The number's templates couldn't be checked with the provider and none are cached (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key. */
+            /** @description The number's templates couldn't be checked with the provider (it is down, throttling, or didn't answer within the send's 10-second budget) and the cache doesn't show the template as approved (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key (this answer isn't stored, so the retry checks again). */
             503: {
                 headers: {
                     "Retry-After"?: number;

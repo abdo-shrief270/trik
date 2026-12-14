@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
+use DateTimeInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectedNumber;
@@ -79,7 +80,8 @@ final class LabProvider implements WhatsAppProvider
 
     public function markRead(string $messageId): void {}
 
-    public function templates(): array
+    /** Local (no provider call), so the deadline never runs out. */
+    public function templates(?DateTimeInterface $deadline = null): array
     {
         $templates = [];
         foreach (self::APPROVED as $name => $t) {

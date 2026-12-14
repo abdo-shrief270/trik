@@ -97,6 +97,19 @@ describe('values and the send', () => {
     expect(cleanValue('a         b')).toBe('a    b')
   })
 
+  it('cleans every control character the server refuses, so an invisible pasted one never causes a 422', () => {
+    for (const c of ['\u0000', '\u000B', '\u000C', '\u001B', '\u001F', '\u007F']) {
+      expect(cleanValue(`منى${c}1048`)).toBe('منى 1048')
+    }
+    // the server's rule (OutgoingMessages::TEMPLATE_TEXT): no control character, never 5+ spaces in a row
+    const serverRefuses = (v: string) => /[\u0000-\u001F\u007F]| {5,}/.test(v) // eslint-disable-line no-control-regex
+    const pasted = `  شارع\u000B\u0000 9\f\f\f  ب\u007F   \t  ج\r\n`
+    expect(serverRefuses(cleanValue(pasted))).toBe(false)
+    expect(cleanValue(pasted)).toBe('شارع  9   ب    ج')
+    // printable text is left alone (Arabic, emoji, non-breaking space)
+    expect(cleanValue('أهلاً 👋\u00A0منى')).toBe('أهلاً 👋\u00A0منى')
+  })
+
   it('builds the Cloud API components the API takes', () => {
     expect(templatePayload(t, 2, [' منى ', '1048'])).toEqual({
       name: 'order_followup',
@@ -126,8 +139,11 @@ describe('templateSendFailure', () => {
     expect(templateSendFailure(p(422, 'template-category-not-allowed'))).toEqual({ key: 'inbox.templates.errors.category-not-allowed', refresh: false })
     expect(templateSendFailure(p(503, 'templates-unavailable', 30))).toEqual({ key: 'inbox.templates.errors.unavailable', refresh: false })
     expect(templateSendFailure(p(403, 'missing-permission'))).toEqual({ key: 'inbox.templates.noPermission', refresh: false })
-    // a value WhatsApp would refuse (validation-failed) stays the generic "check the values"
+    // Trik's own check of the values (validation-failed) stays the generic "check the values"
     expect(templateSendFailure(p(422, 'validation-failed'))).toEqual({ key: 'inbox.templates.rejected', refresh: false })
+    // still sending once our retries ran out: its own message, never the template-sends limit (both are 429)
+    expect(templateSendFailure(p(429, 'idempotency-in-progress'))).toEqual({ key: 'inbox.templates.errors.in-progress', refresh: false })
+    expect(templateSendFailure(p(409, 'idempotency-in-progress'))).toEqual({ key: 'inbox.templates.errors.in-progress', refresh: false })
   })
 
   it('says how long to wait on the template-sends limit when the server said', () => {

@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Sleep;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Application\NumberTemplates;
+use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Models\Message;
@@ -26,8 +30,8 @@ beforeEach(function (): void {
     $this->number = app(TenantContext::class)->run($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-1', ['api_key' => 'k']));
     $this->fake = app(FakeWhatsApp::class);
     $this->approve = fn (string $name, string $category = 'utility', string $status = 'APPROVED', string $language = 'ar') => $this->fake->templates[$name] = new Template($name, $language, $status, $category, [['type' => 'BODY', 'text' => 'Hi {{1}}']]);
-    $this->send = fn (string $name, string $key, array $headers = [], ?string $number = null) => inboxAs([...($headers ?: $this->owner['headers']), 'Idempotency-Key' => $key])
-        ->postJson('/v1/whatsapp/numbers/'.($number ?? $this->number->id).'/messages', ['to' => '01012345678', 'type' => 'template', 'template' => ['name' => $name, 'language' => 'ar']]);
+    $this->send = fn (string $name, string $key, array $headers = [], ?string $number = null, string $language = 'ar') => inboxAs([...($headers ?: $this->owner['headers']), 'Idempotency-Key' => $key])
+        ->postJson('/v1/whatsapp/numbers/'.($number ?? $this->number->id).'/messages', ['to' => '01012345678', 'type' => 'template', 'template' => ['name' => $name, 'language' => $language]]);
 });
 
 it('sends from the cache the listing filled, without asking the provider again', function (): void {
@@ -81,7 +85,7 @@ it('takes every approved category through the messages API (the inbox is narrowe
     ($this->send)('login_code', 'a-1')->assertStatus(202);
 });
 
-it('answers 503 when the provider cannot be asked and nothing is cached', function (): void {
+it('answers 503 when the provider cannot be asked and the cache doesn\'t show the template as approved', function (): void {
     $this->fake->templatesFailure = new ProviderRequestFailed('Service unavailable', true, 503);
 
     ($this->send)('order_followup', 'u-1')->assertStatus(503)
@@ -112,4 +116,96 @@ it('counts template sends per workspace: not text messages, not another workspac
     $theirs = app(TenantContext::class)->run($other['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-2', ['api_key' => 'k']));
     ($this->send)('order_followup', 'o-1', $other['headers'], $theirs->id)->assertStatus(202);
     ($this->send)('order_followup', 'o-2', $other['headers'], $theirs->id)->assertStatus(429);
+});
+
+it('matches the language code exactly as the template is registered (Meta does), not a look-alike spelling', function (): void {
+    ($this->approve)('order_followup', language: 'en_US');
+
+    foreach (['en-us', 'en_us', 'EN_US', 'en'] as $i => $code) {
+        ($this->send)('order_followup', "x-{$i}", language: $code)->assertUnprocessable()->assertJsonPath('code', 'template-not-approved');
+    }
+    ($this->send)('order_followup', 'x-ok', language: 'en_US')->assertStatus(202);
+    Queue::assertPushed(SendOutgoingMessage::class, 1);
+});
+
+it('refuses a template name with a trailing new line (`\\z`, not `$`: the rule for sends and for creating)', function (): void {
+    // TrimStrings removes it from HTTP input first; the rule holds on its own
+    $send = fn (string $name) => Validator::make(['type' => 'template', 'template' => ['name' => $name, 'language' => 'ar']], OutgoingMessages::rules());
+
+    expect($send("order_followup\n")->fails())->toBeTrue()
+        ->and($send('order_followup')->fails())->toBeFalse()
+        ->and(preg_match(OutgoingMessages::TEMPLATE_NAME, "new_one\n"))->toBe(0)
+        ->and(preg_match(OutgoingMessages::TEMPLATE_NAME, 'new_one'))->toBe(1);
+});
+
+it('gives a send\'s template lookup 10 seconds in all (503, not stored), the listing 20', function (): void {
+    ($this->approve)('order_followup');
+    $this->fake->templatesTakeSeconds = 12; // a large WABA on a slow day
+
+    ($this->send)('order_followup', 'b-1')->assertStatus(503)->assertJsonPath('code', 'templates-unavailable')->assertHeader('Retry-After', '30');
+    Queue::assertNothingPushed();
+
+    inboxAs($this->owner['headers'])->getJson("/v1/whatsapp/numbers/{$this->number->id}/templates")->assertOk()->assertJsonCount(1, 'data');
+    expect($this->fake->templateDeadlines)->toBe([NumberTemplates::SEND_BUDGET_SECONDS, NumberTemplates::LIST_BUDGET_SECONDS]);
+
+    // the retry with the same key runs again (the 503 wasn't stored) and sends from the cache the listing filled
+    ($this->send)('order_followup', 'b-1')->assertStatus(202);
+    expect($this->fake->templateListings)->toBe(2);
+});
+
+it('answers 503 on the listing when the provider is slow or down for a moment', function (): void {
+    $this->fake->templatesTakeSeconds = 25;
+    inboxAs($this->owner['headers'])->getJson("/v1/whatsapp/numbers/{$this->number->id}/templates")
+        ->assertStatus(503)->assertJsonPath('code', 'templates-unavailable');
+
+    $this->fake->templatesTakeSeconds = 0;
+    $this->fake->templatesFailure = new ProviderRequestFailed('Service unavailable', true, 503);
+    inboxAs($this->owner['headers'])->getJson("/v1/whatsapp/numbers/{$this->number->id}/templates")->assertStatus(503);
+});
+
+it('shares one lookup between concurrent sends: a send waits for the running one and reads what it stored', function (): void {
+    ($this->approve)('order_followup');
+    $key = "whatsapp:templates:{$this->number->id}";
+    $other = cache()->lock("{$key}:refresh", 15);
+    expect($other->get())->toBeTrue(); // another send's lookup is running
+
+    // it finishes while this send waits
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function () use ($other): void {
+        if (! cache()->has('whatsapp:templates:'.$this->number->id)) {
+            app(NumberTemplates::class)->fresh($this->number);
+            $other->release();
+        }
+    });
+
+    ($this->send)('order_followup', 'k-1')->assertStatus(202);
+    expect($this->fake->templateListings)->toBe(1); // the other send's lookup only
+});
+
+it('answers 503 when another send\'s lookup outlasts this send\'s 10 seconds, without asking the provider', function (): void {
+    ($this->approve)('order_followup');
+    expect(cache()->lock("whatsapp:templates:{$this->number->id}:refresh", 15)->get())->toBeTrue();
+    Sleep::fake(syncWithCarbon: true);
+
+    ($this->send)('order_followup', 'k-2')->assertStatus(503)->assertJsonPath('code', 'templates-unavailable');
+    expect($this->fake->templateListings)->toBe(0);
+});
+
+it('forgets every number on the same WABA when a template is deleted (templates belong to the WABA)', function (): void {
+    [$a, $b, $c] = app(TenantContext::class)->run($this->ws, fn (): array => [
+        app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-A', ['api_key' => 'k'], 'WABA-1'),
+        app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-B', ['api_key' => 'k'], 'WABA-1'),
+        app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-C', ['api_key' => 'k'], 'WABA-2'),
+    ]);
+    ($this->approve)('order_followup');
+    foreach ([$a, $b, $c] as $i => $n) {
+        ($this->send)('order_followup', "w-{$i}", number: $n->id)->assertStatus(202);
+    }
+
+    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$a->id}/templates/order_followup")->assertNoContent();
+
+    expect(cache()->has("whatsapp:templates:{$a->id}"))->toBeFalse()
+        ->and(cache()->has("whatsapp:templates:{$b->id}"))->toBeFalse()
+        ->and(cache()->has("whatsapp:templates:{$c->id}"))->toBeTrue();
+    ($this->send)('order_followup', 'w-b', number: $b->id)->assertUnprocessable()->assertJsonPath('code', 'template-not-approved');
 });

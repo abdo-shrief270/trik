@@ -8,7 +8,9 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\NumberTemplates;
+use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\Template;
@@ -16,12 +18,20 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 final class TemplateController
 {
-    /** Always the provider's list now (Settings shows approvals as they land); it also refreshes the send check's cache. */
+    /**
+     * Always the provider's list now (Settings shows approvals as they land); it also refreshes the send check's cache.
+     * A provider that is down, throttling or too slow (NumberTemplates::LIST_BUDGET_SECONDS) answers 503.
+     */
     public function index(string $number, ProviderRegistry $providers, NumberTemplates $cache): JsonResponse
     {
         $model = WhatsAppNumber::query()->findOrFail($number);
         $this->provider($model, $providers);
-        $templates = $cache->fresh($model);
+
+        try {
+            $templates = $cache->fresh($model);
+        } catch (ProviderRequestFailed $e) {
+            throw $e->retryable ? NumberTemplates::unavailable() : $e;
+        }
 
         return response()->json(['data' => array_map(fn (Template $t): array => (array) $t, $templates)]);
     }
@@ -29,7 +39,7 @@ final class TemplateController
     public function store(Request $request, string $number, ProviderRegistry $providers, NumberTemplates $cache): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'regex:/^[a-z0-9_]{1,512}$/'],
+            'name' => ['required', 'string', 'regex:'.OutgoingMessages::TEMPLATE_NAME],
             'language' => ['required', 'string', 'max:15'],
             'category' => ['required', 'in:marketing,utility,authentication,MARKETING,UTILITY,AUTHENTICATION'],
             'components' => ['required', 'array', 'min:1'],
@@ -43,7 +53,7 @@ final class TemplateController
             strtoupper($data['category']),
             array_values($data['components']),
         );
-        $cache->forget($model->id);
+        $cache->forget($model);
 
         return response()->json(['data' => ['id' => $id, 'name' => $data['name'], 'status' => 'pending']], 201);
     }
@@ -52,7 +62,7 @@ final class TemplateController
     {
         $model = WhatsAppNumber::query()->findOrFail($number);
         $this->provider($model, $providers)->deleteTemplate($name);
-        $cache->forget($model->id);
+        $cache->forget($model);
 
         return response()->json(null, 204);
     }

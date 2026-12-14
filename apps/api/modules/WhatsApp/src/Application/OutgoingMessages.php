@@ -14,6 +14,12 @@ use Modules\WhatsApp\Domain\Messages\TextMessage;
 final class OutgoingMessages
 {
     /**
+     * Meta's template names: lowercase letters, digits and underscores (sends and TemplateController::store). `\z`, not
+     * `$`, which also matches before a trailing new line.
+     */
+    public const TEMPLATE_NAME = '/^[a-z0-9_]{1,512}\z/';
+
+    /**
      * Template values as WhatsApp accepts them: no control characters (new lines, tabs) and never more than 4 spaces
      * in a row (Meta rejects those with 132018, after we have queued the message), within the body's 32,768 characters.
      */
@@ -39,8 +45,7 @@ final class OutgoingMessages
             'reply_to' => ['nullable', 'string', 'max:128'],
             'text' => ['required_if:type,text', 'string', 'max:4096'],
             'template' => ['required_if:type,template', 'array'],
-            // Meta's template names: lowercase letters, digits and underscores (as TemplateController::store asks)
-            'template.name' => ['required_if:type,template', 'string', 'regex:/^[a-z0-9_]{1,512}$/'],
+            'template.name' => ['required_if:type,template', 'string', 'regex:'.self::TEMPLATE_NAME],
             'template.language' => ['required_if:type,template', 'string', 'max:16'],
             // `list` and `required_array_keys`, not `array`: with nested rules, `array` would drop every key not named
             // here from the validated data (type, sub_type, index, payload…), and those go to WhatsApp as they are

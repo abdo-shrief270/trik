@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
+use DateTimeInterface;
 use Illuminate\Http\Client\PendingRequest;
 use InvalidArgumentException;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
@@ -38,8 +39,11 @@ final class MetaCloudProvider extends CloudApiProvider
         ];
     }
 
-    /** Pages through the WABA's templates (250 a page, Graph cursor paging), up to MAX_TEMPLATE_PAGES pages. */
-    public function templates(): array
+    /**
+     * Pages through the WABA's templates (250 a page, Graph cursor paging), up to MAX_TEMPLATE_PAGES pages, and
+     * before the deadline (a page that would start after it isn't asked for: the listing fails, retryable).
+     */
+    public function templates(?DateTimeInterface $deadline = null): array
     {
         $this->guard(Capability::Templates);
         $templates = [];
@@ -50,7 +54,7 @@ final class MetaCloudProvider extends CloudApiProvider
                 'limit' => 250,
                 'fields' => 'id,name,language,status,category,components',
                 'after' => $after,
-            ]));
+            ]), $deadline);
             $rows = $body['data'] ?? [];
             foreach (is_array($rows) ? $rows : [] as $row) {
                 if (is_array($row)) {

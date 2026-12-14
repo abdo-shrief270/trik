@@ -356,13 +356,14 @@
       "fillAll": "Fill in every value to send.",
       "send": "Send template",
       "sent": "Template sent.",
-      "rejected": "WhatsApp didn't accept this template message. Check the values and try again.",
+      "rejected": "These values weren't accepted. Check them and try again.",
       "justClosed": "The 24-hour window just closed, so your message wasn't sent. Send an approved template instead; the chat reopens when the customer writes.",
       "reopened": "The customer wrote again: you can reply freely for 24 hours.",
       "errors": {
         "not-approved": "This template isn't approved on this number any more (or was removed). We refreshed the list: pick one from it.",
         "category-not-allowed": "This template's category can't be sent from the inbox. Only utility and marketing templates can; one-time code templates belong in a sign-in flow.",
         "unavailable": "We couldn't check this number's templates with WhatsApp just now. Try again in a moment.",
+        "in-progress": "This template is still being sent. Check the chat in a moment before sending it again.",
         "rate-limited": "Your team sent a lot of templates in the last minute. Wait a minute and try again.",
         "rate-limited-wait": "Your team sent a lot of templates in the last minute. Try again in {s} seconds."
       }

@@ -110,11 +110,14 @@ export function pickableTemplates<T extends TemplateLike>(list: T[], preferred: 
 }
 
 /**
- * A value as WhatsApp accepts it in a template parameter: no new lines or tabs, never more than 4 spaces in a row
- * (Meta rejects those), trimmed.
+ * A value as WhatsApp accepts it in a template parameter, cleaned the way the server checks it
+ * (`OutgoingMessages::cleanTemplateText`): every control character (new lines, tabs, and invisible ones a paste can
+ * bring: NUL, vertical tab, form feed, DEL…) becomes a space, never more than 4 spaces in a row (Meta rejects those),
+ * trimmed. A character the seller can't see must never reach the server as a 422 that "Try again" would replay.
  */
 export function cleanValue(v: string): string {
-  return v.replace(/[\r\n\t]+/g, ' ').replace(/ {5,}/g, '    ').trim()
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  return v.replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/ {5,}/g, '    ').trim()
 }
 
 /** Every one of the `count` values is filled. */
@@ -150,7 +153,9 @@ export interface TemplateSendFailure {
  * caller falls back to its usual messages).
  *  - template-not-approved: the template was removed, paused or never approved on the number; our list is stale.
  *  - template-category-not-allowed: authentication templates never go out from the inbox.
+ *  - idempotency-in-progress: the same send is still running on the server; it may well go out.
  *  - 429: the workspace's template-sends limit (Retry-After seconds, when the server said).
+ *  - another 422: Trik's own check of the values (validation-failed), not WhatsApp's.
  */
 export function templateSendFailure(p: { status: number; code: string; retryAfter?: number }): TemplateSendFailure | null {
   switch (p.code) {
@@ -160,6 +165,9 @@ export function templateSendFailure(p: { status: number; code: string; retryAfte
       return { key: 'inbox.templates.errors.category-not-allowed', refresh: false }
     case 'templates-unavailable':
       return { key: 'inbox.templates.errors.unavailable', refresh: false }
+    // the first attempt under this key was still running when our retries ran out (not the template-sends limit)
+    case 'idempotency-in-progress':
+      return { key: 'inbox.templates.errors.in-progress', refresh: false }
     case 'missing-permission':
       return { key: 'inbox.templates.noPermission', refresh: false }
   }

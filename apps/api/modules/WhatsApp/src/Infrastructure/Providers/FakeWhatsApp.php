@@ -27,6 +27,12 @@ final class FakeWhatsApp
     /** How many times the templates were listed (asked of the provider). */
     public int $templateListings = 0;
 
+    /** @var list<int|null> the seconds each listing was given (null: no deadline) */
+    public array $templateDeadlines = [];
+
+    /** How long listing takes: a caller whose deadline comes sooner gets a retryable failure. */
+    public int $templatesTakeSeconds = 0;
+
     /** @var array<string, array{url: string, secret: string}> */
     public array $webhooks = [];
 

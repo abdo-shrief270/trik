@@ -85,12 +85,18 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 A template sent through the API (`POST /whatsapp/numbers/{id}/messages`) or the inbox is checked before it is queued
 (confirmations and campaigns don't pass here):
 
-- **Approved on the number, in that language**, else 422 `template-not-approved` (Meta would fail it later with
-  132001). Templates live at the provider (Meta's list is read page by page, up to its 6,000 per WABA): every listing
-  asks it and caches the list 5 minutes per number, so the
-  send after a pick reads the cache; a name the cache doesn't show as approved is looked up again at most every
-  30 s; creating or deleting a template through Trik forgets the number's entry. No cache and the provider down:
-  503 `templates-unavailable`.
+- **Approved on the number, in exactly that language code** (`en_US` is not `en-us`: Meta matches it exactly), else
+  422 `template-not-approved` (Meta would fail it later with 132001). Templates live at the provider, read page by
+  page up to the 6,000 Meta allows a WABA (Meta: Graph cursors, 250 a page; 360dialog: `limit`/`offset`, 1,000 a page,
+  until `total`): every listing asks it and caches an index (name, language, status, category: no components)
+  5 minutes per number, so the send after a pick reads the cache; a name the cache doesn't show as approved is looked up again at most every 30 s, one lookup per number at a
+  time (concurrent sends wait for it and read its result). Creating or deleting a template through Trik forgets the
+  entries of the workspace's numbers on that WABA.
+- **Time budget.** A send's lookup gets 10 s in all (`NumberTemplates::SEND_BUDGET_SECONDS`: the providers stop
+  paging and shorten their timeouts at the deadline), because it runs under Idempotency's 60 s lock; past it, or with
+  the provider down, 503 `templates-unavailable` (Retry-After 30, not stored: the retry runs the check again). The
+  listing gets 20 s (Octane stops a request at 30 s) and answers the same 503 when the provider is slow, down or
+  throttling.
 - **Category**: the inbox sends marketing and utility only (422 `template-category-not-allowed` for authentication);
   the API takes every category.
 - **`template-sends` limit** per workspace (`TEMPLATE_SENDS_PER_MINUTE`, default 120): 429 `rate-limited` with
