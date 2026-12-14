@@ -88,7 +88,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
     <!-- Header -->
     <header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2.5 md:px-5 md:py-3">
       <div class="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
-        <UiButton class="md:hidden" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="emit('back')" />
+        <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="emit('back')" />
         <UiAvatar :id="conversation.contact?.id" :name="name" />
         <div class="min-w-0 flex-1">
           <component :is="headingTag ?? 'h2'" class="truncate font-bold" dir="auto">{{ name }}</component>

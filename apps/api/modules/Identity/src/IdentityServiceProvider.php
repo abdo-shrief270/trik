@@ -27,6 +27,8 @@ final class IdentityServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'identity');
+
         // tokens stay in the catalog whatever workspace (shard) is active (ADR 0015)
         Sanctum::usePersonalAccessTokenModel(AccessToken::class);
 

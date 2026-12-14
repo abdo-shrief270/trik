@@ -43,6 +43,7 @@ const emptyKind = computed<'filtered' | 'first-run' | 'done' | 'default'>(() => 
 })
 
 const canConfirm = computed(() => can('orders.orders.confirm'))
+const canUpdate = computed(() => can('orders.orders.update'))
 const busyRow = ref<string | null>(null)
 const busyBulk = ref<'confirm' | 'cancel' | 'remind' | null>(null)
 const drawer = ref<BoardOrder | null>(null)
@@ -57,8 +58,13 @@ function explain(e: unknown) {
 async function confirmOne(o: BoardOrder, fromDrawer = false) {
   if (fromDrawer) drawerBusy.value = 'confirm'
   else busyRow.value = o.id
+  // The row leaves at once: keep the keyboard on the order that takes its place.
+  const at = board.rows.value.findIndex((x) => x.id === o.id)
+  const hadFocus = !fromDrawer && focusedId() === o.id
   try {
-    await board.single(o, 'confirm')
+    const done = board.single(o, 'confirm')
+    if (hadFocus) void nextTick(() => focusRow(indexAfterRemoval(at, board.rows.value.length)))
+    await done
     toast.success(t('order.confirmedDone', { n: orderNo(o.number) }))
     if (fromDrawer) drawer.value = null
   } catch (e) {
@@ -112,12 +118,47 @@ async function doCancel() {
     drawerBusy.value = null
   }
 }
+
+// Keyboard: J / K move between orders (focus goes to the order's number, so Enter opens it), C confirms, X ticks,
+// / goes to the filters. Listed in the shortcuts sheet (`?`).
+const list = ref<HTMLElement | null>(null)
+const rowOf = (id: string) => list.value?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(id)}"]`) ?? null
+const focusedId = () => (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null
+const focused = () => board.rows.value.find((o) => o.id === focusedId()) ?? null
+function focusRow(index: number) {
+  const o = board.rows.value[index]
+  const row = o && rowOf(o.id)
+  if (!row) return false
+  row.querySelector<HTMLElement>('button, a')?.focus()
+  row.scrollIntoView({ block: 'nearest' })
+}
+const move = (delta: 1 | -1) => focusRow(moveIndex(board.rows.value.findIndex((o) => o.id === focusedId()), board.rows.value.length, delta))
+useShortcuts({
+  j: () => move(1),
+  k: () => move(-1),
+  o: () => (focused() ? (drawer.value = focused()) : false),
+  enter: () => (focused() ? (drawer.value = focused()) : false),
+  c: () => {
+    const o = focused()
+    if (!o || !canConfirm.value || busyRow.value || o.next_action === 'fix_address' || !eligibleFor('confirm', filters.value.stage) || filters.value.stage === 'confirmed') return false
+    void confirmOne(o)
+  },
+  x: () => {
+    const o = focused()
+    if (!o || !canConfirm.value) return false
+    board.toggle(o.id)
+  },
+  '/': () => {
+    if (!desktop.value) return void (filtersOpen.value = true)
+    document.querySelector<HTMLElement>('#board-filters select, #board-filters input')?.focus()
+  },
+})
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1">
     <AppFilterPanel v-model="stage" v-model:open="filtersOpen" heading-tag="h1" from="2xl" :title="t('nav.confirmations')" :groups="stageGroups" :count="filterCount" @clear="clearFilters">
-      <section class="mt-6 space-y-4 border-t border-line px-2 pt-5" :aria-label="t('board.filters')">
+      <section id="board-filters" class="mt-6 space-y-4 border-t border-line px-2 pt-5" :aria-label="t('board.filters')">
         <div class="flex min-h-6 items-center justify-between">
           <h3 class="text-sm font-semibold text-muted">{{ t('board.filters') }}</h3>
           <button v-if="filterCount" type="button" class="relative text-sm font-semibold text-indigo hit-44 hover:underline max-2xl:hidden" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</button>
@@ -141,7 +182,10 @@ async function doCancel() {
 
     <section class="flex min-w-0 flex-1 flex-col px-gutter pt-5 pb-6 lg:pt-6" :aria-label="t(`board.stage.${filters.stage}`)">
       <AppListHeader :title="desktop ? t(`board.stage.${filters.stage}`) : t('nav.confirmations')" :tag="desktop ? 'h2' : 'h1'" :help-href="helpUrl('confirmation-board', locale)">
-        <template v-if="desktop" #badge><UiBadge :count="board.counts.value[filters.stage] ?? 0" :max="9999" /></template>
+        <template #badge>
+          <UiBadge v-if="desktop" :count="board.counts.value[filters.stage] ?? 0" :max="9999" />
+          <UiHelp :title="t(`board.stage.${filters.stage}`)" :text="t(`help.stage.${filters.stage}`)" :href="helpUrl('board-stages', locale)" />
+        </template>
         <template #actions>
           <AppFilterButton from="2xl" :count="filterCount" @click="filtersOpen = true" />
           <UiButton to="/confirmations/settings" variant="secondary" size="sm"><UiIcon name="rules" :size="16" />{{ t('board.rules') }}</UiButton>
@@ -157,17 +201,18 @@ async function doCancel() {
           <UiButton v-if="eligibleFor('remind', filters.stage)" size="sm" variant="secondary" :loading="busyBulk === 'remind'" :disabled="!!busyBulk" @click="runBulk('remind')">{{ t('board.bulk.remind') }}</UiButton>
           <UiButton v-if="eligibleFor('cancel', filters.stage)" size="sm" variant="secondary" class="!text-danger" :disabled="!!busyBulk" @click="cancelTarget = 'bulk'">{{ t('board.bulk.cancel') }}</UiButton>
           <span class="flex-1" />
-          <button v-if="!board.allSelected.value" type="button" class="relative text-sm font-semibold text-indigo-strong hit-44 hover:underline md:hidden" @click="board.toggleAll()">{{ t('board.bulk.all', { n: board.rows.value.length }) }}</button>
+          <button v-if="!board.allSelected.value" type="button" class="relative text-sm font-semibold text-indigo-strong hit-44 hover:underline" @click="board.toggleAll()">{{ t(board.hasMore.value ? 'board.bulk.allLoaded' : 'board.bulk.all', { n: board.rows.value.length }) }}</button>
           <button type="button" class="relative text-sm font-semibold text-muted hit-44 hover:text-ink" @click="board.selected.value = new Set()">{{ t('board.bulk.clear') }}</button>
         </div>
       </Transition>
 
+      <div ref="list" class="contents">
       <BoardTable
-        class="md:flex md:min-h-0 md:flex-col"
         :rows="board.rows.value"
         :stage="filters.stage"
         :selected="board.selected.value"
         :can-confirm="canConfirm"
+        :can-update="canUpdate"
         :busy="busyRow"
         :governorate="governorates.nameOf"
         :loading="board.loading.value && !board.rows.value.length"
@@ -196,15 +241,18 @@ async function doCancel() {
             :learn-more-href="helpUrl('confirmation-board', locale)"
             :learn-more-label="t('board.firstRun.guide')"
           >
-            <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('board.firstRun.connect') }}</UiButton>
+            <SetupHint :needs="['whatsapp', 'template', 'store', 'confirmation']">
+              <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('board.firstRun.connect') }}</UiButton>
+            </SetupHint>
             <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="16" />{{ t('orders.new') }}</UiButton>
           </UiEmptyState>
           <UiEmptyState v-else :variant="emptyKind" :icon="emptyKind === 'done' ? 'checkCircle' : 'orders'" :title="t(`board.empty.${filters.stage}.title`)" :body="t(`board.empty.${filters.stage}.body`)" />
         </template>
       </BoardTable>
+      </div>
     </section>
 
-    <OrderDrawer :order="drawer" :can-confirm="canConfirm" :busy="drawerBusy" @close="drawer = null" @confirm="confirmOne($event, true)" @cancel="cancelTarget = $event" />
+    <OrderDrawer :order="drawer" :can-confirm="canConfirm" :can-update="canUpdate" :busy="drawerBusy" @close="drawer = null" @confirm="confirmOne($event, true)" @cancel="cancelTarget = $event" />
 
     <UiModal v-model="cancelOpen" size="sm" :title="cancelTarget === 'bulk' ? t('board.bulk.cancelTitle', { n: board.selected.value.size }) : t('order.cancelTitle', { n: orderNo((cancelTarget as BoardOrder | null)?.number) })">
       <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>

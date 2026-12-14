@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STEP_ORDER, nextStep, setupComplete, setupSteps, templateState } from '../../app/utils/setup'
+import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, templateState } from '../../app/utils/setup'
 
 describe('setup checklist', () => {
   it('lists the steps in the order a seller does them, each with where to do it', () => {
@@ -27,5 +27,20 @@ describe('setup checklist', () => {
     expect(templateState(['REJECTED'])).toBe('todo')
     expect(templateState(['PENDING', 'REJECTED'])).toBe('pending')
     expect(templateState(['pending', 'APPROVED'])).toBe('done')
+  })
+})
+
+describe('the setup step an empty screen points at', () => {
+  it('is the first needed step still to do, in setup order', () => {
+    const steps = setupSteps({ email: 'done', whatsapp: 'done', template: 'todo', store: 'todo', confirmation: 'todo' })
+    expect(missingStep(steps, ['whatsapp', 'template', 'store', 'confirmation'])?.id).toBe('template')
+    expect(missingStep(steps, ['store'])?.id).toBe('store')
+    expect(missingStep(steps, ['whatsapp'])).toBeNull()
+  })
+
+  it('names a step waiting on Meta, and stays quiet when the state is unknown or out of reach', () => {
+    expect(missingStep(setupSteps({ whatsapp: 'done', template: 'pending' }), ['whatsapp', 'template'])?.state).toBe('pending')
+    expect(missingStep(setupSteps({}), ['whatsapp', 'store'])).toBeNull()
+    expect(missingStep(setupSteps({ whatsapp: 'noAccess', store: 'soon' }), ['whatsapp', 'store'])).toBeNull()
   })
 })

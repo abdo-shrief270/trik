@@ -35,10 +35,10 @@ final class TicketReplied extends Notification implements ShouldQueue
         $url = rtrim((string) config('app.frontend_url'), '/')."/support/{$this->ticketId}";
 
         return (new MailMessage)
-            ->subject("Trik support replied to your request #{$this->number}")
-            ->greeting('Hello,')
-            ->line("Trik support replied to your request \"{$this->subject}\".")
-            ->action('Read the reply', $url)
-            ->line('You can answer there, in the app.');
+            ->subject(__('support::mail.replied.subject', ['number' => $this->number]))
+            ->greeting(__('support::mail.replied.hello'))
+            ->line(__('support::mail.replied.line', ['subject' => $this->subject]))
+            ->action(__('support::mail.replied.action'), $url)
+            ->line(__('support::mail.replied.answer'));
     }
 }

@@ -292,6 +292,72 @@ check("workspace time zones must be real IANA zones", r.status_code == 422, r.st
 r = call("PATCH", "/v1/workspace/settings", B["token"], A["ws"], {"currency": "USD"})
 check("workspace settings cannot be changed from outside the team", r.status_code in (403, 404), r.status_code)
 
+# ---------------- features, built-in roles, audit filters, language, phone search (#32 #83 #87 #89 #91)
+r = call("GET", "/v1/workspace/features", A["token"], A["ws"])
+feats = (r.json().get("data") or {}).get("features") if r.status_code == 200 else None
+check("a member reads the workspace's features, as booleans only", isinstance(feats, dict) and feats and all(isinstance(v, bool) for v in feats.values()), f"{r.status_code} {r.text[:160]}")
+r = call("GET", "/v1/workspace/features", B["token"], A["ws"])
+check("cannot read another workspace's features", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+roles = call("GET", "/v1/workspace/roles", A["token"], A["ws"]).json().get("data", [])
+check("the roles list has the new built-in roles with Arabic and English labels",
+      {"supervisor", "confirmation_agent", "marketer", "read_only"} <= {x["id"] for x in roles if x.get("built_in")}
+      and all(set((x.get("label") or {})) == {"ar", "en"} for x in roles if x.get("built_in")), [x.get("id") for x in roles])
+# the agent from above, as read-only then as a confirmation agent (set in the database, then put back)
+set_role = lambda role: sql(f"update workspaces_members set role = '{role}' where workspace_id = '{A['ws']}' and user_id = '{agent['id']}'")
+set_role("read_only")
+r = call("GET", "/v1/orders", agent["token"], A["ws"])
+check("read-only sees the orders", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+for method, path, body in [("PATCH", "/v1/workspace/settings", {"currency": "USD"}), ("PUT", "/v1/confirmation/settings", {"enabled": False}),
+                           ("POST", f"/v1/orders/{OA}/cancel", {"reason": "probe"}), ("PATCH", f"/v1/orders/{OA}", {"note": "probe"}),
+                           ("POST", "/v1/workspace/roles", {"name": "sneak", "permissions": ["orders.orders.view"]}),
+                           ("PATCH", f"/v1/workspace/members/{agent['id']}", {"role": "supervisor"}),
+                           ("POST", "/v1/workspace/invitations", {"email": "x@probe.test", "role": "read_only"})]:
+    r = call(method, path, agent["token"], A["ws"], body, IDEM())
+    check(f"read-only cannot {method} {path.replace(OA, '{order}').replace(agent['id'], '{self}')}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+set_role("confirmation_agent")
+for method, path, body in [("PUT", "/v1/confirmation/settings", {"enabled": False}), ("GET", f"/v1/inbox/conversations/{CON}/order-draft", None),
+                           ("PATCH", f"/v1/workspace/members/{agent['id']}", {"role": "supervisor"}), ("GET", "/v1/workspace/audit", None)]:
+    r = call(method, path, agent["token"], A["ws"], body, IDEM())
+    check(f"a confirmation agent cannot {method} {path.replace(CON, '{conversation}').replace(agent['id'], '{self}')}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+set_role("agent")
+# the audit log: filters are checked, and stay inside the workspace
+for q in ["action=" + requests.utils.quote("member.%' or 1=1 --"), "actor=' or 1=1 --", "from=not-a-date", "action=*"]:
+    r = call("GET", "/v1/workspace/audit?" + q, A["token"], A["ws"])
+    check(f"the audit filter refuses {q[:24]}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", f"/v1/workspace/audit?actor={A['id']}", B["token"], B["ws"])
+check("another workspace's audit, filtered by this one's owner, shows none of this workspace", r.status_code == 200 and A["ws"] not in r.text, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/workspace/audit/actions", B["token"], A["ws"])
+check("cannot read the audit actions of another workspace", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/workspace/audit/actions", agent["token"], A["ws"])
+check("an agent cannot read the audit actions", r.status_code == 403, r.status_code)
+# language: only the language changes
+r = call("PATCH", "/v1/auth/me", agent["token"], body={"locale": "en", "email": "evil@probe.test", "email_verified_at": None, "name": "x", "id": B["id"]})
+me = r.json().get("user", {}) if r.status_code == 200 else {}
+check("changing your language changes nothing else", me.get("locale") == "en" and me.get("email") == agent["email"] and me.get("id") == agent["id"], f"{r.status_code} {r.text[:160]}")
+r = call("PATCH", "/v1/auth/me", agent["token"], body={"locale": "<script>"})
+check("an unknown language is refused", r.status_code == 422, r.status_code)
+r = call("PATCH", "/v1/auth/me", body={"locale": "en"})
+check("changing a language needs a session", r.status_code == 401, r.status_code)
+# phone search: workspace-scoped, normalised, no injection
+r = call("GET", "/v1/orders?phone=" + requests.utils.quote("٠١٠٠٠٠٠٠٠٠١"), A["token"], A["ws"])
+check("the orders phone search reads Arabic-Indic digits", r.status_code == 200 and any(o["id"] == OA for o in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
+r = call("GET", "/v1/orders?phone=01000000001", B["token"], B["ws"])
+check("the orders phone search stays in the workspace", r.status_code == 200 and OA not in r.text, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/contacts?phone=01000000001", A["token"], A["ws"])
+check("the contacts list finds a customer by phone", r.status_code == 200 and any(c["phone"] == "201000000001" for c in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
+for who, ws in [(B, A["ws"])]:
+    r = call("GET", "/v1/contacts", who["token"], ws)
+    check("cannot list another workspace's contacts", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/contacts?phone=01000000001", B["token"], B["ws"])
+check("the contacts phone search stays in the workspace", r.status_code == 200 and "201000000001" not in r.text, f"{r.status_code} {r.text[:120]}")
+for bad in ["' or 1=1 --", "%", "0" * 41]:
+    r = call("GET", "/v1/contacts?phone=" + requests.utils.quote(bad), A["token"], A["ws"])
+    check(f"the contacts phone search refuses {bad[:12]!r}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/contacts?phone=" + requests.utils.quote("0100' or '1'='1"), A["token"], A["ws"])
+check("quotes in a phone search are dropped, not run", r.status_code == 200 and all(c["phone"].startswith("20100111") for c in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
+r = call("GET", "/v1/contacts", editor["token"], A["ws"])
+check("a custom role without contacts.contacts.view cannot list contacts", r.status_code == 403, r.status_code)
+
 # ---------------- authentication
 r = call("POST", "/v1/auth/login", body={"email": "' OR 1=1 --", "password": "x", "device_name": "p"})
 check("SQL-ish email rejected by validation", r.status_code == 422, r.status_code)

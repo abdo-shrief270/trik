@@ -84,6 +84,15 @@ paths:
                   type: string
                   pattern: ^[A-Za-z0-9_-]{43}$
                   description: 'A team invitation link''s token. The email must be the invited one: the account joins that workspace (nothing else is created) and starts verified.'
+                locale:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+                  description: 'The person''s language (#89). Without it: the first of ar/en in Accept-Language, else ar.'
       security: []
       responses:
         '201':
@@ -194,6 +203,44 @@ paths:
                       $ref: '#/components/schemas/OrganizationWithBadges'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+    patch:
+      operationId: updateMe
+      summary: 'Change your own settings: your language (#89)'
+      tags:
+      - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - locale
+              properties:
+                locale:
+                  type: string
+                  enum:
+                  - ar
+                  - en
+      description: The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). 30 changes a minute.
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/forgot-password:
     post:
       operationId: forgotPassword
@@ -745,7 +792,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: workspace.members.view
-      description: Requires the `workspace.members.view` permission in the workspace.
+      description: Requires the `workspace.members.view` permission in the workspace. Built-in roles first (owner, admin, supervisor, agent, confirmation_agent, marketer, read_only) with their labels and descriptions in Arabic and English, then the custom roles.
       responses:
         '200':
           description: Roles
@@ -1332,8 +1379,33 @@ paths:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: actor
+        schema:
+          type: string
+          format: uuid
+        description: Only what this person did (a user id).
+      - in: query
+        name: action
+        schema:
+          type: string
+          maxLength: 60
+          pattern: ^[a-z_]+(\.[a-z_]+|\.\*)$
+        description: 'One action (member.role_changed) or a group (member.*). The list with labels: GET /workspace/audit/actions.'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+        description: From this time (inclusive).
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+        description: Up to this time (inclusive); not before from.
       x-permission: workspace.audit.view
-      description: Requires the `workspace.audit.view` permission in the workspace.
+      description: Requires the `workspace.audit.view` permission in the workspace. Send the same filters again with the cursor.
       responses:
         '200':
           description: Events
@@ -1357,6 +1429,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /organization:
     get:
       operationId: showOrganization
@@ -2177,6 +2251,12 @@ paths:
         name: needs_address_fix
         schema:
           type: boolean
+      - in: query
+        name: phone
+        schema:
+          type: string
+          maxLength: 40
+        description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422.'
       x-permission: orders.orders.view
       description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
       responses:
@@ -10476,6 +10556,121 @@ paths:
                   description: Kept in the platform audit log.
               required:
               - reason
+  /workspace/features:
+    get:
+      operationId: workspaceFeatures
+      summary: The features turned on for this workspace (#32)
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: 'For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server''s default. Cached on the server per workspace; a change in HQ shows at once.'
+      responses:
+        '200':
+          description: Features
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - features
+                    properties:
+                      features:
+                        type: object
+                        additionalProperties:
+                          type: boolean
+                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on.
+                        example:
+                          inbox: true
+                          orders: true
+                          commerce: false
+                          risk: false
+                          campaigns: false
+                          billing: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /workspace/audit/actions:
+    get:
+      operationId: workspaceAuditActions
+      summary: Every action the workspace audit log holds, with labels in Arabic and English
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.audit.view
+      description: 'Requires the `workspace.audit.view` permission in the workspace. For the audit screen: the filter and the label of each row (show the raw action for one not listed).'
+      responses:
+        '200':
+          description: Actions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditAction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /contacts:
+    get:
+      operationId: listContacts
+      summary: Contacts (customers), newest first, with a phone search (#91)
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: phone
+        schema:
+          type: string
+          maxLength: 40
+        description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422.'
+      x-permission: contacts.contacts.view
+      description: Requires the `contacts.contacts.view` permission in the workspace.
+      responses:
+        '200':
+          description: Contacts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactListItem'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -10693,13 +10888,24 @@ components:
         two_factor:
           type: boolean
           description: Two-step sign-in is on (signing in needs a code from an authenticator app).
+        locale:
+          type: string
+          enum:
+          - ar
+          - en
+          description: 'The person''s language (#89): the app''s language and the one of the emails Trik sends them.'
     RoleName:
       type: string
       enum:
       - owner
       - admin
+      - supervisor
       - agent
+      - confirmation_agent
+      - marketer
+      - read_only
       - custom
+      description: Built-in roles (their permissions in GET /workspace/roles) or custom (a role of the workspace, custom_role_id).
     Workspace:
       type: object
       properties:
@@ -10772,12 +10978,23 @@ components:
           type:
           - string
           - 'null'
+          description: 'Custom roles: what the team wrote. Built-in roles: the English description (see descriptions).'
         permissions:
           type: array
           items:
             type: string
         built_in:
           type: boolean
+        label:
+          oneOf:
+          - $ref: '#/components/schemas/LocalizedText'
+          - type: 'null'
+          description: A built-in role's name in Arabic and English; null for custom roles (show name).
+        descriptions:
+          oneOf:
+          - $ref: '#/components/schemas/LocalizedText'
+          - type: 'null'
+          description: What a built-in role can do, in Arabic and English; null for custom roles.
     WhatsAppNumber:
       type: object
       properties:
@@ -18317,3 +18534,51 @@ components:
       - payments
       - payment_methods
       - credit
+    LocalizedText:
+      type: object
+      required:
+      - ar
+      - en
+      properties:
+        ar:
+          type: string
+        en:
+          type: string
+      description: The same text in Arabic and English.
+    AuditAction:
+      type: object
+      required:
+      - action
+      - group
+      - label
+      properties:
+        action:
+          type: string
+          example: member.role_changed
+        group:
+          type: string
+          example: member
+          description: 'The part before the dot: filter a whole group with action=<group>.*'
+        label:
+          $ref: '#/components/schemas/LocalizedText'
+    ContactListItem:
+      type: object
+      required:
+      - id
+      - phone
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        phone:
+          type: string
+          description: Digits, international (wa_id format)
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time

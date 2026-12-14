@@ -24,8 +24,9 @@ const num = (n?: number | null) => formatNumber(n, locale.value)
 const pct = (v?: number | null) => (v == null ? '–' : formatPercent(v, locale.value))
 const minutes = (m?: number | null) => {
   if (m == null) return '–'
-  if (m < 60) return t('confirmationReport.minutes', { n: Math.round(m) })
-  return t('confirmationReport.hours', { n: formatNumber(m / 60, locale.value, { maximumFractionDigits: 1 }) })
+  if (m < 59.5) return t(`confirmationReport.minutes.${pluralForm(Math.round(m), locale.value)}`, { n: Math.round(m) })
+  const hours = Math.round(m / 6) / 10
+  return t(`confirmationReport.hours.${pluralForm(hours, locale.value)}`, { n: formatNumber(hours, locale.value, { maximumFractionDigits: 1 }) })
 }
 const channelTotal = computed(() => Object.values(data.value?.by_channel ?? {}).reduce((a, b) => a + b, 0))
 const reasonsTotal = computed(() => (data.value?.cancellation_reasons ?? []).reduce((a, r) => a + r.count, 0))
@@ -36,7 +37,7 @@ const maxDaily = computed(() => Math.max(1, ...(data.value?.daily ?? []).map((d)
   <UiPage>
     <UiPageHeader :title="t('confirmationReport.title')" :subtitle="t('confirmationReport.sub')" back-to="/results" :back-label="t('results.title')" :help-href="helpUrl('results', locale)">
       <template #actions>
-        <UiSegmented v-model="period" :label="t('confirmationReport.period')" :options="['7', '30', '90'].map((d) => ({ value: d, label: t('confirmationReport.lastDays', { n: d }) }))" />
+        <UiSegmented v-model="period" :label="t('confirmationReport.period')" :options="['7', '30', '90'].map((d) => ({ value: d, label: t(`confirmationReport.lastDays.${pluralForm(Number(d), locale)}`, { n: d }) }))" />
       </template>
     </UiPageHeader>
 
@@ -59,13 +60,15 @@ const maxDaily = computed(() => Math.max(1, ...(data.value?.daily ?? []).map((d)
     <template v-else-if="data">
       <UiCard v-if="!data.totals.placed">
         <UiEmptyState variant="filtered" icon="results" :title="t('confirmationReport.empty')" :body="t('confirmationReport.emptyBody')">
-          <UiButton v-if="period !== '90'" variant="secondary" size="sm" @click="period = '90'">{{ t('confirmationReport.lastDays', { n: 90 }) }}</UiButton>
+          <UiButton v-if="period !== '90'" variant="secondary" size="sm" @click="period = '90'">{{ t(`confirmationReport.lastDays.${pluralForm(90, locale)}`, { n: 90 }) }}</UiButton>
         </UiEmptyState>
       </UiCard>
       <template v-else>
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4" :class="{ 'opacity-60': status === 'pending' }">
           <UiStat :label="t('confirmationReport.rate')" :value="pct(data.confirmation_rate)" :hint="t('confirmationReport.rateOf', { c: num(data.totals.confirmed), n: num(data.totals.confirmed + data.totals.cancelled) })" />
-          <UiStat :label="t('confirmationReport.median')" :value="minutes(data.time_to_confirm.median_minutes)" :hint="t('confirmationReport.p90', { v: minutes(data.time_to_confirm.p90_minutes) })" />
+          <UiStat :label="t('confirmationReport.median')" :value="minutes(data.time_to_confirm.median_minutes)" :hint="t('confirmationReport.p90', { v: minutes(data.time_to_confirm.p90_minutes) })">
+            <template #help><UiHelp :title="t('confirmationReport.median')" :text="t('confirmationReport.medianHint')" :href="helpUrl('results', locale)" /></template>
+          </UiStat>
           <UiStat :label="t('confirmationReport.withinHour')" :value="pct(data.time_to_confirm.within_hour_share)" />
           <UiStat :label="t('confirmationReport.open')" :value="data.totals.open" :hint="t('confirmationReport.placed', { n: num(data.totals.placed) })" />
         </div>

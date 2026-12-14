@@ -13,6 +13,7 @@ use Modules\Workspaces\Http\Controllers\PermissionController;
 use Modules\Workspaces\Http\Controllers\RoleController;
 use Modules\Workspaces\Http\Controllers\WorkspaceAuditController;
 use Modules\Workspaces\Http\Controllers\WorkspaceController;
+use Modules\Workspaces\Http\Controllers\WorkspaceFeatureController;
 use Modules\Workspaces\Http\Controllers\WorkspaceSettingsController;
 
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -26,6 +27,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::patch('settings', [WorkspaceSettingsController::class, 'update'])->middleware('can:workspace.workspace.update')->name('settings.update');
         Route::get('permissions', [PermissionController::class, 'mine'])->name('permissions.mine');
         Route::get('permissions/catalog', [PermissionController::class, 'catalog'])->name('permissions.catalog');
+        Route::get('features', [WorkspaceFeatureController::class, 'index'])->name('features.index');
 
         Route::get('members', [MemberController::class, 'index'])->middleware('can:workspace.members.view')->name('members.index');
         Route::patch('members/{user}', [MemberController::class, 'update'])->middleware('can:workspace.members.manage')->whereUuid('user')->name('members.update');
@@ -39,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->middleware('can:workspace.members.manage')->whereUuid('invitation')->name('invitations.destroy');
 
         Route::get('audit', [WorkspaceAuditController::class, 'index'])->middleware('can:workspace.audit.view')->name('audit.index');
+        Route::get('audit/actions', [WorkspaceAuditController::class, 'actions'])->middleware('can:workspace.audit.view')->name('audit.actions');
 
         Route::get('roles', [RoleController::class, 'index'])->middleware('can:workspace.members.view')->name('roles.index');
         Route::middleware('can:workspace.roles.manage')->group(function (): void {

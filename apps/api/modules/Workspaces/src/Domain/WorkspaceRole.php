@@ -5,15 +5,63 @@ declare(strict_types=1);
 namespace Modules\Workspaces\Domain;
 
 /**
- * Built-in roles, defined in code so every workspace has them and they never drift.
+ * Built-in roles, defined in code so every workspace has them and they never drift (#83).
  * Custom roles (per workspace, stored in workspaces_roles) use Custom plus their own grants.
+ * The column holding a role is a plain string (20 characters): a new built-in role needs no migration.
  */
 enum WorkspaceRole: string
 {
     case Owner = 'owner';
     case Admin = 'admin';
+    case Supervisor = 'supervisor';
     case Agent = 'agent';
+    case ConfirmationAgent = 'confirmation_agent';
+    case Marketer = 'marketer';
+    case ReadOnly = 'read_only';
     case Custom = 'custom';
+
+    /** What every agent does: the inbox, orders and their confirmation, sending messages. */
+    private const array AGENT = [
+        'workspace.members.view',
+        'whatsapp.numbers.view',
+        'whatsapp.templates.view',
+        'whatsapp.messages.view',
+        'whatsapp.messages.send',
+        'inbox.conversations.view',
+        'inbox.conversations.reply',
+        'orders.orders.view',
+        'orders.orders.create',
+        'orders.orders.update',
+        'orders.orders.confirm',
+        'confirmation.settings.view',
+        'couriers.settings.view',
+        'contacts.contacts.view',
+        'contacts.consent.view',
+    ];
+
+    /**
+     * Read-only: every `.view` permission and nothing else. PermissionsTest checks it against the registered
+     * permissions, so a new `.view` permission has to be added here.
+     */
+    private const array READ_ONLY = [
+        'analytics.reports.view',
+        'billing.subscription.view',
+        'campaigns.campaigns.view',
+        'commerce.stores.view',
+        'compliance.requests.view',
+        'confirmation.settings.view',
+        'contacts.consent.view',
+        'contacts.contacts.view',
+        'couriers.settings.view',
+        'inbox.conversations.view',
+        'orders.orders.view',
+        'risk.settings.view',
+        'whatsapp.messages.view',
+        'whatsapp.numbers.view',
+        'whatsapp.templates.view',
+        'workspace.audit.view',
+        'workspace.members.view',
+    ];
 
     /** @return list<string> grants (see PermissionRegistry for the syntax) */
     public function grants(): array
@@ -21,22 +69,44 @@ enum WorkspaceRole: string
         return match ($this) {
             self::Owner => ['*'],
             self::Admin => ['*', '!workspace.workspace.delete', '!billing.subscription.manage', '!billing.exports.create'],
-            self::Agent => [
+            // an agent who also leads the team: assigns conversations to anyone, reads the reports
+            self::Supervisor => [
+                ...self::AGENT,
+                'inbox.conversations.assign',
+                'analytics.reports.view',
+                'campaigns.campaigns.view',
+                'commerce.stores.view',
+                'risk.settings.view',
+            ],
+            self::Agent => self::AGENT,
+            // the confirmation board and the chat with the customer; no settings, no new orders
+            self::ConfirmationAgent => [
                 'workspace.members.view',
                 'whatsapp.numbers.view',
                 'whatsapp.templates.view',
-                'whatsapp.messages.view',
-                'whatsapp.messages.send',
                 'inbox.conversations.view',
                 'inbox.conversations.reply',
                 'orders.orders.view',
-                'orders.orders.create',
                 'orders.orders.update',
                 'orders.orders.confirm',
-                'confirmation.settings.view',
-                'couriers.settings.view',
-                'contacts.consent.view',
+                'contacts.contacts.view',
             ],
+            // campaigns and the consent they rely on; orders only to look at
+            self::Marketer => [
+                'workspace.members.view',
+                'whatsapp.numbers.view',
+                'whatsapp.templates.view',
+                'campaigns.campaigns.view',
+                'campaigns.campaigns.create',
+                'campaigns.campaigns.send',
+                'campaigns.campaigns.cancel',
+                'contacts.contacts.view',
+                'contacts.consent.view',
+                'contacts.consent.manage',
+                'orders.orders.view',
+                'analytics.reports.view',
+            ],
+            self::ReadOnly => self::READ_ONLY,
             self::Custom => [],
         };
     }
@@ -44,5 +114,59 @@ enum WorkspaceRole: string
     public function isBuiltIn(): bool
     {
         return $this !== self::Custom;
+    }
+
+    /** @return array{ar: string, en: string} the role's name, for the team screens */
+    public function label(): array
+    {
+        return match ($this) {
+            self::Owner => ['ar' => 'المالك', 'en' => 'Owner'],
+            self::Admin => ['ar' => 'مدير', 'en' => 'Admin'],
+            self::Supervisor => ['ar' => 'مشرف', 'en' => 'Supervisor'],
+            self::Agent => ['ar' => 'موظف', 'en' => 'Agent'],
+            self::ConfirmationAgent => ['ar' => 'موظف تأكيد', 'en' => 'Confirmation agent'],
+            self::Marketer => ['ar' => 'مسوّق', 'en' => 'Marketer'],
+            self::ReadOnly => ['ar' => 'مشاهدة فقط', 'en' => 'Read-only'],
+            self::Custom => ['ar' => 'دور مخصص', 'en' => 'Custom role'],
+        };
+    }
+
+    /** @return array{ar: string, en: string} what the role can do, in one sentence */
+    public function description(): array
+    {
+        return match ($this) {
+            self::Owner => [
+                'ar' => 'كل الصلاحيات، ومنها حذف مساحة العمل والفواتير.',
+                'en' => 'Everything, including deleting the workspace and billing.',
+            ],
+            self::Admin => [
+                'ar' => 'كل الصلاحيات ما عدا حذف مساحة العمل وإدارة الاشتراك (يقدر يشوفه).',
+                'en' => 'Everything except deleting the workspace and managing billing (can see it).',
+            ],
+            self::Supervisor => [
+                'ar' => 'كل اللي يعمله الموظف، وكمان يوزّع المحادثات على الفريق ويشوف التقارير.',
+                'en' => 'Everything an agent does, plus assigning conversations to the team and reading reports.',
+            ],
+            self::Agent => [
+                'ar' => 'يرد على العملاء، ويعمل الطلبات ويأكدها، من غير ما يغيّر الإعدادات.',
+                'en' => 'Replies to customers, creates and confirms orders; no settings.',
+            ],
+            self::ConfirmationAgent => [
+                'ar' => 'لوحة التأكيد: يأكد الطلبات أو يلغيها ويرد على العملاء، من غير إعدادات.',
+                'en' => 'The confirmation board: confirms or cancels orders and replies to customers; no settings.',
+            ],
+            self::Marketer => [
+                'ar' => 'الحملات وموافقات العملاء، ويشوف القوالب والطلبات من غير ما يعدّلها.',
+                'en' => 'Campaigns and customer consent; sees templates and orders without changing them.',
+            ],
+            self::ReadOnly => [
+                'ar' => 'يشوف كل حاجة ومايغيّرش أي حاجة.',
+                'en' => 'Sees everything, changes nothing.',
+            ],
+            self::Custom => [
+                'ar' => 'الصلاحيات اللي اخترتها للدور ده.',
+                'en' => 'The permissions chosen for this role.',
+            ],
+        };
     }
 }

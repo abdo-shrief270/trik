@@ -67,6 +67,15 @@ export function toggleOne(selected: readonly string[], id: string): string[] {
   return selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]
 }
 
+/**
+ * UiTable's stack mode: are the rows cards right now? With `stackBelow` (px) the table's own measured width decides
+ * (until it is measured, the window does); without it, the window being below `md` does.
+ */
+export function isStacked(stackBelow: number | undefined, width: number | null, narrowWindow: boolean): boolean {
+  if (stackBelow === undefined || width === null) return narrowWindow
+  return width < stackBelow
+}
+
 export interface Rect { top: number; left: number; width: number; height: number }
 export interface Placed { top: number; left: number; side: 'top' | 'bottom' }
 

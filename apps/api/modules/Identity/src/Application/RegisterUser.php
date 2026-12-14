@@ -29,7 +29,7 @@ final class RegisterUser
     ) {}
 
     /** @return array{0: User, 1: WorkspaceData} */
-    public function handle(string $name, string $email, string $password, ?string $workspaceName, ?string $invitation = null): array
+    public function handle(string $name, string $email, string $password, ?string $workspaceName, ?string $invitation = null, string $locale = 'ar'): array
     {
         $email = mb_strtolower($email);
 
@@ -37,8 +37,8 @@ final class RegisterUser
             throw Problem::invalid(['invitation' => ['This invitation is not valid for this email address, or it has expired.']]);
         }
 
-        [$user, $workspace] = Catalog::transaction(function () use ($name, $email, $password, $workspaceName, $invitation): array {
-            $user = User::query()->create(['name' => $name, 'email' => $email, 'password' => $password]);
+        [$user, $workspace] = Catalog::transaction(function () use ($name, $email, $password, $workspaceName, $invitation, $locale): array {
+            $user = User::query()->create(['name' => $name, 'email' => $email, 'password' => $password, 'locale' => in_array($locale, User::LOCALES, true) ? $locale : 'ar']);
 
             if ($invitation !== null) {
                 $workspaceId = $this->invitations->accept($invitation, $user->id);

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { addIdRef, checklistProgress, contrastRatio, deltaTone, describedBy, FOCUSABLE, overflowEdges, placePopover, removeIdRef, rovingIndex, selectedTab, selectionState, tabDomId, tabPanelId, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
+import { addIdRef, checklistProgress, contrastRatio, deltaTone, describedBy, FOCUSABLE, isStacked, overflowEdges, placePopover, removeIdRef, rovingIndex, selectedTab, selectionState, tabDomId, tabPanelId, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
 import { ICONS, MIRRORED } from '../../layers/ui/utils/icons'
 import { useConfirm, useConfirmQueue } from '../../layers/ui/composables/useConfirm'
 import { useToast } from '../../layers/ui/composables/useToast'
@@ -200,11 +200,36 @@ describe('kit source rules', () => {
   })
 
   it('stacked-table row links and "Learn more" links are 44 px tall at phone width', () => {
-    expect(kitFile('components/UiTable.vue')).toMatch(/<NuxtLink v-if="c\.primary[^>]*hit-44[^>]*max-md:min-h-11/)
+    expect(kitFile('components/UiTable.vue')).toMatch(/<NuxtLink v-if="c\.primary[^>]*hit-44[^>]*stacked \? 'inline-flex min-h-11/)
     for (const f of ['components/UiHelp.vue', 'components/UiEmptyState.vue']) {
       const link = kitFile(f).match(/<a v-if="(?:href|learnMoreHref)"[^>]*>/)?.[0] ?? ''
       expect(link, f).toContain('max-md:min-h-11')
     }
+  })
+
+  it('UiTable stacks by the window, or by its own width with stackBelow', () => {
+    // no stackBelow: the window being below `md` decides
+    expect(isStacked(undefined, null, true)).toBe(true)
+    expect(isStacked(undefined, 1200, true)).toBe(true)
+    expect(isStacked(undefined, 300, false)).toBe(false)
+    // stackBelow: the table's own width decides (a 700 px space beside a rail on a 1024 px window stacks)
+    expect(isStacked(900, 700, false)).toBe(true)
+    expect(isStacked(900, 900, false)).toBe(false)
+    expect(isStacked(900, 1100, true)).toBe(false)
+    // not measured yet: fall back to the window
+    expect(isStacked(900, null, true)).toBe(true)
+    expect(isStacked(900, null, false)).toBe(false)
+  })
+
+  it('a stacked UiTable never mixes the two layouts\' classes, keeps every card\'s border and tints a selected card', () => {
+    const src = kitFile('components/UiTable.vue')
+    // the old bugs: `last:border-0` beat the card border, and `bg-surface` beat the selected tint
+    expect(src).not.toContain('max-md:')
+    expect(src).toMatch(/const CARD = '[^']*\bborder\b[^']*'/)
+    expect(src.match(/const CARD = '([^']*)'/)?.[1]).not.toContain('border-0')
+    expect(src).toMatch(/stacked\.value\s*\? \[CARD, chosen \? 'border-indigo bg-indigo-soft' : 'border-line bg-surface'\]/)
+    expect(src).toContain(':data-row-key="keyOf(row, i)"')
+    expect(readFileSync(join(repo, 'apps/web/app/assets/css/main.css'), 'utf8')).toMatch(/@custom-variant stacked \(&:where\(\[data-stacked\], \[data-stacked\] \*\)\)/)
   })
 
   it('the token generator names the test that runs its --check', () => {

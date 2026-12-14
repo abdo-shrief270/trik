@@ -253,7 +253,20 @@
     },
     "optional": "optional",
     "showSteps": "Show the steps",
-    "hideSteps": "Hide"
+    "hideSteps": "Hide",
+    "today": {
+      "title": "Waiting now",
+      "unread": "Unread conversations",
+      "unreadHint": "Open the inbox",
+      "mine": "Assigned to you",
+      "mineHint": "Your conversations",
+      "needsCall": "Need a call",
+      "needsCallHint": "Call these customers today",
+      "needsCallNone": "Nobody to call",
+      "new": "New orders",
+      "awaiting": "{n} waiting for the customer"
+    },
+    "missing": "Setup step {n} of {total} is missing: {title}."
   },
   "settings": {
     "account": "Account",
@@ -471,7 +484,15 @@
     "customerInfo": "Customer and orders",
     "backToChat": "Back to the chat",
     "windowClosedBrief": "More than 24 hours since the customer last wrote: WhatsApp only allows an approved template now.",
-    "loadingChat": "Loading the conversation"
+    "loadingChat": "Loading the conversation",
+    "search": {
+      "label": "Search the loaded conversations",
+      "placeholder": "Name or phone",
+      "none": "No conversation matches",
+      "noneMore": "Only the loaded conversations are searched. Clear the search and load more to look further back.",
+      "noneAll": "Check the name or the number, or look in another queue.",
+      "clear": "Clear the search"
+    }
   },
   "board": {
     "queue": "Queue",
@@ -553,7 +574,9 @@
       "no_reply": "No reply: call",
       "change_requested": "Wants a change",
       "send_failed": "Message failed: call",
-      "no_number": "No WhatsApp: call"
+      "no_number": "No WhatsApp: call",
+      "address_unclear": "Address unclear: call",
+      "address_no_reply": "No address sent: call"
     },
     "bulk": {
       "label": "Bulk actions",
@@ -570,7 +593,8 @@
       "skipped": "{n} skipped (already there)",
       "failed": "{n} not done: {reason}",
       "gone": "{n} no longer here",
-      "all": "Select all {n}"
+      "all": "Select all {n}",
+      "allLoaded": "Select the {n} loaded"
     },
     "reason": "Reason (optional)",
     "reasonHint": "Kept on the order for your team.",
@@ -588,7 +612,8 @@
         "resolved": "Done",
         "escalated": "Needs a call",
         "failed": "Failed",
-        "skipped": "Skipped"
+        "skipped": "Skipped",
+        "awaiting_address": "Waiting for the customer's address"
       },
       "outcomeName": {
         "confirmed": "Customer confirmed",
@@ -598,8 +623,12 @@
         "settled_elsewhere": "Settled by the team",
         "address-needs-fix": "Address needs fixing",
         "no_number": "No WhatsApp number",
-        "send_failed": "Message could not be sent"
-      }
+        "send_failed": "Message could not be sent",
+        "address_requested": "Customer was asked for the address",
+        "address_unclear": "The address the customer sent wasn't clear",
+        "address_no_reply": "The customer didn't send the address"
+      },
+      "other": "Other"
     },
     "timeline": "Timeline",
     "event": {
@@ -621,7 +650,10 @@
       "needs_call_cleared": "Call done",
       "store_updated": "Updated in {store}",
       "store_update_failed": "{store} didn't take the update",
-      "risk_flagged": "Flagged: refusal risk {score}"
+      "risk_flagged": "Flagged: refusal risk {score}",
+      "address_requested": "Customer asked for the address on WhatsApp",
+      "address_reply": "Customer replied about the address",
+      "address_captured": "Address saved from the customer's reply"
     },
     "rowLabel": "order #{n}",
     "openOrder": "Open order #{n}",
@@ -648,7 +680,7 @@
     "template": "Confirmation template",
     "chooseTemplate": "Choose a template…",
     "templateHint": "Approved templates only. It gets the customer name, the order number and the amount, and three buttons: Confirm, Change, Cancel.",
-    "noTemplates": "This number has no approved template yet. Create one in WhatsApp Manager, then come back.",
+    "noTemplates": "This number has no approved template yet. Add one in Settings › WhatsApp, then come back.",
     "ladder": "If the customer doesn't answer",
     "reminderAfter": "Send a reminder after",
     "maxReminders": "Reminders, at most",
@@ -661,14 +693,36 @@
     "confirmed_reply": "When they confirm",
     "cancelled_reply": "When they cancel",
     "change_reply": "When they ask for a change",
-    "minutes": "{n} minutes",
-    "hours": "{n} hours",
+    "minutes": {
+      "one": "{n} minute",
+      "two": "{n} minutes",
+      "few": "{n} minutes",
+      "many": "{n} minutes",
+      "other": "{n} minutes"
+    },
+    "hours": {
+      "one": "{n} hour",
+      "two": "{n} hours",
+      "few": "{n} hours",
+      "many": "{n} hours",
+      "other": "{n} hours"
+    },
     "save": "Save the rules",
     "saved": "Confirmation rules saved.",
     "readOnly": "You can see the rules, but your role can't change them.",
     "noNumber": {
       "title": "Connect a WhatsApp number first",
       "body": "Confirmation messages go out from one of your numbers."
+    },
+    "address": {
+      "title": "Ask for the address in chat",
+      "sub": "For orders whose address needs fixing.",
+      "help": "When the customer taps Confirm on an order whose address needs fixing, Trik asks for the full address in the chat, reads the answer and saves it. If it is still unclear after one more question, the order moves to \"Needs a call\".",
+      "capture": "Ask the customer for the address",
+      "captureHint": "Off: these orders go straight to \"Needs a call\" for your team.",
+      "template": "Address template",
+      "noTemplate": "None: ask only inside the 24-hour window",
+      "templateHint": "Used when your team asks for the address after the 24-hour window has closed. An approved utility template: its first variable is the customer name, the second the order number."
     }
   },
   "orders": {
@@ -733,7 +787,58 @@
     "addressNeeds": "The address needs the governorate, the area and the street.",
     "needsFixHint": "Orders that can't be confirmed until the address is fixed.",
     "notFoundBody": "It may belong to another workspace, or the link is wrong.",
-    "loadingOne": "Loading the order"
+    "loadingOne": "Loading the order",
+    "confidence": {
+      "title": "Address confidence",
+      "short": "Confidence {n}/100",
+      "level": {
+        "low": "Low",
+        "fair": "Fair",
+        "good": "Good"
+      },
+      "below": "Under your line ({n}): the address needs fixing before the order can be confirmed.",
+      "above": "At or above the line ({n}).",
+      "help": "How sure Trik is that a courier can find this address, from 0 to 100. A street, a building number or a location pin raise it; a governorate that does not match the district lowers it. Under {n}, the address needs fixing."
+    },
+    "ask": {
+      "button": "Ask for address on WhatsApp",
+      "again": "Ask again on WhatsApp",
+      "hint": "Trik asks the customer in the chat, reads the answer and saves a clear address on the order.",
+      "sent": "The customer was asked for the address on WhatsApp.",
+      "already": "Already asked: waiting for the customer's reply. Nothing was sent again.",
+      "state": {
+        "awaiting": "Asked on WhatsApp. Waiting for the customer's reply.",
+        "followUp": "The customer replied; Trik asked for the part still missing.",
+        "captured": "The customer sent the address and Trik saved it.",
+        "fixedByAgent": "Your team fixed the address.",
+        "noReply": "The customer didn't answer the address question. Call them.",
+        "unclear": "The customer's answer wasn't clear enough. Call them.",
+        "cancelled": "The last address request was cancelled."
+      },
+      "errors": {
+        "window-closed": "The 24-hour window is closed and no address template is chosen. Choose one in the confirmation rules, or wait for the customer to write.",
+        "order-not-pending": "This order isn't waiting for confirmation any more, so the customer can't be asked.",
+        "no-number": "Connect a WhatsApp number first: there is no number to ask from.",
+        "forbidden": "Your role can't message customers. Ask an owner or admin.",
+        "rate-limited": "Your team sent a lot of templates in the last minute. Try again shortly."
+      }
+    },
+    "paste": {
+      "label": "Paste the address",
+      "hint": "As the customer wrote it, in Arabic, English or Franco. Trik fills the fields below.",
+      "button": "Fill the fields",
+      "filled": "Fields filled from the pasted address. Check them before saving.",
+      "nothing": "Trik couldn't read the fields from this text. Fill them in by hand.",
+      "slowDown": "Too many addresses in a minute. Wait a moment and try again."
+    },
+    "district": {
+      "label": "District or area",
+      "choose": "Choose…",
+      "other": "Another area (type it)",
+      "type": "Area name",
+      "pickGovernorate": "Choose the governorate to see its districts.",
+      "didYouMean": "Did you mean:"
+    }
   },
   "create": {
     "title": "New order",
@@ -743,7 +848,7 @@
     "phoneHint": "With the country code, e.g. 201012345678.",
     "name": "Customer name",
     "variant": "Size or colour",
-    "unitPrice": "Price, EGP",
+    "unitPrice": "Price, {currency}",
     "removeItem": "Remove item {n}",
     "addItem": "Add an item",
     "optional": "(optional)",
@@ -924,7 +1029,7 @@
       },
       "address_incomplete": {
         "label": "Incomplete address",
-        "hint": "No governorate or street to deliver to."
+        "hint": "Trik's confidence in the address is under your line: the courier may not find it."
       },
       "address_flagged": {
         "label": "Address flagged",
@@ -1304,7 +1409,13 @@
   "confirmationReport": {
     "title": "Confirmation report",
     "sub": "Cash-on-delivery orders placed in the period: how many were confirmed, how fast, by whom, and why the rest were cancelled.",
-    "lastDays": "Last {n} days",
+    "lastDays": {
+      "one": "Last day",
+      "two": "Last {n} days",
+      "few": "Last {n} days",
+      "many": "Last {n} days",
+      "other": "Last {n} days"
+    },
     "empty": "No COD orders in this period yet.",
     "rate": "Confirmation rate",
     "rateOf": "{c} of {n} decided orders",
@@ -1313,8 +1424,20 @@
     "withinHour": "Confirmed within an hour",
     "open": "Still waiting",
     "placed": "of {n} orders placed",
-    "minutes": "{n} min",
-    "hours": "{n} h",
+    "minutes": {
+      "one": "{n} minute",
+      "two": "{n} minutes",
+      "few": "{n} minutes",
+      "many": "{n} minutes",
+      "other": "{n} minutes"
+    },
+    "hours": {
+      "one": "{n} hour",
+      "two": "{n} hours",
+      "few": "{n} hours",
+      "many": "{n} hours",
+      "other": "{n} hours"
+    },
     "byWhom": "Who confirmed",
     "whyCancelled": "Why orders were cancelled",
     "none": "Nothing yet.",
@@ -1333,7 +1456,8 @@
       "open": "Still open"
     },
     "period": "Period",
-    "emptyBody": "Pick a longer period, or come back once new orders arrive."
+    "emptyBody": "Pick a longer period, or come back once new orders arrive.",
+    "medianHint": "Half the orders were confirmed faster than this."
   },
   "support": {
     "contact": "Contact support",
@@ -1361,6 +1485,63 @@
   "sessionUnavailable": {
     "title": "We can't load your account right now",
     "retry": "Try again"
+  },
+  "help": {
+    "window": {
+      "title": "The 24-hour window",
+      "body": "WhatsApp lets you write freely for 24 hours after the customer's last message. After that only an approved template can be sent. When the customer answers, the window opens again."
+    },
+    "templateStatus": {
+      "title": "Template status",
+      "body": "Meta reviews every template before it can be sent. Approved: ready to use. In review: wait, usually minutes. Rejected: change the text and send it for review again. Only approved templates can be chosen."
+    },
+    "stage": {
+      "new": "Orders that just arrived and haven't had a message yet, or that confirmation doesn't handle: confirmation is off, the order is prepaid, or it is an old order.",
+      "awaiting_customer": "Trik sent the confirmation message and is waiting for the customer's tap. Reminders go out by your confirmation rules.",
+      "needs_call": "No answer after the reminders, the customer wants a change, the message couldn't be sent, or the address is still unclear. Work this tab every day.",
+      "confirmed": "Confirmed orders, ready to ship. Later they show as shipped, delivered or refused.",
+      "cancelled": "Orders cancelled by the customer or by your team, with the reason when one was given."
+    },
+    "risk": {
+      "title": "Refusal risk",
+      "body": "How likely the customer is to refuse the parcel at the door, from 0 to 100, from their history and the order itself. An order at or above your flag line is flagged, so you can call before it ships. You set the line and the rules in Settings › Refusal risk."
+    },
+    "needsFix": {
+      "title": "Address needs fixing",
+      "body": "Trik's confidence in this address is under your line, or someone on your team flagged it. The order can't be confirmed until it is fixed: edit it yourself, or ask the customer on WhatsApp and Trik saves their answer."
+    },
+    "payment": {
+      "title": "Cash on delivery and prepaid",
+      "body": "The amount is what the courier collects at the door. A prepaid order is already paid: nothing to collect, and Trik doesn't send it a confirmation message."
+    },
+    "results": {
+      "title": "Before and with Trik",
+      "body": "\"Before\" is your orders in the days before your go-live date; \"With Trik\" is everything since. Both are counted the same way, from the orders' own statuses."
+    }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "sub": "They work when you are not typing in a field.",
+    "general": {
+      "title": "Everywhere",
+      "help": "Show this list",
+      "close": "Close a panel, or go back to the list"
+    },
+    "board": {
+      "title": "Confirmation board",
+      "move": "Next or previous order",
+      "open": "Open the order",
+      "confirm": "Confirm the order",
+      "select": "Tick the order for bulk actions",
+      "filters": "Go to the filters"
+    },
+    "inbox": {
+      "title": "Inbox",
+      "move": "Next or previous conversation",
+      "open": "Open the conversation",
+      "reply": "Write a reply",
+      "search": "Search the list"
+    }
   },
   "campaigns": {
     "sub": "Send one approved WhatsApp template to every customer who may receive it.",

@@ -5,6 +5,11 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Contacts\Http\Controllers\ConsentController;
 use Modules\Contacts\Http\Controllers\ConsentImportController;
+use Modules\Contacts\Http\Controllers\ContactController;
+
+// The contacts list and its phone search (#91): every workspace (contacts come from the inbox and orders).
+Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'can:contacts.contacts.view'])
+    ->get('contacts', [ContactController::class, 'index'])->name('contacts.index');
 
 // The consent ledger (#76) ships with Campaigns v1: behind the `campaigns` feature until it is released.
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:campaigns'])->prefix('contacts')->name('contacts.')->group(function (): void {
