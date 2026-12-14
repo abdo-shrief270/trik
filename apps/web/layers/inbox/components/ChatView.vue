@@ -282,6 +282,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
               :note="asNote(m)"
               :author-name="memberName(asNote(m).author_id) ?? t('inbox.teammate')"
               :mine="asNote(m).author_id === session.user?.id && canNote"
+              :can-delete-any="canNote && can('inbox.notes.delete_any')"
               :mentioned="mentionedIn(asNote(m))"
               :save="editNote ?? (async () => false)"
               @remove="emit('removeNote', $event)"
