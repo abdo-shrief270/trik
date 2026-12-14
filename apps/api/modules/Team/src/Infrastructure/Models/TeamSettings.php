@@ -6,6 +6,7 @@ namespace Modules\Team\Infrastructure\Models;
 
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Modules\Team\Domain\AssignmentStrategy;
 use Modules\Team\Domain\Closures;
 use Modules\Team\Domain\WeeklyHours;
@@ -108,6 +109,23 @@ final class TeamSettings extends Model
     }
 
     /** Does anything here act on a customer's message? (Else the inbox's batches are not routed at all.) */
+    /**
+     * Whether the workspace or one of its teams has a rule that acts on customer messages: one statement, on the
+     * webhook drain's path (the same rule as acts(), plus a team's own assignment).
+     */
+    public static function anyRuleActs(): bool
+    {
+        return (bool) DB::selectOne(<<<'SQL'
+            select exists (
+                select 1 from team_settings
+                where assignment_strategy <> 'off' or welcome_enabled or away_enabled
+                   or first_response_minutes is not null or next_response_minutes is not null
+            ) or exists (
+                select 1 from team_teams where assignment_strategy in ('round_robin', 'least_busy')
+            ) as acts
+            SQL)?->acts;
+    }
+
     public function acts(): bool
     {
         return $this->strategy() !== AssignmentStrategy::Off || $this->welcome_enabled || $this->away_enabled

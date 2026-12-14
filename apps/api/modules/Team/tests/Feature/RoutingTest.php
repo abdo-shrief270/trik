@@ -396,7 +396,8 @@ it('routes a workspace on a second shard', function (): void {
             ->and(inWs($ws, fn () => Agent::query()->count()))->toBe(1)
             ->and(inWs($ws, fn (): array => [DB::connection()->getName(), DB::table('team_teams')->where('id', $team)->exists()]))->toBe(['shard_2', true]);
         $this->travel(6)->minutes();
-        expect(collect(TickCommand::dueConversations(DB::connection('shard_2_owner'), 100))->pluck('id')->all())->toContain($c->id);
+        // through the workspace's own connection: with a configured second shard, the rows are in this test's transaction
+        expect(inWs($ws, fn (): array => collect(TickCommand::dueConversations(DB::connection(), 100))->pluck('id')->all()))->toContain($c->id);
     } finally {
         app(TenantContext::class)->forget();
         if (! secondShardIsConfigured()) {

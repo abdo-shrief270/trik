@@ -9,7 +9,6 @@ use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Team\Application\Jobs\AssignConversation;
 use Modules\Team\Application\Jobs\RouteConversations;
 use Modules\Team\Infrastructure\Models\AssignmentEvent;
-use Modules\Team\Infrastructure\Models\Team;
 use Modules\Team\Infrastructure\Models\TeamSettings;
 
 /** Wires Team to the inbox (both events arrive inside the workspace). */
@@ -21,9 +20,7 @@ final class Listeners
      */
     public function customersWrote(CustomersWrote $event): void
     {
-        $settings = TeamSettings::query()->first();
-        $acts = $settings?->acts() ?? false;
-        if (! $acts && ! Team::query()->whereNotNull('assignment_strategy')->where('assignment_strategy', '<>', 'off')->exists()) {
+        if (! TeamSettings::anyRuleActs()) {
             return;
         }
 
