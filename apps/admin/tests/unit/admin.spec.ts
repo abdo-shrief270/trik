@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, clockTime, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { auditSummary, clockTime, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -16,6 +16,19 @@ describe('failures', () => {
     expect(failureKind(toProblem(401, { code: 'step-up-required' }))).toBe('step-up')
     expect(failureKind(toProblem(403, { code: 'missing-permission' }))).toBe('other')
     expect(failureKind(toProblem(422, { code: 'validation-failed' }))).toBe('other')
+  })
+
+  it('says the user-action problems it knows in its own words, in both languages', () => {
+    expect(userActionProblemKey(new ApiError(toProblem(429, { code: 'resend-throttled', detail: 'x' })))).toBe('actions.user.resendThrottled')
+    expect(userActionProblemKey(new ApiError(toProblem(409, { code: 'own-account' })))).toBe('actions.ownAccount')
+    expect(userActionProblemKey(new ApiError(toProblem(403, { code: 'staff-account' })))).toBe('actions.staffAccount')
+    expect(userActionProblemKey(new ApiError(toProblem(429, { code: 'too-many-attempts' })))).toBeNull()
+    expect(userActionProblemKey(null)).toBeNull()
+    for (const messages of [en, ar]) {
+      expect(messages.actions.user.resendThrottled).toBeTruthy()
+      expect(messages.actions.ownAccount).toBeTruthy()
+      expect(messages.actions.staffAccount).toBeTruthy()
+    }
   })
 
   it('reads problem+json, and anything else from a proxy', () => {

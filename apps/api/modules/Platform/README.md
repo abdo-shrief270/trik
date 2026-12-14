@@ -88,7 +88,7 @@ itself is made by the owning module's Application class (`WorkspaceSuspensions`,
 | `workspaces/{ws}/suspend`, `/reactivate` | `platform.accounts.suspend` | `workspaces.suspended_at`: workspace routes answer 423 `workspace-suspended` (the web app shows a banner), the provider fence refuses sends (non-retryable `workspace-suspended`), the confirmation tick skips it; inbound is still stored |
 | `users/{u}/suspend`, `/reactivate` | `platform.accounts.suspend` | `users.suspended_at`, all tokens and sessions revoked; sign-in answers 403 `account-suspended` after a correct password only; staff sign-in refused too |
 | `users/{u}/revoke-sessions` | `platform.accounts.manage` | deletes every Sanctum token and web session |
-| `users/{u}/resend-verification` | `platform.accounts.manage` | queued; `sent: false` when already verified |
+| `users/{u}/resend-verification` | `platform.accounts.manage` | queued; `sent: false` when already verified. Not your own account, staff only as the owner; 3 per target account per hour, whoever asks (429 `resend-throttled`, `Retry-After`) |
 | `users/{u}/reset-two-factor` | `platform.accounts.manage` | only with `identity_checks.email_code` and `.whatsapp_code` both true ([runbook](../../../../docs/runbooks/two-factor-reset.md)); clears 2FA, signs out, emails a notice |
 | `users/{u}/change-email` | `platform.accounts.manage` | new address unverified + verification link; the old address gets a notice; 422 if taken |
 | `workspaces/{ws}/numbers/{id}/disconnect`, `/stores/{id}/disconnect` | `platform.accounts.manage` | the seller's disconnect, run inside the workspace (so another workspace's id is a 404) |
@@ -116,8 +116,9 @@ row-level security, not mirrored on shards).
   nothing. A value above the ceiling (and above the current one) also needs `platform.limits.above_ceiling`, which only
   the owner has (403 `limit-above-ceiling`). An unknown key, or a key of the other scope, is 404 `unknown-limit-key`.
 - **Reading (`App\Support\Limits\AccountLimits`, bound to `PlatformAccountLimits`):** the subject's overrides are
-  cached in Redis for 5 minutes (`limits:{scope}:{id}`) and forgotten in the write's transaction and after commit, so
-  every worker sees a change at once. Redis down: reported, and the catalog is read directly (never the config default).
+  cached in Redis for 5 minutes under a generation (`limits:{scope}:{id}:{gen}`); every write bumps
+  `limits:gen:{scope}:{id}` in its transaction and after commit, so every worker sees a change at once and a read that
+  started before the commit can't put the old value back. Redis down: reported, and the catalog is read directly (never the config default).
   A write with Redis down fails (5xx) and changes nothing.
 
 ## System health (#425, ADR 0013 §8)

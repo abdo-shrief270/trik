@@ -2112,7 +2112,7 @@ export interface paths {
         put?: never;
         /**
          * Resend the verification email
-         * @description Sent from the queue; nothing is sent when the email is already verified (`sent: false`). Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.
+         * @description Sent from the queue; nothing is sent when the email is already verified (`sent: false`). Not on your own account (409 `own-account`), and on another staff member's account only as the owner (403 `staff-account`). At most 3 per target account per hour, whoever asks (429 `resend-throttled`, with `Retry-After`); refused tries are not counted. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.
          */
         post: operations["adminUserResendVerification"];
         delete?: never;
@@ -9814,7 +9814,33 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `own-account`: staff never act on their own account. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationFailed"];
+            /** @description `resend-throttled`: the verification email was resent to this account 3 times in the last hour (`Retry-After` says when to try again). */
+            429: {
+                headers: {
+                    /** @description Seconds until another resend to this account is allowed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://trik.chat/problems/resend-throttled",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "resend-throttled"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     adminUserResetTwoFactor: {

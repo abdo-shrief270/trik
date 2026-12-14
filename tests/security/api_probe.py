@@ -647,8 +647,7 @@ for who in ("a seller", "signed out"):
     statuses = {path: patient("GET", path, token).status_code for path in (f"/v1/admin/workspaces/{C['ws']}/limits", f"/v1/admin/organizations/{C_ORG}/limits")}
     check(f"limit pages answer 404 to {who}", set(statuses.values()) == {404}, statuses)
 
-# (resend-verification is left out on purpose: it only re-sends the account's own verification email)
-for action in ("revoke-sessions", "change-email"):
+for action in ("revoke-sessions", "resend-verification", "change-email"):
     body = {**REASON, "email": f"x-{uuid.uuid4().hex[:6]}@probe.test"} if action == "change-email" else REASON
     r = patient("POST", f"/v1/admin/users/{HQ_SUPPORT['id']}/{action}", HQ_ADMIN["admin"], body=body)
     check(f"an admin cannot {action} on another staff member's account", r.status_code == 403 and "staff-account" in r.text, f"{r.status_code} {r.text[:120]}")
@@ -656,6 +655,17 @@ for action in ("revoke-sessions", "change-email"):
     check(f"an admin cannot {action} on their own account", r.status_code in (403, 409), f"{r.status_code} {r.text[:120]}")
 r = patient("POST", f"/v1/admin/users/{HQ_SUPPORT['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True}})
 check("an admin cannot reset another staff member's two-step sign-in", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+# resend-verification: a few per target account per hour, whoever asks (no mail-bombing through HQ)
+codes = []
+for _ in range(8):
+    r = call("POST", f"/v1/admin/users/{C['id']}/resend-verification", HQ_ADMIN["admin"], body=REASON)
+    if r.status_code == 429 and "resend-throttled" not in r.text:  # the global per-IP limiter: wait it out
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        continue
+    codes.append(r.status_code)
+    if r.status_code == 429:
+        break
+check("resend-verification is throttled per target account", codes[-1:] == [429] and codes.count(200) <= 3 and "Retry-After" in r.headers, codes)
 
 # forged fields and other workspaces' ids
 r = patient("POST", f"/v1/admin/users/{C['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True, "skip": True}})

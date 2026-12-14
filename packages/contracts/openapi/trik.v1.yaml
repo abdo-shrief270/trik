@@ -5556,7 +5556,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.accounts.manage
-      description: 'Sent from the queue; nothing is sent when the email is already verified (`sent: false`). Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
+      description: 'Sent from the queue; nothing is sent when the email is already verified (`sent: false`). Not on your own account (409 `own-account`), and on another staff member''s account only as the owner (403 `staff-account`). At most 3 per target account per hour, whoever asks (429 `resend-throttled`, with `Retry-After`); refused tries are not counted. Needs a reason and a fresh authenticator code; audited with what changed. #423, #424.'
       parameters:
       - in: path
         name: user
@@ -5605,6 +5605,24 @@ paths:
           description: 'Missing the permission, or `staff-account`: only the owner acts on another staff member''s account.'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '409':
+          description: '`own-account`: staff never act on their own account.'
+        '429':
+          description: '`resend-throttled`: the verification email was resent to this account 3 times in the last hour (`Retry-After` says when to try again).'
+          headers:
+            Retry-After:
+              description: Seconds until another resend to this account is allowed.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://trik.chat/problems/resend-throttled
+                title: Too Many Requests
+                status: 429
+                code: resend-throttled
   /admin/users/{user}/reset-two-factor:
     post:
       operationId: adminUserResetTwoFactor

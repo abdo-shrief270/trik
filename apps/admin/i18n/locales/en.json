@@ -377,8 +377,11 @@
       "reset-two-factorDone": "Two-step sign-in reset; they were emailed.",
       "change-email": "Change email",
       "change-emailHint": "The new address must be verified; {email} is told about the change.",
-      "change-emailDone": "Email changed; a verification link was sent."
-    }
+      "change-emailDone": "Email changed; a verification link was sent.",
+      "resendThrottled": "The verification email was resent to this account 3 times in the last hour. Try again later."
+    },
+    "ownAccount": "You can’t do this to your own account: ask another admin.",
+    "staffAccount": "Only the owner can do this to a staff member’s account."
   },
   "deletions": {
     "sub": "Deleting a workspace takes two people: one asks, an owner approves, and it runs 24 hours later unless cancelled.",

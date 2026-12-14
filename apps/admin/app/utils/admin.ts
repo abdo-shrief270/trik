@@ -46,6 +46,18 @@ export function failedJobsProblemKey(e: unknown): string | null {
   return code === 'failed-jobs-filter-timeout' ? 'health.jobs.filterTimeout' : null
 }
 
+/** Problems of a user action said in our own words (ar and en), not the API's English detail: the i18n key, or null. */
+const USER_ACTION_PROBLEMS: Record<string, string> = {
+  'resend-throttled': 'actions.user.resendThrottled',
+  'own-account': 'actions.ownAccount',
+  'staff-account': 'actions.staffAccount',
+}
+
+export function userActionProblemKey(e: unknown): string | null {
+  const code = e instanceof ApiError ? e.code : (e as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? USER_ACTION_PROBLEMS[code] ?? null : null
+}
+
 /** What to do with a failed admin request. */
 export function failureKind(p: ApiProblem): 'signed-out' | 'step-up' | 'other' {
   // a plain 404 on /admin/* means "not staff, or no longer": the admin API hides itself. A 404 with its own code
