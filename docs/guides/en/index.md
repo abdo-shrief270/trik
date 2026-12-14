@@ -38,6 +38,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 
 - [Workspace settings](./workspace-settings.md): time zone, currency, your language, the organisation and switching workspace.
 - [The audit log](./audit-log.md): who changed what in the team and the settings.
+- [Billing](./billing.md): your plan, the trial, invoices, exporting your data and cancelling.
 - [Privacy requests](./privacy-requests.md): customer data and erasure requests from your store.
 - [Get support](./get-support.md): write to Trik support from the app.
 

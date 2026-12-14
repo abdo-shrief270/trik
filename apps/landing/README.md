@@ -18,9 +18,26 @@ pnpm generate     # static site in .output/public
 | `/features`, `/features/<slug>` | Overview and one page per feature (`confirmation`, `risk`, `inbox`, `stores`), each with its own animated visual |
 | `/how-it-works` | Four steps with a sticky panel that follows the step in view |
 | `/pricing` | Plan finder (orders a month → plan), plans, FAQ |
+| `/help`, `/help/<slug>` | The Help Center: search, guides by topic, and one page per guide in `docs/guides` |
 
 Every route exists in both languages (`/en/...`). Copy lives only in `i18n/locales/{ar,en}.json`; keep the two
 in step. Arabic uses the Egyptian voice of the brand book.
+
+## Help Center
+
+The guides are not written here: `modules/help` reads `docs/guides/<ar|en>/*.md` at build time (with `marked`, a
+build-only dependency) and gives the pages rendered HTML, the headings and a search index as build templates. Nothing
+is fetched at run time, and the browser never gets Markdown or a parser. Each guide's HTML is its own chunk; the
+search index of a language is downloaded when the visitor first uses the search box, and the matching runs in the
+browser (`utils/help.ts`: Arabic letters, diacritics and digits are compared in one form).
+
+- Heading ids are the anchors the seller app links to (`HELP_TOPICS` in `apps/web/app/utils/help.ts`).
+  `tests/unit/help.spec.ts` checks that every guide and anchor the app uses is a page and a heading, in both languages.
+- Topics on `/help`: `HELP_CATEGORIES` in `utils/help.ts` (the test fails when a guide is in none).
+- "Contact support" opens the seller app's support page (`NUXT_PUBLIC_APP_URL`, `https://app.trik.chat` by default).
+- "Was this guide helpful?" is not shown: there is no endpoint to send the answer to. Setting
+  `NUXT_PUBLIC_HELP_FEEDBACK_URL` shows it (it posts the guide, the language and yes/no, nothing about the visitor).
+- A build from the repository needs `docs/guides` next to `apps/landing` (the edge image copies it).
 
 ## Motion
 

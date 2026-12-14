@@ -14,6 +14,8 @@ export const WEB = [
   ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-shipping', '/settings/shipping'], ['settings-privacy', '/settings/privacy'],
   // settings pack: workspace (time zone, currency), audit log, organisation, contacts, the role pickers
   ['settings-workspace', '/settings/workspace'], ['settings-workspace-search', '/settings/workspace'], ['settings-audit', '/settings/audit'], ['settings-organisation', '/settings/organisation'],
+  ['settings-billing', '/settings/billing'], ['settings-billing-invoice', `/settings/billing?invoice=${ORDER}`], ['settings-billing-export', `/settings/billing?export=${ORDER}`], ['settings-billing-plan', '/settings/billing'], ['billing-fake-checkout', `/settings/billing/fake-checkout?payment=${ORDER}`],
+  ['billing-invoice-print', `/settings/billing/invoice-print?invoice=${ORDER}`], ['settings-organisation-billing', '/settings/organisation/billing'],
   ['settings-team-invite', '/settings/team'], ['settings-team-role', '/settings/team'], ['contacts', '/contacts'], ['contacts-search', '/contacts'],
   ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
@@ -32,6 +34,10 @@ export const WEB_INVALID = ['sign-in', 'sign-up', 'forgot-password', 'reset-pass
 export const WEB_STATES = {
   // a workspace where Campaigns is not turned on (#32): the page says so, and the menu has no Campaigns
   featureoff: ['campaigns'],
+  // billing: day 8 of the trial, a limited workspace with an invoice to pay (the banner shows on every page), a cancellation waiting
+  trial: ['settings-billing'],
+  pastdue: ['settings-billing', 'home', 'campaign-new'],
+  cancelling: ['settings-billing'],
   empty: ['settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   error: ['settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
@@ -44,15 +50,17 @@ export const WEB_STATES = {
 }
 
 export const ADMIN = [
-  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['users', '/users'], ['user', `/users/${ORDER}`],
+  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['workspace-billing', `/workspaces/${ORDER}?tab=billing`], ['workspace-billing-credit', `/workspaces/${ORDER}?tab=billing`], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['user', `/users/${ORDER}`],
   ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['audit', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
 ]
-export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
+export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
 
 /** Arabic at the root, English under /en. */
 export const LANDING = [
   ['home', '/'], ['features', '/features'], ['feature-confirmation', '/features/confirmation'], ['feature-risk', '/features/risk'], ['feature-inbox', '/features/inbox'], ['feature-stores', '/features/stores'],
   ['how-it-works', '/how-it-works'], ['pricing', '/pricing'], ['privacy', '/privacy'], ['terms', '/terms'],
+  // The Help Center, built from docs/guides: the list, a guide with tables and a guide with anchors the app links to.
+  ['help', '/help'], ['help-confirmation-board', '/help/confirmation-board'], ['help-message-templates', '/help/message-templates'],
 ]
 
 /**

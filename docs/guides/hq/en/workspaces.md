@@ -174,3 +174,4 @@ Only the owner can. Choose the ceiling or less, or ask the owner.
 - [Support desk](./support-desk.md)
 - [Deletions and privacy](./deletions-and-privacy.md)
 - [System Lab](./system-lab.md)
+- [Billing and codes](./billing.md)
