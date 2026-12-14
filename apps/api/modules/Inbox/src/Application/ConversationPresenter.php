@@ -7,10 +7,10 @@ namespace Modules\Inbox\Application;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
-/** The API shape of conversations, with their contacts loaded in one query. */
+/** The API shape of conversations, with their contacts and tags loaded in one query each. */
 final class ConversationPresenter
 {
-    public function __construct(private readonly ContactDirectory $contacts) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly ConversationTags $tags) {}
 
     /**
      * @param  list<Conversation>  $conversations
@@ -19,6 +19,7 @@ final class ConversationPresenter
     public function many(array $conversations): array
     {
         $contacts = $this->contacts->find(array_map(fn (Conversation $c): string => $c->contact_id, $conversations));
+        $tags = $this->tags->forConversations(array_map(fn (Conversation $c): string => $c->id, $conversations));
 
         return array_map(fn (Conversation $c): array => [
             'id' => $c->id,
@@ -35,6 +36,10 @@ final class ConversationPresenter
             ],
             'last_inbound_at' => $c->last_inbound_at?->toIso8601String(),
             'window' => $c->window()->toArray(),
+            'priority' => $c->priority->value,
+            'tags' => $tags[$c->id] ?? [],
+            'snoozed_until' => $c->snoozed_until?->toIso8601String(),
+            'snoozed_by' => $c->snoozed_by,
             'closed_at' => $c->closed_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
         ], $conversations);

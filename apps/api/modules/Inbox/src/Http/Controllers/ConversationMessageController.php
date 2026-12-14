@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
+use Modules\Inbox\Infrastructure\Models\Note;
 use Modules\WhatsApp\Application\MessageHistory;
 use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\OutgoingMessages;
@@ -22,13 +23,34 @@ use Modules\WhatsApp\Domain\PhoneNumber;
 
 final class ConversationMessageController
 {
-    /** The customer's messages across the workspace's numbers, newest first. */
+    /**
+     * The customer's messages across the workspace's numbers, newest first, with the internal notes (#62) of the
+     * page's time span: newer than the page's oldest message (unless it is the last page) and not newer than where
+     * the page starts (the cursor), so each note shows on exactly one page.
+     */
     public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history): JsonResponse
     {
-        $phone = $this->phone(Conversation::query()->findOrFail($conversation), $contacts);
-        $page = $history->forContact($phone, CursorPage::perPage($request), CursorPage::cursor($request, MessageHistory::CURSOR));
+        $model = Conversation::query()->findOrFail($conversation);
+        $phone = $this->phone($model, $contacts);
+        $cursor = CursorPage::cursor($request, MessageHistory::CURSOR);
+        $page = $history->forContact($phone, CursorPage::perPage($request), $cursor);
 
-        return CursorPage::response($page, fn (array $m): array => $m);
+        $response = CursorPage::response($page, fn (array $m): array => $m);
+        $items = $page->items();
+        $last = $items === [] ? null : end($items);
+        $from = $page->hasMorePages() && is_array($last) ? ($last['created_at'] ?? null) : null;
+        $to = $cursor !== null && $cursor->pointsToNextItems() ? $cursor->parameter('created_at') : null;
+        $fromPrevious = $cursor !== null && $cursor->pointsToPreviousItems();
+        $notes = $fromPrevious ? collect() : Note::query()->where('conversation_id', $model->id)
+            ->when(is_string($from), fn ($q) => $q->where('created_at', '>', $from))
+            ->when(is_string($to), fn ($q) => $q->where('created_at', '<=', $to))
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get();
+
+        /** @var array<string, mixed> $body */
+        $body = $response->getData(true);
+        $body['notes'] = $notes->map(fn (Note $n): array => $n->toApi())->values()->all();
+
+        return response()->json($body);
     }
 
     /**
@@ -45,8 +67,13 @@ final class ConversationMessageController
         SendMessage $send,
         NumberTemplates $templates,
         TemplateSendLimit $limit,
+        MessageHistory $history,
     ): JsonResponse {
-        $data = $request->validate(OutgoingMessages::rules());
+        $data = $request->validate([
+            ...OutgoingMessages::rules(),
+            'last_seen_message_id' => ['sometimes', 'nullable', 'uuid'],
+            'force' => ['sometimes', 'boolean'],
+        ]);
         if ($data['type'] === 'template') {
             Gate::authorize('whatsapp.templates.view');
         }
@@ -60,9 +87,13 @@ final class ConversationMessageController
             throw Problem::conflict('no-number', 'The number this customer wrote to is no longer connected. Send from a connected number instead.');
         }
 
+        $id = $request->user()?->getAuthIdentifier();
+        $phone = $this->phone($model, $contacts);
+        $this->guard($history, $phone, $data, is_string($id) ? $id : null);
+
         try {
-            $message = OutgoingMessages::fromArray($data);
-            $to = PhoneNumber::fromString($this->phone($model, $contacts));
+            $message = OutgoingMessages::fromArray(array_diff_key($data, ['last_seen_message_id' => 0, 'force' => 0]));
+            $to = PhoneNumber::fromString($phone);
         } catch (InvalidArgumentException $e) {
             throw Problem::invalid(['message' => [$e->getMessage()]]);
         }
@@ -72,10 +103,34 @@ final class ConversationMessageController
             $templates->ensureSendable($model->number_id, $message, NumberTemplates::INBOX_CATEGORIES);
         }
 
-        $id = $request->user()?->getAuthIdentifier();
         $row = $send->fromNumber($model->number_id, $to, $message, $data['reply_to'] ?? null, is_string($id) ? $id : null);
 
         return response()->json(['data' => $row->refresh()->toApi()], 202);
+    }
+
+    /**
+     * The collision guard (#63): the agent says which message they last saw; if someone else (a teammate or an
+     * automation) replied after it, the reply waits for them to look (409 `conversation-changed`, with that reply),
+     * unless they send it anyway (`force`).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function guard(MessageHistory $history, string $phone, array $data, ?string $userId): void
+    {
+        $seen = $data['last_seen_message_id'] ?? null;
+        if (! is_string($seen) || ($data['force'] ?? false) === true) {
+            return;
+        }
+
+        try {
+            $newer = $history->newerReplyByOthers($phone, $seen, $userId);
+        } catch (InvalidArgumentException $e) {
+            throw Problem::invalid(['last_seen_message_id' => [$e->getMessage()]]);
+        }
+
+        if ($newer !== null) {
+            throw Problem::make(409, 'conversation-changed', 'Someone else replied to this customer after the last message you saw. Read it, then send again (or send anyway).', ['message' => $newer]);
+        }
     }
 
     private function phone(Conversation $conversation, ContactDirectory $contacts): string

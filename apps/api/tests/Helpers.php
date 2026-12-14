@@ -13,7 +13,10 @@ use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
 use Modules\Workspaces\Application\CreateWorkspace;
@@ -207,4 +210,20 @@ function useAppKeys(string $key, array $previous = []): void
 function newAppKey(): string
 {
     return 'base64:'.base64_encode(Encrypter::generateKey((string) config('app.cipher')));
+}
+
+/**
+ * An owner with a workspace, a Fake WhatsApp number and one conversation with a customer who wrote $minutesAgo minutes
+ * ago (the inbox productivity tests, #57–#71).
+ *
+ * @return array{user: User, workspace: string, headers: array<string, string>, number: WhatsAppNumber, conversation: string}
+ */
+function inboxWithConversation(string $name = 'Inbox Store', string $from = '201012345678', int $minutesAgo = 0): array
+{
+    $owner = ownerWithWorkspace($name);
+    $number = inWs($owner['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-'.substr(md5($owner['workspace']), 0, 8), ['api_key' => 'k']));
+    deliver($number, customerWrites(from: $from, id: 'wamid.'.Str::random(10), pnid: $number->external_id, minutesAgo: $minutesAgo));
+    $conversation = inboxAs($owner['headers'])->getJson('/v1/inbox/conversations')->assertOk()->json('data.0.id');
+
+    return [...$owner, 'number' => $number, 'conversation' => (string) $conversation];
 }

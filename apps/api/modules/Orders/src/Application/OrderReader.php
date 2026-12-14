@@ -22,6 +22,12 @@ final class OrderReader
         return self::snapshot(Order::query()->where('source', $source)->where('external_id', $externalId)->first());
     }
 
+    /** The customer's most recent order (quick-reply variables, #64). */
+    public function latestForContact(string $contactId): ?OrderSnapshot
+    {
+        return self::snapshot(Order::query()->where('contact_id', $contactId)->orderByDesc('placed_at')->orderByDesc('id')->first());
+    }
+
     /**
      * The order's lines, for a summary to the customer.
      *
