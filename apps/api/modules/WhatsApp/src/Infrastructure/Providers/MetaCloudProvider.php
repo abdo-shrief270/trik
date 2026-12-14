@@ -12,7 +12,6 @@ use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\Provider;
-use Modules\WhatsApp\Domain\Template;
 
 /**
  * Meta Cloud API through Trik's own Meta app (after Tech Provider approval, #336).
@@ -20,6 +19,9 @@ use Modules\WhatsApp\Domain\Template;
  */
 final class MetaCloudProvider extends CloudApiProvider
 {
+    /** 24 pages of 250 = 6,000: the most templates Meta allows a WABA (verified businesses). */
+    private const int MAX_TEMPLATE_PAGES = 24;
+
     public function provider(): Provider
     {
         return Provider::MetaCloud;
@@ -36,15 +38,34 @@ final class MetaCloudProvider extends CloudApiProvider
         ];
     }
 
+    /** Pages through the WABA's templates (250 a page, Graph cursor paging), up to MAX_TEMPLATE_PAGES pages. */
     public function templates(): array
     {
         $this->guard(Capability::Templates);
-        $rows = $this->request('get', '/'.$this->waba().'/message_templates', [
-            'limit' => 250,
-            'fields' => 'id,name,language,status,category,components',
-        ])['data'] ?? [];
+        $templates = [];
+        $after = null;
 
-        return array_values(array_map(fn (array $t): Template => TemplateMapper::fromCloudApi($t), is_array($rows) ? $rows : []));
+        for ($page = 0; $page < self::MAX_TEMPLATE_PAGES; $page++) {
+            $body = $this->request('get', '/'.$this->waba().'/message_templates', array_filter([
+                'limit' => 250,
+                'fields' => 'id,name,language,status,category,components',
+                'after' => $after,
+            ]));
+            $rows = $body['data'] ?? [];
+            foreach (is_array($rows) ? $rows : [] as $row) {
+                if (is_array($row)) {
+                    $templates[] = TemplateMapper::fromCloudApi($row);
+                }
+            }
+
+            // the last page has no `next` (https://developers.facebook.com/docs/graph-api/results)
+            $after = data_get($body, 'paging.cursors.after');
+            if (data_get($body, 'paging.next') === null || ! is_string($after) || $after === '') {
+                break;
+            }
+        }
+
+        return $templates;
     }
 
     public function createTemplate(string $name, string $language, string $category, array $components): string

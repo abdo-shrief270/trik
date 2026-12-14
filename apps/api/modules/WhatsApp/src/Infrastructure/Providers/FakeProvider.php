@@ -55,6 +55,11 @@ final class FakeProvider implements WhatsAppProvider
 
     public function templates(): array
     {
+        $this->state->templateListings++;
+        if ($this->state->templatesFailure !== null) {
+            throw $this->state->templatesFailure;
+        }
+
         return array_values($this->state->templates);
     }
 

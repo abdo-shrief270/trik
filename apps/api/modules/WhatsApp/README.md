@@ -80,6 +80,28 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 | GET / POST | `/whatsapp/numbers/{id}/messages` | message log / send (`type`: text, template, buttons, media) |
 | GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates |
 
+### Template sends from people (`NumberTemplates`, `TemplateSendLimit`)
+
+A template sent through the API (`POST /whatsapp/numbers/{id}/messages`) or the inbox is checked before it is queued
+(confirmations and campaigns don't pass here):
+
+- **Approved on the number, in that language**, else 422 `template-not-approved` (Meta would fail it later with
+  132001). Templates live at the provider (Meta's list is read page by page, up to its 6,000 per WABA): every listing
+  asks it and caches the list 5 minutes per number, so the
+  send after a pick reads the cache; a name the cache doesn't show as approved is looked up again at most every
+  30 s; creating or deleting a template through Trik forgets the number's entry. No cache and the provider down:
+  503 `templates-unavailable`.
+- **Category**: the inbox sends marketing and utility only (422 `template-category-not-allowed` for authentication);
+  the API takes every category.
+- **`template-sends` limit** per workspace (`TEMPLATE_SENDS_PER_MINUTE`, default 120): 429 `rate-limited` with
+  Retry-After. Applied in the controllers, after the workspace check; Idempotency doesn't store a 429.
+- The inbox also needs `whatsapp.templates.view` for a template (403 `missing-permission`).
+
+Values Trik fills in itself (the confirmation's customer name, order number and amount) go through
+`OutgoingMessages::cleanTemplateText` (no new lines or tabs, at most 4 spaces in a row: Meta's 132018); values from
+people are refused with 422 instead. The Lab provider (`LabProvider::APPROVED`) has the confirmation templates with
+their bodies and buttons, and refuses any other name like Meta does (132001).
+
 ## Not yet
 
 - In-app embedded onboarding (360dialog Integrated Onboarding / Meta Embedded Signup) — pilot numbers are connected with `POST /whatsapp/numbers`.

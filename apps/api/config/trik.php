@@ -23,6 +23,12 @@ return [
         'max_order_age_hours' => (int) env('CONFIRMATION_MAX_ORDER_AGE_HOURS', 48),
     ],
 
+    // Template sends from people (the inbox, the messages API), per workspace per minute: the `template-sends` limiter.
+    // Confirmations and campaigns don't count (they have their own pacing).
+    'whatsapp' => [
+        'template_sends_per_minute' => (int) env('TEMPLATE_SENDS_PER_MINUTE', 120),
+    ],
+
     // Platform administration (ADR 0013). Cloudflare Access in front of the admin API: required in production
     // (missing team or AUD there means no admin access at all), optional elsewhere.
     'platform' => [

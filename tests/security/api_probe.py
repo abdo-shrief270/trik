@@ -175,9 +175,18 @@ r = call("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assig
 check("conversations cannot be assigned to someone outside the team", r.status_code == 422, r.status_code)
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", A["token"], A["ws"], {"type": "text", "text": "late"}, {"Idempotency-Key": str(uuid.uuid4())})
 check("free-form reply refused after the 24-hour window", r.status_code == 409 and r.json().get("code") == "window-closed", f"{r.status_code} {r.text[:120]}")
-# templates after the window (#60): the agent role can send one; a forged components shape is refused
+# templates after the window (#60): only a template the number has approved goes out (the probe's Fake number has
+# none: the sent case is in Pest, TemplateRepliesTest), never an authentication one from the inbox; a forged
+# components shape is refused
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar", "components": [{"type": "body", "parameters": [{"type": "text", "text": "probe"}]}]}}, {"Idempotency-Key": str(uuid.uuid4())})
-check("an agent can send a template after the 24-hour window", r.status_code == 202 and r.json()["data"]["type"] == "template", f"{r.status_code} {r.text[:120]}")
+check("a template the number doesn't have approved is refused before it is queued", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/whatsapp/numbers/{NA}/messages", A["token"], A["ws"], {"to": "01012345678", "type": "template", "template": {"name": "not_on_this_number", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("the messages API refuses a template the number doesn't have approved", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
+# a role that can reply but not see templates can't send one (the picker's list is already 403 for it)
+r = call("POST", "/v1/workspace/roles", A["token"], A["ws"], {"name": f"replier-{uuid.uuid4().hex[:4]}", "permissions": ["inbox.conversations.view", "inbox.conversations.reply"]})
+replier = member(A["ws"], "custom", r.json()["data"]["id"])
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", replier["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("sending a template needs whatsapp.templates.view", r.status_code == 403 and r.json().get("code") == "missing-permission", f"{r.status_code} {r.text[:120]}")
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "x", "language": "ar", "components": "'; drop table whatsapp_messages; --"}}, {"Idempotency-Key": str(uuid.uuid4())})
 check("template components must be a list", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 for label, tpl in [

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import {
-  allFilled, fillBody, idempotencyKeeper, pickableTemplates, templatePayload,
+  allFilled, fillBody, idempotencyKeeper, pickableTemplates, templatePayload, templateSendFailure,
   type TemplatePayload, type TemplateSupport,
 } from '../utils/templates'
 
@@ -65,11 +65,14 @@ const chosen = ref<{ template: Template; support: Extract<TemplateSupport, { ok:
 const values = ref<string[]>([])
 const sending = ref(false)
 const sendError = ref<string | null>(null)
+/** Shown above the list after a send found it stale (template-not-approved): the list was fetched again. */
+const notice = ref<string | null>(null)
 const keys = idempotencyKeeper()
 const inputs = ref<{ focus: () => void }[]>([])
 
 watch(() => [props.numberId, props.canTemplates], () => {
   chosen.value = null
+  notice.value = null
   void load()
 }, { immediate: true })
 
@@ -78,6 +81,7 @@ function choose(item: { template: Template; support: TemplateSupport }) {
   chosen.value = { template: item.template, support: item.support }
   values.value = Array.from({ length: item.support.count }, () => '')
   sendError.value = null
+  notice.value = null
   keys.reset()
   nextTick(() => inputs.value[0]?.focus())
 }
@@ -91,7 +95,8 @@ const preview = computed(() => (chosen.value ? fillBody(chosen.value.support.bod
 
 function explain(e: unknown): string {
   if (!(e instanceof ApiError)) return t('errors.generic')
-  if (e.status === 422) return t('inbox.templates.rejected')
+  const failure = templateSendFailure(e.problem)
+  if (failure) return t(failure.key, failure.params ?? {})
   const specific = `inbox.errors.${e.code}`
   return t(specific) !== specific ? t(specific) : t(problemMessageKey(e.problem))
 }
@@ -109,7 +114,15 @@ async function submit() {
     chosen.value = null
     toast.success(t('inbox.templates.sent'))
   } catch (e) {
-    sendError.value = explain(e)
+    if (e instanceof ApiError && templateSendFailure(e.problem)?.refresh) {
+      // the template is gone or no longer approved: back to a fresh list, saying why
+      keys.reset()
+      chosen.value = null
+      notice.value = explain(e)
+      void load(true)
+    } else {
+      sendError.value = explain(e)
+    }
   } finally {
     sending.value = false
   }
@@ -143,6 +156,9 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
 
     <!-- the list -->
     <template v-else-if="!chosen">
+      <p v-if="notice" role="alert" class="flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-[15px] text-warning">
+        <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />{{ notice }}
+      </p>
       <div v-if="!items.length" class="rounded-xl border border-dashed border-line px-4 py-5 text-center">
         <p class="font-semibold">{{ t('inbox.templates.emptyTitle') }}</p>
         <p class="mt-1 text-sm text-muted">{{ t('inbox.templates.emptyBody') }}</p>

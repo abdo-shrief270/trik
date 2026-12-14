@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { windowLeft } from '../../layers/inbox/utils/inbox'
 import {
   allFilled, cleanValue, customerLanguage, fillBody, idempotencyKeeper, languageRank, pickableTemplates,
-  templatePayload, templateSupport, variableCount, windowOpen,
+  templatePayload, templateSendFailure, templateSupport, variableCount, windowOpen,
 } from '../../layers/inbox/utils/templates'
+import ar from '../../i18n/locales/ar.json'
+import en from '../../i18n/locales/en.json'
 
 const body = (text: string) => ({ type: 'BODY', text })
 const tpl = (name: string, language: string, components: Record<string, unknown>[], status = 'approved') => ({ name, language, status, category: 'utility', components })
@@ -28,7 +30,8 @@ describe('templateSupport', () => {
     expect(templateSupport(tpl('d', 'ar', [body('Hi {{first_name}}')]))).toEqual({ ok: false, reason: 'named-variables' })
     expect(templateSupport(tpl('e', 'ar', [body('x'), { type: 'BUTTONS', buttons: [{ type: 'URL', url: 'https://x.test/{{1}}' }] }]))).toEqual({ ok: false, reason: 'button-variables' })
     expect(templateSupport(tpl('f', 'ar', [body('x'), { type: 'BUTTONS', buttons: [{ type: 'COPY_CODE' }] }]))).toEqual({ ok: false, reason: 'button-variables' })
-    expect(templateSupport({ ...tpl('g', 'en', [body('Your code is {{1}}')]), category: 'authentication' })).toEqual({ ok: false, reason: 'unknown' })
+    // the API refuses authentication templates from the inbox (422 template-category-not-allowed): say so up front
+    expect(templateSupport({ ...tpl('g', 'en', [body('Your code is {{1}}')]), category: 'authentication' })).toEqual({ ok: false, reason: 'category' })
     expect(templateSupport(tpl('h', 'ar', [body('x'), { type: 'CAROUSEL' }]))).toEqual({ ok: false, reason: 'unknown' })
   })
 
@@ -112,6 +115,47 @@ describe('values and the send', () => {
     expect(keys.keyFor(templatePayload(t, 2, ['منى', '1049']))).toBe('k2')
     keys.reset() // sent: the next one is a new message even with the same values
     expect(keys.keyFor(a)).toBe('k3')
+  })
+})
+
+describe('templateSendFailure', () => {
+  const p = (status: number, code: string, retryAfter?: number) => ({ status, code, retryAfter })
+
+  it('turns the API\'s template refusals into the seller\'s words, refreshing the list when it is stale', () => {
+    expect(templateSendFailure(p(422, 'template-not-approved'))).toEqual({ key: 'inbox.templates.errors.not-approved', refresh: true })
+    expect(templateSendFailure(p(422, 'template-category-not-allowed'))).toEqual({ key: 'inbox.templates.errors.category-not-allowed', refresh: false })
+    expect(templateSendFailure(p(503, 'templates-unavailable', 30))).toEqual({ key: 'inbox.templates.errors.unavailable', refresh: false })
+    expect(templateSendFailure(p(403, 'missing-permission'))).toEqual({ key: 'inbox.templates.noPermission', refresh: false })
+    // a value WhatsApp would refuse (validation-failed) stays the generic "check the values"
+    expect(templateSendFailure(p(422, 'validation-failed'))).toEqual({ key: 'inbox.templates.rejected', refresh: false })
+  })
+
+  it('says how long to wait on the template-sends limit when the server said', () => {
+    expect(templateSendFailure(p(429, 'rate-limited', 42))).toEqual({ key: 'inbox.templates.errors.rate-limited-wait', params: { s: 42 }, refresh: false })
+    expect(templateSendFailure(p(429, 'rate-limited'))).toEqual({ key: 'inbox.templates.errors.rate-limited', refresh: false })
+  })
+
+  it('leaves the rest to the usual messages', () => {
+    expect(templateSendFailure(p(409, 'window-closed'))).toBeNull()
+    expect(templateSendFailure(p(0, 'network'))).toBeNull()
+    expect(templateSendFailure(p(500, 'server-error'))).toBeNull()
+  })
+
+  it('has copy in Arabic and English for every key it returns', () => {
+    const codes = ['template-not-approved', 'template-category-not-allowed', 'templates-unavailable', 'missing-permission', 'validation-failed']
+    const keys = [
+      ...codes.map((c) => templateSendFailure(p(c === 'missing-permission' ? 403 : 422, c))!.key),
+      templateSendFailure(p(429, 'rate-limited', 5))!.key,
+      templateSendFailure(p(429, 'rate-limited'))!.key,
+      'inbox.templates.unsupported.category',
+    ]
+    const at = (messages: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], messages)
+    for (const key of keys) {
+      expect(typeof at(ar, key), `ar ${key}`).toBe('string')
+      expect(typeof at(en, key), `en ${key}`).toBe('string')
+    }
+    expect(at(en, 'inbox.templates.errors.rate-limited-wait')).toContain('{s}')
+    expect(at(ar, 'inbox.templates.errors.rate-limited-wait')).toContain('{s}')
   })
 })
 

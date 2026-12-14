@@ -9,8 +9,11 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
+use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\SendMessage;
+use Modules\WhatsApp\Application\TemplateSendLimit;
+use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -35,7 +38,11 @@ final class MessageController
         return CursorPage::response($page, fn (Message $m): array => $m->toApi());
     }
 
-    public function store(Request $request, string $number, SendMessage $send): JsonResponse
+    /**
+     * A template counts against the workspace's `template-sends` limit and must be approved on the number (any
+     * category: this is the API for integrations, the inbox is narrower).
+     */
+    public function store(Request $request, string $number, SendMessage $send, NumberTemplates $templates, TemplateSendLimit $limit): JsonResponse
     {
         $data = $request->validate(['to' => ['required', 'string', 'max:32'], ...OutgoingMessages::rules()]);
 
@@ -46,7 +53,13 @@ final class MessageController
             throw Problem::invalid([str_contains($e->getMessage(), 'phone') ? 'to' : 'message' => [$e->getMessage()]]);
         }
 
-        $row = $send->handle(WhatsAppNumber::query()->findOrFail($number), $to, $message, $data['reply_to'] ?? null, self::userId($request));
+        $model = WhatsAppNumber::query()->findOrFail($number);
+        if ($message instanceof TemplateMessage) {
+            $limit->hit($request);
+            $templates->ensureSendable($model, $message);
+        }
+
+        $row = $send->handle($model, $to, $message, $data['reply_to'] ?? null, self::userId($request));
 
         return response()->json(['data' => $row->refresh()->toApi()], 202);
     }

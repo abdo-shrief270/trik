@@ -19,6 +19,18 @@ final class OutgoingMessages
      */
     public const TEMPLATE_TEXT = '/[\x00-\x1F\x7F]| {5,}/';
 
+    /**
+     * A value made acceptable for a template parameter (the rule TEMPLATE_TEXT checks): control characters (new lines,
+     * tabs…) become a space, 5+ spaces in a row become 4, then trimmed. For values Trik fills in itself (customer
+     * names, order numbers and amounts from stores), where refusing isn't an option; the inbox picker cleans the same way.
+     */
+    public static function cleanTemplateText(string $value): string
+    {
+        $value = (string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $value);
+
+        return trim((string) preg_replace('/ {5,}/', '    ', $value));
+    }
+
     /** @return array<string, list<string>> */
     public static function rules(): array
     {

@@ -46,6 +46,27 @@ it('lists templates in one shape', function (string $provider): void {
         ->and($templates[0]->components)->not->toBeEmpty();
 })->with('providers');
 
+it('reads every page of a Meta WABA\'s templates (250 a page), so the send check knows them all', function (): void {
+    $pages = [];
+    Http::fake(['graph.facebook.com/v24.0/WABA-1/message_templates*' => function ($request) use (&$pages) {
+        $after = $request->data()['after'] ?? null;
+        $pages[] = $after;
+        $page = $after === null ? 0 : (int) $after;
+        $rows = array_map(fn (int $i): array => [...ProviderFixture::TEMPLATE, 'name' => "t_{$page}_{$i}", 'id' => "{$page}-{$i}"], range(1, $page < 2 ? 250 : 3));
+
+        return Http::response(['data' => $rows, 'paging' => array_filter([
+            'cursors' => ['before' => 'b', 'after' => (string) ($page + 1)],
+            'next' => $page < 2 ? 'https://graph.facebook.com/v24.0/WABA-1/message_templates?after='.($page + 1) : null,
+        ])]);
+    }]);
+
+    $templates = ProviderFixture::for('meta_cloud')->adapter()->templates();
+
+    expect($templates)->toHaveCount(503)
+        ->and($pages)->toBe([null, '1', '2'])
+        ->and(end($templates)->name)->toBe('t_2_3');
+});
+
 it('creates and deletes templates', function (string $provider): void {
     $adapter = ProviderFixture::for($provider)->adapter();
 

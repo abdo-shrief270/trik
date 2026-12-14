@@ -16,7 +16,7 @@ export interface TemplateLike {
 /** What the composer can do with a template. Only text bodies with {{1}}…{{n}} are supported for now. */
 export type TemplateSupport =
   | { ok: true; body: string; count: number; header: string | null; footer: string | null; buttons: string[] }
-  | { ok: false; reason: 'no-body' | 'media-header' | 'header-variables' | 'named-variables' | 'button-variables' | 'unknown' }
+  | { ok: false; reason: 'no-body' | 'category' | 'media-header' | 'header-variables' | 'named-variables' | 'button-variables' | 'unknown' }
 
 /** The send's body (OutgoingMessage with type template). */
 export interface TemplatePayload {
@@ -43,7 +43,8 @@ export function templateSupport(t: TemplateLike): TemplateSupport {
   const find = (type: string) => parts.find((c) => upper(c.type) === type)
   const bodyText = text(find('BODY')?.text)
   if (!bodyText.trim()) return { ok: false, reason: 'no-body' }
-  if (upper(t.category) === 'AUTHENTICATION') return { ok: false, reason: 'unknown' } // one-time codes need a button value
+  // one-time codes belong in a sign-in flow: the API refuses them from the inbox (422 template-category-not-allowed)
+  if (upper(t.category) === 'AUTHENTICATION') return { ok: false, reason: 'category' }
 
   const count = variableCount(bodyText)
   if (count === 'named') return { ok: false, reason: 'named-variables' }
@@ -135,6 +136,40 @@ export function templatePayload(t: TemplateLike, count: number, values: string[]
     language: t.language ?? '',
     components: count > 0 ? [{ type: 'body', parameters }] : [],
   }
+}
+
+/** What the picker says when a template send fails, and whether its list is stale (fetch it again). */
+export interface TemplateSendFailure {
+  key: string
+  params?: Record<string, number>
+  refresh: boolean
+}
+
+/**
+ * The API's refusals of a template send, in the seller's words (i18n keys). Null: not specific to templates (the
+ * caller falls back to its usual messages).
+ *  - template-not-approved: the template was removed, paused or never approved on the number; our list is stale.
+ *  - template-category-not-allowed: authentication templates never go out from the inbox.
+ *  - 429: the workspace's template-sends limit (Retry-After seconds, when the server said).
+ */
+export function templateSendFailure(p: { status: number; code: string; retryAfter?: number }): TemplateSendFailure | null {
+  switch (p.code) {
+    case 'template-not-approved':
+      return { key: 'inbox.templates.errors.not-approved', refresh: true }
+    case 'template-category-not-allowed':
+      return { key: 'inbox.templates.errors.category-not-allowed', refresh: false }
+    case 'templates-unavailable':
+      return { key: 'inbox.templates.errors.unavailable', refresh: false }
+    case 'missing-permission':
+      return { key: 'inbox.templates.noPermission', refresh: false }
+  }
+  if (p.status === 429) {
+    return p.retryAfter
+      ? { key: 'inbox.templates.errors.rate-limited-wait', params: { s: p.retryAfter }, refresh: false }
+      : { key: 'inbox.templates.errors.rate-limited', refresh: false }
+  }
+  if (p.status === 422) return { key: 'inbox.templates.rejected', refresh: false }
+  return null
 }
 
 /** Is the window open at `now`? Closed once its instant has passed, even before the server says so. */

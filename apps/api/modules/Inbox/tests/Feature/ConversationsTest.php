@@ -15,7 +15,9 @@ use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Domain\Template;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
+use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 beforeEach(function (): void {
@@ -84,6 +86,8 @@ it('allows only templates once the customer last wrote more than 24 hours ago', 
         ->assertStatus(409)
         ->assertJsonPath('code', 'window-closed');
 
+    // the number's approved template (the send checks it: TemplateRepliesTest)
+    app(FakeWhatsApp::class)->templates['order_followup'] = new Template('order_followup', 'ar', 'approved', 'utility', [['type' => 'BODY', 'text' => 'Your order is on its way']]);
     inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'w-2'])
         ->postJson("/v1/inbox/conversations/{$c['id']}/messages", ['type' => 'template', 'template' => ['name' => 'order_followup', 'language' => 'ar']])
         ->assertStatus(202);

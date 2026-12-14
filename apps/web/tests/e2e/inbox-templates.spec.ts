@@ -43,6 +43,7 @@ const OWNER_PERMS = ['inbox.conversations.view', 'inbox.conversations.reply', 'i
 
 async function mockApi(page: Page, opts: Options = {}) {
   const posts: { body: Record<string, unknown>; key: string | null }[] = []
+  const counts = { templateLoads: 0 }
   let windowOpen = opts.windowOpen ?? false
   const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
@@ -79,6 +80,7 @@ async function mockApi(page: Page, opts: Options = {}) {
       return json(route, answer.status, answer.body ?? { data: sent })
     }
     if (path === `/whatsapp/numbers/${NUMBER}/templates`) {
+      counts.templateLoads++
       if (!(opts.permissions ?? OWNER_PERMS).includes('whatsapp.templates.view')) return json(route, 403, { code: 'forbidden', status: 403 })
       return json(route, 200, { data: opts.templates ?? TEMPLATES })
     }
@@ -86,7 +88,7 @@ async function mockApi(page: Page, opts: Options = {}) {
     return json(route, 200, { data: [] })
   })
 
-  return { posts, reopen: () => (windowOpen = true) }
+  return { posts, counts, reopen: () => (windowOpen = true) }
 }
 
 async function openInbox(page: Page, locale: 'ar' | 'en') {
@@ -158,6 +160,49 @@ for (const locale of ['ar', 'en'] as const) {
     })
   })
 }
+
+async function fillAndSend(page: Page, locale: 'ar' | 'en' = 'en') {
+  await page.getByRole('button', { name: /order_followup/ }).first().click()
+  await page.getByRole('textbox').nth(0).fill('Mona')
+  await page.getByRole('textbox').nth(1).fill('1048')
+  await page.getByRole('button', { name: locale === 'ar' ? 'ابعت القالب' : 'Send template' }).click()
+}
+
+test('a template that is no longer approved: back to a fresh list, saying why', async ({ page }) => {
+  const api = await mockApi(page, { sends: [{ status: 422, body: { code: 'template-not-approved', status: 422, template: { name: 'order_followup', language: 'ar', status: 'paused' } } }] })
+  await openInbox(page, 'en')
+  await expect.poll(() => api.counts.templateLoads).toBe(1)
+  await fillAndSend(page)
+
+  await expect(page.getByRole('alert')).toContainText('isn\'t approved on this number any more')
+  await expect(page.getByRole('list', { name: 'Pick an approved template' })).toBeVisible()
+  await expect.poll(() => api.counts.templateLoads).toBe(2) // asked again, past the picker's own cache
+  expect(api.posts).toHaveLength(1)
+  await shot(page, 'not-approved-en')
+})
+
+test('an authentication template is explained, not offered', async ({ page }) => {
+  await mockApi(page, { templates: [...TEMPLATES, { id: 't5', name: 'login_code', language: 'ar', status: 'approved', category: 'authentication', components: [{ type: 'BODY', text: '{{1}} هو كود التحقق' }] }] })
+  await openInbox(page, 'ar')
+  await expect(page.getByText('login_code')).toBeVisible()
+  await expect(page.getByText('قوالب الأكواد (التحقق) مينفعش تتبعت من الرسايل')).toBeVisible()
+  await expect(page.getByRole('button', { name: /login_code/ })).toHaveCount(0)
+})
+
+test('the workspace sent too many templates: says how long to wait, and "Try again" keeps the key', async ({ page }) => {
+  const api = await mockApi(page, { sends: [{ status: 429, body: { code: 'rate-limited', status: 429, retry_after: 42 } }, { status: 202 }] })
+  await openInbox(page, 'ar')
+  await fillAndSend(page, 'ar')
+
+  // too long to wait on the seller's behalf: one request, then the message
+  await expect(page.getByRole('alert')).toContainText('جرّب تاني بعد 42 ثانية')
+  expect(api.posts).toHaveLength(1)
+  await shot(page, 'rate-limited-ar')
+
+  await page.getByRole('button', { name: 'جرّب تاني' }).click()
+  await expect.poll(() => api.posts.length).toBe(2)
+  expect(api.posts[1]!.key).toBe(api.posts[0]!.key)
+})
 
 test('a text send that meets a closed window turns into the picker', async ({ page }) => {
   const api = await mockApi(page, { windowOpen: true, sends: [{ status: 409, body: { code: 'window-closed', status: 409 } }] })

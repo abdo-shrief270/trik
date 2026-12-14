@@ -8,9 +8,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
+use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -22,12 +24,31 @@ use Modules\WhatsApp\Domain\Template;
  * `wamid.lab.*` id (the Lab then posts their statuses, like a BSP would); the confirmation templates are approved
  * from the start, so journeys run the real confirmation engine. State that must outlive a request (templates created
  * in the lab) lives in the cache, since production runs many processes.
+ *
+ * Like WhatsApp, it refuses a template the number doesn't have approved in that language (Meta's 132001), so the Lab
+ * shows the same failure a seller would get.
  */
 final class LabProvider implements WhatsAppProvider
 {
+    /**
+     * The confirmation templates as Settings → WhatsApp creates them (apps/web CONFIRMATION_PRESET): {{1}} name,
+     * {{2}} order number, {{3}} amount; quick replies Confirm, Change, Cancel (the confirmation engine's order).
+     *
+     * @var array<string, array{language: string, body: string, examples: list<string>, buttons: list<string>}>
+     */
     public const array APPROVED = [
-        'order_confirmation_ar' => 'ar',
-        'order_confirmation_en' => 'en',
+        'order_confirmation_ar' => [
+            'language' => 'ar',
+            'body' => 'أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟',
+            'examples' => ['منى', '1048', '950 ج.م'],
+            'buttons' => ['تأكيد', 'تعديل', 'إلغاء'],
+        ],
+        'order_confirmation_en' => [
+            'language' => 'en',
+            'body' => 'Hi {{1}} 👋 We got your order {{2}}. You pay {{3}} on delivery. Shall we confirm it?',
+            'examples' => ['Mona', '1048', 'EGP 950'],
+            'buttons' => ['Confirm', 'Change', 'Cancel'],
+        ],
     ];
 
     public function __construct(private readonly ConnectedNumber $number) {}
@@ -49,6 +70,10 @@ final class LabProvider implements WhatsAppProvider
 
     public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null): SendResult
     {
+        if ($message instanceof TemplateMessage && ! $this->hasApproved($message)) {
+            throw new ProviderRequestFailed("(#132001) Template name does not exist in the translation: {$message->name} ({$message->language})", retryable: false, httpStatus: 404, providerCode: '132001');
+        }
+
         return new SendResult('wamid.lab.'.Str::lower(Str::random(24)));
     }
 
@@ -56,11 +81,13 @@ final class LabProvider implements WhatsAppProvider
 
     public function templates(): array
     {
-        $templates = array_map(
-            fn (string $name, string $language) => new Template($name, $language, 'APPROVED', 'utility', [], "lab-{$name}"),
-            array_keys(self::APPROVED),
-            self::APPROVED,
-        );
+        $templates = [];
+        foreach (self::APPROVED as $name => $t) {
+            $templates[] = new Template($name, $t['language'], 'APPROVED', 'utility', [
+                ['type' => 'BODY', 'text' => $t['body'], 'example' => ['body_text' => [$t['examples']]]],
+                ['type' => 'BUTTONS', 'buttons' => array_map(fn (string $text): array => ['type' => 'QUICK_REPLY', 'text' => $text], $t['buttons'])],
+            ], "lab-{$name}");
+        }
         /** @var array<string, array{language: string, category: string, components: list<array<string, mixed>>}> $created */
         $created = Cache::get($this->cacheKey(), []);
         foreach ($created as $name => $t) {
@@ -97,6 +124,22 @@ final class LabProvider implements WhatsAppProvider
     }
 
     public function configureWebhook(string $url, string $secret): void {}
+
+    /** The built-in templates without a cache read (the Lab's load runs send thousands of confirmations), then created ones. */
+    private function hasApproved(TemplateMessage $message): bool
+    {
+        if ((self::APPROVED[$message->name]['language'] ?? null) === $message->language) {
+            return true;
+        }
+
+        foreach ($this->templates() as $t) {
+            if ($t->name === $message->name && $t->language === $message->language && strtolower($t->status) === 'approved') {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private function cacheKey(): string
     {

@@ -8,6 +8,7 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\Template;
@@ -15,14 +16,17 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 final class TemplateController
 {
-    public function index(string $number, ProviderRegistry $providers): JsonResponse
+    /** Always the provider's list now (Settings shows approvals as they land); it also refreshes the send check's cache. */
+    public function index(string $number, ProviderRegistry $providers, NumberTemplates $cache): JsonResponse
     {
-        $templates = $this->provider($number, $providers)->templates();
+        $model = WhatsAppNumber::query()->findOrFail($number);
+        $this->provider($model, $providers);
+        $templates = $cache->fresh($model);
 
         return response()->json(['data' => array_map(fn (Template $t): array => (array) $t, $templates)]);
     }
 
-    public function store(Request $request, string $number, ProviderRegistry $providers): JsonResponse
+    public function store(Request $request, string $number, ProviderRegistry $providers, NumberTemplates $cache): JsonResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'regex:/^[a-z0-9_]{1,512}$/'],
@@ -32,26 +36,30 @@ final class TemplateController
             'components.*' => ['array'],
         ]);
 
-        $id = $this->provider($number, $providers)->createTemplate(
+        $model = WhatsAppNumber::query()->findOrFail($number);
+        $id = $this->provider($model, $providers)->createTemplate(
             $data['name'],
             $data['language'],
             strtoupper($data['category']),
             array_values($data['components']),
         );
+        $cache->forget($model->id);
 
         return response()->json(['data' => ['id' => $id, 'name' => $data['name'], 'status' => 'pending']], 201);
     }
 
-    public function destroy(string $number, string $name, ProviderRegistry $providers): JsonResponse
+    public function destroy(string $number, string $name, ProviderRegistry $providers, NumberTemplates $cache): JsonResponse
     {
-        $this->provider($number, $providers)->deleteTemplate($name);
+        $model = WhatsAppNumber::query()->findOrFail($number);
+        $this->provider($model, $providers)->deleteTemplate($name);
+        $cache->forget($model->id);
 
         return response()->json(null, 204);
     }
 
-    private function provider(string $number, ProviderRegistry $providers): WhatsAppProvider
+    private function provider(WhatsAppNumber $number, ProviderRegistry $providers): WhatsAppProvider
     {
-        $adapter = $providers->for(WhatsAppNumber::query()->findOrFail($number)->toConnected());
+        $adapter = $providers->for($number->toConnected());
 
         if (! $adapter->supports(Capability::Templates)) {
             throw Problem::unprocessable('capability-unsupported', 'This number\'s provider does not manage templates.');
