@@ -36,7 +36,7 @@ add it to the `providers` dataset and its fake API to `tests/Fixtures/ProviderFi
 
 | Emits | Listens to |
 |---|---|
-| `MessagesLogged` (conversation messages written, either direction; **inside** the transaction, for set-based listeners such as the inbox) | — |
+| `MessagesLogged` (conversation messages written, either direction; **inside** the transaction, for set-based listeners: the inbox, and stop words in Contacts) | — |
 | `MessageReceived` (once per message; redeliveries dropped) | — |
 | `MessageStatusChanged` (sent → delivered → read, or failed; never backwards) | — |
 
