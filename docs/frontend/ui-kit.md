@@ -180,6 +180,11 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 </UiTable>
 ```
 
+`TableColumn` is exported from `UiTable.vue` (`import type { TableColumn } from '~/layers/ui/components/UiTable.vue'`). HQ-only
+components (`HqAnnounce`, `HqDateTimeField`, `HqBarChart`) stay in `apps/admin` until the seller app needs one: then it
+moves to `layers/ui` and the HQ name re-exports it. Component tests (a screen that crashed on mount) live in
+`apps/web/tests/nuxt/` and run in the Nuxt environment; the pure logic stays in `tests/unit/`.
+
 `columns` is `TableColumn[]`: `{ id, label, numeric?, align?, hideLabel?, primary?, stackHidden?, class? }`. Mark one
 column `primary` (the card title in stack mode and the row's link). `rowKey` defaults to `id`.
 

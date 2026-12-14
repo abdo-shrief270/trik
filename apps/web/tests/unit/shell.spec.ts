@@ -249,3 +249,22 @@ describe('shell rules', () => {
     expect(Object.keys(ar).filter((k) => k.startsWith('ui'))).toEqual(before)
   })
 })
+
+describe('features fallback', () => {
+  const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } }
+  it('keeps the last list per workspace', async () => {
+    const { cacheFeatures, readCachedFeatures } = await import('../../app/utils/shell')
+    const store = mem()
+    expect(readCachedFeatures(store, 'w1')).toBeNull()
+    cacheFeatures(store, 'w1', { campaigns: true, stores: false })
+    expect(readCachedFeatures(store, 'w1')).toEqual({ campaigns: true, stores: false })
+    expect(readCachedFeatures(store, 'w2')).toBeNull()
+    store.setItem('trik.features.w3', 'not json')
+    expect(readCachedFeatures(store, 'w3')).toBeNull()
+    expect(readCachedFeatures(null, 'w1')).toBeNull()
+  })
+  it('backs off between retries', async () => {
+    const { featuresRetryDelay } = await import('../../app/utils/shell')
+    expect([0, 1, 2, 3, 9].map(featuresRetryDelay)).toEqual([15, 30, 60, 120, 120])
+  })
+})

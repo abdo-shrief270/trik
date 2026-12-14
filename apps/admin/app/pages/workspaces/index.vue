@@ -83,7 +83,7 @@ const n = (v: number) => formatNumber(v, locale.value)
         <UiBadge v-if="row.suspended" class="ms-1.5 align-middle" tone="danger">{{ t('actions.suspended') }}</UiBadge>
       </template>
       <template #cell-organization="{ row }">
-        <span>{{ row.organization?.name ?? '–' }}</span> <span class="text-caption whitespace-nowrap text-muted">· {{ t('workspaces.members', { n: n(row.members) }) }}</span>
+        <span>{{ row.organization?.name ?? '–' }}</span> <span class="text-caption whitespace-nowrap text-muted">· {{ t(`workspaces.members.${pluralForm(row.members, locale)}`, { n: n(row.members) }) }}</span>
       </template>
       <template #cell-owner_email="{ row }"><bdi class="break-all" dir="ltr">{{ row.owner_email ?? '–' }}</bdi></template>
       <template #cell-connected="{ row }">{{ t('workspaces.numbersStores', { n: n(row.numbers_active), s: n(row.stores_active) }) }}</template>

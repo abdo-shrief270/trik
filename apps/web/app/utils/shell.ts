@@ -25,6 +25,31 @@ export function featureEnabled(features: Readonly<Record<string, boolean>> | nul
   return features[feature] ?? true
 }
 
+const FEATURES_KEY = (workspaceId: string) => `trik.features.${workspaceId}`
+
+/** The last list of features read for a workspace (this tab's sessionStorage), or null. Used when the API cannot be reached. */
+export function readCachedFeatures(store: Pick<Storage, 'getItem'> | null, workspaceId: string): Record<string, boolean> | null {
+  try {
+    const raw = store?.getItem(FEATURES_KEY(workspaceId))
+    const v: unknown = raw ? JSON.parse(raw) : null
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, boolean] => typeof e[1] === 'boolean'))
+  } catch {
+    return null
+  }
+}
+
+export function cacheFeatures(store: Pick<Storage, 'setItem'> | null, workspaceId: string, features: Record<string, boolean>): void {
+  try {
+    store?.setItem(FEATURES_KEY(workspaceId), JSON.stringify(features))
+  } catch {
+    // a full or blocked storage only loses the fallback
+  }
+}
+
+/** Seconds before asking again after the list could not be read: 15, 30, 60, then every 2 minutes. */
+export const featuresRetryDelay = (failures: number): number => [15, 30, 60][failures] ?? 120
+
 /** The feature a work page needs (settings sections say so inside their own frame: see SETTINGS_NAV). */
 export function featureForPath(path: string): ShellFeature | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)

@@ -169,7 +169,7 @@
     "signUpSub": "Create your account and your first workspace. It takes a minute.",
     "name": "Your name",
     "workspaceName": "Store or brand name",
-    "workspaceHint": "Your workspace. You can add more brands later.",
+    "workspaceHint": "Your workspace: the business your team works in.",
     "rules": {
       "title": "Password rules",
       "length": "At least 10 characters",
@@ -886,6 +886,8 @@
       "hint": "As the customer wrote it, in Arabic, English or Franco. Trik fills the fields below.",
       "button": "Fill the fields",
       "filled": "Fields filled from the pasted address. Check them before saving.",
+      "filledEmpty": "Empty fields filled from the pasted address. What you typed is kept.",
+      "replaceAll": "Replace all",
       "nothing": "Trik couldn't read the fields from this text. Fill them in by hand.",
       "slowDown": "Too many addresses in a minute. Wait a moment and try again."
     },
@@ -2333,7 +2335,7 @@
       "addressNote": "Address changes are handled in the chat: Trik asks for the new address and saves it. Nothing to approve here.",
       "newItems": "The order's new items",
       "oldTotal": "Total now",
-      "newTotal": "Total after the change",
+      "newTotal": "Total after the change (estimate)",
       "editItems": "Change the items",
       "notify": "Tell the customer",
       "notifyHint": "Trik sends the new summary on WhatsApp. If the order is not confirmed yet, the customer confirms it again.",
@@ -2407,6 +2409,7 @@
       "bookWith": "Book with {courier}",
       "booked": "Shipment booked. Tracking number {n}.",
       "noProviders": "No courier is connected to this workspace yet, so shipments are tracked from your store.",
+      "askAdmin": "You can book shipments, but your role cannot see which couriers are connected. Ask an admin to book this one or to change your role.",
       "provider": {
         "fake": "Test courier"
       }

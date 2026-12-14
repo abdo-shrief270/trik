@@ -44,6 +44,16 @@ function markCurrent() {
 }
 useEventListener('scroll', useThrottleFn(markCurrent, 100, true), { passive: true })
 onMounted(markCurrent)
+
+// After "Previous"/"Next" the page changes under a keyboard or screen-reader user: move focus to the new h1 (not on
+// a first load, a search result or a link inside the text, where the browser's own behaviour is right).
+const focusHeading = useState('help-focus-h1', () => false)
+const heading = useTemplateRef<HTMLElement>('heading')
+onMounted(() => {
+  if (!focusHeading.value) return
+  focusHeading.value = false
+  heading.value?.focus({ preventScroll: false })
+})
 </script>
 
 <template>
@@ -57,7 +67,7 @@ onMounted(markCurrent)
             <li class="text-muted" aria-current="page">{{ guide.title }}</li>
           </ol>
         </nav>
-        <h1 class="mt-6 max-w-4xl font-display text-[clamp(34px,5vw,60px)] leading-[1.1] font-bold tracking-[-0.03em]">{{ guide.title }}</h1>
+        <h1 ref="heading" tabindex="-1" class="mt-6 max-w-4xl font-display focus:outline-none text-[clamp(34px,5vw,60px)] leading-[1.1] font-bold tracking-[-0.03em]">{{ guide.title }}</h1>
         <p class="mt-5 max-w-3xl text-xl leading-relaxed text-muted">{{ guide.description }}</p>
         <p class="mt-5 text-sm text-muted"><time :datetime="guide.updated">{{ t('help.guide.updated', { date }) }}</time></p>
       </div>
@@ -113,14 +123,14 @@ onMounted(markCurrent)
 
           <!-- Previous sits at the start of the line and Next at the end in both directions; the arrows flip in Arabic. -->
           <nav v-if="previous || next" :aria-label="t('help.guide.pager')" class="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <NuxtLink v-if="previous" :to="guideLink(previous.slug)" rel="prev" class="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-indigo/40">
+            <NuxtLink v-if="previous" :to="guideLink(previous.slug)" rel="prev" class="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-indigo/40" @click="focusHeading = true">
               <svg class="size-5 shrink-0 text-indigo rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
               <span class="min-w-0">
                 <span class="block text-sm text-muted">{{ t('help.guide.previous') }}</span>
                 <span class="block font-bold">{{ previous.title }}</span>
               </span>
             </NuxtLink>
-            <NuxtLink v-if="next" :to="guideLink(next.slug)" rel="next" class="group flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-5 text-end transition-colors hover:border-indigo/40 sm:col-start-2">
+            <NuxtLink v-if="next" :to="guideLink(next.slug)" rel="next" class="group flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-5 text-end transition-colors hover:border-indigo/40 sm:col-start-2" @click="focusHeading = true">
               <span class="min-w-0 flex-1">
                 <span class="block text-sm text-muted">{{ t('help.guide.next') }}</span>
                 <span class="block font-bold">{{ next.title }}</span>
