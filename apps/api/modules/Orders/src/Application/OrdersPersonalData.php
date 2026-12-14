@@ -100,7 +100,7 @@ final class OrdersPersonalData implements PersonalDataSource
                     'updated_at' => now(),
                 ]);
                 // the customer's own words asking for a change (#111)
-                OrderChangeRequest::query()->whereIn('order_id', $ids)->update(['customer_text' => null, 'contact_phone' => '', 'updated_at' => now()]);
+                OrderChangeRequest::query()->whereIn('order_id', $ids)->update(['customer_text' => null, 'contact_phone' => '', 'reason' => null, 'updated_at' => now()]);
                 // cancel reasons and the like are typed freely by people: they may name the customer. The timeline
                 // is append-only for the app role; this narrow function only drops `reason` in this workspace.
                 DB::select('select orders_redact_event_reasons(?::uuid[])', ['{'.implode(',', $ids).'}']);

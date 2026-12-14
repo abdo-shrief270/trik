@@ -38,6 +38,8 @@ final class Shipments
      */
     public function book(string $orderId, string $providerKey, ?string $actorId): array
     {
+        // the order first: another workspace's order is a 404 whatever the courier (never a hint that it exists)
+        $this->orders->find($orderId) ?? throw Problem::notFound();
         $provider = $this->providers->get($providerKey) ?? throw Problem::invalid(['provider' => ['No such courier is available.']]);
 
         return DB::transaction(function () use ($orderId, $provider, $actorId): array {

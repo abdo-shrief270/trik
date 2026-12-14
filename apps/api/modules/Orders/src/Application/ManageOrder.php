@@ -70,7 +70,8 @@ final class ManageOrder
 
             // shipped / delivered / returned by a person: the delivery status follows, unless a courier said more
             $delivery = DeliveryStatus::fromOrderStatus($to);
-            if ($delivery === null || ! $delivery->follows($order->delivery_status)) {
+            // the locked row's: a courier may have moved it since $order was read
+            if ($delivery === null || ! $delivery->follows($locked->delivery_status)) {
                 return null;
             }
             $order->fill(['delivery_status' => $delivery, 'delivery_status_at' => now()])->save();

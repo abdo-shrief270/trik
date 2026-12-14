@@ -186,6 +186,21 @@ describe('when the customer taps Change', function (): void {
         chTap($this->number, "trik:c1:change_other:{$this->run->id}", 'wamid.OLD');
         inWs($this->ws, fn () => expect(OrderChangeRequest::query()->count())->toBe(1));
     });
+
+    it('ignores a menu option sent by someone else, or into another workspace, with this run\'s id', function (): void {
+        // another customer of the same workspace replays the option's id
+        deliver($this->number, CloudApi::wrap('PNID-1', ['messages' => [['from' => '201099999999', 'id' => 'wamid.F1', 'timestamp' => (string) now()->getTimestamp(),
+            'type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => "trik:c1:change_items:{$this->run->id}", 'title' => 'x']]]]]));
+        // a customer of another workspace sends it to that workspace's number
+        $other = ownerWithWorkspace('Other Store')['workspace'];
+        $otherNumber = inWs($other, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-9', ['api_key' => 'k']));
+        deliver($otherNumber, CloudApi::wrap('PNID-9', ['messages' => [['from' => '201012345678', 'id' => 'wamid.F2', 'timestamp' => (string) now()->getTimestamp(),
+            'type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => "trik:c1:change_other:{$this->run->id}", 'title' => 'x']]]]]));
+
+        inWs($this->ws, fn () => expect(OrderChangeRequest::query()->count())->toBe(0)
+            ->and($this->run->refresh()->status->value)->toBe('awaiting_change'));
+        inWs($other, fn () => expect(OrderChangeRequest::query()->count())->toBe(0));
+    });
 });
 
 describe('the agent\'s decision', function (): void {
@@ -249,7 +264,9 @@ it('keeps the customer\'s words in privacy exports and clears them on redaction'
     inWs($this->ws, function () use ($subject): void {
         $export = app(OrdersPersonalData::class)->export($subject);
         expect($export[0]['change_requests'][0])->toMatchArray(['kind' => 'other', 'text' => 'غيروا الميعاد للسبت', 'status' => 'pending']);
+        OrderChangeRequest::query()->update(['reason' => 'Mona asked us on the phone']); // typed by a person
         app(OrdersPersonalData::class)->redact($subject);
-        expect(OrderChangeRequest::query()->sole()->customer_text)->toBeNull()->and(OrderChangeRequest::query()->sole()->contact_phone)->toBe('');
+        expect(OrderChangeRequest::query()->sole()->customer_text)->toBeNull()->and(OrderChangeRequest::query()->sole()->contact_phone)->toBe('')
+            ->and(OrderChangeRequest::query()->sole()->reason)->toBeNull();
     });
 });

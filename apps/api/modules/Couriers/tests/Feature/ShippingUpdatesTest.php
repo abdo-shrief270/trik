@@ -110,6 +110,10 @@ it('books a shipment with the fake courier, once, for confirmed orders only', fu
 
     config(['trik.couriers.fake.enabled' => false]);
     inboxAs($this->owner['headers'])->getJson('/v1/couriers/settings')->assertOk()->assertJsonPath('data.providers', []);
+    // another workspace's order stays a 404 even when the courier is unknown (never a hint that the order exists)
+    bookShipment($other['headers'], $this->order->id, 'sh-7')->assertNotFound();
+    // production: the fake courier's webhook does not exist, even with a valid signature
+    courierSays([courierEvent($tracking, 'DELIVERED', 'off-1')])->assertNotFound();
 });
 
 it('follows the courier\'s tracking: the order moves, and the customer hears what the seller turned on, once', function (): void {
