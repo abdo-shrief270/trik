@@ -147,6 +147,17 @@ it('leaves a suspended workspace\'s sends queued and unclaimed, without failing 
     expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2)->and(drainCounts())->toBe(['sent' => 2]);
 });
 
+it('sends nothing to a customer blocked after the campaign was queued (#72), and counts it as failed', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    inWs($this->ws, fn () => DB::table('contacts_contacts')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => '201000000002', 'blocked_at' => now(), 'created_at' => now(), 'updated_at' => now()]));
+    drainRun();
+
+    expect(campaignDrainSentTo())->toBe(['201000000001', '201000000003'])
+        ->and(drainCounts())->toBe(['sent' => 2, 'failed' => 1])
+        ->and(json_decode((string) inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('contact_phone', '201000000002')->value('error')), true)['code'] ?? null)->toBe('contact-blocked');
+});
+
 it('sends nothing after a cancel, and counts what was cancelled', function (): void {
     Queue::fake([DrainBroadcast::class]);
     drainQueue(4);

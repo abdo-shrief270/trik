@@ -6,12 +6,13 @@ namespace Modules\Inbox\Application;
 
 use App\Support\Privacy\PersonalDataMask;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Application\ContactFlags;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
 /** The API shape of conversations, with their contacts and tags loaded in one query each. */
 final class ConversationPresenter
 {
-    public function __construct(private readonly ContactDirectory $contacts, private readonly ConversationTags $tags) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly ConversationTags $tags, private readonly ContactFlags $flags) {}
 
     /**
      * @param  list<Conversation>  $conversations
@@ -20,6 +21,10 @@ final class ConversationPresenter
     public function many(array $conversations): array
     {
         $contacts = $this->contacts->find(array_map(fn (Conversation $c): string => $c->contact_id, $conversations));
+        // blocked (#72) and risk flags (#79): two queries for the page
+        foreach ($this->flags->forContacts(array_keys($contacts)) as $id => $flags) {
+            $contacts[$id] = [...$contacts[$id], ...$flags];
+        }
         $reveal = PersonalDataMask::reveals(); // #85: phones masked without contacts.pii.view
         foreach ($contacts as $id => $contact) {
             $contacts[$id]['phone'] = PersonalDataMask::phone($contact['phone'], $reveal);
@@ -29,7 +34,7 @@ final class ConversationPresenter
         return array_map(fn (Conversation $c): array => [
             'id' => $c->id,
             'status' => $c->status->value,
-            'contact' => $contacts[$c->contact_id] ?? ['id' => $c->contact_id, 'name' => null, 'phone' => null],
+            'contact' => $contacts[$c->contact_id] ?? ['id' => $c->contact_id, 'name' => null, 'phone' => null, 'blocked' => false, 'flags' => []],
             'assignee_id' => $c->assignee_id,
             'assignment_source' => $c->assignment_source,
             'team_id' => $c->team_id,

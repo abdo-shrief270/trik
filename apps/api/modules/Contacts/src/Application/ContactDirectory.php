@@ -6,6 +6,7 @@ namespace Modules\Contacts\Application;
 
 use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Contacts\Infrastructure\Models\Contact;
@@ -112,5 +113,14 @@ final class ContactDirectory
         }
 
         return $out;
+    }
+
+    /**
+     * The ids of the workspace's blocked contacts (#72), as a subquery for other modules' lists (the inbox): a few rows,
+     * on contacts_contacts_blocked_idx.
+     */
+    public function blockedIds(): QueryBuilder
+    {
+        return Contact::query()->whereNotNull('blocked_at')->select('id')->toBase();
     }
 }

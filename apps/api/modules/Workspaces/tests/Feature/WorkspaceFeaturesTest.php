@@ -29,7 +29,7 @@ it('lists every feature for any member, by the server defaults', function (): vo
     $reader = teammate($this->ws, WorkspaceRole::ReadOnly);
 
     inboxAs($reader['headers'])->getJson('/v1/workspace/features')->assertOk()
-        ->assertJsonPath('data.features', ['inbox' => true, 'orders' => true, 'commerce' => false, 'risk' => false, 'campaigns' => false, 'billing' => false]);
+        ->assertJsonPath('data.features', ['inbox' => true, 'orders' => true, 'commerce' => false, 'risk' => false, 'campaigns' => false, 'billing' => false, 'contacts' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

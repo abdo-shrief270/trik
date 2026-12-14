@@ -9,7 +9,8 @@ use App\Support\Privacy\PersonalDataSource;
 use Modules\Contacts\Infrastructure\Models\Contact;
 
 /**
- * Contacts in privacy requests. Redaction clears the name (learned from store orders); the phone
+ * Contacts in privacy requests. Redaction clears the name (learned from store orders), the email, the custom
+ * attributes and the team's block and flag reasons (free text about the person); the phone
  * stays, because it is the identity of the seller's own WhatsApp conversation with the person, which
  * a store's request doesn't cover. A direct erasure request (later) removes the contact entirely.
  */
@@ -32,7 +33,10 @@ final class ContactsPersonalData implements PersonalDataSource
         }
 
         return array_values(Contact::query()->whereIn('phone', $subject->phones)->orderBy('created_at')->get()
-            ->map(fn (Contact $c): array => ['phone' => $c->phone, 'name' => $c->name, 'created_at' => $c->created_at?->toIso8601String()])
+            ->map(fn (Contact $c): array => [
+                'phone' => $c->phone, 'name' => $c->name, 'email' => $c->email, 'language' => $c->language,
+                'attributes' => $c->customAttributes(), 'blocked' => $c->blocked_at !== null, 'created_at' => $c->created_at?->toIso8601String(),
+            ])
             ->all());
     }
 
@@ -40,7 +44,9 @@ final class ContactsPersonalData implements PersonalDataSource
     {
         $count = 0;
         foreach (array_chunk($subject->phones, 1000) as $phones) {
-            $count += Contact::query()->whereIn('phone', $phones)->whereNotNull('name')->update(['name' => null, 'updated_at' => now()]);
+            $count += Contact::query()->whereIn('phone', $phones)
+                ->where(fn ($q) => $q->whereNotNull('name')->orWhereNotNull('email')->orWhereRaw("attributes <> '{}'::jsonb")->orWhereNotNull('blocked_reason')->orWhereNotNull('flag_reason'))
+                ->update(['name' => null, 'email' => null, 'attributes' => '{}', 'blocked_reason' => null, 'flag_reason' => null, 'updated_at' => now()]);
         }
 
         return $count;
