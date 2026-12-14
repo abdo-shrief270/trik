@@ -114,6 +114,40 @@ return [
             'total_reminder_hours' => 24,
             'sample' => 1000,           // newest failures read for the top jobs
         ],
+        // The other signals (OpsWatch, docs/runbooks/ops-alerts.md). Each alerts at its line and closes under its
+        // recovery line, but not within `hold_minutes` of its last notice; `warn` (about half the line) shows in HQ only.
+        'hold_minutes' => 60,
+        'reminder_minutes' => 60,
+        // queue.lag.<queue>: how long the oldest job waiting on each queue the workers serve has waited
+        'queue_lag' => ['warn_seconds' => 150, 'alert_seconds' => 300, 'recover_seconds' => 120],
+        // webhooks.backlog: stored deliveries not processed yet (parked ones, which gave up, aside), every shard
+        'webhooks' => [
+            'warn_seconds' => 300, 'alert_seconds' => 600, 'recover_seconds' => 300,
+            'warn_pending' => 2_500, 'alert_pending' => 5_000, 'recover_pending' => 2_500,
+        ],
+        // scheduler.overdue: one of these tasks is late (platform_schedule_runs.next_due_at). platform:watch itself is
+        // never one: when the scheduler stops, the alert URL's silence says so. Matched on the command's name.
+        'scheduler' => [
+            'warn_seconds' => 150, 'alert_seconds' => 300,
+            'critical_tasks' => ['whatsapp:sweep', 'commerce:sweep', 'confirmation:tick', 'platform:run-deletions', 'whatsapp:maintain', 'platform:maintain', 'queue:prune-failed'],
+        ],
+        // backups.stale, from backups.json (`backup.sh check`, every 5 minutes; full backups on Sunday, differential
+        // the other days): the check stopped, it found a problem (ok=false), no backup for a day and a half, or no full
+        // backup for over a week
+        'backups' => [
+            'check_warn_minutes' => 15, 'check_alert_minutes' => 30,
+            'backup_warn_hours' => 26, 'backup_alert_hours' => 36,
+            'full_alert_hours' => 8 * 24,
+            'reminder_hours' => 24,
+        ],
+        // redis.memory.<role>: used_memory / maxmemory (no maxmemory: unknown). The queue instance never evicts, so a
+        // full one refuses writes; the cache instance evicts by design, so it only warns.
+        'redis' => [
+            'queue_warn' => 0.6, 'queue_alert' => 0.8, 'queue_recover' => 0.7,
+            'cache_warn' => 0.95,
+        ],
+        // bounds every database read of the watch (a slow read is unknown, not a stuck scheduler)
+        'statement_timeout_ms' => 5_000,
     ],
 
     'lab' => [

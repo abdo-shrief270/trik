@@ -41,10 +41,7 @@ async function download(r: PrivacyRequest) {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <h1 class="mb-6 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('nav.settings') }}</h1>
-    <SettingsNav />
-
+  <SettingsFrame>
     <header>
       <h2 class="text-2xl font-bold">{{ t('privacy.title') }}</h2>
       <p class="mt-1 text-[15px] text-muted">{{ t('privacy.sub') }}</p>
@@ -70,5 +67,5 @@ async function download(r: PrivacyRequest) {
         </div>
       </li>
     </ul>
-  </div>
+  </SettingsFrame>
 </template>

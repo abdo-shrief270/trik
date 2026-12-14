@@ -35,7 +35,9 @@ export function useToast() {
     const id = next++
     const ms = options.duration ?? (options.action ? Math.max(fallbackMs, 8000) : fallbackMs)
     toasts.value = [...toasts.value.slice(-3), { id, tone, message, action: options.action }]
-    announcement.value = message
+    // A live region only speaks when its text changes: the same message twice in a row ("Saved", "Saved") gets a
+    // trailing no-break space the second time, so it is read again and looks the same.
+    announcement.value = announcement.value === message ? `${message}\u00A0` : message
     if (ms > 0) setTimeout(() => dismiss(id), ms)
     return id
   }

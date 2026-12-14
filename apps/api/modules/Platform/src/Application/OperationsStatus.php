@@ -35,8 +35,12 @@ final class OperationsStatus
         return ['backups' => $backups, 'drill' => $this->lastDrill($drilled), 'drills' => $this->drills($backups, $drilled), 'release' => $this->release()];
     }
 
-    /** @return array<string, mixed>|null */
-    private function backups(): ?array
+    /**
+     * backups.json, typed (also the backups alert's reading, Alerts\BackupsSource); null when missing or unreadable.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function backups(): ?array
     {
         $b = $this->read('backups');
         if ($b === null) {

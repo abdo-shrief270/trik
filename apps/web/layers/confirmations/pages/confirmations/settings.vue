@@ -81,16 +81,17 @@ async function save() {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <NuxtLink to="/confirmations" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('nav.confirmations') }}</NuxtLink>
-    <h1 class="mt-4 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('rules.title') }}</h1>
-    <p class="mt-2 text-lg text-muted">{{ t('rules.sub') }}</p>
+  <SettingsFrame>
+    <header>
+      <h2 class="text-2xl font-bold">{{ t('rules.title') }}</h2>
+      <p class="mt-1 text-body text-muted">{{ t('rules.sub') }}</p>
+    </header>
 
-    <UiSkeleton v-if="status === 'pending'" class="mt-10 h-64 w-full" />
-    <p v-else-if="error" role="alert" class="mt-10 rounded-xl bg-danger-bg px-4 py-3 text-danger">{{ t(error instanceof ApiError ? problemMessageKey(error.problem) : 'errors.generic') }}</p>
+    <UiSkeleton v-if="status === 'pending'" class="mt-6 h-64 w-full" />
+    <p v-else-if="error" role="alert" class="mt-6 rounded-xl bg-danger-bg px-4 py-3 text-danger">{{ t(error instanceof ApiError ? problemMessageKey(error.problem) : 'errors.generic') }}</p>
     <UiEmptyState v-else-if="!data?.numbers.length" class="mt-6" icon="phone" :title="t('rules.noNumber.title')" :body="t('rules.noNumber.body')" />
 
-    <form v-else class="mt-10 space-y-6" novalidate @submit.prevent="save">
+    <form v-else class="mt-6 space-y-6" novalidate @submit.prevent="save">
       <p v-if="readOnly" class="rounded-xl bg-paper px-4 py-3 text-[15px] text-muted">{{ t('rules.readOnly') }}</p>
       <fieldset :disabled="readOnly" class="space-y-6">
         <!-- On / off -->
@@ -145,5 +146,5 @@ async function save() {
         <UiButton type="submit" size="lg" :loading="saving">{{ t('rules.save') }}</UiButton>
       </div>
     </form>
-  </div>
+  </SettingsFrame>
 </template>

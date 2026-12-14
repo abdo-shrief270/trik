@@ -52,6 +52,8 @@ final class SystemHealth
             'centrifugo' => $this->safely(fn (): ?array => $this->centrifugo()),
             // the watch's last stored reading (platform:watch); never measured here
             'failed_jobs_watch' => $this->safely(fn (): ?array => app(PlatformAlerts::class)->failedJobsSnapshot()),
+            // the other signals' stored states (queue lag, webhook backlog, late tasks, backups, Redis memory)
+            'alerts' => $this->safely(fn (): array => app(PlatformAlerts::class)->snapshot()) ?? [],
         ];
     }
 
@@ -234,7 +236,7 @@ final class SystemHealth
     }
 
     /** Where a Redis connection points (the database number aside): two roles on one server share its memory. */
-    private static function server(string $connection): string
+    public static function server(string $connection): string
     {
         $c = (array) config("database.redis.{$connection}");
         $url = is_string($c['url'] ?? null) && $c['url'] !== '' ? parse_url($c['url']) : [];

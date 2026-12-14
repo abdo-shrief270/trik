@@ -2,13 +2,15 @@
 /**
  * A dropdown: the trigger slot gets `toggle` and the ARIA props; items are any [role="menuitem"] in the panel.
  * Arrow keys move, Home/End jump, Esc closes and returns focus, a click outside closes it.
+ * `placement`: `start` / `end` open below the trigger; `side` opens beside it going down, `side-up` beside it going
+ * up (a trigger at the bottom of the rail).
  *
  *   <UiMenu :label="t('x.actions')" placement="end">
  *     <template #trigger="{ toggle, attrs }"><UiButton icon="more" :label="t('x.actions')" variant="ghost" v-bind="attrs" @click="toggle" /></template>
  *     <template #default="{ close }"><button role="menuitem" @click="close(); edit()">{{ t('x.edit') }}</button></template>
  *   </UiMenu>
  */
-const props = withDefaults(defineProps<{ label: string; placement?: 'start' | 'end' | 'side'; width?: string }>(), { placement: 'start', width: 'w-72' })
+const props = withDefaults(defineProps<{ label: string; placement?: 'start' | 'end' | 'side' | 'side-up'; width?: string }>(), { placement: 'start', width: 'w-72' })
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
@@ -67,7 +69,7 @@ defineExpose({ close })
         class="absolute z-menu rounded-xl border border-line bg-surface p-1.5 text-ink shadow-2"
         :class="[
           props.width,
-          props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : 'top-full mt-2',
+          props.placement === 'side' ? 'start-full top-0 ms-2 origin-top-left rtl:origin-top-right' : props.placement === 'side-up' ? 'start-full bottom-0 ms-2 origin-bottom-left rtl:origin-bottom-right' : 'top-full mt-2',
           props.placement === 'end' ? 'end-0' : props.placement === 'start' ? 'start-0' : '',
         ]"
         @keydown="onKey"
