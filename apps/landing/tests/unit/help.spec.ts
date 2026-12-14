@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { HELP_CATEGORIES, HELP_POPULAR, HELP_SUPPORT_GUIDE, normalizeSearch, prepareHelpSearch, searchHelp } from '../../app/utils/help'
-import { brokenLinks, guidePath, HELP_LOCALES, loadGuides, parseGuide, slugify } from '../../modules/help/guides'
+import { HELP_CATEGORIES, HELP_POPULAR, HELP_SUPPORT_GUIDE, expandSearchWord, normalizeSearch, prepareHelpSearch, searchHelp } from '../../app/utils/help'
+import { isSafeHref, brokenLinks, guidePath, HELP_LOCALES, loadGuides, parseGuide, slugify } from '../../modules/help/guides'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 
@@ -181,5 +181,33 @@ describe('where the site is built', () => {
     const ignore = readFileSync(join(repo, '.dockerignore'), 'utf8')
     expect(ignore).toContain('!docs/guides')
     expect(readFileSync(join(repo, '.github/workflows/landing.yml'), 'utf8')).toContain('docs/guides/**')
+  })
+})
+
+describe('search synonyms (Egyptian colloquial)', () => {
+  it('maps what people type to the guides\' words, after normalising', () => {
+    expect(expandSearchWord(normalizeSearch('اقفال'))).toContain(normalizeSearch('إغلاق'))
+    expect(expandSearchWord(normalizeSearch('الأوردر'))).toContain(normalizeSearch('الطلب'))
+    expect(expandSearchWord(normalizeSearch('اوردر'))).toContain(normalizeSearch('الطلب'))
+    expect(expandSearchWord(normalizeSearch('شحنه'))).toContain(normalizeSearch('الشحن'))
+    expect(expandSearchWord(normalizeSearch('مندوب'))).toContain(normalizeSearch('شركة الشحن'))
+    expect(expandSearchWord('inbox')).toEqual(['inbox'])
+  })
+
+  it('finds a section by the colloquial word', () => {
+    const index = prepareHelpSearch([{ slug: 'orders', title: 'الطلبات', description: 'x', sections: [{ id: 'close', heading: 'إغلاق الطلب', text: 'إغلاق الطلب بعد التسليم' }] }] as never)
+    expect(searchHelp(index, 'اقفال الاوردر').map((r) => r.slug)).toEqual(['orders'])
+    expect(searchHelp(index, 'مندوب')).toEqual([])
+  })
+})
+
+describe('guide link schemes', () => {
+  it('allows http, https, mailto, relative and anchors only', () => {
+    for (const ok of ['https://trik.chat', 'http://a.b/c', 'mailto:a@b.c', './orders.md#x', '../a', '/help/x', '#top', 'page.html']) expect(isSafeHref(ok), ok).toBe(true)
+    for (const bad of ['javascript:alert(1)', 'JaVaScript:x', 'data:text/html,x', 'vbscript:x', '//evil.test', 'ftp://x', '', 'file:///etc/passwd']) expect(isSafeHref(bad), bad).toBe(false)
+  })
+
+  it('fails the build for a guide with an unsafe link', () => {
+    expect(() => parseGuide('---\ntitle: T\ndescription: D\norder: 1\nupdated: 2026-01-01\n---\n# T\n\n## A\n\n[x](javascript:alert(1))\n', 'x', 'en')).toThrow(/Unsafe link/)
   })
 })

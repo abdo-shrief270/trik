@@ -6,11 +6,14 @@ import { canResendConfirmation, needsDecision, nextStep, safeUrl } from '../../o
 const props = defineProps<{ order: Order; canConfirm: boolean; canUpdate?: boolean; busy?: 'confirm' | 'cancel' | 'resend' | null; compact?: boolean }>()
 const emit = defineEmits<{ confirm: [Order]; cancel: [Order]; resend: [Order] }>()
 const { t, locale } = useI18n()
+const { can } = usePermissions()
 
 const money = (m: Order['total'] | undefined) => formatMoney(m, locale.value)
 const risk = computed(() => (props.order.risk_score ?? null) as number | null)
 // The next step decides the primary action (#105): decide a change, fix the address, confirm, or book the shipment.
 const step = computed(() => nextStep(props.order))
+// The link goes to the order page, where booking needs `couriers.shipments.create`: without it, no link.
+const bookable = computed(() => step.value === 'book_shipment' && can('couriers.shipments.create'))
 const trackingUrl = computed(() => safeUrl(props.order.delivery?.tracking_url))
 const open = computed(() => ['new', 'confirming', 'awaiting_deposit'].includes(props.order.status))
 const address = computed(() => {
@@ -80,10 +83,10 @@ const address = computed(() => {
       <p class="mt-1" dir="auto">{{ address }}</p>
     </div>
 
-    <div v-if="step === 'review_change' || (step === 'fix_address' && canUpdate) || (canConfirm && open) || step === 'book_shipment'" class="mt-5 flex flex-wrap gap-2">
+    <div v-if="step === 'review_change' || (step === 'fix_address' && canUpdate) || (canConfirm && open) || bookable" class="mt-5 flex flex-wrap gap-2">
       <UiButton v-if="step === 'review_change'" size="sm" class="flex-1" :to="`/orders/${order.id}`">{{ t('ops.change.review') }}</UiButton>
       <UiButton v-else-if="step === 'fix_address' && canUpdate" size="sm" class="flex-1" :to="{ path: `/orders/${order.id}`, query: { edit: 'address' } }">{{ t('orders.fixAddress') }}</UiButton>
-      <UiButton v-else-if="step === 'book_shipment'" size="sm" variant="secondary" class="flex-1" :to="`/orders/${order.id}`"><UiIcon name="truck" :size="15" />{{ t('ops.shipment.book') }}</UiButton>
+      <UiButton v-else-if="bookable" size="sm" variant="secondary" class="flex-1" :to="`/orders/${order.id}`"><UiIcon name="truck" :size="15" />{{ t('ops.shipment.book') }}</UiButton>
       <UiButton v-else-if="canConfirm && open && step !== 'fix_address'" size="sm" class="flex-1" :loading="busy === 'confirm'" :disabled="!!busy" @click="emit('confirm', order)">{{ t('order.confirm') }}</UiButton>
       <UiButton v-if="canConfirm && canResendConfirmation(order) && step === 'confirm'" size="sm" variant="secondary" :loading="busy === 'resend'" :disabled="!!busy" @click="emit('resend', order)">{{ t('ops.next.resend') }}</UiButton>
       <UiButton v-if="canConfirm && open" size="sm" variant="secondary" :loading="busy === 'cancel'" :disabled="!!busy" @click="emit('cancel', order)">{{ t('order.cancel') }}</UiButton>

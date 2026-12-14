@@ -39,6 +39,18 @@ export function parseFrontMatter(source: string): { data: Record<string, string>
   return { data, body: source.slice(match[0].length) }
 }
 
+/**
+ * A link in a guide may be http, https, mailto, relative or a #anchor. Anything with another scheme (javascript:,
+ * data:, vbscript:…) or starting with `//` is refused: the build fails instead of rendering it.
+ */
+export function isSafeHref(href: string): boolean {
+  const h = href.trim()
+  if (!h || h.startsWith('//')) return false
+  const scheme = h.match(/^([a-z][a-z0-9+.-]*):/i)
+  if (scheme) return ['http', 'https', 'mailto'].includes(scheme[1]!.toLowerCase())
+  return ![...h].some((c) => c.charCodeAt(0) < 32) && !h.includes('\\')
+}
+
 /** `./orders.md#x` → the page of that guide in the same language. Anything else is left alone. */
 function rewriteLink(href: string, locale: HelpLocale): { href: string; guide: string | null; hash: string } {
   const local = href.match(/^\.\/([a-z0-9-]+)\.md(?:#(.+))?$/)
@@ -144,6 +156,7 @@ export function parseGuide(source: string, slug: string, locale: HelpLocale): Gu
         return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(inline)}</a></h${depth}>\n`
       },
       link({ href, tokens: inline }) {
+        if (!isSafeHref(href)) throw new Error(`Unsafe link in a guide (allowed: http, https, mailto, relative, #): ${href}`)
         const link = rewriteLink(href, locale)
         const external = /^https?:\/\//.test(link.href)
         return `<a href="${escapeHtml(link.href)}"${external ? ' target="_blank" rel="noopener"' : ''}>${this.parser.parseInline(inline)}</a>`
@@ -192,7 +205,11 @@ export function brokenLinks(dir: string, locale: HelpLocale, guides: Guide[]): s
   for (const guide of guides) {
     const { body } = parseFrontMatter(readFileSync(join(dir, locale, `${guide.slug}.md`), 'utf8'))
     for (const href of linksIn(new Marked({ gfm: true }).lexer(body))) {
-      if (/^(https?:|mailto:)/.test(href)) continue
+      if (!isSafeHref(href)) {
+        broken.push(`${locale}/${guide.slug}.md → ${href} (scheme not allowed)`)
+        continue
+      }
+      if (/^(https?:|mailto:)/i.test(href)) continue
       const link = rewriteLink(href, locale)
       if (!link.guide || !ids.has(link.guide) || (link.hash && !ids.get(link.guide)!.has(link.hash))) broken.push(`${locale}/${guide.slug}.md → ${href}`)
     }

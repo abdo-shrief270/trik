@@ -345,7 +345,13 @@
     "connected": "Connected",
     "orders30": "Orders (30 d)",
     "lastActivity": "Last activity",
-    "members": "{n} member(s)",
+    "members": {
+      "one": "{n} member",
+      "two": "{n} members",
+      "few": "{n} members",
+      "many": "{n} members",
+      "other": "{n} members"
+    },
     "numbersStores": "{n} number(s) · {s} store(s)",
     "none": "No workspace matches."
   },
@@ -431,7 +437,13 @@
     "twoFactor": "Two-step sign-in",
     "signIn": "Sign-in",
     "locked": "Locked (too many failures)",
-    "failedAttempts": "{n} failed attempt(s) this hour",
+    "failedAttempts": {
+      "one": "{n} failed attempt this hour",
+      "two": "{n} failed attempts this hour",
+      "few": "{n} failed attempts this hour",
+      "many": "{n} failed attempts this hour",
+      "other": "{n} failed attempts this hour"
+    },
     "organization": "Organization {name} · {role}",
     "sessions": "Sessions and devices",
     "lastUsed": "used {when}",
@@ -1155,10 +1167,16 @@
       "noOrders": "No orders in these days.",
       "noConfirmations": "No confirmations in these days.",
       "confirmationsSub": "How each day's confirmations ended.",
-      "accessSub": "Role: {role} · {n} permission(s)",
+      "accessSub": {
+        "one": "Role: {role} · {n} permission",
+        "two": "Role: {role} · {n} permissions",
+        "few": "Role: {role} · {n} permissions",
+        "many": "Role: {role} · {n} permissions",
+        "other": "Role: {role} · {n} permissions"
+      },
       "showPermissions": "Show my permissions",
       "hidePermissions": "Hide my permissions",
-      "accessHint": "Your role decides what you see in the menu and what you may change. An owner changes roles on the Staff page.",
+      "accessHint": "Your role decides what you see in the menu and what you may change. Roles are granted on the server; the Staff page lists who has access and their role.",
       "noPermissions": "Your role has no permissions yet."
     },
     "labels": {

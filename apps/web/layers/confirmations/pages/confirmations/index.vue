@@ -100,6 +100,14 @@ async function confirmOne(o: BoardOrder, fromDrawer = false) {
     if (fromDrawer) drawer.value = null
   } catch (e) {
     toast.error(explain(e))
+    // The failed confirm put the row back: give the keyboard back to it (focus had moved on to its neighbour).
+    if (hadFocus) void nextTick(() => {
+      const row = rowOf(o.id)
+      if (row) {
+        row.querySelector<HTMLElement>('button, a')?.focus()
+        row.scrollIntoView({ block: 'nearest' })
+      }
+    })
   } finally {
     busyRow.value = null
     drawerBusy.value = null

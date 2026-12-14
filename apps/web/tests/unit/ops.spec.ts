@@ -7,7 +7,7 @@ import { RUN_STATUSES, eventView } from '../../layers/confirmations/utils/board'
 import { isOrderMark, withOrderMarks } from '../../layers/inbox/utils/inbox'
 import {
   CHANGE_KINDS, CHANGE_STATUSES, DELIVERY_STATUSES, MESSAGE_KINDS, MESSAGE_REASONS, MESSAGE_STATUSES, OPS_ERROR_CODES, RATINGS,
-  approveBody, attemptKeys, canResendConfirmation, changeDraft, changeTone, courierBody, courierForm, deliverySteps, deliveryTone, draftItems, draftPrefill,
+  approveBody, attemptKeys, keyedAttempts, canResendConfirmation, changeDraft, changeTone, courierBody, courierForm, deliverySteps, deliveryTone, draftItems, draftPrefill,
   isOpenChange, itemsBody, itemsOf, keepsKey, deliveryMessageView, minorToText, needsDecision, nextStep, opsErrorKeys, readyToShip, safeUrl, validateCourierForm, validateItems,
 } from '../../layers/orders/utils/ops'
 
@@ -265,5 +265,28 @@ describe('wiring', () => {
     expect(eventView({ type: 'delivery_status', data: { status: 'teleported' } }).key).toBe('board.event.delivery.other')
     both('board.event.delivery.other')
     for (const s of RUN_STATUSES) both(`board.run.statusName.${s}`)
+  })
+})
+
+describe('resend confirmation keys (one reminder per attempt)', () => {
+  it('reuses the key for the same order after a timeout or gateway error, starts a new one after an answer', () => {
+    let n = 0
+    const of = keyedAttempts(() => `k${++n}`)
+    const first = of('o1').keyFor('o1')
+    of('o1').failed({ status: 0, code: 'network' })
+    expect(of('o1').keyFor('o1')).toBe(first)
+    of('o1').failed({ status: 504, code: 'gateway' })
+    expect(of('o1').keyFor('o1')).toBe(first)
+    expect(of('o2').keyFor('o2')).not.toBe(first)
+    of('o1').done()
+    expect(of('o1').keyFor('o1')).not.toBe(first)
+  })
+
+  it('ends the attempt on a definite refusal', () => {
+    let n = 0
+    const of = keyedAttempts(() => `k${++n}`)
+    const first = of('o1').keyFor('o1')
+    of('o1').failed({ status: 409, code: 'order-not-editable' })
+    expect(of('o1').keyFor('o1')).not.toBe(first)
   })
 })

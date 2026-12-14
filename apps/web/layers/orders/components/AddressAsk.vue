@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { attemptKeys } from '../utils/ops'
 import { addressRequestErrorKey, addressRequestState } from '../utils/address'
 
 /**
@@ -30,6 +31,8 @@ const { data: request, refresh } = useAsyncData(
 
 const state = computed(() => addressRequestState(request.value))
 const canAsk = computed(() => props.pending && can('orders.orders.update') && can('inbox.conversations.reply'))
+// One Idempotency-Key per attempt: a retry after a timeout reuses it (one WhatsApp message at most).
+const keys = attemptKeys()
 const sending = ref(false)
 const failure = ref<{ message: string; rules: boolean } | null>(null)
 
@@ -39,17 +42,19 @@ async function ask() {
   try {
     let status = 0
     const data = await call(useApi().POST('/orders/{order}/address-request', {
-      params: { ...path.value, header: { ...inWorkspace().header, 'Idempotency-Key': crypto.randomUUID() } },
+      params: { ...path.value, header: { ...inWorkspace().header, 'Idempotency-Key': keys.keyFor(props.orderId) } },
     }).then((res) => {
       status = res.response.status
       return res
     }))
+    keys.done()
     request.value = data.data ?? request.value
     // 201: a message went out. 200: a request was already open, nothing was sent again.
     if (status === 201) toast.success(t('orders.ask.sent'))
     else toast.info(t('orders.ask.already'))
     emit('asked')
   } catch (e) {
+    keys.failed(e instanceof ApiError ? e.problem : null)
     const key = e instanceof ApiError ? addressRequestErrorKey(e.problem) : null
     const message = key ? t(key) : t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
     // Stays on screen next to the button (a toast is gone before the seller has fixed the cause).

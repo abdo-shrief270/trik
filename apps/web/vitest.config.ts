@@ -1,6 +1,13 @@
 import { defineConfig } from 'vitest/config'
+import { defineVitestProject } from '@nuxt/test-utils/config'
 
-// The logic under test (app/utils) is plain TypeScript: no Nuxt environment needed.
+// The logic under test (app/utils, layers/*/utils) is plain TypeScript: node, no Nuxt. A component test
+// (`tests/nuxt/**/*.spec.ts`) runs in the Nuxt environment (auto-imports, SFC compile).
 export default defineConfig({
-  test: { environment: 'node', include: ['tests/unit/**/*.spec.ts'] },
+  test: {
+    projects: [
+      { test: { name: 'unit', environment: 'node', include: ['tests/unit/**/*.spec.ts'] } },
+      await defineVitestProject({ test: { name: 'nuxt', environment: 'nuxt', include: ['tests/nuxt/**/*.spec.ts'] } }),
+    ],
+  },
 })

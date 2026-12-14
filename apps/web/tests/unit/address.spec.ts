@@ -31,11 +31,20 @@ describe('address confidence', () => {
 })
 
 describe('paste an address', () => {
-  it('fills what was read, keeps what was typed, and keeps the pasted text as written', () => {
+  it('fills only the empty fields, keeps what was typed and the pasted text as written', () => {
     const form = { ...emptyAddress(), governorate: 'GZ', landmark: 'جنب الصيدلية' }
-    const out = applyParsed(form, { suggestion: { governorate: 'C', area: 'مدينة نصر', street: 'عباس العقاد', building: '12', floor: null, landmark: '' } }, ' 12 عباس العقاد مدينة نصر ')
-    expect(out.form).toEqual({ ...form, raw: '12 عباس العقاد مدينة نصر', governorate: 'C', area: 'مدينة نصر', street: 'عباس العقاد', building: '12' })
-    expect(out.filled).toEqual(['governorate', 'area', 'street', 'building'])
+    const out = applyParsed(form, { suggestion: { governorate: 'C', area: 'مدينة نصر', street: 'عباس العقاد', building: '12', floor: null, landmark: 'x' } }, ' 12 عباس العقاد مدينة نصر ')
+    expect(out.form).toEqual({ ...form, raw: '12 عباس العقاد مدينة نصر', area: 'مدينة نصر', street: 'عباس العقاد', building: '12' })
+    expect(out.filled).toEqual(['area', 'street', 'building'])
+    expect(out.skipped).toEqual(['governorate', 'landmark'])
+  })
+
+  it('"Replace all" overwrites typed fields too', () => {
+    const form = { ...emptyAddress(), governorate: 'GZ' }
+    const out = applyParsed(form, { suggestion: { governorate: 'C', area: 'مدينة نصر' } }, 'x', true)
+    expect(out.form.governorate).toBe('C')
+    expect(out.filled).toEqual(['governorate', 'area'])
+    expect(out.skipped).toEqual([])
   })
 
   it('reports nothing filled when the text could not be read', () => {
