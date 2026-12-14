@@ -22,9 +22,11 @@ const allowed = computed(() => can('contacts.contacts.view'))
 const mayOrders = computed(() => can('orders.orders.view'))
 
 const typed = ref(phoneFromQuery(route.query.phone))
+/** What the box held when typing paused (or Enter): the list follows this, not every keystroke. */
+const settled = ref(typed.value)
 const search = computed(() => phoneSearch(typed.value))
 /** What the list is filtered by: a number of 4 digits or more, or nothing. */
-const phone = computed(() => (search.value.state === 'ready' ? search.value.phone : ''))
+const phone = computed(() => { const s = phoneSearch(settled.value); return s.state === 'ready' ? s.phone : '' })
 watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
 
 const rows = ref<Contact[]>([])
@@ -93,7 +95,7 @@ const columns = computed<TableColumn[]>(() => [
 
     <template v-else>
       <div class="max-w-md">
-        <UiSearchField v-model="typed" :label="t('contacts.search')" :placeholder="t('contacts.searchPlaceholder')" :debounce="350" :hint="search.state === 'short' ? t('contacts.searchShort') : t('contacts.searchHint')" />
+        <UiSearchField v-model="typed" :label="t('contacts.search')" :placeholder="t('contacts.searchPlaceholder')" :debounce="350" :hint="search.state === 'short' ? t('contacts.searchShort') : t('contacts.searchHint')" @search="settled = $event" />
       </div>
 
       <UiTable
@@ -124,7 +126,7 @@ const columns = computed<TableColumn[]>(() => [
         </template>
         <template #empty>
           <UiEmptyState v-if="phone" variant="filtered" :title="t('contacts.empty.filtered')" :body="t('contacts.empty.filteredBody')">
-            <UiButton variant="secondary" size="sm" @click="typed = ''">{{ t('contacts.clearSearch') }}</UiButton>
+            <UiButton variant="secondary" size="sm" @click="typed = settled = ''">{{ t('contacts.clearSearch') }}</UiButton>
           </UiEmptyState>
           <UiEmptyState v-else icon="user" :title="t('contacts.empty.title')" :body="t('contacts.empty.body')" />
         </template>

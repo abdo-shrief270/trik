@@ -28,10 +28,12 @@ const needsFix = computed({
 // The customer's phone, as typed: sent once it has 4 digits (the API's minimum); Arabic digits are fine.
 const phoneTyped = ref(phoneFromQuery(route.query.phone))
 const phoneState = computed(() => phoneSearch(phoneTyped.value))
-const phone = computed(() => (phoneState.value.state === 'ready' ? phoneState.value.phone : ''))
+// What the box held when typing paused (or Enter): the list follows this, not every keystroke.
+const phoneSettled = ref(phoneTyped.value)
+const phone = computed(() => { const s = phoneSearch(phoneSettled.value); return s.state === 'ready' ? s.phone : '' })
 watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
 // A link from the contacts list (or Back) changes the address, not the box: follow it.
-watch(() => route.query.phone, (q) => { if (phoneFromQuery(q) !== phone.value) phoneTyped.value = phoneFromQuery(q) })
+watch(() => route.query.phone, (q) => { if (phoneFromQuery(q) !== phone.value) phoneTyped.value = phoneSettled.value = phoneFromQuery(q) })
 
 const rows = ref<Order[]>([])
 const next = ref<string | null>(null)
@@ -87,7 +89,7 @@ const statusChips = computed(() => groups.value[0]!.items)
 const filterCount = computed(() => (needsFix.value ? 1 : 0))
 const filtered = computed(() => needsFix.value || status.value !== 'all' || !!phone.value)
 function clearFilters() {
-  phoneTyped.value = ''
+  phoneTyped.value = phoneSettled.value = ''
   router.replace({ query: { ...route.query, status: undefined, fix: undefined, phone: undefined } })
 }
 
@@ -121,7 +123,7 @@ const summary = (o: Order) => itemsSummary(o.items)
       </AppListHeader>
 
       <div class="mb-3 max-w-sm">
-        <UiSearchField v-model="phoneTyped" :label="t('orders.phoneSearch')" :placeholder="t('orders.phoneSearch')" :debounce="350" :hint="phoneState.state === 'short' ? t('contacts.searchShort') : undefined" />
+        <UiSearchField v-model="phoneTyped" :label="t('orders.phoneSearch')" :placeholder="t('orders.phoneSearch')" :debounce="350" :hint="phoneState.state === 'short' ? t('contacts.searchShort') : undefined" @search="phoneSettled = $event" />
       </div>
 
       <UiTable
