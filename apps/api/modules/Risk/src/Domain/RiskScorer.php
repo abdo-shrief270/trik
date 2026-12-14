@@ -44,7 +44,13 @@ final class RiskScorer
             }
         }
 
-        if (! $in->addressDeliverable) {
+        if ($in->addressConfidence !== null) {
+            // the address confidence (#110), when the order has one: well under the bar counts fully, just under it a third
+            if ($in->addressConfidence < $in->addressLowBelow) {
+                $full = $in->addressConfidence < intdiv($in->addressLowBelow * 2, 3);
+                $add('address_incomplete', $full ? $w->of('address_incomplete') : intdiv($w->of('address_incomplete'), 3), ['confidence' => $in->addressConfidence]);
+            }
+        } elseif (! $in->addressDeliverable) {
             $add('address_incomplete', $in->governorateKnown ? intdiv($w->of('address_incomplete'), 3) : $w->of('address_incomplete'));
         }
         if ($in->addressFlagged) {

@@ -29,6 +29,7 @@ final class RecordOrder
         private readonly TenantContext $tenant,
         private readonly EventPublisher $events,
         private readonly OrderNotifier $notifier,
+        private readonly AddressScore $score,
     ) {}
 
     public function handle(OrderInput $input, ?string $actorId = null): Order
@@ -52,6 +53,7 @@ final class RecordOrder
                     'customer_phone' => $phone,
                     'customer_name' => $input->customerName,
                     'address' => $input->address->toArray(),
+                    ...$this->score->columns($input->address),
                     'placed_at' => $input->placedAt,
                     'note' => $input->note,
                     ...$this->money($input),
@@ -68,6 +70,7 @@ final class RecordOrder
             // compared as values: jsonb hands keys back in its own order, which is not a change
             if ($existing->address_fixed_at === null && $existing->deliveryAddress()->toArray() != $input->address->toArray()) {
                 $existing->address = $input->address->toArray();
+                $existing->fill($this->score->columns($input->address));
             }
             if ($input->status !== null && $existing->status->canMoveTo($input->status)) {
                 $existing->status = $input->status;

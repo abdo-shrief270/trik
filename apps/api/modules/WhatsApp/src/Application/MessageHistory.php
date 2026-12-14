@@ -26,4 +26,31 @@ final class MessageHistory
         /** @var CursorPaginator<int, array<string, mixed>> */
         return $page->through(fn (Message $m): array => $m->toApi());
     }
+
+    /**
+     * What a customer wrote in one message, for other modules (the address reply, #108): the text, or the location pin
+     * (WhatsApp `location`: latitude, longitude, and the place's name and address when they picked one).
+     *
+     * @return array{from: string, type: string, text: string|null, location: array{latitude: float, longitude: float, name: string|null, address: string|null}|null}|null
+     */
+    public function inboundContent(string $messageId): ?array
+    {
+        $m = Message::query()->where('id', $messageId)->where('direction', 'in')->first();
+        if ($m === null) {
+            return null;
+        }
+        $body = $m->body;
+        $loc = is_array($body['raw']['location'] ?? null) ? $body['raw']['location'] : null;
+        $str = fn (mixed $v): ?string => is_string($v) && trim($v) !== '' ? mb_substr(trim($v), 0, 300) : null;
+
+        return [
+            'from' => $m->contact_phone,
+            'type' => $m->type,
+            'text' => $str($body['text'] ?? null),
+            'location' => $loc !== null && is_numeric($loc['latitude'] ?? null) && is_numeric($loc['longitude'] ?? null) ? [
+                'latitude' => (float) $loc['latitude'], 'longitude' => (float) $loc['longitude'],
+                'name' => $str($loc['name'] ?? null), 'address' => $str($loc['address'] ?? null),
+            ] : null,
+        ];
+    }
 }

@@ -9,10 +9,11 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
+use Modules\Confirmation\Application\Jobs\ExpireAddressRequest;
 
 /**
  * Every minute: queue the runs whose next step is due (reminders, escalations, and any first
- * message whose job was lost). Reads across workspaces on the owner connection (ids only, through
+ * message whose job was lost), and the address requests nobody answered in time (#108). Reads across workspaces on the owner connection (ids only, through
  * the partial index), then queues each job inside its own workspace.
  */
 final class TickCommand extends Command
@@ -31,6 +32,18 @@ final class TickCommand extends Command
                 [(int) $this->option('limit')],
             );
             $queued += count($due);
+
+            // address requests nobody answered in time (#108): a person takes them
+            $expired = DB::connection($connection)->select(
+                "select a.id, a.workspace_id from confirmation_address_requests a join workspaces w on w.id = a.workspace_id and w.suspended_at is null where a.status = 'awaiting' and a.expires_at <= now() order by a.expires_at limit ?",
+                [(int) $this->option('limit')],
+            );
+            foreach ($expired as $row) {
+                $tenant->run((string) $row->workspace_id, function () use ($row): void {
+                    ExpireAddressRequest::dispatch((string) $row->id);
+                });
+            }
+            $queued += count($expired);
 
             foreach ($due as $row) {
                 // A statement, not `fn () => X::dispatch()`: PendingDispatch queues the job when it is destroyed, and the

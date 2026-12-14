@@ -27,7 +27,16 @@ final readonly class OrderSnapshot
         /** @var array<string, string|null> the structured address (Address::toArray) */
         public array $address = [],
         public bool $addressFixed = false,
+        public ?int $addressConfidence = null,
+        /** fix_address, confirm, resend_deposit_link or null (Domain\NextAction) */
+        public ?string $nextAction = null,
     ) {}
+
+    /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */
+    public function needsAddress(): bool
+    {
+        return $this->nextAction === 'fix_address';
+    }
 
     public function isCod(): bool
     {

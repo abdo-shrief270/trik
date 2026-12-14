@@ -1,4 +1,3 @@
-# Source of truth for the HTTP API (change it first, then the code). tests/Feature/OpenApiCoverageTest.php checks the routes against it.
 openapi: 3.1.0
 info:
   title: Trik API
@@ -470,6 +469,68 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /workspace/settings:
+    get:
+      operationId: getWorkspaceSettings
+      summary: 'Local formats of the workspace: time zone and currency (#92)'
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: Any member. Used for dates, amounts and the messages Trik sends to customers (confirmation, address requests).
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    patch:
+      operationId: updateWorkspaceSettings
+      summary: Change the time zone or the currency (send only the fields to change)
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceSettings'
+      x-permission: workspace.workspace.update
+      description: Requires the `workspace.workspace.update` permission in the workspace. Written to the workspace audit log (`workspace.settings_changed`). The currency applies to amounts Trik formats; orders keep the currency their store sent.
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceSettings'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -2518,6 +2579,105 @@ paths:
                       $ref: '#/components/schemas/Governorate'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+  /addresses/districts:
+    get:
+      operationId: listDistricts
+      summary: 'Districts, cities and areas of a governorate (local address data, #90)'
+      tags:
+      - Orders
+      parameters:
+      - in: query
+        name: governorate
+        schema:
+          type: string
+        description: Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given.
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 60
+        description: Search by Arabic or English name or a common spelling (fuzzy, trigram similarity); best matches first, at most 20.
+      - in: query
+        name: country
+        schema:
+          type: string
+          enum:
+          - EG
+          default: EG
+        description: Only Egypt so far; Gulf countries later.
+      description: Built-in reference data, the same for every workspace (no workspace header). Sorted by Arabic name within a governorate. `meta.version` is the dataset version (it changes when areas are added).
+      responses:
+        '200':
+          description: Districts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/District'
+                  meta:
+                    type: object
+                    properties:
+                      country:
+                        type: string
+                      version:
+                        type: string
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /addresses/parse:
+    post:
+      operationId: parseAddress
+      summary: 'Normalise a free-text address and score it (#109, #110)'
+      tags:
+      - Orders
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - text
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: The address as written (Arabic, English or Franco; Arabic-Indic digits are fine)
+                governorate:
+                  type:
+                  - string
+                  - 'null'
+                  description: A governorate already known (code), used when the text names none
+      description: 'Stateless: nothing is stored. For the address form (paste a customer''s address, get the structured fields and the confidence). At most 120 a minute per user.'
+      responses:
+        '200':
+          description: The parse and its confidence
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AddressCheck'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /confirmation/settings:
     get:
       operationId: getConfirmationSettings
@@ -2617,6 +2777,93 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /orders/{order}/address-request:
+    get:
+      operationId: getOrderAddressRequest
+      summary: The latest request to the customer for their address (null if none)
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/AddressRequest'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestOrderAddress
+      summary: Ask the customer for their address over WhatsApp (#108)
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.update
+      description: 'Requires the `orders.orders.update` and `inbox.conversations.reply` permissions in the workspace. A template send counts against the workspace''s `template-sends` limit (429). Idempotent: while a request for the order is open it is returned (200) and nothing is sent again; a new one answers 201. Inside the 24-hour window a session message goes out (Arabic or English, after the confirmation template language); outside it the seller''s `address_template_name` (confirmation settings), else 409 `window-closed`. The customer''s reply is read by the normaliser: a confident address goes on the order (timeline `address_captured`), otherwise one focused follow-up, then a person (`needs_call`, reason `address_unclear`). Only orders waiting for confirmation (409 `order-not-pending`); 409 `no-number` without a connected number. System Lab workspaces send through the lab provider only. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: 'Already open: nothing sent'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AddressRequest'
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AddressRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /orders/board:
     get:
       operationId: getConfirmationBoard
@@ -9022,7 +9269,7 @@ components:
     OrderAddress:
       title: OrderAddress
       type: object
-      description: Delivery address. `raw` as the store or customer wrote it; the structured fields are filled by an agent (#344).
+      description: 'Delivery address. `raw` as the store or customer wrote it; the structured fields are filled by an agent (#344) or by the customer''s reply in chat (#108). `check` is what the normaliser read and its confidence (#109, #110): `check.suggestion` holds the fields it parsed, for the agent to accept.'
       properties:
         raw:
           type:
@@ -9076,13 +9323,24 @@ components:
           - string
           - 'null'
           format: date-time
+        confidence:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 100
+          description: Address confidence (#110); null until scored
+        check:
+          oneOf:
+          - $ref: '#/components/schemas/AddressCheck'
+          - type: 'null'
     OrderEvent:
       title: OrderEvent
       type: object
       properties:
         type:
           type: string
-          description: created, status_changed, updated, address_fixed, address_flagged, address_unflagged, note_changed
+          description: created, status_changed, updated, address_fixed, address_flagged, address_unflagged, address_requested, address_reply, address_captured, note_changed
         actor_id:
           type:
           - string
@@ -9161,6 +9419,16 @@ components:
           - string
           - 'null'
           maxLength: 1024
+        address_capture:
+          type: boolean
+          default: true
+          description: When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person.
+        address_template_name:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-z0-9_]+$
+          description: Approved utility template to ask for the address outside the 24-hour window ({{1}} customer name, {{2}} order number). Without it, an agent can ask only inside the window.
     ConfirmationRun:
       title: ConfirmationRun
       type: object
@@ -9178,14 +9446,15 @@ components:
           - sent
           - resolved
           - escalated
+          - awaiting_address
           - failed
           - skipped
-          description: escalated = a person needs to call
+          description: escalated = a person needs to call; awaiting_address = the customer tapped Confirm and is asked for the address
         outcome:
           type:
           - string
           - 'null'
-          description: confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed
+          description: confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply
         messages_sent:
           type: integer
         reminders_sent:
@@ -13606,6 +13875,317 @@ components:
       - total_bytes
       - total_held
       - total_closes_after
+    AdminFailedJobsMeta:
+      type: object
+      properties:
+        per_page:
+          type: integer
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: 'Continue from here (the next page, or the rest of a partial search). Null: nothing older is left in the window'
+        prev_cursor:
+          type:
+          - string
+          - 'null'
+          description: Unfiltered lists only; null with `job` or `queue`
+        searched_back_to:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'With `job` or `queue`: how far back this page searched (the oldest moment checked). Null without a filter'
+        partial:
+          type: boolean
+          description: 'True when the page stopped on its time budget before filling up or reaching the end of the window: `next_cursor` (never null then) searches on'
+      required:
+      - per_page
+      - next_cursor
+      - prev_cursor
+      - searched_back_to
+      - partial
+    AdminSecurityEvent:
+      type: object
+      description: A security change to one user, from the platform audit log (#515). No request details (IP, user agent) and no raw `data`.
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - reason
+      - data_summary
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The staff member's email, or `system` (e.g. a password reset by the user).
+        action:
+          type: string
+          enum:
+          - user.password_reset
+          - user.email_changed
+          - user.two_factor_reset
+          - user.sessions_revoked
+          - user.suspended
+          - user.reactivated
+          - user.verification_resent
+        reason:
+          type:
+          - string
+          - 'null'
+        data_summary:
+          type:
+          - object
+          - 'null'
+          description: 'An allow-listed summary of `data` for display: only these keys, plain strings (never HTML), null when none apply. `identity_checks` lists the confirmed checks, comma-separated.'
+          additionalProperties: false
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+            identity_checks:
+              type: string
+            role:
+              type: string
+            status:
+              type: string
+    District:
+      title: District
+      type: object
+      description: A district, city or area (qism, markaz, new city) of a governorate.
+      properties:
+        code:
+          type: string
+          description: Stable id, `<governorate>.<slug>`, e.g. `C.nasr-city`
+        country:
+          type: string
+          example: EG
+        governorate:
+          type: string
+        kind:
+          type: string
+          enum:
+          - district
+          - city
+          - markaz
+          - new_city
+          - area
+        name_ar:
+          type: string
+        name_en:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+    AddressCheck:
+      title: AddressCheck
+      type: object
+      description: What the normaliser read in an address, and how sure it is (0–100; below `low_below` the order's next action is `fix_address`).
+      properties:
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+        low:
+          type: boolean
+        low_below:
+          type: integer
+          example: 60
+        reasons:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                description: governorate_matched, governorate_from_district, governorate_conflict, district_matched, district_fuzzy, area_unknown, street_present, building_number, landmark, floor_or_apartment, phone_present, location_pin
+              points:
+                type: integer
+              ar:
+                type: string
+              en:
+                type: string
+        governorate_source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - structured
+          - text
+          - district
+          - null
+        district:
+          oneOf:
+          - $ref: '#/components/schemas/District'
+          - type: 'null'
+        suggestion:
+          $ref: '#/components/schemas/OrderAddressFields'
+        location:
+          oneOf:
+          - type: object
+            properties:
+              latitude:
+                type: number
+              longitude:
+                type: number
+              name:
+                type:
+                - string
+                - 'null'
+              address:
+                type:
+                - string
+                - 'null'
+          - type: 'null'
+          description: A location pin the customer sent
+        version:
+          type: string
+          description: normaliser and dataset version
+    OrderAddressFields:
+      title: OrderAddressFields
+      type: object
+      description: Structured address fields (as in OrderAddress).
+      properties:
+        raw:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        governorate:
+          type:
+          - string
+          - 'null'
+          description: ISO 3166-2:EG code, see GET /addresses/governorates
+        area:
+          type:
+          - string
+          - 'null'
+          maxLength: 120
+        street:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+        building:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+        floor:
+          type:
+          - string
+          - 'null'
+          maxLength: 20
+        apartment:
+          type:
+          - string
+          - 'null'
+          maxLength: 20
+        landmark:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+    AddressRequest:
+      title: AddressRequest
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - awaiting
+          - completed
+          - escalated
+          - cancelled
+          description: escalated = a person takes it from here
+        trigger:
+          type: string
+          enum:
+          - confirmation
+          - agent
+          description: confirmation = the customer tapped Confirm on an order whose address needs a fix
+        channel:
+          type: string
+          enum:
+          - session
+          - template
+        replies:
+          type: integer
+          description: 'Customer replies read so far (at most 2: the address, then one follow-up)'
+        asked:
+          type: string
+          enum:
+          - address
+          - area
+          - district
+          - street
+          - details
+          description: What the last message asked for
+        outcome:
+          type:
+          - string
+          - 'null'
+          description: captured, address_unclear, address_no_reply, settled_elsewhere, fixed_by_agent
+        confidence:
+          type:
+          - integer
+          - 'null'
+          description: Confidence of the latest reply
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'No reply by then: a person takes it (the confirmation escalation delay)'
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    WorkspaceSettings:
+      title: WorkspaceSettings
+      type: object
+      properties:
+        timezone:
+          type: string
+          example: Africa/Cairo
+          description: IANA time zone (default Africa/Cairo)
+        currency:
+          type: string
+          enum:
+          - EGP
+          - SAR
+          - AED
+          - KWD
+          - QAR
+          - BHD
+          - OMR
+          - JOD
+          - USD
+          - EUR
+          description: Default EGP
     AdminOpsAlert:
       type: object
       description: One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL.
@@ -13812,87 +14392,6 @@ components:
           - string
           - 'null'
           description: maxmemory-policy
-    AdminFailedJobsMeta:
-      type: object
-      properties:
-        per_page:
-          type: integer
-        next_cursor:
-          type:
-          - string
-          - 'null'
-          description: 'Continue from here (the next page, or the rest of a partial search). Null: nothing older is left in the window'
-        prev_cursor:
-          type:
-          - string
-          - 'null'
-          description: Unfiltered lists only; null with `job` or `queue`
-        searched_back_to:
-          type:
-          - string
-          - 'null'
-          format: date-time
-          description: 'With `job` or `queue`: how far back this page searched (the oldest moment checked). Null without a filter'
-        partial:
-          type: boolean
-          description: 'True when the page stopped on its time budget before filling up or reaching the end of the window: `next_cursor` (never null then) searches on'
-      required:
-      - per_page
-      - next_cursor
-      - prev_cursor
-      - searched_back_to
-      - partial
-    AdminSecurityEvent:
-      type: object
-      description: A security change to one user, from the platform audit log (#515). No request details (IP, user agent) and no raw `data`.
-      required:
-      - id
-      - at
-      - actor
-      - action
-      - reason
-      - data_summary
-      properties:
-        id:
-          type: string
-          format: uuid
-        at:
-          type: string
-          format: date-time
-        actor:
-          type: string
-          description: The staff member's email, or `system` (e.g. a password reset by the user).
-        action:
-          type: string
-          enum:
-          - user.password_reset
-          - user.email_changed
-          - user.two_factor_reset
-          - user.sessions_revoked
-          - user.suspended
-          - user.reactivated
-          - user.verification_resent
-        reason:
-          type:
-          - string
-          - 'null'
-        data_summary:
-          type:
-          - object
-          - 'null'
-          description: 'An allow-listed summary of `data` for display: only these keys, plain strings (never HTML), null when none apply. `identity_checks` lists the confirmed checks, comma-separated.'
-          additionalProperties: false
-          properties:
-            from:
-              type: string
-            to:
-              type: string
-            identity_checks:
-              type: string
-            role:
-              type: string
-            status:
-              type: string
     ConsentPurpose:
       type: string
       enum:

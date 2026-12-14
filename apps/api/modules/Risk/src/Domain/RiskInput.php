@@ -24,6 +24,9 @@ final readonly class RiskInput
         public bool $addressDeliverable,
         public bool $addressFlagged,
         public int $hour,
+        /** the address confidence (#110), null when the order has none or a person fixed the address */
+        public ?int $addressConfidence = null,
+        public int $addressLowBelow = 60,
     ) {}
 
     /** @return array<string, int|bool|null> kept with the assessment, to explain it later */
