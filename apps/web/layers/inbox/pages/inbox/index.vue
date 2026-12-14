@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import type { Message, Order } from '../../composables/useInbox'
+import type { Message, Note, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
-import { isInboxFilter, leaveByGoingBack, matchesConversation, type InboxFilter } from '../../utils/inbox'
+import { bulkAct, useInboxTags, useMentionCount, usePresence, useSavedViews, type BulkBody, type InboxMention, type InboxView } from '../../composables/useInboxTools'
+import type { Collision } from '../../components/ChatComposer.vue'
+import { leaveByGoingBack, matchesConversation, messageView } from '../../utils/inbox'
+import { BULK_MAX, bulkSummary, isInboxQueue, mentionIds, narrowingCount, parsePriorities, sameFilters, searchTerm, selectRange, stateFromFilters, untilLabel, viewFilters, type InboxQueue, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
 import type { TemplatePayload } from '../../utils/templates'
 import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 
-// The shared inbox: filters · conversations · chat · customer and orders. State lives in the URL (?f=, ?c=).
+// The shared inbox: queues and filters · conversations · chat · customer and orders. State lives in the URL
+// (?f= queue, ?tag=, ?pr= priorities, ?c= conversation, ?p=customer, ?mentions=1).
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -14,18 +18,45 @@ const toast = useToast()
 const { can, loaded: permsLoaded } = usePermissions()
 useHead({ title: () => `${t('nav.inbox')} · ${t('brand.name')}` })
 
-const filter = computed<InboxFilter>({
-  get: () => (isInboxFilter(route.query.f) ? route.query.f : 'open'),
-  set: (f) => router.replace({ query: { ...route.query, f, c: undefined, p: undefined } }),
-})
+// The view: a queue (?f=), narrowed by a tag (?tag=), priorities (?pr=) and "unread only".
+const queue = computed<InboxQueue>(() => (isInboxQueue(route.query.f) ? route.query.f : 'open'))
 const unreadOnly = ref(false)
+const state = computed<InboxViewState>(() => ({
+  queue: queue.value,
+  tag: typeof route.query.tag === 'string' && route.query.tag ? route.query.tag : null,
+  priority: parsePriorities(route.query.pr),
+  unread: unreadOnly.value,
+}))
+function setState(patch: Partial<InboxViewState>) {
+  const next = { ...state.value, ...patch }
+  unreadOnly.value = next.unread
+  void router.replace({ query: { ...route.query, f: next.queue, tag: next.tag ?? undefined, pr: next.priority.join(',') || undefined, c: 'queue' in patch ? undefined : route.query.c, p: 'queue' in patch ? undefined : route.query.p } })
+}
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 
-const list = useConversationList(filter, unreadOnly)
-// Find in the list: narrows the conversations already loaded (the API has no search yet), by name, phone or last message.
+// Search: what is typed narrows the loaded rows at once; once typing pauses (and it is 2 characters or more) the API
+// searches names, phones and the last 180 days of messages.
 const search = ref('')
-const shown = computed(() => list.items.value.filter((c) => matchesConversation(c, search.value)))
-watch(filter, () => (search.value = ''))
+const asked = ref<string | null>(null)
+const term = computed(() => searchTerm(search.value))
+function onSearch(value: string) {
+  asked.value = searchTerm(value)?.q ?? null
+}
+const filters = computed(() => viewFilters(state.value, asked.value))
+const list = useConversationList(filters)
+/** The API's answer for what is in the box is on screen (else the loaded rows are narrowed locally meanwhile). */
+const searched = computed(() => !!asked.value && asked.value === term.value?.q)
+const shown = computed(() => (searched.value ? list.items.value : list.items.value.filter((c) => matchesConversation(c, search.value))))
+const searchHint = computed(() => {
+  if (!search.value.trim()) return undefined
+  if (!term.value) return t('inbox.search.tooShort')
+  if (term.value.shortPhone) return t('inbox.search.shortPhone')
+  return t(term.value.kind === 'text' && !term.value.messages ? 'inbox.search.namesOnly' : 'inbox.search.scope')
+})
+watch(queue, () => {
+  search.value = ''
+  asked.value = null
+})
 const chat = useConversation(selected)
 
 // Team names for assignment and "sent by" (needs workspace.members.view; agents fall back to "teammate").
@@ -42,16 +73,76 @@ const { data: members } = useAsyncData(
 )
 const nameOf = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : members.value.find((m) => m.user_id === id)?.name ?? null) : null)
 
-const groups = computed(() => [{
-  id: 'queue',
-  label: t('inbox.queue'),
-  items: [
-    { id: 'open', label: t('inbox.filters.open') },
-    { id: 'mine', label: t('inbox.filters.mine'), count: session.workspace?.badges?.assigned_to_me ?? 0 },
-    { id: 'unassigned', label: t('inbox.filters.unassigned') },
-    { id: 'closed', label: t('inbox.filters.closed') },
-  ],
-}])
+const { count: mentionCount, refresh: refreshMentions } = useMentionCount()
+const queues = computed(() => [
+  { id: 'open', label: t('inbox.filters.open') },
+  { id: 'mine', label: t('inbox.filters.mine'), count: session.workspace?.badges?.assigned_to_me ?? 0 },
+  { id: 'unassigned', label: t('inbox.filters.unassigned') },
+  { id: 'mentions', label: t('inbox.filters.mentions'), count: mentionCount.value },
+  { id: 'snoozed', label: t('inbox.filters.snoozed') },
+  { id: 'closed', label: t('inbox.filters.closed') },
+])
+const queueChip = computed({ get: () => queue.value as string, set: (v: string | string[] | undefined) => isInboxQueue(v) && v !== queue.value && setState({ queue: v }) })
+
+// Tags, the workspace's clock (snooze times), filters and saved views.
+const { tags, reload: reloadTags } = useInboxTags()
+const { timeZone } = useWorkspaceSettings()
+const confirm = useConfirm()
+const filtersOpen = ref(false)
+const saved = useSavedViews()
+const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, filters.value))?.id ?? null)
+function applyView(v: InboxView) {
+  const { state: next, q } = stateFromFilters(v.filters)
+  search.value = q
+  asked.value = searchTerm(q)?.q ?? null
+  setState(next)
+}
+const viewError = (e: unknown) => (e instanceof ApiError && (e.code === 'view-exists' || e.code === 'too-many-views') ? t(`inbox.views.errors.${e.code}`) : explain(e))
+async function saveView(name: string) {
+  try {
+    await saved.create(name, filters.value)
+    toast.success(t('inbox.views.savedDone', { name }))
+    return null
+  } catch (e) {
+    return viewError(e)
+  }
+}
+async function renameView(id: string, name: string) {
+  try {
+    await saved.rename(id, name)
+    return null
+  } catch (e) {
+    return viewError(e)
+  }
+}
+async function removeView(v: InboxView) {
+  if (!(await confirm({ title: t('inbox.views.deleteTitle', { name: v.name }), body: t('inbox.views.deleteBody'), confirmLabel: t('inbox.views.deleteYes'), tone: 'danger' }))) return
+  try {
+    await saved.remove(v.id)
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+// What narrows the queue, as chips that can be taken off one by one.
+const applied = computed(() => [
+  ...(state.value.unread ? [{ id: 'unread', label: t('inbox.unreadOnly') }] : []),
+  ...(state.value.priority.length ? [{ id: 'priority', label: state.value.priority.map((p) => t(`inbox.priority.${p}`)).join(locale.value === 'ar' ? '، ' : ', ') }] : []),
+  ...(state.value.tag ? [{ id: 'tag', label: tags.value.find((x) => x.id === state.value.tag)?.name ?? t('inbox.tags.one') }] : []),
+])
+function dropFilter(id: string) {
+  setState(id === 'unread' ? { unread: false } : id === 'priority' ? { priority: [] } : { tag: null })
+}
+const clearFilters = () => setState({ unread: false, priority: [], tag: null })
+
+// Mentions: the list opens from the bell here, from the rail and from the phone top bar (?mentions=1).
+const mentionsOpen = computed({
+  get: () => route.query.mentions === '1',
+  set: (v: boolean) => void router.replace({ query: { ...route.query, mentions: v ? '1' : undefined } }),
+})
+function openMention(m: InboxMention) {
+  void router.push({ query: { ...route.query, mentions: undefined, c: m.conversation_id, p: undefined } })
+}
+onMounted(refreshMentions)
 
 // Keep the open conversation's row up to date (read, assignment, status).
 watch(() => chat.conversation.value, (c) => c && list.patchLocal(c))
@@ -66,11 +157,28 @@ function explain(e: unknown) {
 const justClosed = ref<string | null>(null)
 watch(selected, () => (justClosed.value = null))
 
-async function send(text: string, key: string = crypto.randomUUID()) {
+// Someone else answered while this person was writing (409 conversation-changed): show their reply and ask.
+const collision = ref<Collision | null>(null)
+watch(selected, () => (collision.value = null))
+const presence = usePresence(selected)
+
+async function send(text: string, key: string = crypto.randomUUID(), force = false) {
   try {
-    await chat.send(text, key)
+    await chat.send(text, key, force)
     void list.refresh()
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'conversation-changed') {
+      // not sent: the text goes back to the box, under the reply that got there first
+      chat.discard(`local-${key}`)
+      const newer = e.problem.message as Message | undefined
+      collision.value = {
+        text,
+        by: nameOf(newer?.sent_by),
+        preview: newer ? messageView(newer.type ?? 'text', newer.content as Record<string, unknown> | null).text : null,
+      }
+      void chat.refresh()
+      return
+    }
     if (e instanceof ApiError && e.code === 'window-closed') {
       // the text can't go out any more: drop it and offer a template
       chat.discard(`local-${key}`)
@@ -87,6 +195,139 @@ async function sendTemplate(template: TemplatePayload, key: string) {
   justClosed.value = null
   void list.refresh()
 }
+function sendAnyway() {
+  const c = collision.value
+  collision.value = null
+  if (c) void send(c.text, crypto.randomUUID(), true)
+}
+function reviewFirst() {
+  collision.value = null
+  chatView.value?.toBottom()
+  chatView.value?.focusComposer()
+}
+function windowClosedNow() {
+  justClosed.value = selected.value
+  chat.markWindowClosed()
+}
+
+// Notes: the same Idempotency-Key when the same note is tried again after a failure.
+let noteAttempt: { body: string; key: string } | null = null
+async function saveNote(body: string, mentions: string[]) {
+  const key = noteAttempt?.body === body ? noteAttempt.key : crypto.randomUUID()
+  noteAttempt = { body, key }
+  try {
+    await chat.addNote(body, mentions, key)
+    noteAttempt = null
+    return true
+  } catch (e) {
+    toast.error(explain(e))
+    return false
+  }
+}
+async function editNote(note: Note, body: string) {
+  try {
+    const people = members.value.filter((m) => m.user_id && m.name).map((m) => ({ id: m.user_id as string, name: m.name as string }))
+    await chat.editNote(note.id, body, mentionIds(body, people, note.mentions))
+    return true
+  } catch (e) {
+    toast.error(explain(e))
+    return false
+  }
+}
+async function removeNote(note: Note) {
+  if (!(await confirm({ title: t('inbox.notes.deleteTitle'), body: t('inbox.notes.deleteBody'), confirmLabel: t('inbox.notes.delete'), tone: 'danger' }))) return
+  try {
+    await chat.deleteNote(note.id)
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+
+// Priority, tags and snooze of the open conversation.
+async function setPriority(priority: Priority) {
+  try {
+    await chat.update({ priority })
+    toast.success(t('inbox.priority.done', { priority: t(`inbox.priority.${priority}`) }))
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+async function setTags(tag_ids: string[]) {
+  try {
+    await chat.update({ tag_ids })
+    toast.success(t('inbox.tags.done'))
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+async function snooze(choice: SnoozeChoice) {
+  try {
+    const c = await chat.snooze(choice)
+    toast.success(t('inbox.snooze.done', { until: untilLabel(c?.snoozed_until, locale.value, timeZone.value) }))
+    void list.refresh()
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+async function unsnooze() {
+  try {
+    await chat.unsnooze()
+    toast.success(t('inbox.snooze.woken'))
+    void list.refresh()
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+
+// Bulk actions: tick rows (the "Select" button or X; Shift+click ticks the rows in between), then one request.
+const selecting = ref(false)
+const picked = ref<string[]>([])
+let anchor: string | null = null
+function toggleRow(id: string, shift: boolean) {
+  const ids = shown.value.map((c) => c.id as string)
+  if (shift && anchor && picked.value.includes(anchor)) picked.value = [...new Set([...picked.value, ...selectRange(ids, anchor, id)])].slice(0, BULK_MAX)
+  else picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id].slice(0, BULK_MAX)
+  anchor = id
+}
+function stopSelecting() {
+  selecting.value = false
+  picked.value = []
+  anchor = null
+}
+watch(filters, () => (picked.value = []))
+const busyBulk = ref(false)
+let bulkAttempt: { payload: string; key: string } | null = null
+async function runBulk(action: Omit<BulkBody, 'conversation_ids'>) {
+  if (busyBulk.value || !picked.value.length) return
+  const body = { ...action, conversation_ids: picked.value } as BulkBody
+  const payload = JSON.stringify(body)
+  const key = bulkAttempt?.payload === payload ? bulkAttempt.key : crypto.randomUUID()
+  bulkAttempt = { payload, key }
+  busyBulk.value = true
+  try {
+    const s = bulkSummary(await bulkAct(body, key))
+    bulkAttempt = null
+    const n = (x: number) => formatNumber(x, locale.value)
+    const lines = [t('inbox.bulk.result.done', { n: n(s.done) })]
+    if (s.unchanged) lines.push(t('inbox.bulk.result.unchanged', { n: n(s.unchanged) }))
+    if (s.notFound) lines.push(t('inbox.bulk.result.notFound', { n: n(s.notFound) }))
+    for (const [code, count] of Object.entries(s.errors)) lines.push(t('inbox.bulk.result.failed', { n: n(count), reason: t(`inbox.errors.${code}`) !== `inbox.errors.${code}` ? t(`inbox.errors.${code}`) : t('inbox.bulk.result.refused') }))
+    const message = lines.join(locale.value === 'ar' ? '، ' : ', ')
+    if (s.failed || s.notFound) toast.info(message)
+    else toast.success(message)
+    stopSelecting()
+    void list.refresh()
+    void chat.refresh()
+    void session.load()
+  } catch (e) {
+    // a definite refusal: the next try is a new request; a network or gateway failure keeps the key
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) bulkAttempt = null
+    toast.error(explain(e))
+  } finally {
+    busyBulk.value = false
+  }
+}
+
 function retry(m: Message) {
   if (m.local) void send(m.local.text, m.local.key)
 }
@@ -196,7 +437,7 @@ watch(() => chat.conversation.value?.id, (id) => id && !md.value && nextTick(() 
 
 // Keyboard: J / K move through the conversations (Enter opens the focused one), R goes to the reply box, / to the
 // search box. Listed in the shortcuts sheet (`?`).
-const chatView = ref<{ toBottom: () => void; focusComposer: () => void } | null>(null)
+const chatView = ref<{ toBottom: () => void; focusComposer: () => void; focusNote: () => unknown; openTool: (tool: 'snooze' | 'priority' | 'tags') => unknown } | null>(null)
 function moveConversation(delta: 1 | -1) {
   const links = [...(root.value?.querySelectorAll<HTMLElement>('[data-conversation]') ?? [])]
   const active = document.activeElement as HTMLElement | null
@@ -212,6 +453,20 @@ useShortcuts({
   k: () => moveConversation(-1),
   r: () => (chatView.value && view.value !== 'customer' ? chatView.value.focusComposer() : false),
   n: () => openCreate(),
+  // the open conversation: M a note for the team, E close it, S snooze, T tags, P priority
+  m: () => (chatView.value && view.value !== 'customer' ? chatView.value.focusNote() : false),
+  e: () => (chatView.value && can('inbox.conversations.reply') && chat.conversation.value?.status === 'open' ? void setStatus('closed') : false),
+  s: () => (chatView.value && view.value !== 'customer' ? chatView.value.openTool('snooze') : false),
+  t: () => (chatView.value && view.value !== 'customer' ? chatView.value.openTool('tags') : false),
+  p: () => (chatView.value && view.value !== 'customer' ? chatView.value.openTool('priority') : false),
+  // X ticks the focused conversation (as on the board)
+  x: () => {
+    if (!can('inbox.conversations.reply')) return false
+    const id = (document.activeElement as HTMLElement | null)?.dataset?.conversation ?? selected.value
+    if (!id || !shown.value.some((c) => c.id === id)) return false
+    selecting.value = true
+    toggleRow(id, false)
+  },
   '/': () => {
     const box = root.value?.querySelector<HTMLElement>('[data-inbox-search] input')
     if (!box || !box.offsetParent) return false
@@ -221,8 +476,6 @@ useShortcuts({
 
 // One h1 per view: the list's title, or on a phone whatever fills the screen.
 const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2'))
-const filterChip = chipModel(filter)
-const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), set: (v: string | string[] | undefined) => (unreadOnly.value = Array.isArray(v) && v.includes('unread')) })
 </script>
 
 <template>
@@ -236,12 +489,43 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
       <header class="border-b border-line px-4 py-3">
         <div class="flex min-h-10 items-center justify-between gap-2">
           <component :is="listTag" tabindex="-1" data-view-focus="list" class="font-display text-h2 font-bold tracking-[-0.02em] outline-none">{{ t('nav.inbox') }}</component>
-          <UiFilterChips v-model="unreadChip" multiple :label="t('inbox.unreadOnlyLong')" :chips="[{ id: 'unread', label: t('inbox.unreadOnly') }]" />
+          <div class="flex items-center gap-1">
+            <UiButton variant="secondary" size="sm" aria-haspopup="dialog" data-inbox-filters @click="filtersOpen = true">
+              <UiIcon name="filter" :size="16" /><span class="max-[360px]:sr-only">{{ t('shell.filters.button') }}</span>
+              <template v-if="narrowingCount(state)">
+                <UiBadge tone="indigo" :count="narrowingCount(state)" aria-hidden="true" />
+                <span class="sr-only">{{ t('shell.filters.on', { n: formatNumber(narrowingCount(state), locale) }) }}</span>
+              </template>
+            </UiButton>
+            <UiButton variant="ghost" size="sm" class="relative" data-mentions aria-haspopup="dialog" :aria-label="mentionCount ? t('inbox.mentions.buttonUnread', { n: formatNumber(mentionCount, locale) }) : t('inbox.mentions.title')" @click="mentionsOpen = true">
+              <UiIcon name="bell" :size="18" /><UiBadge v-if="mentionCount" tone="indigo" :count="mentionCount" aria-hidden="true" />
+            </UiButton>
+            <UiButton v-if="can('inbox.conversations.reply')" variant="ghost" size="sm" data-select-toggle :aria-pressed="selecting" @click="selecting ? stopSelecting() : (selecting = true)">
+              <UiIcon name="checkCircle" :size="16" />{{ t('inbox.bulk.select') }}
+            </UiButton>
+          </div>
         </div>
         <!-- From `md` the list is a 340 px column: the queues wrap so "Closed" is never scrolled out of sight -->
-        <UiFilterChips v-model="filterChip" class="mt-2" :wrap="md" :label="t('inbox.queue')" :chips="groups[0]!.items" />
-        <UiSearchField v-if="list.items.value.length > 5 || search" v-model="search" data-inbox-search class="mt-3" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" />
+        <UiFilterChips v-model="queueChip" class="mt-2" :wrap="md" :label="t('inbox.queue')" :chips="queues" />
+        <UiSearchField v-model="search" data-inbox-search class="mt-3" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="onSearch" />
+        <UiFilterChips v-if="applied.length" class="mt-2" removable clearable wrap :label="t('inbox.views.applied')" :chips="applied" @remove="dropFilter" @clear="clearFilters" />
       </header>
+      <InboxBulkBar
+        v-if="selecting"
+        :count="picked.length"
+        :loaded="shown.length"
+        :queue="queue"
+        :members="members"
+        :can-assign-others="can('inbox.conversations.assign')"
+        :tags="tags"
+        :can-manage-tags="can('inbox.tags.manage')"
+        :time-zone="timeZone"
+        :busy="busyBulk"
+        @act="runBulk"
+        @all="picked = shown.slice(0, BULK_MAX).map((c) => c.id as string)"
+        @clear="stopSelecting"
+        @tags-created="reloadTags"
+      />
 
       <div class="flex-1 overflow-y-auto">
         <div v-if="list.loading.value && !list.items.value.length" aria-busy="true">
@@ -252,11 +536,14 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
         </div>
         <UiErrorState v-else-if="list.error.value" compact :message="explain(list.error.value)" :request-id="list.error.value.problem.requestId" :retrying="list.loading.value" @retry="list.reload()" />
         <template v-else-if="!list.items.value.length">
-          <UiEmptyState v-if="unreadOnly" variant="filtered" :title="t('inbox.emptyUnread.title')" :body="t('inbox.emptyUnread.body')">
-            <UiButton variant="secondary" size="sm" @click="unreadOnly = false">{{ t('inbox.emptyUnread.showAll') }}</UiButton>
+          <UiEmptyState v-if="searched" compact variant="filtered" :title="t('inbox.search.none')" :body="t('inbox.search.noneApi')">
+            <UiButton variant="secondary" size="sm" @click="search = ''; asked = null">{{ t('inbox.search.clear') }}</UiButton>
+          </UiEmptyState>
+          <UiEmptyState v-else-if="narrowingCount(state)" variant="filtered" :title="t('inbox.views.emptyFiltered.title')" :body="t('inbox.views.emptyFiltered.body')">
+            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
           </UiEmptyState>
           <UiEmptyState
-            v-else-if="filter === 'open'"
+            v-else-if="queue === 'open'"
             variant="first-run"
             icon="inbox"
             :title="t('inbox.empty.open.title')"
@@ -267,14 +554,23 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           >
             <SetupHint :needs="['whatsapp']" />
           </UiEmptyState>
-          <UiEmptyState v-else :variant="filter === 'closed' ? 'default' : 'done'" :title="t(`inbox.empty.${filter}.title`)" :body="t(`inbox.empty.${filter}.body`)" />
+          <UiEmptyState v-else :variant="queue === 'closed' || queue === 'snoozed' || queue === 'mentions' ? 'default' : 'done'" :icon="queue === 'mentions' ? 'bell' : queue === 'snoozed' ? 'clock' : undefined" :title="t(`inbox.empty.${queue}.title`)" :body="t(`inbox.empty.${queue}.body`)" />
         </template>
         <UiEmptyState v-else-if="!shown.length" compact variant="filtered" :title="t('inbox.search.none')" :body="t(list.hasMore.value ? 'inbox.search.noneMore' : 'inbox.search.noneAll')">
-          <UiButton variant="secondary" size="sm" @click="search = ''">{{ t('inbox.search.clear') }}</UiButton>
+          <UiButton variant="secondary" size="sm" @click="search = ''; asked = null">{{ t('inbox.search.clear') }}</UiButton>
         </UiEmptyState>
         <ul v-else>
           <li v-for="c in shown" :key="c.id">
-            <ConversationItem :conversation="c" :active="c.id === selected" :assignee-name="nameOf(c.assignee_id)" />
+            <ConversationItem
+              :conversation="c"
+              :active="c.id === selected"
+              :assignee-name="nameOf(c.assignee_id)"
+              :highlight="search.trim() ? (term?.q ?? search.trim()) : null"
+              :selecting="selecting"
+              :selected="picked.includes(c.id as string)"
+              :time-zone="timeZone"
+              @toggle="toggleRow(c.id as string, $event)"
+            />
           </li>
         </ul>
         <div v-if="list.items.value.length" class="px-4 py-3">
@@ -309,6 +605,14 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           :heading-tag="!md && view === 'chat' ? 'h1' : 'h2'"
           :conversation="chat.conversation.value"
           :messages="chat.messages.value"
+          :notes="chat.notes.value"
+          :tags="tags"
+          :can-manage-tags="can('inbox.tags.manage')"
+          :presence="presence.others.value"
+          :collision="collision"
+          :time-zone="timeZone"
+          :save-note="saveNote"
+          :edit-note="editNote"
           :has-older="chat.hasOlder.value"
           :loading-older="chat.loadingOlder.value"
           :orders="chat.orders.value"
@@ -327,6 +631,16 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
           @older="chat.loadOlder()"
           @assign="assign"
           @status="setStatus"
+          @priority="setPriority"
+          @tags="setTags"
+          @snooze="snooze"
+          @unsnooze="unsnooze"
+          @remove-note="removeNote"
+          @typing="presence.setTyping($event)"
+          @send-anyway="sendAnyway"
+          @review="reviewFirst"
+          @window-closed="windowClosedNow"
+          @tags-created="reloadTags"
           @order-action="orderAction"
           @create-order="openCreate"
         />
@@ -350,6 +664,21 @@ const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), s
     <section v-else class="flex-1 items-center justify-center max-md:hidden md:flex">
       <UiEmptyState icon="inbox" :title="t('inbox.pick.title')" :body="t('inbox.pick.body')" />
     </section>
+
+    <InboxFiltersSheet
+      v-model="filtersOpen"
+      :state="state"
+      :tags="tags"
+      :views="saved.views.value"
+      :active-view="activeView"
+      :save-view="saveView"
+      :rename-view="renameView"
+      @change="setState"
+      @apply="applyView"
+      @remove="removeView"
+      @clear="clearFilters"
+    />
+    <MentionsSheet v-model="mentionsOpen" :name-of="nameOf" @open="openMention" />
 
     <UiModal v-model="cancelOpen" :title="t('order.cancelTitle', { n: orderNo(cancelling?.number) })" size="sm">
       <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>

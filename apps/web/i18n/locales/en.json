@@ -355,7 +355,9 @@
       "open": "All open",
       "mine": "Assigned to me",
       "unassigned": "Unassigned",
-      "closed": "Closed"
+      "closed": "Closed",
+      "mentions": "Mentions",
+      "snoozed": "Snoozed"
     },
     "empty": {
       "open": {
@@ -377,6 +379,14 @@
       "closed": {
         "title": "No closed conversations",
         "body": "Closed chats show here; a new customer message reopens them."
+      },
+      "mentions": {
+        "title": "No mentions yet",
+        "body": "Conversations where a teammate mentions you in a note show here."
+      },
+      "snoozed": {
+        "title": "Nothing is snoozed",
+        "body": "A snoozed conversation waits here until its time, or until the customer writes."
       }
     },
     "pick": {
@@ -416,7 +426,7 @@
     "windowClosedShort": "24h window closed",
     "reply": "Reply",
     "replyLabel": "Your reply",
-    "placeholder": "Type a reply…",
+    "placeholder": "Type a reply, or / for a quick reply…",
     "enterHint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
     "windowLeft": "24h window: {h}:{m} left",
@@ -455,7 +465,12 @@
       "email-not-verified": "Confirm your email first.",
       "address-needs-fix": "Fix the delivery address before confirming this order.",
       "invalid-transition": "This order has moved on; refresh to see where it is.",
-      "order-changed": "Someone changed this order at the same time. Refresh and try again."
+      "order-changed": "Someone changed this order at the same time. Refresh and try again.",
+      "conversation-changed": "Someone else replied first. Read their reply, then send yours.",
+      "mention-not-member": "Someone you mentioned can't see the inbox, so they can't be mentioned.",
+      "not-note-author": "Only the person who wrote a note can change or delete it.",
+      "unknown-tag": "One of these tags no longer exists. Open the tags again and retry.",
+      "conversation-closed": "A closed conversation can't be snoozed. Reopen it first."
     },
     "templates": {
       "pick": "Pick an approved template",
@@ -510,12 +525,269 @@
     "windowClosedBrief": "More than 24 hours since the customer last wrote: WhatsApp only allows an approved template now.",
     "loadingChat": "Loading the conversation",
     "search": {
-      "label": "Search the loaded conversations",
-      "placeholder": "Name or phone",
+      "label": "Search conversations",
+      "placeholder": "Name, phone or message",
       "none": "No conversation matches",
       "noneMore": "Only the loaded conversations are searched. Clear the search and load more to look further back.",
       "noneAll": "Check the name or the number, or look in another queue.",
-      "clear": "Clear the search"
+      "clear": "Clear the search",
+      "scope": "Searching names, phone numbers and messages from the last 180 days.",
+      "namesOnly": "2 letters search names only. Type 3 or more to search messages too.",
+      "shortPhone": "Type at least 4 digits to find a phone number.",
+      "tooShort": "Type at least 2 characters to search every conversation.",
+      "noneApi": "No name, phone number or message from the last 180 days matches. Check the spelling, or try the phone number."
+    },
+    "views": {
+      "sheetTitle": "Filters and views",
+      "applied": "Filters on",
+      "saved": "Saved views",
+      "none": "No saved views yet. Set the queue and filters you use often, then save them here.",
+      "saveLabel": "Save the current view as",
+      "renameLabel": "New name",
+      "placeholder": "e.g. Urgent returns",
+      "save": "Save view",
+      "renameSave": "Rename",
+      "rename": "Rename {name}",
+      "delete": "Delete {name}",
+      "deleteTitle": "Delete the view \"{name}\"?",
+      "deleteBody": "Only the saved view goes. Its conversations stay where they are.",
+      "deleteYes": "Delete view",
+      "savedDone": "View \"{name}\" saved.",
+      "full": "You have 20 saved views, the most allowed. Delete one to save another.",
+      "done": "Show conversations",
+      "emptyFiltered": {
+        "title": "No conversation matches these filters",
+        "body": "Take a filter off, or look in another queue."
+      },
+      "errors": {
+        "view-exists": "You already have a view with this name.",
+        "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
+      }
+    },
+    "notes": {
+      "mode": "Note",
+      "modeLabel": "Write a reply or a note",
+      "teamOnly": "Only your team sees this",
+      "label": "Internal note",
+      "boxLabel": "Your note for the team",
+      "placeholder": "Write a note for your team. Type {'@'} to mention someone…",
+      "hint": "Never sent to the customer · {'@'} mentions a teammate",
+      "save": "Save note",
+      "by": "Internal note by {name}",
+      "edited": "edited",
+      "edit": "Edit",
+      "editLabel": "Edit your note",
+      "saveEdit": "Save",
+      "delete": "Delete",
+      "deleteTitle": "Delete this note?",
+      "deleteBody": "It disappears for the whole team, and anyone it mentioned loses the mention."
+    },
+    "mentions": {
+      "title": "Mentions",
+      "pick": "Mention a teammate",
+      "buttonUnread": "Mentions, {n} unread",
+      "unread": "{n} unread",
+      "unreadOne": "Unread",
+      "allRead": "You have read them all.",
+      "readAll": "Mark all read",
+      "empty": {
+        "title": "Nobody has mentioned you yet",
+        "body": "When a teammate writes {'@'} and your name in a note, it shows here."
+      },
+      "toast": "A teammate mentioned you in a note.",
+      "open": "Open"
+    },
+    "presence": {
+      "typing": "{names} is typing a reply…",
+      "typingMany": "{names} are typing replies…",
+      "viewing": "{names} is viewing this conversation",
+      "viewingMany": "{names} are viewing this conversation"
+    },
+    "collision": {
+      "title": "{name} replied while you were writing",
+      "titleAuto": "An automatic message went out while you were writing",
+      "body": "Your reply wasn't sent, and it is still in the box below. Read the newer reply first, or send yours anyway.",
+      "review": "Review first",
+      "sendAnyway": "Send anyway"
+    },
+    "quick": {
+      "pick": "Quick replies",
+      "none": "No quick reply matches. Keep typing, or press Esc.",
+      "empty": "No quick replies yet. Add them in Settings › Quick replies.",
+      "loadFailed": "We couldn't load the quick replies. Type / again to retry.",
+      "shared": "Team",
+      "personal": "Yours",
+      "missing": "No value for: {list}. Fill it in before you send.",
+      "vars": {
+        "customer_name": "The customer's name",
+        "order_number": "The number of their latest order",
+        "order_total": "That order's total",
+        "tracking_link": "The tracking link (or number)"
+      },
+      "title": "Quick replies",
+      "sub": "Saved answers your team inserts by typing / in a chat. The text can be changed before it is sent.",
+      "new": "New quick reply",
+      "editTitle": "Edit quick reply",
+      "emptyTitle": "No quick replies yet",
+      "emptyBody": "Save the answers you type every day: delivery times, return steps, a thank-you.",
+      "step1": "Add a reply with a short shortcut, like \"shipping\".",
+      "step2": "In a chat, type / and the shortcut, then press Enter.",
+      "group": {
+        "shared": "The team's",
+        "personal": "Yours"
+      },
+      "groupSub": {
+        "shared": "Everyone who replies to customers can use these.",
+        "personal": "Only you see these."
+      },
+      "groupEmpty": {
+        "shared": "No team quick replies yet.",
+        "personal": "You have no quick replies of your own yet."
+      },
+      "used": {
+        "one": "Used once",
+        "two": "Used twice",
+        "few": "Used {n} times",
+        "many": "Used {n} times",
+        "other": "Used {n} times"
+      },
+      "neverUsed": "Not used yet",
+      "lastUsed": "Last used {when}",
+      "langAr": "Arabic",
+      "langEn": "English",
+      "edit": "Edit",
+      "editOne": "Edit {name}",
+      "delete": "Delete",
+      "deleteOne": "Delete {name}",
+      "deleteTitle": "Delete \"{name}\"?",
+      "deleteBody": "It leaves the / list for everyone who could use it. Messages already sent stay as they are.",
+      "deleted": "Quick reply deleted.",
+      "save": "Save",
+      "saved": "Quick reply saved.",
+      "form": {
+        "title": "Title",
+        "titlePlaceholder": "e.g. Delivery times",
+        "shortcut": "Shortcut",
+        "shortcutHint": "What you type after / in a chat. Letters, digits, - and _ only, no spaces.",
+        "bodyAr": "Text in Arabic",
+        "bodyEn": "Text in English",
+        "variables": "Values Trik fills in for each customer",
+        "shared": "Share with the team",
+        "sharedHint": "Off: only you see it.",
+        "errors": {
+          "title": "Give it a title.",
+          "shortcut": "Use 1 to 32 letters, digits, - or _, with no spaces.",
+          "body": "Write the text in Arabic, English or both.",
+          "taken": "This shortcut is taken. Pick another.",
+          "tooMany": "This workspace has 500 quick replies, the most allowed. Delete one first."
+        }
+      }
+    },
+    "tags": {
+      "label": "Tags",
+      "one": "Tag",
+      "add": "Add tag",
+      "change": "Tags",
+      "any": "Any tag",
+      "filter": "Filter by tag",
+      "find": "Find a tag",
+      "noMatch": "No tag matches.",
+      "empty": "This workspace has no tags yet. An owner or admin can add them in Settings › Tags.",
+      "emptyManage": "No tags yet. Create the first one below.",
+      "max": "A conversation can have up to 10 tags.",
+      "title": {
+        "set": "Tags on this conversation",
+        "add": "Add tags to the selected conversations",
+        "remove": "Remove tags from the selected conversations"
+      },
+      "apply": {
+        "set": "Save tags",
+        "add": "Add tags",
+        "remove": "Remove tags"
+      },
+      "done": "Tags updated.",
+      "newName": "Tag name",
+      "newPlaceholder": "e.g. Return",
+      "color": "Colour",
+      "create": "Create tag",
+      "new": "New tag",
+      "edit": "Edit",
+      "editOne": "Edit {name}",
+      "editTitle": "Edit tag",
+      "save": "Save",
+      "saved": "Tag saved.",
+      "delete": "Delete",
+      "deleteOne": "Delete {name}",
+      "deleteTitle": "Delete the tag \"{name}\"?",
+      "deleteBody": "It comes off every conversation that has it. This cannot be undone.",
+      "deleted": "Tag deleted.",
+      "preview": "Preview:",
+      "pageTitle": "Tags",
+      "pageSub": "Labels your team puts on conversations to sort and filter them: returns, wholesale, complaints.",
+      "emptyTitle": "No tags yet",
+      "emptyBody": "Add the first tag, then put it on a conversation from the chat or from the list.",
+      "countOf": "{n} of {max} tags",
+      "errors": {
+        "name": "Give the tag a name.",
+        "invalid": "Use a name of 1 to 40 characters.",
+        "tag-exists": "A tag with this name already exists.",
+        "too-many-tags": "This workspace has 200 tags, the most allowed. Delete one first."
+      },
+      "colors": {
+        "gray": "Grey",
+        "red": "Red",
+        "orange": "Orange",
+        "amber": "Amber",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "indigo": "Indigo",
+        "purple": "Purple",
+        "pink": "Pink"
+      }
+    },
+    "priority": {
+      "label": "Priority",
+      "filter": "Filter by priority",
+      "urgent": "Urgent",
+      "high": "High",
+      "low": "Low",
+      "none": "No priority",
+      "done": "Priority: {priority}."
+    },
+    "snooze": {
+      "label": "Snooze",
+      "action": "Snooze",
+      "until": "Until",
+      "later": "Later today",
+      "tomorrow": "Tomorrow",
+      "nextWeek": "Next week",
+      "custom": "Pick a date and time…",
+      "customTitle": "Snooze until",
+      "day": "Day",
+      "time": "Time",
+      "zone": "The workspace's time: {zone} ({offset}).",
+      "invalid": "Pick a time from 2 minutes to 90 days from now.",
+      "snoozedUntil": "Snoozed until",
+      "wake": "Wake now",
+      "done": "Snoozed until {until}. It comes back sooner if the customer writes.",
+      "woken": "Back in the open list.",
+      "endedToast": "A conversation you snoozed is back."
+    },
+    "bulk": {
+      "select": "Select",
+      "all": "Select the {n} shown",
+      "done": "Done",
+      "assignMe": "Assign to me",
+      "tag": "Add tags…",
+      "untag": "Remove tags…",
+      "result": {
+        "done": "{n} done",
+        "unchanged": "{n} unchanged",
+        "notFound": "{n} no longer here",
+        "failed": "{n} not done: {reason}",
+        "refused": "not allowed"
+      }
     }
   },
   "board": {
@@ -936,10 +1208,13 @@
     "label": "Settings sections",
     "groups": {
       "workspace": "Workspace",
-      "orders": "Orders"
+      "orders": "Orders",
+      "inbox": "Inbox"
     },
     "shipping": "Shipping updates",
-    "billing": "Billing"
+    "billing": "Billing",
+    "quickReplies": "Quick replies",
+    "tags": "Tags"
   },
   "stores": {
     "title": "Connected stores",
@@ -1884,6 +2159,22 @@
     "billingExport": {
       "title": "Your data is yours",
       "body": "Owners can download everything in the workspace at any time, also after cancelling. The link in the email works for 72 hours, signed in."
+    },
+    "notes": {
+      "title": "Internal notes",
+      "body": "A note is for your team only: it is never sent to the customer. Use it to hand over, to explain a decision, or to ask a teammate with {'@'} and their name. They get a notification and find it under Mentions."
+    },
+    "quick": {
+      "title": "Quick replies",
+      "body": "Type / in the reply box, pick a saved answer and press Enter. Trik fills in the customer's name and their latest order; you can change the text before sending. They work while the 24-hour window is open."
+    },
+    "tags": {
+      "title": "Tags",
+      "body": "Tags sort conversations by what they are about. Put up to 10 on a conversation, then filter the inbox by a tag. Everyone who replies can use tags; owners and admins manage the list."
+    },
+    "views": {
+      "title": "Saved views",
+      "body": "A view remembers a queue with its filters and search, so you open it in one tap. Views are yours alone; you can keep up to 20."
     }
   },
   "shortcuts": {
@@ -1909,7 +2200,14 @@
       "open": "Open the conversation",
       "reply": "Write a reply",
       "search": "Search the list",
-      "newOrder": "Create an order for the customer"
+      "newOrder": "Create an order for the customer",
+      "note": "Write a note for the team",
+      "close": "Close the conversation",
+      "snooze": "Snooze the conversation (or wake it)",
+      "tag": "Tag the conversation",
+      "priority": "Set the priority",
+      "select": "Tick the conversation for bulk actions",
+      "quickReply": "In the reply box: insert a quick reply"
     }
   },
   "campaigns": {

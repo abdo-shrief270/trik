@@ -18,6 +18,10 @@ export const WEB = [
   ['billing-invoice-print', `/settings/billing/invoice-print?invoice=${ORDER}`], ['settings-organisation-billing', '/settings/organisation/billing'],
   ['settings-team-invite', '/settings/team'], ['settings-team-role', '/settings/team'], ['contacts', '/contacts'], ['contacts-search', '/contacts'],
   ['support', '/support'], ['support-ticket', `/support/${ORDER}`],
+  // inbox tools: filters and saved views, mentions, search, bulk bar, a note with the @ list, the / list, snooze, tags
+  ['inbox-filters', '/inbox'], ['inbox-mentions', '/inbox?mentions=1'], ['inbox-search', '/inbox'], ['inbox-bulk', '/inbox'], ['inbox-snoozed', '/inbox?f=snoozed'],
+  ['inbox-note', `/inbox?c=${CONVERSATION}`], ['inbox-quick-reply', `/inbox?c=${CONVERSATION}`], ['inbox-snooze', `/inbox?c=${CONVERSATION}`], ['inbox-tags', `/inbox?c=${CONVERSATION}`],
+  ['settings-quick-replies', '/settings/quick-replies'], ['settings-quick-replies-new', '/settings/quick-replies'], ['settings-tags', '/settings/tags'], ['settings-tags-new', '/settings/tags'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
@@ -38,7 +42,9 @@ export const WEB_STATES = {
   trial: ['settings-billing'],
   pastdue: ['settings-billing', 'home', 'campaign-new'],
   cancelling: ['settings-billing'],
-  empty: ['settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  // a teammate is typing, and the reply meets 409 conversation-changed
+  collision: ['inbox-chat'],
+  empty: ['settings-quick-replies', 'settings-tags', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   error: ['settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
   loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],

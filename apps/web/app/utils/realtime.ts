@@ -2,7 +2,14 @@
 import { getCurrentScope, onScopeDispose } from 'vue'
 
 export type RealtimeEvent =
-  | { type: 'conversation.updated'; id: string; status: string; assignee_id: string | null; unread_count: number; last_message_at: string }
+  | { type: 'conversation.updated'; id: string; status: string; assignee_id: string | null; unread_count: number; last_message_at: string; priority?: string; snoozed_until?: string | null }
+  // inbox tools (#62, #63, #67, #68): notes, who is looking at a conversation, the tag catalogue
+  | { type: 'note.created' | 'note.updated' | 'note.deleted'; id: string; conversation_id: string; author_id: string }
+  | { type: 'presence.updated'; conversation_id: string; viewers: { user_id: string; state: 'viewing' | 'typing'; expires_at: string }[] }
+  | { type: 'tags.updated' }
+  // on the person's own channel: a note mentions them; a conversation they snoozed came back
+  | { type: 'mention.created'; workspace_id: string; id: string; note_id: string; conversation_id: string; author_id: string }
+  | { type: 'conversation.snooze_ended'; workspace_id: string; conversation_id: string }
   | { type: 'order.updated'; id: string; contact_id: string | null; status: string; next_action: string | null }
   | { type: 'confirmation.escalated'; order_id: string; contact_id: string | null; reason: string }
   | { type: 'change_request.updated'; id: string; order_id: string; kind: string; status: string }
@@ -10,13 +17,19 @@ export type RealtimeEvent =
   | { type: 'badges.updated'; workspace_id: string; unread: number; assigned_to_me: number }
   | { type: 'resync' }
 
+const EVENT_TYPES = new Set([
+  'conversation.updated', 'order.updated', 'confirmation.escalated', 'badges.updated', 'change_request.updated', 'review.unhappy',
+  'note.created', 'note.updated', 'note.deleted', 'presence.updated', 'tags.updated', 'mention.created', 'conversation.snooze_ended',
+])
+
 /** Recognises our messages; anything else is ignored (never trust a payload's shape blindly). */
 export function asEvent(data: unknown): RealtimeEvent | null {
   if (!data || typeof data !== 'object') return null
   const t = (data as { type?: unknown }).type
-  return t === 'conversation.updated' || t === 'order.updated' || t === 'confirmation.escalated' || t === 'badges.updated' || t === 'change_request.updated' || t === 'review.unhappy'
-    ? (data as RealtimeEvent)
-    : null
+  if (typeof t !== 'string' || !EVENT_TYPES.has(t)) return null
+  // the one event whose payload is used as data (the others are hints to refetch): check its shape
+  if (t === 'presence.updated' && !Array.isArray((data as { viewers?: unknown }).viewers)) return null
+  return data as RealtimeEvent
 }
 
 /** Runs `fn` once, `ms` after the last call (a burst of updates becomes one refetch). */

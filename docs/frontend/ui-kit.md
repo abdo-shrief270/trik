@@ -60,6 +60,7 @@ Classes come from the `@theme` block in `packages/design-tokens/theme.css`; CSS 
 | `info` + `info-bg` | #3B2BC4 on #EFEDFE | Neutral information |
 | `risk-medium` | #B45309 | Medium refusal risk (5.0:1 on white) |
 | `clay` + `clay-bg`, `haze` + `haze-bg` | | Avatar tints |
+| `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | #0F6E6E, #1D5FBF, #7A2FB8, #B0246E | Inbox tag colours the tokens above don't cover (the other six tags reuse `muted`, `danger`, `risk-medium`, `warning`, `success`, `indigo`); each is 4.5:1 or more on white. A tag is a dot plus its name, never colour alone (`InboxTagChip`) |
 
 ### Surfaces (the slots a dark theme will fill)
 

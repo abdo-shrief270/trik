@@ -106,11 +106,56 @@ function fromSpec(pathname, method) {
 }
 
 // ---------- hand-made data ----------
+
+// Inbox tools (#57, #62–#64, #67–#71): tags, notes with a mention, a teammate typing, quick replies, saved views,
+// mentions and a bulk answer. Team members come from the generated /workspace/members (user_id 0…6, NAMES in order).
+const member = (i) => uuid('user_id', i)
+const TAGS = [['مرتجع', 'red'], ['جملة', 'blue'], ['شكوى', 'orange'], ['VIP', 'purple'], ['استفسار شحن', 'teal'], ['متابعة', 'green'], ['مقاسات', 'pink'], ['دفع مقدم', 'amber']]
+  .map(([name, color], i) => ({ id: uuid('tag', i), name, color, created_at: ago(200 - i) }))
+const QUICK_REPLIES = [
+  ['shipping', 'مواعيد التوصيل', 'أهلاً {{customer_name}} 👋 التوصيل بياخد من 2 لـ 4 أيام شغل.', 'Hi {{customer_name}}, delivery takes 2 to 4 working days.', true, 42],
+  ['track', 'لينك التتبع', 'طلبك رقم {{order_number}} في الطريق. تقدر تتابعه من هنا: {{tracking_link}}', 'Order {{order_number}} is on its way. Track it here: {{tracking_link}}', true, 31],
+  ['return', 'خطوات الاسترجاع', 'تقدر ترجّع المنتج خلال 14 يوم من الاستلام. ابعتلنا صورة المنتج ورقم الطلب.', null, true, 12],
+  ['thanks', 'Thank you', 'شكراً لثقتك فينا يا {{customer_name}} 🌟', 'Thank you for your order, {{customer_name}}!', false, 7],
+  ['size', 'جدول المقاسات', 'المقاسات المتاحة: S, M, L, XL. لو محتاج مساعدة في الاختيار قولّي طولك ووزنك.', null, false, 0],
+].map(([shortcut, title, body_ar, body_en, shared, usage_count], i) => ({
+  id: uuid('quick', i), title, shortcut, body_ar, body_en, shared, owner_id: shared ? null : uuid('user', 1), usage_count,
+  last_used_at: usage_count ? ago(3 + i * 20) : null, created_at: ago(400), updated_at: ago(90),
+}))
+const NOTE = (i, hours, author, body, mentions = [], edited = false) => ({ id: uuid('note', i), conversation_id: FIRST_ID, author_id: author, body, mentions, edited_at: edited ? ago(hours - 0.1) : null, created_at: ago(hours) })
+const VIEWS = [
+  { id: uuid('view', 0), name: 'شكاوى عاجلة', filters: { status: 'open', tag: TAGS[2].id, priority: 'urgent,high' }, created_at: ago(300) },
+  { id: uuid('view', 1), name: 'Unassigned returns', filters: { status: 'open', assignee: 'unassigned', tag: TAGS[0].id }, created_at: ago(200) },
+]
+const MENTIONS = [
+  ['@Abdo Sherif العميلة عايزة تغيّر العنوان قبل الشحن، ممكن تراجع؟', 0.4, 2, null],
+  ['@Abdo Sherif approved the refund for order 1048?', 5, 1, null],
+  ['محتاجين رد على سؤال المقاسات @Abdo Sherif', 30, 3, ago(20)],
+].map(([excerpt, hours, author, read_at], i) => ({ id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
+
+function inboxTools(pathname, method, state) {
+  if (!pathname.startsWith('/inbox/') || state === 'empty' || state === 'firstrun') return null
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  if (pathname === '/inbox/tags') return method === 'GET' ? ok(TAGS) : ok({ ...TAGS[0], id: uuid('tag', 99) }, 201)
+  if (pathname === '/inbox/views' && method === 'GET') return ok(VIEWS)
+  if (pathname === '/inbox/quick-replies' && method === 'GET') return ok(QUICK_REPLIES)
+  if (/\/quick-replies\/[^/]+\/render$/.test(pathname)) return ok({ text: 'طلبك رقم 1048 في الطريق. تقدر تتابعه من هنا: ', language: 'ar', variables: { order_number: '1048', tracking_link: null }, missing: ['tracking_link'] })
+  if (pathname === '/inbox/mentions') return { status: 200, body: { data: MENTIONS, meta: { next_cursor: null } } }
+  if (pathname === '/inbox/mentions/unread-count') return ok({ unread: 2 })
+  if (pathname === '/inbox/mentions/read') return ok({ unread: 0 })
+  if (/\/presence$/.test(pathname)) return ok([{ user_id: member(2), state: state === 'collision' ? 'typing' : 'viewing', expires_at: new Date(Date.now() + 20_000).toISOString() }])
+  if (pathname === '/inbox/conversations/bulk') return ok([{ conversation_id: uuid('id', 0), result: 'ok' }, { conversation_id: uuid('id', 1), result: 'unchanged' }])
+  // someone else answered first (#63): the reply is refused with their message
+  if (state === 'collision' && method === 'POST' && /\/messages$/.test(pathname)) {
+    return { status: 409, body: { type: 'about:blank', code: 'conversation-changed', status: 409, title: 'Conversation changed', message: { id: uuid('msg', 9), direction: 'out', type: 'text', status: 'sent', sent_by: member(2), created_at: ago(0.01), content: { text: { body: 'تمام يا فندم، غيّرنا العنوان وهيتشحن بكرة إن شاء الله.' } } } } }
+  }
+  return null
+}
 export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
 /** The id every generated list starts with: the conversation, order and ticket the detail pages open. */
 export const FIRST_ID = uuid('id', 0)
 
-const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
+const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
@@ -389,7 +434,7 @@ function polish(pathname, body, state) {
       if (k === 'change' && v && typeof v === 'object') Object.keys(v).forEach((name, i) => { if (typeof v[name] === 'number') v[name] = pick([13.4, -6.2, -4.1], i) })
     })
   }
-  if (/^\/inbox\/conversations(\/[^/]+)?$/.test(pathname)) {
+  if (/^\/inbox\/conversations(\/[^/]+(\/(read|snooze|unsnooze))?)?$/.test(pathname)) {
     const closed = state.startsWith('closed')
     walk(body, (o, k, v) => {
       if (k === 'window' && v) Object.assign(v, closed ? { open: false, closes_at: null } : { open: true, closes_at: new Date(Date.now() + 20 * 3_600_000).toISOString() })
@@ -397,6 +442,24 @@ function polish(pathname, body, state) {
   }
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
     body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text } }))
+    // internal notes between the messages: a teammate's with a mention, and one of the signed-in person's own (editable)
+    body.notes = state === 'empty' ? [] : [
+      NOTE(1, 1.6, uuid('user', 1), 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.', [], true),
+      NOTE(0, 3.9, member(2), '@كريم عبد الله العميلة طلبت تغيير العنوان، راجع قبل ما نشحن <b>مهم</b>', [member(1)]),
+    ]
+  }
+  if (/^\/inbox\/conversations(\/[^/]+(\/(read|snooze|unsnooze))?)?$/.test(pathname) && state !== 'empty') {
+    // tags, priority and one snoozed conversation: what the list and the chat header show
+    let n = 0
+    walk(body, (o, k, v) => {
+      if (k !== 'tags' || !Array.isArray(v) || !('priority' in o)) return
+      const i = n++
+      o.tags = [[TAGS[0], TAGS[3]], [], [TAGS[4]], [TAGS[2], TAGS[1], TAGS[5]], [], [TAGS[6]], []][i % 7]
+      o.priority = ['high', 'none', 'none', 'urgent', 'low', 'none', 'none'][i % 7]
+      o.snoozed_until = i % 7 === 2 ? new Date(Date.now() + 26 * 3_600_000).toISOString() : null
+      o.snoozed_by = i % 7 === 2 ? uuid('user', 1) : null
+      if (i % 7 === 0) o.assignee_id = member(2)
+    })
   }
   if (/^\/(orders|addresses|inbox)/.test(pathname)) {
     // An address check that agrees with itself: the score, the line (60), "needs fixing" and the order's next step.
@@ -428,7 +491,8 @@ function polish(pathname, body, state) {
  *
  * `state`: `data` (lists with rows), `empty` and `firstrun` (a new workspace), `error` (every load fails with a 500),
  * `loading` (nothing ever answers), `guest` (signed out), `closed` / `closedsheet` (inbox with the 24-hour window shut),
- * `featureoff` (Campaigns is not turned on for the workspace). `locale` is the signed-in person's language.
+ * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
+ * 409 conversation-changed). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
@@ -452,6 +516,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
+    const tools = app === 'web' ? inboxTools(pathname, req.method(), state) : null
+    if (tools) return json(tools.status, tools.body)
     const gen = fromSpec(pathname, req.method())
     if (!gen) return json(404, { code: 'not-found', status: 404, title: 'Not found' })
     let body = gen.body

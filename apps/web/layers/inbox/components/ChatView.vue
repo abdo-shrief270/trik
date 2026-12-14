@@ -1,12 +1,27 @@
 <script setup lang="ts">
-import type { Conversation, Message, Order } from '../composables/useInbox'
+import type { Conversation, Message, Note, Order } from '../composables/useInbox'
+import type { InboxTag } from '../composables/useInboxTools'
+import type { Collision } from './ChatComposer.vue'
 import { groupByDay, isOrderMark, messageView, orderTone, withOrderMarks } from '../utils/inbox'
+import { isNoteMark, untilLabel, withNotes, type Person, type Priority, type SnoozeChoice } from '../utils/tools'
 import { canResendConfirmation, needsDecision, nextStep } from '../../orders/utils/ops'
 import { customerLanguage, type TemplatePayload } from '../utils/templates'
 
 const props = defineProps<{
   conversation: Conversation
   messages: Message[]
+  /** Internal notes of the loaded pages (shown between the messages, by time). */
+  notes?: Note[]
+  /** The workspace's tag catalogue, and whether this person may add to it. */
+  tags?: InboxTag[]
+  canManageTags?: boolean
+  /** Teammates here right now (user ids). */
+  presence?: { typing: string[]; viewing: string[] }
+  collision?: Collision | null
+  /** The workspace's time zone (snooze times). */
+  timeZone?: string
+  saveNote?: (body: string, mentions: string[]) => Promise<boolean>
+  editNote?: (note: Note, body: string) => Promise<boolean>
   hasOlder: boolean
   loadingOlder: boolean
   orders: Order[] | null
@@ -28,6 +43,16 @@ const emit = defineEmits<{
   older: []
   assign: [string | null]
   status: ['open' | 'closed']
+  priority: [Priority]
+  tags: [string[]]
+  snooze: [SnoozeChoice]
+  unsnooze: []
+  removeNote: [Note]
+  typing: [boolean]
+  sendAnyway: []
+  review: []
+  windowClosed: []
+  tagsCreated: []
   orderAction: [Order, 'confirm' | 'cancel' | 'resend']
   createOrder: []
   /** Phone: back to the list. */
@@ -40,11 +65,28 @@ const session = useSessionStore()
 
 const name = computed(() => props.conversation.contact?.name || formatPhone(props.conversation.contact?.phone))
 // Messages, and the orders created from this chat where they happened.
-const groups = computed(() => groupByDay(withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder)))
+const groups = computed(() => groupByDay(withNotes(withOrderMarks(props.messages, props.orders, props.conversation.id, props.hasOlder), props.notes ?? [])))
 const asMessage = (m: unknown) => m as Message
+const asNote = (m: unknown) => (m as { note: Note }).note
 const memberName = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : props.members.find((m) => m.user_id === id)?.name ?? t('inbox.teammate')) : null)
 const assignee = computed(() => memberName(props.conversation.assignee_id))
 const canReply = computed(() => props.can('inbox.conversations.reply'))
+const canNote = computed(() => props.can('inbox.notes.create'))
+// The team as people to mention and to name: yourself is "You" in labels, your own name in a mention list.
+const people = computed<Person[]>(() => props.members.filter((m): m is { user_id: string; name: string } => !!m.user_id && !!m.name).map((m) => ({ id: m.user_id, name: m.name })))
+const mentionedIn = (n: Note) => people.value.filter((p) => n.mentions.includes(p.id))
+const presentNames = computed(() => ({
+  typing: (props.presence?.typing ?? []).map((id) => memberName(id) ?? t('inbox.teammate')),
+  viewing: (props.presence?.viewing ?? []).map((id) => memberName(id) ?? t('inbox.teammate')),
+}))
+const priority = computed(() => (props.conversation.priority ?? 'none') as Priority)
+const tagIds = computed(() => (props.conversation.tags ?? []).map((x) => x.id))
+const tagging = ref(false)
+function applyTags(ids: string[]) {
+  emit('tags', ids)
+  tagging.value = false
+}
+const snoozedUntil = computed(() => (props.conversation.snoozed_until && Date.parse(props.conversation.snoozed_until) > Date.now() ? untilLabel(props.conversation.snoozed_until, locale.value, props.timeZone ?? 'Africa/Cairo') : ''))
 // The customer's language (their last message, else their country): their templates come first.
 const language = computed(() => {
   const last = props.messages.find((m) => m.direction === 'in')
@@ -74,7 +116,7 @@ function onScroll() {
     })
   }
 }
-watch(() => props.messages[0]?.id, async () => {
+watch(() => [props.messages[0]?.id, props.notes?.[0]?.id], async () => {
   await nextTick()
   if (nearBottom.value && scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 })
@@ -84,11 +126,20 @@ watch(() => props.conversation.id, async () => {
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }, { immediate: true })
 
-const composer = ref<{ focus: () => void } | null>(null)
+const composer = ref<{ focus: () => void; focusNote: () => unknown } | null>(null)
+const tools = ref<HTMLElement | null>(null)
+/** Keyboard shortcuts: press a tool's button (S snooze, P priority), or open the tag picker (T). False: nothing to act on. */
+function openTool(tool: 'snooze' | 'priority' | 'tags') {
+  if (!canReply.value) return false
+  if (tool === 'tags') return void (tagging.value = true)
+  const button = tools.value?.querySelector<HTMLElement>(`[data-tool="${tool}"]`)
+  if (!button) return false
+  button.click()
+}
 function toBottom() {
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }
-defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
+defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => composer.value?.focusNote(), toBottom, openTool })
 </script>
 
 <template>
@@ -158,6 +209,22 @@ defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
       </div>
     </header>
 
+    <!-- Tools: priority, tags, snooze -->
+    <div v-if="canReply || conversation.tags?.length || snoozedUntil || priority !== 'none'" ref="tools" class="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 md:px-5" data-chat-tools>
+      <PriorityMenu v-if="canReply" :current="priority" @pick="emit('priority', $event)" />
+      <UiBadge v-else-if="priority !== 'none'" :tone="priority === 'urgent' ? 'danger' : priority === 'high' ? 'warning' : 'neutral'">{{ t(`inbox.priority.${priority}`) }}</UiBadge>
+      <template v-if="snoozedUntil">
+        <UiBadge tone="neutral"><UiIcon name="clock" :size="13" />{{ t('inbox.snooze.snoozedUntil') }} <span dir="ltr">{{ snoozedUntil }}</span></UiBadge>
+        <UiButton v-if="canReply" variant="ghost" size="sm" data-tool="snooze" @click="emit('unsnooze')">{{ t('inbox.snooze.wake') }}</UiButton>
+      </template>
+      <SnoozeMenu v-else-if="canReply && conversation.status === 'open'" :time-zone="timeZone ?? 'Africa/Cairo'" @pick="emit('snooze', $event)" />
+      <span class="flex min-w-0 flex-wrap items-center gap-1.5">
+        <InboxTagChip v-for="tag in conversation.tags ?? []" :key="tag.id" :tag="tag" />
+        <UiButton v-if="canReply" variant="ghost" size="sm" data-tool="tags" aria-haspopup="dialog" @click="tagging = true"><UiIcon name="tag" :size="16" />{{ t(conversation.tags?.length ? 'inbox.tags.change' : 'inbox.tags.add') }}</UiButton>
+      </span>
+      <TagPicker v-model="tagging" :tags="tags ?? []" :selected="tagIds" :can-manage="canManageTags" @apply="applyTags" @created="emit('tagsCreated')" />
+    </div>
+
     <!-- The open order, with its next step -->
     <div v-if="openOrder" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-indigo/15 bg-indigo-soft/60 px-3 py-2.5 md:px-5 md:py-3">
       <BrandMark :size="30" class="max-sm:hidden" />
@@ -210,21 +277,39 @@ defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
                 <UiIcon name="orders" :size="14" />{{ t('ops.chatOrder.mark', { n: orderNo(m.order.number) }) }}
               </NuxtLink>
             </p>
+            <NoteBubble
+              v-else-if="isNoteMark(m)"
+              :note="asNote(m)"
+              :author-name="memberName(asNote(m).author_id) ?? t('inbox.teammate')"
+              :mine="asNote(m).author_id === session.user?.id && canNote"
+              :mentioned="mentionedIn(asNote(m))"
+              :save="editNote ?? (async () => false)"
+              @remove="emit('removeNote', $event)"
+            />
             <MessageBubble v-else :message="asMessage(m)" :sender-name="asMessage(m).direction === 'out' ? memberName(asMessage(m).sent_by) : null" @retry="emit('retry', $event)" @discard="emit('discard', $event)" />
           </li>
         </ul>
       </template>
-      <UiEmptyState v-if="!messages.length" icon="inbox" :title="t('inbox.noMessages')" />
+      <UiEmptyState v-if="!messages.length && !notes?.length" icon="inbox" :title="t('inbox.noMessages')" />
     </div>
 
     <ChatComposer
       ref="composer"
       :conversation="conversation"
       :can-reply="canReply"
+      :can-note="canNote"
+      :save-note="saveNote"
+      :people="people"
+      :presence="presentNames"
+      :collision="collision"
       :can-templates="can('whatsapp.templates.view')"
       :language="language"
       :just-closed="justClosed"
       :send-template="sendTemplate"
+      @typing="emit('typing', $event)"
+      @send-anyway="emit('sendAnyway')"
+      @review="emit('review')"
+      @window-closed="emit('windowClosed')"
       @send="emit('send', $event)"
     />
   </section>
