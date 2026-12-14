@@ -69,7 +69,7 @@ describe('announcements (#434)', function (): void {
         expect(asUser($this->seller)->getJson('/v1/announcements')->json('data'))->toBe([]);
         paAs(paSignIn(paUser(PlatformRole::Engineer)))->postJson("/v1/admin/announcements/{$later['id']}/end", ['reason' => 'again'])
             ->assertStatus(409)->assertJsonPath('code', 'announcement-ended');
-        expect(Catalog::table('platform_audit_events')->where('target_id', $later['id'])->orderBy('at')->pluck('action')->all())->toBe(['announcement.created', 'announcement.ended']);
+        expect(Catalog::table('platform_audit_events')->where('target_id', $later['id'])->orderBy('at')->orderBy('id')->pluck('action')->all())->toBe(['announcement.created', 'announcement.ended']);
     });
 });
 

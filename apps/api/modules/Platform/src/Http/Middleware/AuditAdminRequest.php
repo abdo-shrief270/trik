@@ -29,7 +29,7 @@ final class AuditAdminRequest
                 data: [
                     'route' => is_object($route) ? $route->getName() : null,
                     'status' => $response->getStatusCode(),
-                    'query' => array_intersect_key($request->query(), array_flip(['q', 'cursor', 'action', 'staff_user_id', 'workspace_id'])),
+                    'query' => array_intersect_key($request->query(), array_flip(['q', 'cursor', 'action', 'staff_user_id', 'workspace_id', 'target_type', 'target_id'])),
                 ],
             );
         }
