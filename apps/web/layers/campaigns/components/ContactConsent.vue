@@ -16,6 +16,10 @@ const { can } = usePermissions()
 const consent = ref<ContactConsent | null>(null)
 const state = ref<'loading' | 'ready' | 'error' | 'hidden'>('loading')
 const canManage = computed(() => can('contacts.consent.manage'))
+// declared before `load` runs (the watcher below is immediate): a `const` read before its line is a ReferenceError
+const history = ref<ConsentEntry[] | null>(null)
+const showHistory = ref(false)
+const historyFailed = ref(false)
 
 async function load() {
   const contact = props.contactId
@@ -43,9 +47,6 @@ const marketing = computed(() => consentFor(consent.value, 'marketing'))
 const status = computed<ConsentStatus>(() => marketing.value?.status ?? 'none')
 
 // ---- history (asked for on demand) ----------------------------------------------------------------------------------
-const history = ref<ConsentEntry[] | null>(null)
-const showHistory = ref(false)
-const historyFailed = ref(false)
 async function toggleHistory() {
   showHistory.value = !showHistory.value
   if (showHistory.value && history.value === null) await loadHistory()

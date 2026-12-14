@@ -215,6 +215,8 @@ async function send() {
   const at = mode.value === 'later' ? schedule.value : null
   if (at && !at.ok) return
   const when = at?.ok ? formatDateTime(at.iso, locale.value) : ''
+  // taken before the confirmation: a double click (or Enter twice) must not queue two dialogs, i.e. two sends
+  sending.value = true
   const ok = await confirm({
     title: t(mode.value === 'later' ? 'campaigns.review.confirm.laterTitle' : 'campaigns.review.confirm.nowTitle', { n: num(p.audience_count) }),
     body: mode.value === 'later'
@@ -222,9 +224,8 @@ async function send() {
       : p.deferred_for_quiet_hours ? t('campaigns.review.confirm.deferredBody', { at: formatDateTime(p.starts_at, locale.value, p.quiet_hours.timezone) }) : t('campaigns.review.confirm.nowBody'),
     confirmLabel: t(mode.value === 'later' ? 'campaigns.review.schedule.action' : 'campaigns.review.sendNow'),
   })
-  if (!ok) return
+  if (!ok) return void (sending.value = false)
   const body = at?.ok ? { schedule_at: at.iso } : {}
-  sending.value = true
   try {
     // one key per attempt: pressing "Try again" after a timeout can never start the campaign twice
     const key = keys.keyFor({ id, ...body })

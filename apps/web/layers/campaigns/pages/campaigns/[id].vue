@@ -30,6 +30,7 @@ const cancelling = ref(false)
 async function cancel() {
   const c = campaign.value
   if (!c || cancelling.value) return
+  cancelling.value = true // before the confirmation, so a double click cannot queue two
   const ok = await confirm({
     title: t('campaigns.cancel.title'),
     body: t(`campaigns.cancel.body.${c.status === 'sending' ? 'sending' : c.status === 'scheduled' ? 'scheduled' : 'draft'}`, { n: num(c.stats?.queued ?? 0) }),
@@ -37,8 +38,7 @@ async function cancel() {
     cancelLabel: t('campaigns.cancel.keep'),
     tone: 'danger',
   })
-  if (!ok) return
-  cancelling.value = true
+  if (!ok) return void (cancelling.value = false)
   try {
     set((await call(useApi().POST('/campaigns/{campaign}/cancel', { params: { ...inWorkspace(), path: { campaign: c.id } } }))).data)
     toast.success(t('campaigns.toast.cancelled'))
