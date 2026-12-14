@@ -20,7 +20,7 @@ onMounted(async () => {
   }
 })
 
-const num = (n: number | undefined | null) => new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB').format(n ?? 0)
+const num = (n: number | undefined | null) => new Intl.NumberFormat(intlLocale(locale.value)).format(n ?? 0)
 const ordersMax = computed(() => Math.max(1, ...(data.value?.orders ?? []).map((d) => d.count)))
 const confirmedMax = computed(() => Math.max(1, ...(data.value?.confirmations ?? []).map((d) => d.confirmed + d.cancelled + d.escalated)))
 const sent = computed(() => data.value?.messages_24h.sent ?? 0)

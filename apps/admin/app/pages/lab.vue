@@ -173,7 +173,7 @@ const blocked = (s: Scenario) =>
     (s.source === 'easyorders' && env.value?.has.easyorders_order) ||
     s.source === 'whatsapp' // "a message sent from the lab number": the API says if not yet (409)
   )
-const fmt = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { timeStyle: 'medium' }).format(new Date(iso)) : '')
+const fmt = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(intlLocale(locale.value), { timeStyle: 'medium' }).format(new Date(iso)) : '')
 const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'failed' ? '✕' : state === 'skipped' ? '–' : '…')
 </script>
 

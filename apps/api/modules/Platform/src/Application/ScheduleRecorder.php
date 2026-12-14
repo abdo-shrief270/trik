@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Sharding\Catalog;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\Event;
+use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
  * Records each scheduled task's last run (#425) in platform_schedule_runs, from the scheduler's own events, with when
  * it is next due: Trik HQ shows a task that failed or stopped running. Best effort: recording never fails a task.
+ * A task run in the background is recorded when it ends (ScheduledBackgroundTaskFinished, with its exit code), not when
+ * the scheduler starts it.
  */
 final class ScheduleRecorder
 {
@@ -24,8 +28,27 @@ final class ScheduleRecorder
 
     public function finished(ScheduledTaskFinished $e): void
     {
+        if ($e->task->runInBackground) {
+            return; // this only says it was started: backgroundFinished() records the end
+        }
         $this->write($e->task, [
             'finished_at' => now(), 'runtime_ms' => (int) round($e->runtime * 1000),
+            'failed' => $e->task->exitCode !== null && $e->task->exitCode !== 0,
+        ]);
+    }
+
+    /** A task run in the background ended (`schedule:finish`, in its own process), with its exit code. */
+    public function backgroundFinished(ScheduledBackgroundTaskFinished $e): void
+    {
+        try {
+            $started = Catalog::table('platform_schedule_runs')->where('task', self::name($e->task))->value('started_at');
+            $runtime = $started !== null ? max(0, (int) Carbon::parse((string) $started)->diffInMilliseconds(now())) : null;
+        } catch (Throwable $ex) {
+            report($ex);
+            $runtime = null;
+        }
+        $this->write($e->task, [
+            'finished_at' => now(), 'runtime_ms' => $runtime,
             'failed' => $e->task->exitCode !== null && $e->task->exitCode !== 0,
         ]);
     }
