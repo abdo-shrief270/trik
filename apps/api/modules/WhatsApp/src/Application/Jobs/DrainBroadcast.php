@@ -1,0 +1,217 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\WhatsApp\Application\Jobs;
+
+use App\Support\Encryption\UnreadableSecret;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\FailOnException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Modules\WhatsApp\Application\BroadcastCounters;
+use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\SendBroadcast;
+use Modules\WhatsApp\Domain\Messages\TemplateMessage;
+use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+
+/**
+ * Sends a broadcast's queued messages from one number, SendBroadcast::CHUNK at a time, within the number's
+ * messages-per-second limit. Each run claims its sends (FOR UPDATE SKIP LOCKED, then a lease of LEASE_SECONDS), so
+ * parallel drains never take the same send and a crashed run's sends come back when the lease ends. A send goes out
+ * only if it is still queued at that moment (the attempt is counted by the same conditional update): a cancelled
+ * broadcast stops at once, and a retried or duplicated job never sends twice. A full batch queues the next run.
+ *
+ * Memory is flat: one batch at a time, whatever the broadcast's size. Status counters (whatsapp_broadcast_stats) move
+ * once per run.
+ */
+final class DrainBroadcast implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public const MAX_SEND_ATTEMPTS = 5;
+
+    public const LEASE_SECONDS = 300;
+
+    public function __construct(
+        public readonly string $numberId,
+        public readonly string $broadcastId,
+        public readonly TemplateMessage $template,
+    ) {
+        $this->onQueue((string) config('whatsapp.queue', 'default'));
+    }
+
+    /** Broadcasts can take a while at the number's rate; keep retrying for up to 12 hours. */
+    public function retryUntil(): Carbon
+    {
+        return now()->addHours(12);
+    }
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        // credentials no key can read (#362) don't get better with retries: fail now, once
+        return [new FailOnException([UnreadableSecret::class])];
+    }
+
+    public function handle(ProviderRegistry $providers): void
+    {
+        $number = WhatsAppNumber::query()->find($this->numberId);
+
+        if ($number === null) {
+            return;
+        }
+
+        $counters = new BroadcastCounters;
+
+        try {
+            $this->drain($number, $providers, $counters);
+        } finally {
+            $counters->flush();
+        }
+    }
+
+    private function drain(WhatsAppNumber $number, ProviderRegistry $providers, BroadcastCounters $counters): void
+    {
+        try {
+            $adapter = $providers->for($number->toConnected());
+        } catch (UnreadableSecret $e) {
+            // nothing of this broadcast can be sent: say why on each send, then fail the job once (middleware)
+            $failed = DB::update(
+                "update whatsapp_broadcast_sends set status = 'failed', failed_at = now(), lease_until = null, updated_at = now(), error = ?::jsonb where broadcast_id = ? and status = 'queued'",
+                [json_encode(['message' => 'The number\'s credentials can no longer be read: connect it again.', 'retryable' => false, 'http_status' => null, 'code' => 'credentials-unreadable']), $this->broadcastId],
+            );
+            $counters->move($this->broadcastId, 'queued', 'failed', $failed);
+
+            throw $e;
+        }
+
+        $claimed = $this->claim();
+
+        foreach ($claimed as $i => $send) {
+            if (! $this->sendOne($adapter, $number->id, $send, $counters)) {
+                $this->unlease(array_slice($claimed, $i + 1));
+
+                return;
+            }
+        }
+
+        if (count($claimed) === SendBroadcast::CHUNK) {
+            self::dispatch($this->numberId, $this->broadcastId, $this->template); // the next batch, by a fresh job
+        }
+    }
+
+    /**
+     * @param  object{id: string, created_at: string, contact_phone: string}  $send
+     * @return bool false when this run stops here (rate limit, or a provider error worth waiting for)
+     */
+    private function sendOne(WhatsAppProvider $adapter, string $numberId, object $send, BroadcastCounters $counters): bool
+    {
+        $limit = max(1, (int) config('whatsapp.default_messages_per_second', 80));
+        $key = 'whatsapp-mps:'.$numberId;
+
+        if (RateLimiter::tooManyAttempts($key, $limit)) {
+            $this->unlease([$send]);
+            $this->release(1);
+
+            return false;
+        }
+
+        // still queued? (a cancelled broadcast's sends are not): counts the attempt in the same statement
+        $row = DB::selectOne(
+            "update whatsapp_broadcast_sends set attempts = attempts + 1 where id = ? and created_at = ? and status = 'queued' returning attempts",
+            [$send->id, $send->created_at],
+        );
+        if ($row === null) {
+            return true;
+        }
+        RateLimiter::hit($key, 1);
+        $attempts = (int) $row->attempts;
+
+        try {
+            $result = $adapter->send(PhoneNumber::fromString($send->contact_phone), $this->template);
+        } catch (ProviderRequestFailed $e) {
+            if (! $e->retryable || $attempts >= self::MAX_SEND_ATTEMPTS) {
+                $this->finish($send, 'failed', [json_encode($e->toArray())], 'failed_at = now(), error = ?::jsonb', $counters);
+
+                return true;
+            }
+
+            $wait = min(60, 2 ** $attempts);
+            DB::update(
+                'update whatsapp_broadcast_sends set error = ?::jsonb, lease_until = now() + make_interval(secs => ?), updated_at = now() where id = ? and created_at = ?',
+                [json_encode($e->toArray()), $wait, $send->id, $send->created_at],
+            );
+            $this->release($wait);
+
+            return false;
+        }
+
+        $this->finish($send, 'sent', [$result->messageId], 'provider_message_id = ?, sent_at = now(), error = null', $counters);
+
+        return true;
+    }
+
+    /**
+     * Records where a send ended. Also from `cancelled`: a cancel that landed while the message was at the provider
+     * doesn't undo it, and the counters follow what really happened.
+     *
+     * @param  object{id: string, created_at: string, contact_phone: string}  $send
+     * @param  list<mixed>  $bindings  for $set
+     */
+    private function finish(object $send, string $status, array $bindings, string $set, BroadcastCounters $counters): void
+    {
+        $row = DB::selectOne(
+            "update whatsapp_broadcast_sends set status = ?, {$set}, lease_until = null, updated_at = now()"
+            ." where id = ? and created_at = ? and status in ('queued', 'cancelled') returning old.status as was",
+            [$status, ...$bindings, $send->id, $send->created_at],
+        );
+
+        if ($row !== null) {
+            $counters->move($this->broadcastId, (string) $row->was, $status);
+        }
+    }
+
+    /**
+     * Takes up to SendBroadcast::CHUNK queued sends nobody holds, oldest first, and leases them.
+     *
+     * @return list<object{id: string, created_at: string, contact_phone: string}>
+     */
+    private function claim(): array
+    {
+        /** @var list<object{id: string, created_at: string, contact_phone: string}> $rows */
+        $rows = DB::select(
+            'with c as (select id, created_at from whatsapp_broadcast_sends'
+            ." where broadcast_id = ? and status = 'queued' and (lease_until is null or lease_until < now())"
+            .' order by id limit ? for update skip locked)'
+            .' update whatsapp_broadcast_sends t set lease_until = now() + make_interval(secs => ?) from c'
+            .' where t.id = c.id and t.created_at = c.created_at returning t.id, t.created_at, t.contact_phone',
+            [$this->broadcastId, SendBroadcast::CHUNK, self::LEASE_SECONDS],
+        );
+        usort($rows, fn (object $a, object $b): int => strcmp((string) $a->id, (string) $b->id));
+
+        return $rows;
+    }
+
+    /** @param list<object{id: string, created_at: string, contact_phone: string}> $sends */
+    private function unlease(array $sends): void
+    {
+        if ($sends === []) {
+            return;
+        }
+
+        DB::update(
+            "update whatsapp_broadcast_sends set lease_until = null where id = any(?::uuid[]) and status = 'queued'",
+            ['{'.implode(',', array_map(fn (object $s): string => (string) $s->id, $sends)).'}'],
+        );
+    }
+}

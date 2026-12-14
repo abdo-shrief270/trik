@@ -23,6 +23,9 @@ return [
     // Meta's default per-number throughput is 80 messages/s (up to 1,000 after an upgrade).
     'default_messages_per_second' => (int) env('WHATSAPP_DEFAULT_MPS', 80),
 
+    // Drain jobs sending one broadcast at once (they share the number's rate; a send takes ~100-200 ms at the provider).
+    'broadcast_drains' => (int) env('WHATSAPP_BROADCAST_DRAINS', 8),
+
     'retention' => [
         'webhook_events_months' => (int) env('WHATSAPP_WEBHOOK_RETENTION_MONTHS', 2),
         'inbound_keys_days' => (int) env('WHATSAPP_INBOUND_KEYS_DAYS', 30),

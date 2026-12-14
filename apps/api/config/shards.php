@@ -41,11 +41,12 @@ return [
         'contacts_contacts', 'contacts_consents',
         'orders_orders', 'orders_items', 'orders_events',
         'inbox_conversations', 'inbox_badge_counts',
-        'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends',
+        'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats',
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
         'confirmation_settings', 'confirmation_runs',
         'risk_settings', 'risk_assessments',
         'analytics_pilots', 'compliance_requests',
+        'campaigns_campaigns',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Route;
+use Modules\Campaigns\Http\Controllers\CampaignController;
+
+// Campaigns v1 (#123): behind the `campaigns` feature until it is released.
+Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:campaigns'])->prefix('campaigns')->name('campaigns.')->group(function (): void {
+    Route::get('/', [CampaignController::class, 'index'])->middleware('can:campaigns.campaigns.view')->name('index');
+    Route::post('/', [CampaignController::class, 'store'])->middleware('can:campaigns.campaigns.create')->name('store');
+
+    Route::prefix('{campaign}')->whereUuid('campaign')->group(function (): void {
+        Route::get('/', [CampaignController::class, 'show'])->middleware('can:campaigns.campaigns.view')->name('show');
+        Route::patch('/', [CampaignController::class, 'update'])->middleware('can:campaigns.campaigns.create')->name('update');
+        Route::post('preview', [CampaignController::class, 'preview'])->middleware('can:campaigns.campaigns.view')->name('preview');
+        Route::post('send', [CampaignController::class, 'send'])->middleware(['can:campaigns.campaigns.send', 'idempotency:required'])->name('send');
+        Route::post('cancel', [CampaignController::class, 'cancel'])->middleware('can:campaigns.campaigns.cancel')->name('cancel');
+    });
+});
