@@ -288,12 +288,19 @@ it('reads a page of the timeline in a fixed number of queries', function (): voi
     for ($i = 0; $i < 10; $i++) {
         coreOrder($this->ws, '01012345678', 10_000);
     }
-    $count = function (): int {
-        DB::flushQueryLog();
-        DB::enableQueryLog();
+    // the tenant tables only, on any connection (with two shards they are not on the default one); the sign-in's catalog
+    // reads and writes (token last use, feature overrides) are not the timeline's
+    $n = 0;
+    $on = false;
+    DB::listen(function ($query) use (&$n, &$on): void {
+        if ($on && preg_match('/"?(contacts|inbox|orders|whatsapp|consent)_/', $query->sql) === 1) {
+            $n++;
+        }
+    });
+    $count = function () use (&$n, &$on): int {
+        [$n, $on] = [0, true];
         inboxAs($this->h)->getJson("/v1/contacts/{$this->contact}/timeline?per_page=50")->assertOk();
-        $n = count(DB::getQueryLog());
-        DB::disableQueryLog();
+        $on = false;
 
         return $n;
     };
@@ -302,7 +309,7 @@ it('reads a page of the timeline in a fixed number of queries', function (): voi
     for ($i = 0; $i < 10; $i++) {
         coreOrder($this->ws, '01012345678', 10_000);
     }
-    expect($count())->toBe($few);
+    expect($few)->toBeGreaterThan(3)->and($count())->toBe($few);
 });
 
 it('gives the inbox customer panel everything in one call', function (): void {
