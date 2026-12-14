@@ -27,7 +27,7 @@ const props = defineProps<{
   /** A reply met 409 conversation-changed: someone else answered first. */
   collision?: Collision | null
 }>()
-const emit = defineEmits<{ send: [string]; typing: [boolean]; sendAnyway: []; review: []; windowClosed: [] }>()
+const emit = defineEmits<{ send: [string]; typing: [boolean]; sendAnyway: [string]; review: []; windowClosed: [] }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const toast = useToast()
@@ -241,8 +241,12 @@ watch(() => props.collision, (c) => {
   nextTick(resize)
 })
 function sendAnyway() {
-  if (props.collision && text.value.trim() === props.collision.text) text.value = ''
-  emit('sendAnyway')
+  // what is in the box now (it may have been edited since), not the text that was first refused
+  const value = text.value.trim()
+  if (!value || tooLong.value) return
+  text.value = ''
+  stopTyping()
+  emit('sendAnyway', value)
   nextTick(resize)
 }
 

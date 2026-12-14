@@ -49,7 +49,7 @@ const emit = defineEmits<{
   unsnooze: []
   removeNote: [Note]
   typing: [boolean]
-  sendAnyway: []
+  sendAnyway: [string]
   review: []
   windowClosed: []
   tagsCreated: []
@@ -307,7 +307,7 @@ defineExpose({ focusComposer: () => composer.value?.focus(), focusNote: () => co
       :just-closed="justClosed"
       :send-template="sendTemplate"
       @typing="emit('typing', $event)"
-      @send-anyway="emit('sendAnyway')"
+      @send-anyway="emit('sendAnyway', $event)"
       @review="emit('review')"
       @window-closed="emit('windowClosed')"
       @send="emit('send', $event)"

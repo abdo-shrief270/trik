@@ -195,10 +195,9 @@ async function sendTemplate(template: TemplatePayload, key: string) {
   justClosed.value = null
   void list.refresh()
 }
-function sendAnyway() {
-  const c = collision.value
+function sendAnyway(text: string) {
   collision.value = null
-  if (c) void send(c.text, crypto.randomUUID(), true)
+  if (text.trim()) void send(text, crypto.randomUUID(), true)
 }
 function reviewFirst() {
   collision.value = null
