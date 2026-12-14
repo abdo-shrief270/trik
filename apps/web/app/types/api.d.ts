@@ -2781,6 +2781,7 @@ export interface components {
             title: string;
             status: number;
             detail?: string;
+            /** @description Stable machine-readable code. Cross-cutting codes any route may answer: `secret-unreadable` (409, a saved secret no key can decrypt, #362). */
             code: string;
             instance?: string;
             request_id?: string;
@@ -4878,7 +4879,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Conflicts with the current state (e.g. last owner, idempotency key in use) */
+        /** @description Conflicts with the current state (e.g. last owner, idempotency key in use). Any route that reads a saved secret (a number's or store's credentials, two-step sign-in, a lab environment) may answer `secret-unreadable` when no key can decrypt it any more (an APP_KEY rotation missed the row, #362): connect the number or store again. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
