@@ -107,6 +107,8 @@ A source that can't be read is not an alert. Still, find out why within the day:
 - `maxmemory is not set`: that Redis has no `maxmemory`, so there is no line to measure against. Set one in Ansible.
 - `backups.json is missing or unreadable`: the status folder is mounted but `backup.sh check` hasn't written the file
   (or wrote a broken one). Run `./backup.sh check`.
+  The watch runs in the `scheduler` container: the folder must be mounted there (`infra/production/compose.yml`), not only
+  in `api`; without the mount the backups alert has no key and HQ shows nothing for it.
 - An error class (a Redis or database exception): that server isn't answering the watch. HQ -> Health shows the same
   part as down.
 

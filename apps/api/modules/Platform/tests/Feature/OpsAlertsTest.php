@@ -543,6 +543,18 @@ describe('late scheduled tasks', function (): void {
             ->toContain('- queue:prune-failed --hours=336: 15 min late');
     });
 
+    it('ignores rows of tasks no longer scheduled (taken out, or other arguments since)', function (): void {
+        config(['trik.alerts.scheduler.critical_tasks' => ['whatsapp:sweep', 'queue:prune-failed']]);
+        oaScheduled('queue:prune-failed --hours=999', 86_400);
+        oaScheduled('whatsapp:sweep --old-flag', 86_400);
+        oaScheduled('whatsapp:sweep', -60);
+        oaWatch();
+
+        expect(oaRow('scheduler.overdue')->state)->toBe('ok')
+            ->and(oaSnap('scheduler.overdue')['reading'])->toBe(['overdue_seconds' => 0, 'tasks' => [], 'unseen' => ['queue:prune-failed']])
+            ->and(oaNotices())->toBe([]);
+    });
+
     it('keeps no key when no task is critical', function (): void {
         config(['trik.alerts.scheduler.critical_tasks' => ['platform:watch']]);
         expect(app(SchedulerSource::class)->keys())->toBe([]);

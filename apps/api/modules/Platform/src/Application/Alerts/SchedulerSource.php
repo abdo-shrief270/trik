@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\Platform\Application\Alerts;
 
 use App\Support\Sharding\Catalog;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
+use Modules\Platform\Application\ScheduleRecorder;
 use Modules\Platform\Domain\AlertLevel;
 use stdClass;
 
@@ -15,7 +17,8 @@ use stdClass;
  * 150 s late → warn. A task still running, or skipped because its last run hasn't ended (withoutOverlapping), is late
  * too: that is the point. `platform:watch` is never one: when the scheduler stops, this watch stops with it, and the
  * alert URL's silence is the alert. A critical task with no row yet (never ran since the table was made) is listed as
- * unseen, and doesn't alert.
+ * unseen, and doesn't alert. Only rows of tasks in the schedule now count: a row left by a task taken out of it, or
+ * scheduled with other arguments since (`queue:prune-failed --hours=336` → `--hours=168`), is never due again.
  */
 final class SchedulerSource extends OpsSource
 {
@@ -38,13 +41,14 @@ final class SchedulerSource extends OpsSource
     public function read(): array
     {
         $critical = self::critical();
+        $scheduled = array_flip(array_map(ScheduleRecorder::name(...), app(Schedule::class)->events()));
         $now = now();
         $late = [];
         $seen = [];
         foreach (Catalog::table('platform_schedule_runs')->get(['task', 'next_due_at']) as $row) {
             /** @var stdClass $row */
             $command = strtok((string) $row->task, ' ');
-            if (! is_string($command) || ! in_array($command, $critical, true)) {
+            if (! is_string($command) || ! in_array($command, $critical, true) || ! isset($scheduled[(string) $row->task])) {
                 continue;
             }
             $seen[$command] = true;

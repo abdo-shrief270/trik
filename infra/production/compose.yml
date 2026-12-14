@@ -210,6 +210,8 @@ services:
     <<: *app
     command: ["php", "artisan", "schedule:work"]
     environment: *owner-env
+    # platform:watch reads backups.json here for the backups.stale alert (docs/runbooks/ops-alerts.md); read-only
+    volumes: ["./status:/var/trik/status:ro"]
     healthcheck: { disable: true }
     deploy: { resources: { limits: { memory: 512m } } }
 
