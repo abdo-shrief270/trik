@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { HELP_GUIDES, HELP_TOPICS } from '../../../web/app/utils/help'
 import { HELP_CATEGORIES, HELP_POPULAR, HELP_SUPPORT_GUIDE, normalizeSearch, prepareHelpSearch, searchHelp } from '../../app/utils/help'
 import { brokenLinks, guidePath, HELP_LOCALES, loadGuides, parseGuide, slugify } from '../../modules/help/guides'
 import ar from '../../i18n/locales/ar.json'
@@ -12,6 +11,19 @@ import en from '../../i18n/locales/en.json'
  * renamed, loses a section the seller app links to, or links to a page that is not there fails here.
  */
 const repo = join(import.meta.dirname, '../../../..')
+
+/**
+ * The seller app's list of guides and topics (apps/web/app/utils/help.ts), read as text: importing a file of another
+ * Nuxt app needs that app's generated tsconfig (.nuxt), which this app's CI job does not have. Both are plain literals.
+ */
+const webHelp = readFileSync(join(repo, 'apps/web/app/utils/help.ts'), 'utf8')
+const literal = <T>(pattern: RegExp): T => {
+  const source = webHelp.match(pattern)?.[1]
+  if (!source) throw new Error(`apps/web/app/utils/help.ts: ${pattern} not found`)
+  return new Function(`return ${source}`)() as T
+}
+const HELP_GUIDES = literal<string[]>(/export const HELP_GUIDES = (\[[\s\S]*?\]) as const/)
+const HELP_TOPICS = literal<Record<string, { guide: string | null; anchor?: string }>>(/export const HELP_TOPICS = (\{[\s\S]*?\n\}) as const/)
 const dir = join(repo, 'docs/guides')
 const guides = { ar: loadGuides(dir, 'ar'), en: loadGuides(dir, 'en') }
 
@@ -85,6 +97,13 @@ describe('guides → pages', () => {
 
 // apps/web/app/utils/help.ts: the seller app opens <help>/<guide>#<anchor>. Every one must be a page and a heading.
 describe('the seller app\'s help links', () => {
+  it('reads the app\'s guides and topics', () => {
+    expect(HELP_GUIDES.length).toBeGreaterThanOrEqual(15)
+    expect(Object.keys(HELP_TOPICS).length).toBeGreaterThan(HELP_GUIDES.length)
+    expect(Object.values(HELP_TOPICS).filter((t) => t.anchor).length).toBeGreaterThanOrEqual(8)
+    expect(HELP_TOPICS['message-window']).toEqual({ guide: 'message-templates', anchor: '24-hour-window' })
+  })
+
   it.each(HELP_LOCALES)('%s: every guide in HELP_GUIDES is a page', (locale) => {
     const pages = guides[locale].map((g) => g.slug)
     for (const slug of HELP_GUIDES) expect(pages, slug).toContain(slug)
@@ -92,7 +111,7 @@ describe('the seller app\'s help links', () => {
   })
 
   it.each(HELP_LOCALES)('%s: every topic resolves to a page, and its anchor to a heading on that page', (locale) => {
-    for (const [topic, entry] of Object.entries(HELP_TOPICS) as [string, { guide: string | null; anchor?: string }][]) {
+    for (const [topic, entry] of Object.entries(HELP_TOPICS)) {
       const guide = guides[locale].find((g) => g.slug === (entry.guide ?? 'index'))
       expect(guide, `${topic}: ${entry.guide}`).toBeDefined()
       if (!entry.anchor) continue
