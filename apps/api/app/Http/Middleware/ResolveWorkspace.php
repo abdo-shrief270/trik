@@ -22,6 +22,9 @@ final class ResolveWorkspace
 {
     public const HEADER = 'X-Workspace-Id';
 
+    /** Request attribute holding the workspace id once membership is verified (Idempotency's budget reads it). */
+    public const VERIFIED = 'trik.workspace.verified';
+
     public function __construct(
         private readonly TenantContext $context,
         private readonly WorkspaceMembership $membership,
@@ -44,6 +47,8 @@ final class ResolveWorkspace
         if (WorkspaceStatus::suspended($workspaceId)) {
             throw Problem::make(423, 'workspace-suspended', 'This workspace is suspended. Contact Trik support on WhatsApp.');
         }
+
+        $request->attributes->set(self::VERIFIED, $workspaceId);
 
         return $this->context->run($workspaceId, fn (): Response => $next($request));
     }
