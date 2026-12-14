@@ -19,6 +19,7 @@ export const HELP_GUIDES = [
   'orders',
   'team-and-roles',
   'results',
+  'campaigns',
   'privacy-requests',
   'get-support',
 ] as const
@@ -40,6 +41,8 @@ export const HELP_TOPICS = {
   orders: { guide: 'orders' },
   'team-and-roles': { guide: 'team-and-roles' },
   results: { guide: 'results' },
+  campaigns: { guide: 'campaigns' },
+  'campaign-consent': { guide: 'campaigns', anchor: 'consent' },
   'privacy-requests': { guide: 'privacy-requests' },
   'get-support': { guide: 'get-support' },
 } as const satisfies Record<string, { guide: HelpGuide | null; anchor?: string }>
@@ -69,6 +72,8 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmation-board'
   if (under('/orders')) return 'orders'
+  if (under('/campaigns/consent')) return 'campaign-consent'
+  if (under('/campaigns')) return 'campaigns'
   if (under('/results') || under('/reports')) return 'results'
   if (under('/support')) return 'get-support'
   if (path === '/') return 'getting-started'

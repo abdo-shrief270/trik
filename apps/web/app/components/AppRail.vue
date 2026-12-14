@@ -9,8 +9,9 @@ const session = useSessionStore()
 const { t } = useI18n()
 const route = useRoute()
 const { can } = usePermissions()
+const { enabled } = useFeatures()
 
-const items = computed(() => shellNav(can).rail)
+const items = computed(() => shellNav(can, enabled).rail)
 const section = computed(() => shellSection(route.path))
 const unread = computed(() => session.workspace?.badges?.unread ?? 0)
 

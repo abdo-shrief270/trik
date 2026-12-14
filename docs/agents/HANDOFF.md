@@ -105,7 +105,8 @@ MessageCosts is a stub, so there are no prices. SendBroadcast has no cancel or s
   - `CancelBroadcast` and `BroadcastStats` in WhatsApp, plus counters from BroadcastProgressed.
   - Pre-check the cap: refuse cleanly rather than leave the campaign in "sending".
 - **J5** (1.5 d, frontend, stacked PR): `apps/web/layers/campaigns` with a list, a wizard (template → audience + count
-  → review → send or schedule) and a detail page with live counters and cancel; ar/en, RTL, phone width.
+  → review → send or schedule) and a detail page with live counters and cancel; ar/en, RTL, phone width. **Done**
+  (`feat/campaigns-web`): also the consent import page and the consent section on the inbox's customer panel.
 - **J6** (0.5 d): probes, arch tests, READMEs, a System Lab scenario.
 - **Defaults pending Abdo's answer:**
   - consent is seller-attested (a manual flag or CSV import with "I have opt-in proof");

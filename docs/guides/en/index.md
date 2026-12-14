@@ -31,6 +31,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 - [Orders](./orders.md): find, add and fix orders.
 - [Refusal risk](./refusal-risk.md): which orders are likely to be refused, and why.
 - [Results](./results.md): before and after Trik.
+- [Campaigns and consent](./campaigns.md): send an approved template to many customers, and record who agreed.
 
 ## Account and help
 

@@ -1,0 +1,310 @@
+/**
+ * Pure logic of the Campaigns screens (list, wizard, detail), tested in tests/unit/campaigns.spec.ts.
+ * API: packages/contracts/openapi/trik.v1.yaml, tag Campaigns (#123).
+ */
+import type { components } from '~/types/api'
+import { problemMessageKey, type ApiProblem } from '../../../app/utils/problem'
+import { cleanValue, isApproved, templateSupport, type TemplateLike, type TemplateSupport } from '../../inbox/utils/templates'
+
+export type Campaign = components['schemas']['Campaign']
+export type CampaignStatus = components['schemas']['CampaignStatus']
+export type CampaignPreview = components['schemas']['CampaignPreview']
+export type BroadcastStats = components['schemas']['BroadcastStats']
+export type ConsentPurpose = components['schemas']['ConsentPurpose']
+type Tone = 'neutral' | 'indigo' | 'info' | 'success' | 'warning' | 'danger'
+
+export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = ['draft', 'scheduled', 'sending', 'completed', 'cancelled', 'failed']
+export const isCampaignStatus = (v: unknown): v is CampaignStatus => typeof v === 'string' && (CAMPAIGN_STATUSES as readonly string[]).includes(v)
+
+/** The chip colour of a state. "Completed" is green (success on light), never lime. */
+export function campaignTone(status: CampaignStatus): Tone {
+  return ({ draft: 'neutral', scheduled: 'info', sending: 'indigo', completed: 'success', cancelled: 'neutral', failed: 'danger' } as const)[status]
+}
+
+/** A draft, a scheduled and a sending campaign can be cancelled; one that ended cannot (409 `campaign-state`). */
+export const canCancel = (status: CampaignStatus) => status === 'draft' || status === 'scheduled' || status === 'sending'
+
+// ---------------------------------------------------------------------------------------------------------------
+// Templates a campaign can send
+// ---------------------------------------------------------------------------------------------------------------
+
+export type CampaignCategory = 'marketing' | 'utility'
+export const campaignCategory = (t: TemplateLike): CampaignCategory | null => {
+  const c = (t.category ?? '').toLowerCase()
+  return c === 'marketing' || c === 'utility' ? c : null
+}
+
+/**
+ * The number's templates a campaign may use: approved, MARKETING or UTILITY (authentication never goes out in a
+ * campaign). The ones this screen can fill in come first, then by name.
+ */
+export function campaignTemplates<T extends TemplateLike>(list: readonly T[]): { template: T; category: CampaignCategory; support: TemplateSupport }[] {
+  return list
+    .filter(isApproved)
+    .flatMap((template) => {
+      const category = campaignCategory(template)
+      return category ? [{ template, category, support: templateSupport(template) }] : []
+    })
+    .sort((a, b) => Number(!a.support.ok) - Number(!b.support.ok) || (a.template.name ?? '').localeCompare(b.template.name ?? ''))
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The wizard: template → audience → review
+// ---------------------------------------------------------------------------------------------------------------
+
+export const WIZARD_STEPS = ['template', 'audience', 'review'] as const
+export type WizardStep = (typeof WIZARD_STEPS)[number]
+
+export interface WizardDraft {
+  name: string
+  numberId: string
+  template: { name: string; language: string } | null
+  /** How many {{n}} the template's body has, and the value of each (the same for every customer). */
+  count: number
+  values: string[]
+}
+
+export const emptyDraft = (): WizardDraft => ({ name: '', numberId: '', template: null, count: 0, values: [] })
+
+export type DraftProblem = 'name' | 'name-long' | 'number' | 'template' | 'values'
+
+/** What still stops the first step ("Next" names them instead of failing on the server). */
+export function draftProblems(d: WizardDraft): DraftProblem[] {
+  const out: DraftProblem[] = []
+  const name = d.name.trim()
+  if (!name) out.push('name')
+  else if (name.length > 120) out.push('name-long')
+  if (!d.numberId) out.push('number')
+  if (!d.template) out.push('template')
+  else if (Array.from({ length: d.count }, (_, i) => cleanValue(d.values[i] ?? '')).some((v) => !v)) out.push('values')
+  return out
+}
+
+export interface DraftPayload {
+  name: string
+  number_id: string
+  template: { name: string; language: string; components: { type: 'body'; parameters: { type: 'text'; text: string }[] }[] }
+}
+
+/** The body of POST /campaigns and PATCH /campaigns/{id}. Call only when `draftProblems` is empty. */
+export function draftPayload(d: WizardDraft): DraftPayload {
+  const parameters = Array.from({ length: d.count }, (_, i) => ({ type: 'text' as const, text: cleanValue(d.values[i] ?? '') }))
+  return {
+    name: d.name.trim(),
+    number_id: d.numberId,
+    template: { name: d.template?.name ?? '', language: d.template?.language ?? '', components: d.count > 0 ? [{ type: 'body', parameters }] : [] },
+  }
+}
+
+/** Leaving the first step: create the draft, update it when something changed, or nothing (going back and forth). */
+export function saveAction(id: string | null, saved: DraftPayload | null, next: DraftPayload): 'create' | 'update' | 'none' {
+  if (!id) return 'create'
+  return saved && JSON.stringify(saved) === JSON.stringify(next) ? 'none' : 'update'
+}
+
+/** A saved draft back into the form (resuming `/campaigns/new?id=`). Only text body values are read. */
+export function draftFromCampaign(c: Pick<Campaign, 'name' | 'number_id' | 'template'>): WizardDraft {
+  const body = (c.template.components ?? []).find((p) => String(p.type).toLowerCase() === 'body')
+  const params = Array.isArray(body?.parameters) ? (body.parameters as Record<string, unknown>[]) : []
+  const values = params.map((p) => (typeof p.text === 'string' ? p.text : ''))
+  return { name: c.name, numberId: c.number_id, template: { name: c.template.name, language: c.template.language }, count: values.length, values }
+}
+
+/** Which steps can be opened: the audience needs a saved draft, the review needs its preview. */
+export function canOpenStep(step: WizardStep, state: { saved: boolean; preview: boolean; dirty: boolean }): boolean {
+  if (step === 'template') return true
+  if (!state.saved || state.dirty) return false
+  return step === 'audience' ? true : state.preview
+}
+
+export function stepAfter(step: WizardStep): WizardStep | null {
+  return WIZARD_STEPS[WIZARD_STEPS.indexOf(step) + 1] ?? null
+}
+export function stepBefore(step: WizardStep): WizardStep | null {
+  return WIZARD_STEPS[WIZARD_STEPS.indexOf(step) - 1] ?? null
+}
+
+export type SendMode = 'now' | 'later'
+export type SendBlocker = 'campaign-audience-empty' | 'broadcast-daily-cap' | 'over-cap'
+
+/**
+ * What stops "Send" on the review step. Nobody to send to stops both modes. Sending now must fit what is left of
+ * today's cap (`problems` from the preview); a scheduled start is checked on its own day, so only an audience
+ * bigger than the whole daily cap stops it here.
+ */
+export function sendBlockers(preview: Pick<CampaignPreview, 'audience_count' | 'daily_cap' | 'problems'>, mode: SendMode): SendBlocker[] {
+  const out: SendBlocker[] = []
+  if (preview.audience_count <= 0 || preview.problems.includes('campaign-audience-empty')) out.push('campaign-audience-empty')
+  if (preview.audience_count > preview.daily_cap.cap) out.push('over-cap')
+  else if (mode === 'now' && (!preview.daily_cap.fits || preview.problems.includes('broadcast-daily-cap'))) out.push('broadcast-daily-cap')
+  return out
+}
+
+export const MAX_SCHEDULE_DAYS = 30
+export type ScheduleProblem = 'missing' | 'invalid' | 'past' | 'too-far'
+
+/** The instant of a date (`YYYY-MM-DD`) and time (`HH:MM`) picked on this device: in the future, at most 30 days ahead. */
+export function scheduleInstant(date: string, time: string, now: number): { ok: true; iso: string } | { ok: false; reason: ScheduleProblem } {
+  if (!date || !time) return { ok: false, reason: 'missing' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, reason: 'invalid' }
+  const at = new Date(`${date}T${time}:00`).getTime()
+  if (!Number.isFinite(at)) return { ok: false, reason: 'invalid' }
+  if (at <= now) return { ok: false, reason: 'past' }
+  if (at > now + MAX_SCHEDULE_DAYS * 86_400_000) return { ok: false, reason: 'too-far' }
+  return { ok: true, iso: new Date(at).toISOString() }
+}
+
+/** "About 3 minutes": the unit and the rounded number for `campaigns.estimate.<unit>`. */
+export function estimate(seconds: number): { unit: 'moment' | 'minutes' | 'hours'; n: number } {
+  if (!(seconds >= 60)) return { unit: 'moment', n: 0 }
+  if (seconds < 3600) return { unit: 'minutes', n: Math.ceil(seconds / 60) }
+  return { unit: 'hours', n: Math.round((seconds / 3600) * 10) / 10 }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The detail page: counters, funnel, polling
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface FunnelStep {
+  id: 'sent' | 'delivered' | 'read'
+  count: number
+  /** Share of the whole audience (0–1), null with no audience. */
+  share: number | null
+}
+
+/** Sent → delivered → read, each "at least" that far (`stats.reached`), as shares of the audience. */
+export function funnel(stats: BroadcastStats | null | undefined): FunnelStep[] {
+  const total = stats?.total ?? 0
+  const share = (n: number) => (total > 0 ? Math.min(1, n / total) : null)
+  return (['sent', 'delivered', 'read'] as const).map((id) => {
+    const count = stats?.reached?.[id] ?? 0
+    return { id, count, share: share(count) }
+  })
+}
+
+/** How much of the audience has been handled (no longer queued), 0–1; null before it starts. */
+export function sendProgress(stats: BroadcastStats | null | undefined): number | null {
+  if (!stats || stats.total <= 0) return null
+  return Math.min(1, Math.max(0, (stats.total - stats.queued) / stats.total))
+}
+
+export const POLL = {
+  /** While messages go out. */
+  sending: 3000,
+  /** Scheduled and due within two minutes (it starts within a minute of its time). */
+  startingSoon: 5000,
+  scheduled: 30_000,
+  /** After the end, while delivery and read receipts still arrive. */
+  settling: 15_000,
+  settleFor: 15 * 60_000,
+  /** Failed refreshes in a row before the page stops asking and says so. */
+  maxFailures: 5,
+} as const
+
+/**
+ * When to ask for the campaign again, in ms; null: stop.
+ *  - `sending`: every 3 s. `scheduled`: every 30 s, every 5 s once it is due.
+ *  - `completed` / `cancelled`: for 15 minutes, while receipts can still move the funnel (something was sent and
+ *    not everything sent was read).
+ *  - `draft` and `failed` never change by themselves.
+ */
+export function pollDelay(c: Pick<Campaign, 'status' | 'schedule_at' | 'completed_at' | 'cancelled_at' | 'stats'> | null | undefined, now: number): number | null {
+  if (!c) return null
+  if (c.status === 'sending') return POLL.sending
+  if (c.status === 'scheduled') {
+    const at = c.schedule_at ? Date.parse(c.schedule_at) : Number.NaN
+    return Number.isFinite(at) && at - now <= 120_000 ? POLL.startingSoon : POLL.scheduled
+  }
+  if (c.status === 'completed' || c.status === 'cancelled') {
+    const ended = Date.parse((c.status === 'completed' ? c.completed_at : c.cancelled_at) ?? '')
+    const sent = c.stats?.reached?.sent ?? 0
+    const read = c.stats?.reached?.read ?? 0
+    if (Number.isFinite(ended) && now - ended < POLL.settleFor && sent > 0 && read < sent) return POLL.settling
+  }
+  return null
+}
+
+/**
+ * The poller's next step. It stops (null) when the tab is hidden (it resumes when the tab shows again), after
+ * `POLL.maxFailures` failed refreshes in a row (the page offers "Refresh"), or when `pollDelay` says so. A failed
+ * refresh backs off: the usual delay times the number of failures.
+ */
+export function nextPoll(c: Parameters<typeof pollDelay>[0], now: number, state: { failures: number; visible: boolean }): number | null {
+  if (!state.visible || state.failures >= POLL.maxFailures) return null
+  const delay = pollDelay(c, now)
+  return delay === null ? null : delay * (state.failures + 1)
+}
+
+/** A refresh that failed for good: the campaign is gone (404) or not ours to see (403). No point asking again. */
+export const isFinalPollError = (status: number) => status === 403 || status === 404
+
+// ---------------------------------------------------------------------------------------------------------------
+// Problems, in the seller's words
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Why a campaign that was due to start did not (`failure.code`): i18n `campaigns.failure.<code>`. */
+export const FAILURE_CODES = ['broadcast-daily-cap', 'template-not-approved', 'template-category-not-allowed', 'number-disconnected', 'campaign-audience-empty'] as const
+export function failureKey(code: string | null | undefined): string {
+  return (FAILURE_CODES as readonly string[]).includes(code ?? '') ? `campaigns.failure.${code}` : 'campaigns.failure.other'
+}
+
+/** Problem codes of the Campaigns and consent endpoints this app has its own copy for (`campaigns.errors.<code>`). */
+export const CAMPAIGN_ERROR_CODES = [
+  'template-not-approved', 'template-category-not-allowed', 'templates-unavailable', 'broadcast-daily-cap', 'campaign-audience-empty',
+  'campaign-state', 'number-disconnected', 'import-too-large', 'missing-permission',
+  'idempotency-in-progress', 'idempotency-key-reused', 'idempotency-replay-unavailable', 'idempotency-budget-exceeded',
+] as const
+
+export interface CampaignError {
+  key: string
+  params?: Record<string, number>
+  /**
+   * What the screen should do besides showing the message: fetch the templates again (ours are stale), ask for the
+   * preview again (the audience or the cap moved), or load the campaign again (its state changed elsewhere).
+   */
+  effect: 'templates' | 'preview' | 'campaign' | null
+}
+
+/**
+ * Every refusal of the Campaigns and consent endpoints as an i18n key (Arabic and English copy under
+ * `campaigns.errors.*`), falling back to the app-wide messages by status.
+ */
+export function campaignError(p: ApiProblem): CampaignError {
+  const own = (code: string, effect: CampaignError['effect'] = null, params?: Record<string, number>): CampaignError => ({ key: `campaigns.errors.${code}`, params, effect })
+  switch (p.code) {
+    case 'template-not-approved': return own(p.code, 'templates')
+    case 'template-category-not-allowed': return own(p.code, 'templates')
+    case 'templates-unavailable': return p.retryAfter ? own('templates-unavailable-wait', null, { s: p.retryAfter }) : own(p.code)
+    case 'broadcast-daily-cap': return own(p.code, 'preview')
+    case 'campaign-audience-empty': return own(p.code, 'preview')
+    case 'campaign-state': return own(p.code, 'campaign')
+    case 'number-disconnected': return own(p.code, 'campaign')
+    case 'import-too-large':
+    case 'missing-permission':
+    case 'idempotency-in-progress':
+    case 'idempotency-key-reused':
+    case 'idempotency-replay-unavailable':
+    case 'idempotency-budget-exceeded':
+      return own(p.code)
+  }
+  if (p.status === 422) {
+    const fields = Object.keys(p.errors ?? {})
+    const has = (name: string) => fields.some((f) => f === name || f.startsWith(`${name}.`))
+    if (has('schedule_at')) return own('schedule-invalid')
+    if (has('number_id')) return own('number-invalid', 'campaign')
+    if (has('template')) return own('template-invalid', 'templates')
+    if (has('name')) return own('name-invalid')
+    if (has('file')) return own('file-invalid')
+    if (has('attested')) return own('attestation-required')
+    return own('validation-failed')
+  }
+  if (p.status === 413) return own('file-invalid')
+  if (p.status === 404) return own('not-found', 'campaign')
+  return { key: problemMessageKey(p), effect: null }
+}
+
+/** Every key `campaignError` can answer under `campaigns.errors` (the locale test checks both languages have them). */
+export const CAMPAIGN_ERROR_KEYS = [
+  ...CAMPAIGN_ERROR_CODES, 'templates-unavailable-wait', 'schedule-invalid', 'number-invalid', 'template-invalid', 'name-invalid', 'file-invalid',
+  'attestation-required', 'validation-failed', 'not-found',
+] as const
