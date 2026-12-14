@@ -224,6 +224,9 @@ describe('shipping updates settings', () => {
     expect(validateCourierForm(f)).toEqual({})
     for (const bad of ['0', '169', '2.5', '', 'abc']) expect(validateCourierForm({ ...f, review: { ...f.review, delayHours: bad } }).delay, bad).toBe('delayRange')
     for (const ok of ['1', '168']) expect(validateCourierForm({ ...f, review: { ...f.review, delayHours: ok } }).delay, ok).toBeUndefined()
+    // v-model on <input type=number> gives a number after an edit: it must validate, not throw
+    expect(validateCourierForm({ ...f, review: { ...f.review, delayHours: 48 as unknown as string } }).delay).toBeUndefined()
+    expect(validateCourierForm({ ...f, review: { ...f.review, delayHours: 200 as unknown as string } }).delay).toBe('delayRange')
     for (const bad of ['http://reviews.example.test', 'reviews.example.test', 'javascript:alert(1)', `https://x.test/${'a'.repeat(500)}`]) expect(validateCourierForm({ ...f, review: { ...f.review, link: bad } }).link, bad).toBe('https')
     expect(validateCourierForm({ ...f, language: 'Arabic' }).language).toBe('language')
     expect(validateCourierForm({ ...f, language: 'en_US' }).language).toBeUndefined()

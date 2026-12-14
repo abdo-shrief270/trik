@@ -326,7 +326,8 @@ const LANGUAGE = /^[a-z]{2,3}(_[A-Z]{2})?$/
 /** Mirrors PUT /couriers/settings: a delay of 1–168 whole hours, an https link, template names and a language code. */
 export function validateCourierForm(f: CourierForm): CourierErrors {
   const e: CourierErrors = {}
-  const delay = f.review.delayHours.trim()
+  // a type=number field hands v-model a number once edited: read it as text
+  const delay = String(f.review.delayHours ?? '').trim()
   if (!/^\d+$/.test(delay) || Number(delay) < 1 || Number(delay) > 168) e.delay = 'delayRange'
   const link = f.review.link.trim()
   if (link && (!/^https:\/\//i.test(link) || link.length > 500 || safeUrl(link) === null)) e.link = 'https'
