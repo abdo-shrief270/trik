@@ -6134,19 +6134,20 @@ paths:
       x-permission: platform.maintenance.manage
       operationId: adminFailedJobs
       summary: Failed jobs
-      description: 'Newest first. #425.'
+      description: 'Newest first. #425. With `job` or `queue`, the list searches the last 14 days (failed jobs are kept 14 days) in time slices, newest first, for at most about 2 seconds a page (#504): a page can end early with fewer rows than `per_page`, even none, and `meta.partial` true; `meta.next_cursor` then continues the search from `meta.searched_back_to`. A null `next_cursor` means the search reached the end of the 14 days.'
       parameters:
       - in: query
         name: job
         schema:
           type: string
           maxLength: 200
-        description: Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503)
+        description: Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), a slice at a time (see meta.partial)
       - in: query
         name: queue
         schema:
           type: string
           maxLength: 100
+        description: The queue, exactly. Searches the last 14 days, like `job`
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/PerPage'
       responses:
@@ -6162,10 +6163,12 @@ paths:
                     items:
                       $ref: '#/components/schemas/AdminFailedJob'
                   meta:
-                    $ref: '#/components/schemas/CursorMeta'
+                    $ref: '#/components/schemas/AdminFailedJobsMeta'
                 required:
                 - data
                 - meta
+        '400':
+          description: '`invalid-cursor`: a cursor this list did not give out. Start again from the first page.'
         '401':
           description: '`admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed.'
         '403':
@@ -6175,7 +6178,7 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '503':
-          description: '`failed-jobs-filter-timeout`: the filter took more than 5 seconds (millions of failed jobs). Narrow it (a queue, a longer part of the class) or try again later'
+          description: '`failed-jobs-filter-timeout`: even the smallest time slice (15 minutes) took more than a second, before any of the search was done. Narrow the filter (a queue, a longer part of the class) or try again later'
   /admin/failed-jobs/retry:
     post:
       tags:
@@ -7894,7 +7897,7 @@ components:
       schema:
         type: string
         maxLength: 255
-      description: 'Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`.'
+      description: 'Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`).'
     IdempotencyKeyRequired:
       in: header
       name: Idempotency-Key
@@ -13616,6 +13619,36 @@ components:
           - string
           - 'null'
           description: maxmemory-policy
+    AdminFailedJobsMeta:
+      type: object
+      properties:
+        per_page:
+          type: integer
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: 'Continue from here (the next page, or the rest of a partial search). Null: nothing older is left in the window'
+        prev_cursor:
+          type:
+          - string
+          - 'null'
+          description: Unfiltered lists only; null with `job` or `queue`
+        searched_back_to:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'With `job` or `queue`: how far back this page searched (the oldest moment checked). Null without a filter'
+        partial:
+          type: boolean
+          description: 'True when the page stopped on its time budget before filling up or reaching the end of the window: `next_cursor` (never null then) searches on'
+      required:
+      - per_page
+      - next_cursor
+      - prev_cursor
+      - searched_back_to
+      - partial
     AdminSecurityEvent:
       type: object
       description: A security change to one user, from the platform audit log (#515). No request details (IP, user agent) and no raw `data`.

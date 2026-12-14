@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import { ORDER_STATUSES, isOrderStatus, itemsSummary } from '../../utils/orders'
-import { formatMoney, orderTone } from '../../../inbox/utils/inbox'
+import { orderTone } from '../../../inbox/utils/inbox'
 
 type Order = components['schemas']['Order']
 

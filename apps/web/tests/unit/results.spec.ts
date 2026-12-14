@@ -7,7 +7,8 @@ describe('pilot results formatting', () => {
     expect(pct(0.125)).toBe('12.5%')
     expect(pct(0)).toBe('0%')
     expect(pct(null)).toBe('—')
-    expect(pct(0.5, 'ar')).toMatch(/^٥٠٪/) // ICU adds an Arabic letter mark after ٪ for bidi
+    expect(pct(0.5, 'ar')).toBe('50%') // Western digits in Arabic too (the brand book)
+    expect(pct(0.3333, 'ar')).toBe('33.3%')
   })
 
   it('colours a change by whether it is good news for that metric', () => {
@@ -18,6 +19,7 @@ describe('pilot results formatting', () => {
     expect(change(1.1, 'cancellation')).toMatchObject({ tone: 'danger' })
     expect(change(0, 'refusal')).toMatchObject({ text: '0', tone: 'neutral' })
     expect(change(null, 'refusal')).toEqual({ text: '—', tone: 'neutral', sign: 0 })
+    expect(change(-20.8, 'refusal', 'ar').text).toBe('−20.8')
   })
 
   it('reads durations', () => {
@@ -26,6 +28,6 @@ describe('pilot results formatting', () => {
     expect(duration(12.5, u)).toBe('13 min')
     expect(duration(120, u)).toBe('2 h')
     expect(duration(null, u)).toBe('—')
-    expect(duration(65, { h: 'س', min: 'د' }, 'ar')).toBe('١ س ٥ د')
+    expect(duration(65, { h: 'س', min: 'د' }, 'ar')).toBe('1 س 5 د')
   })
 })

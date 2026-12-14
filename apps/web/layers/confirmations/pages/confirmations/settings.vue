@@ -82,7 +82,7 @@ async function save() {
 
 <template>
   <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <NuxtLink to="/confirmations" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180 rtl:rotate-0" />{{ t('nav.confirmations') }}</NuxtLink>
+    <NuxtLink to="/confirmations" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('nav.confirmations') }}</NuxtLink>
     <h1 class="mt-4 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('rules.title') }}</h1>
     <p class="mt-2 text-lg text-muted">{{ t('rules.sub') }}</p>
 

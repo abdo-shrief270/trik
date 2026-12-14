@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BoardOrder } from '../composables/useBoard'
 import { waiting, type Stage } from '../utils/board'
-import { formatMoney, riskLevel } from '../../inbox/utils/inbox'
+import { riskLevel } from '../../inbox/utils/inbox'
 
 const props = defineProps<{
   rows: BoardOrder[]

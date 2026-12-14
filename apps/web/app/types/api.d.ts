@@ -2290,7 +2290,7 @@ export interface paths {
         };
         /**
          * Failed jobs
-         * @description Newest first. #425.
+         * @description Newest first. #425. With `job` or `queue`, the list searches the last 14 days (failed jobs are kept 14 days) in time slices, newest first, for at most about 2 seconds a page (#504): a page can end early with fewer rows than `per_page`, even none, and `meta.partial` true; `meta.next_cursor` then continues the search from `meta.searched_back_to`. A null `next_cursor` means the search reached the end of the 14 days.
          */
         get: operations["adminFailedJobs"];
         put?: never;
@@ -5036,6 +5036,20 @@ export interface components {
             /** @description maxmemory-policy */
             policy?: string | null;
         };
+        AdminFailedJobsMeta: {
+            per_page: number;
+            /** @description Continue from here (the next page, or the rest of a partial search). Null: nothing older is left in the window */
+            next_cursor: string | null;
+            /** @description Unfiltered lists only; null with `job` or `queue` */
+            prev_cursor: string | null;
+            /**
+             * Format: date-time
+             * @description With `job` or `queue`: how far back this page searched (the oldest moment checked). Null without a filter
+             */
+            searched_back_to: string | null;
+            /** @description True when the page stopped on its time budget before filling up or reaching the end of the window: `next_cursor` (never null then) searches on */
+            partial: boolean;
+        };
         /** @description A security change to one user, from the platform audit log (#515). No request details (IP, user agent) and no raw `data`. */
         AdminSecurityEvent: {
             /** Format: uuid */
@@ -5174,7 +5188,7 @@ export interface components {
     parameters: {
         /** @description The workspace to act in. The caller must be a member. */
         WorkspaceId: string;
-        /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. */
+        /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
         IdempotencyKey: string;
         /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
         IdempotencyKeyRequired: string;
@@ -10652,8 +10666,9 @@ export interface operations {
     adminFailedJobs: {
         parameters: {
             query?: {
-                /** @description Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), and gives up after 5 seconds (503) */
+                /** @description Part of the job class, case-sensitive. Searches the last 14 days only (failed jobs are kept 14 days), a slice at a time (see meta.partial) */
                 job?: string;
+                /** @description The queue, exactly. Searches the last 14 days, like `job` */
                 queue?: string;
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
@@ -10673,9 +10688,16 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AdminFailedJob"][];
-                        meta: components["schemas"]["CursorMeta"];
+                        meta: components["schemas"]["AdminFailedJobsMeta"];
                     };
                 };
+            };
+            /** @description `invalid-cursor`: a cursor this list did not give out. Start again from the first page. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description `admin-session-expired`, or `step-up-required`: a fresh authenticator code is needed. */
             401: {
@@ -10699,7 +10721,7 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationFailed"];
-            /** @description `failed-jobs-filter-timeout`: the filter took more than 5 seconds (millions of failed jobs). Narrow it (a queue, a longer part of the class) or try again later */
+            /** @description `failed-jobs-filter-timeout`: even the smallest time slice (15 minutes) took more than a second, before any of the search was done. Narrow the filter (a queue, a longer part of the class) or try again later */
             503: {
                 headers: {
                     [name: string]: unknown;

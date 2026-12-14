@@ -200,7 +200,7 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
     <form v-else class="space-y-3" :aria-label="t('inbox.templates.formLabel')" @submit.prevent="submit">
       <div class="flex items-center gap-2">
         <UiButton variant="ghost" size="sm" :aria-label="t('inbox.templates.back')" @click="back">
-          <UiIcon name="chevronRight" :size="16" class="rotate-180 rtl:rotate-0" />{{ t('inbox.templates.back') }}
+          <UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('inbox.templates.back') }}
         </UiButton>
         <span class="truncate font-semibold" dir="ltr">{{ chosen.template.name }}</span>
         <UiBadge tone="neutral"><span dir="ltr">{{ langLabel(chosen.template.language) }}</span></UiBadge>
