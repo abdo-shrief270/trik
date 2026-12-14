@@ -137,6 +137,7 @@ The health snapshot:
 - **Queues:** pending, delayed, reserved and the oldest pending job, for each queue the workers serve, plus the jobs
   that failed on each in the last 24 hours (counted up to 100,000: never a count over the whole table).
 - **Failed-jobs watch** (`failed_jobs_watch`): the watch's last stored reading (below), `null` before its first run.
+- **Alerts** (`alerts`): every other signal the watch keeps (below), as last stored, loudest first; failed jobs aside.
 - **Scheduler:** the last run of each task, recorded by `ScheduleRecorder` from the scheduler's own events into
   `platform_schedule_runs`, with its next due time. A task is `overdue` when it is more than 2 minutes late.
 - **Webhooks:** unprocessed deliveries, pending and parked, per source and provider, and the 20 workspaces with the most
@@ -203,6 +204,36 @@ after each run with no key in alert (so none during a hold). HQ sees it: `held` 
 
 Thresholds are in `config/trik.php` (`alerts.failed_jobs`). Reads go through narrow
 `SECURITY DEFINER` functions, because the api service has no owner credentials.
+
+### Alerts: queues, webhooks, scheduler, backups, Redis (`OpsWatch`)
+
+Runbook: [docs/runbooks/ops-alerts.md](../../../../docs/runbooks/ops-alerts.md).
+
+`platform:watch` runs every source (`Application\Alerts\AlertSource`, listed by `AlertSources`) through `OpsWatch`,
+then pings the alert URL only when no key of any source is in alert. Failed jobs (`FailedJobsWatch`) are one source.
+A source gives its keys (from configuration, never a read), one reading per key (counts and names only), the rule
+(`AlertLevel::forValue`: warn, alert and recovery lines), its hold and its reminder interval. `PlatformAlerts::check()`
+does the rest, the same for every key (compare-and-set, hold, notices).
+
+| Key | Read from | Bounded by |
+|---|---|---|
+| `queue.lag.<queue>` | Redis `LLEN` and `LINDEX 0` per queue (`SystemHealth::queueNames()`); a delayed job counts from when it was due, a retried one from the first run that saw it at the head | 2 commands per queue |
+| `webhooks.backlog` | `admin_webhook_pending(cap)` on every shard (`ShardRouter::all`): pending deliveries counted up to the alert line, and the oldest | the partial `*_pending_idx` indexes, a 5 s statement timeout |
+| `scheduler.overdue` | `platform_schedule_runs` (a few dozen rows), `trik.alerts.scheduler.critical_tasks` | |
+| `backups.stale` | `backups.json` through `OperationsStatus::backups()`; no key where the status folder isn't mounted | a 256 KB file |
+| `redis.memory.queue` / `.cache` | `INFO memory` of each role's server; one key when both roles share a server | |
+
+**Unknown.** A source whose `read()` throws (or `SourceUnreadable`: `maxmemory` 0, no `backups.json`) is unknown for
+the run: `PlatformAlerts::unknown()` stores `{"unknown": true, "error": <class>, "reason": …}` and moves nothing, so an
+open alert stays open without reminders, and nothing is sent. Logged once, when it stops being readable. Only the
+exception's class and our own reason are logged or stored (a driver's message can hold a host).
+
+**HQ.** `PlatformAlerts::snapshot()` (`alerts[]` in `/admin/health`): each current key with `family`, `subject`,
+`state` (`ok`, `warn`, `alert`, or `unknown`; an open alert stays `alert` while unreadable, with `readable` false),
+`reason`, `since`, `checked_at`, `stale`, `notified_at`, `held`, `closes_after` and the source's `reading`.
+
+**Email** (`PlatformAlertNotice`): per family, an English and an Arabic headline, then counts, ages and queue, task or
+Redis role names. Thresholds: `config/trik.php`, `alerts.*`.
 
 ## Support access and internal notes (A3: #428, #429, ADR 0013 §6.1)
 
@@ -389,7 +420,8 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
 | Contract | Purpose |
 |---|---|
 | `StaffDirectory` | Role of a user; grant, revoke, list (grant and revoke: console only); owner staff's emails (`ownerEmails`) |
-| `PlatformAlerts` | Operational alert state (`platform_alerts`) and the failed-jobs watch's snapshot for HQ |
+| `PlatformAlerts` | Operational alert state (`platform_alerts`): `check()`, `unknown()`, the failed-jobs watch's snapshot and every other key's (`snapshot()`) for HQ |
+| `Alerts\OpsWatch` / `Alerts\AlertSource` | One run of `platform:watch` over every source; the contract a new source implements |
 | `StaffContext` | The staff member behind the current admin request (scoped per request) |
 | `PlatformAudit` | Record an audit event |
 
