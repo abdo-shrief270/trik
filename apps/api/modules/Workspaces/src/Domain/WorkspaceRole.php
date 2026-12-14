@@ -45,6 +45,7 @@ enum WorkspaceRole: string
      */
     private const array READ_ONLY = [
         'analytics.reports.view',
+        'billing.subscription.view',
         'campaigns.campaigns.view',
         'commerce.stores.view',
         'compliance.requests.view',
@@ -67,7 +68,7 @@ enum WorkspaceRole: string
     {
         return match ($this) {
             self::Owner => ['*'],
-            self::Admin => ['*', '!workspace.workspace.delete', '!billing.*'],
+            self::Admin => ['*', '!workspace.workspace.delete', '!billing.subscription.manage', '!billing.exports.create'],
             // an agent who also leads the team: assigns conversations to anyone, reads the reports
             self::Supervisor => [
                 ...self::AGENT,
@@ -139,8 +140,8 @@ enum WorkspaceRole: string
                 'en' => 'Everything, including deleting the workspace and billing.',
             ],
             self::Admin => [
-                'ar' => 'كل الصلاحيات ما عدا حذف مساحة العمل والفواتير.',
-                'en' => 'Everything except deleting the workspace and billing.',
+                'ar' => 'كل الصلاحيات ما عدا حذف مساحة العمل وإدارة الاشتراك (يقدر يشوفه).',
+                'en' => 'Everything except deleting the workspace and managing billing (can see it).',
             ],
             self::Supervisor => [
                 'ar' => 'كل اللي يعمله الموظف، وكمان يوزّع المحادثات على الفريق ويشوف التقارير.',

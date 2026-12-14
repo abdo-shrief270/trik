@@ -43,6 +43,9 @@ final class AuditActions
         'support_access.requested' => ['ar' => 'طلب دخول الدعم', 'en' => 'Support access requested'],
         'support_access.granted' => ['ar' => 'السماح بدخول الدعم', 'en' => 'Support access granted'],
         'support_access.revoked' => ['ar' => 'إلغاء دخول الدعم', 'en' => 'Support access revoked'],
+        'billing.plan_chosen' => ['ar' => 'اختيار خطة الاشتراك', 'en' => 'Plan chosen'],
+        'billing.cancelled' => ['ar' => 'إلغاء الاشتراك', 'en' => 'Subscription cancelled'],
+        'billing.resumed' => ['ar' => 'استئناف الاشتراك', 'en' => 'Subscription resumed'],
     ];
 
     /** @return array<string, array{ar: string, en: string}> action => label */

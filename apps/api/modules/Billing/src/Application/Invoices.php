@@ -1,0 +1,214 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Billing\Application;
+
+use App\Support\Sharding\Catalog;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Modules\Billing\Domain\Discount;
+use Modules\Billing\Domain\Interval;
+use Modules\Billing\Domain\InvoiceKind;
+use Modules\Billing\Domain\InvoiceStatus;
+use Modules\Billing\Domain\Money;
+use Modules\Billing\Infrastructure\Models\Invoice;
+use Modules\Billing\Infrastructure\Models\Subscription;
+
+/**
+ * Issues invoices (call inside the transaction that holds the subscription's row lock, in the workspace, and save the
+ * subscription afterwards: a code's remaining invoices count down on it):
+ *  - lines: the plan's price for a term (`plan`), orders past the bundle (`overage`), an upgrade's difference
+ *    (`proration`); the coupon takes its amount off the plan line only (`discount`), and counts down its invoices;
+ *  - VAT (`billing.vat`, off by default) on the total after the discount, rounded half up to the piastre;
+ *  - the workspace's credit pays what it can; an invoice with nothing left to pay is paid at once;
+ *  - numbered `TRK-<year>-<6 digits>` from the catalog's sequence (unique across shards; a rolled-back invoice leaves a gap);
+ *  - the organization's billing contact (#371) is copied on, as it was when issued;
+ *  - `idempotency_key` per workspace: issuing the same period's invoice twice returns the first one.
+ */
+final class Invoices
+{
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly Credits $credits,
+        private readonly BillingContacts $contacts,
+        private readonly Plans $plans,
+    ) {}
+
+    /**
+     * @param  list<array{type: string, description: string, quantity: int, unit_amount: int, amount: int}>  $lines
+     */
+    public function issue(Subscription $sub, string $plan, Interval $interval, InvoiceKind $kind, array $lines, CarbonImmutable $periodStart, CarbonImmutable $periodEnd, string $key): Invoice
+    {
+        $existing = Invoice::query()->where('idempotency_key', $key)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $discount = 0;
+        $coupon = $sub->coupon_kind !== null ? new Discount($sub->coupon_kind === 'fixed' ? 'fixed' : 'percent', (int) $sub->coupon_value, $sub->coupon_cycles_left) : null;
+        $planAmount = array_sum(array_map(fn (array $l): int => $l['type'] === 'plan' ? $l['amount'] : 0, $lines));
+        if ($coupon !== null && $planAmount > 0 && $coupon->applies()) {
+            $discount = $coupon->off($planAmount);
+            if ($discount > 0) {
+                $lines[] = ['type' => 'discount', 'description' => "Code {$sub->coupon_code}", 'quantity' => 1, 'unit_amount' => -$discount, 'amount' => -$discount];
+            }
+            if ($sub->coupon_cycles_left !== null) {
+                $left = $sub->coupon_cycles_left - 1;
+                // the caller saves the subscription (Subscriptions::save)
+                $sub->forceFill($left > 0 ? ['coupon_cycles_left' => $left] : ['coupon_code' => null, 'coupon_kind' => null, 'coupon_value' => null, 'coupon_cycles_left' => null]);
+            }
+        }
+
+        $subtotal = array_sum(array_map(fn (array $l): int => $l['type'] === 'discount' ? 0 : $l['amount'], $lines));
+        $taxable = max(0, $subtotal - $discount);
+        $rate = (bool) config('billing.vat.enabled', false) ? max(0, (int) config('billing.vat.rate_basis_points', 0)) : 0;
+        $tax = Money::basisPoints($taxable, $rate);
+        $total = $taxable + $tax;
+        $now = CarbonImmutable::now();
+
+        $invoice = Invoice::query()->create([
+            'number' => $this->nextNumber($now),
+            'kind' => $kind,
+            'status' => InvoiceStatus::Open,
+            'currency' => $this->plans->currency(),
+            'plan' => $plan,
+            'interval' => $interval,
+            'period_start' => $periodStart,
+            'period_end' => $periodEnd,
+            'lines' => $lines,
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'tax_rate_basis_points' => $rate,
+            'tax' => $tax,
+            'total' => $total,
+            'credit_applied' => 0,
+            'amount_due' => $total,
+            'billing_contact' => $this->contacts->forWorkspace($this->tenant->require()),
+            'idempotency_key' => $key,
+            'issued_at' => $now,
+            'due_at' => $now->addDays(max(0, (int) config('billing.invoice_due_days', 7))),
+        ]);
+
+        $credit = $this->credits->apply($total, $invoice->id, $invoice->number);
+        if ($credit > 0 || $total === 0) {
+            $invoice->forceFill(['credit_applied' => $credit, 'amount_due' => $total - $credit])->save();
+            if ($invoice->amount_due === 0) {
+                $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => $now])->save();
+            }
+        }
+
+        return $invoice;
+    }
+
+    /**
+     * The plan line for a term.
+     *
+     * @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}
+     */
+    public function planLine(string $planKey, Interval $interval, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $plan = $this->plans->get($planKey);
+        $price = $plan->price($interval);
+
+        return ['type' => 'plan', 'description' => "{$plan->name} plan, ".($interval === Interval::Year ? 'yearly' : 'monthly')
+            .' ('.$from->toDateString().' to '.$to->toDateString().')', 'quantity' => 1, 'unit_amount' => $price, 'amount' => $price];
+    }
+
+    /** @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}|null */
+    public function overageLine(string $planKey, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to): ?array
+    {
+        $over = max(0, $used - $included);
+        if ($over === 0) {
+            return null;
+        }
+        $price = $this->plans->get($planKey)->overagePrice;
+
+        return ['type' => 'overage', 'description' => "Orders past the {$included}-order bundle (".$from->toDateString().' to '.$to->toDateString().')',
+            'quantity' => $over, 'unit_amount' => $price, 'amount' => $over * $price];
+    }
+
+    public function markPaid(Invoice $invoice): void
+    {
+        $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => now()])->save();
+    }
+
+    /**
+     * Voids the workspace's open invoices of a kind (a new plan choice replaces an unpaid one). Credit already applied
+     * to a voided invoice goes back to the balance (the next invoice uses it again). Under the subscription's lock.
+     */
+    public function voidOpen(InvoiceKind $kind): void
+    {
+        Invoice::query()->where('status', InvoiceStatus::Open)->where('kind', $kind)->lockForUpdate()->get()
+            ->each(function (Invoice $i): void {
+                $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
+                if ($i->credit_applied > 0) {
+                    $this->credits->grant($i->credit_applied, "Returned from void invoice {$i->number}", null, $i->id);
+                }
+            });
+    }
+
+    /**
+     * Uses the credit balance on open invoices, oldest first; returns the ones now paid in full (the caller tells
+     * Subscriptions::invoicePaid). Under the subscription's lock, like every use of credit.
+     *
+     * @return list<Invoice>
+     */
+    public function applyCreditToOpen(): array
+    {
+        $paid = [];
+        foreach (Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('issued_at')->orderBy('id')->lockForUpdate()->get() as $invoice) {
+            $used = $this->credits->apply($invoice->amount_due, $invoice->id, $invoice->number);
+            if ($used === 0) {
+                break;
+            }
+            $invoice->forceFill(['credit_applied' => $invoice->credit_applied + $used, 'amount_due' => $invoice->amount_due - $used])->save();
+            if ($invoice->amount_due === 0) {
+                $this->markPaid($invoice);
+                $paid[] = $invoice;
+            }
+        }
+
+        return $paid;
+    }
+
+    public function oldestOpen(): ?Invoice
+    {
+        return Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('issued_at')->orderBy('id')->first();
+    }
+
+    /** @return array<string, mixed> */
+    public function present(Invoice $i): array
+    {
+        return [
+            'id' => $i->id,
+            'number' => $i->number,
+            'kind' => $i->kind->value,
+            'status' => $i->status->value,
+            'currency' => $i->currency,
+            'plan' => $i->plan,
+            'interval' => $i->interval->value,
+            'period' => ['start' => $i->period_start->toIso8601String(), 'end' => $i->period_end->toIso8601String()],
+            'lines' => array_values($i->lines),
+            'subtotal' => $i->subtotal,
+            'discount' => $i->discount,
+            'tax_rate_basis_points' => $i->tax_rate_basis_points,
+            'tax' => $i->tax,
+            'total' => $i->total,
+            'credit_applied' => $i->credit_applied,
+            'amount_due' => $i->status === InvoiceStatus::Open ? $i->amount_due : 0,
+            'billing_contact' => $i->billing_contact,
+            'issued_at' => $i->issued_at->toIso8601String(),
+            'due_at' => $i->due_at->toIso8601String(),
+            'paid_at' => $i->paid_at?->toIso8601String(),
+            'voided_at' => $i->voided_at?->toIso8601String(),
+        ];
+    }
+
+    private function nextNumber(CarbonImmutable $now): string
+    {
+        $n = (int) (Catalog::connection()->selectOne("select nextval('billing_invoice_numbers') as n")->n ?? 0);
+
+        return sprintf('%s-%d-%06d', (string) config('billing.invoice_prefix', 'TRK'), $now->year, $n);
+    }
+}
