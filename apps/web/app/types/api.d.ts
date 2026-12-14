@@ -5619,7 +5619,10 @@ export interface components {
                 start: string;
                 /** @example 09:00 */
                 end: string;
-                /** @example Africa/Cairo */
+                /**
+                 * @description The workspace's time zone (`/workspace/settings`), in which quiet hours are counted
+                 * @example Africa/Cairo
+                 */
                 timezone: string;
             };
             /**
