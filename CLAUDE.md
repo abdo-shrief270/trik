@@ -113,7 +113,7 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Writes that send or create take `idempotency:required`.
   - **Change `trik.v1.yaml` first.** `OpenApiCoverageTest` fails if a route or its `can:` permission is missing.
     Edit the YAML with a PyYAML load/dump script (no-alias dumper, keep the first comment line), then validate
-    with `openapi-spec-validator` (or Redocly from `apps/web`); dump with `width=float("inf")` so the round trip is byte-identical. Regenerate the client types (`pnpm api:types` in
+    with `openapi-spec-validator` (or `npx --yes @redocly/cli lint packages/contracts/openapi/trik.v1.yaml`; neither is installed by the apps); dump with `width=float("inf")` so the round trip is byte-identical. Regenerate the client types (`pnpm api:types` in
     `apps/web` and `apps/admin`) in the same PR: CI compares them with the contract.
 - **Permissions:**
   - Each module declares `permissions()`; routes use `can:<module>.<thing>.<action>`.
@@ -230,6 +230,12 @@ default to `none`: turn them on per pilot workspace.
 `services/status-worker` (a Cloudflare Worker on status.trikhq.cloud). The Worker deploys once
 `STATUS_WORKER_ENABLED`, `STATUS_D1_ID` and the `status` environment secrets are set (see its README).
 
+**Failed jobs alert (#500) and Admin CI (#501):** `platform:watch` runs every minute and keeps `platform_alerts`; it
+emails owner staff and pings a healthchecks.io URL (`platform_alert_url`); HQ Health shows the banner. Rate 25 in
+5 minutes, total 100,000 rows, a 1 hour hold. Runbook `docs/runbooks/failed-jobs-alert.md`. Before v1.5.0, clear
+`failed_jobs` (owner). `apps/admin` and `apps/web` must keep the same nuxt, vue, vue-router and vue-tsc (CI guard;
+Dependabot bumps both together).
+
 **Still open:**
 - support sessions and impersonation (A4), after a penetration test;
 - the desk's WhatsApp channel (Trik's support number) and its later phases (D3–D6);
@@ -239,6 +245,9 @@ default to `none`: turn them on per pilot workspace.
 **Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ
 workspace page fix (#492) and the small fixes (#498). Database HA (`infra/docker/ha`, #485) is in the repo, not in
 production. Off-server backups (pgBackRest repo2) and the status Worker still need credentials from Abdo.
+
+**HQ per-account limit overrides** (#502, closes #424) are on main. Open work (PRs #505, #511, #512, #513, `wip/` branches
+for #504 and #514, and planned tracks for #515, ops alerts and Campaigns v1) is described in `docs/agents/HANDOFF.md`.
 
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
 the mobile app. (The real-time token endpoint, `POST /v1/realtime/token`, and team invitations already exist.)

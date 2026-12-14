@@ -126,6 +126,11 @@ final class WorkspaceDirectory
         return Catalog::table('workspaces')->where('id', $id)->exists();
     }
 
+    public function organizationExists(string $id): bool
+    {
+        return Catalog::table('workspaces_organizations')->where('id', $id)->exists();
+    }
+
     /** @return array<string, mixed>|null */
     public function find(string $id): ?array
     {

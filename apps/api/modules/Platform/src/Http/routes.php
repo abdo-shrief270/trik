@@ -9,6 +9,7 @@ use Modules\Platform\Http\Controllers\AuditController;
 use Modules\Platform\Http\Controllers\DeletionsController;
 use Modules\Platform\Http\Controllers\HealthController;
 use Modules\Platform\Http\Controllers\LabController;
+use Modules\Platform\Http\Controllers\LimitsController;
 use Modules\Platform\Http\Controllers\SessionController;
 use Modules\Platform\Http\Controllers\StatusController;
 use Modules\Platform\Http\Controllers\SupportAccessController;
@@ -54,6 +55,13 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
             Route::post("users/{user}/{$action}", [AccountsController::class, 'userAction'])->defaults('action', $action)
                 ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->name("users.{$action}");
         }
+        // per-account limit overrides (#424): PUT {value: null} clears one; above the ceiling is checked in LimitOverrides
+        Route::get('workspaces/{workspace}/limits', [LimitsController::class, 'workspace'])->middleware('can:platform.workspaces.view')->name('workspaces.limits.index');
+        Route::put('workspaces/{workspace}/limits/{key}', [LimitsController::class, 'updateWorkspace'])
+            ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->where('key', '[a-z_]{1,60}')->name('workspaces.limits.update');
+        Route::get('organizations/{organization}/limits', [LimitsController::class, 'organization'])->middleware('can:platform.workspaces.view')->name('organizations.limits.index');
+        Route::put('organizations/{organization}/limits/{key}', [LimitsController::class, 'updateOrganization'])
+            ->middleware(['can:platform.accounts.manage', 'platform.step-up'])->where('key', '[a-z_]{1,60}')->name('organizations.limits.update');
         // support access requests (#428) and internal notes (#429)
         Route::post('workspaces/{workspace}/support-access/request', [SupportAccessController::class, 'ask'])
             ->middleware('can:platform.support.session')->name('support-access.ask');

@@ -112,7 +112,7 @@ jobs:
           php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
           pip install --quiet requests
-          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5432 user=trik password=trik dbname=trik_probe" || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
+          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5432 user=trik password=trik dbname=trik_probe" --redis 127.0.0.1:6379 || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
 
   # The same suite, and the security probes under Octane, with reads on a real synchronous replica (ADR 0015):
   # infra/docker/replica runs a primary (5442) and a replica (5443) with synchronous_commit = remote_apply.
@@ -181,7 +181,7 @@ jobs:
           php artisan octane:start --server=swoole --workers=2 --port=8099 > /tmp/octane.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
           pip install --quiet requests
-          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
+          python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" --redis 127.0.0.1:6379 || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }
 
   # ADR 0015: the whole suite and the probes with two shards. The catalog and shard 1 share trik_test, shard 2 is
   # trik_test_shard2 on the same primary, and every new workspace goes to shard 2, so all tenant data is in another
@@ -257,4 +257,5 @@ jobs:
           python3 ../../tests/security/api_probe.py http://127.0.0.1:8099 \
             --db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe" \
             --shard-db "host=127.0.0.1 port=5442 user=trik password=trik dbname=trik_probe_shard2" \
+            --redis 127.0.0.1:6379 \
             || { tail -50 /tmp/octane.log; grep -h -A20 '\.ERROR' storage/logs/*.log | head -80; exit 1; }

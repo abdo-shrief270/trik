@@ -88,6 +88,9 @@ On the server, `deploy.sh <tag>`:
 4. wait for the API's health check, then `/readyz` (database, **running as `trik_app`**, cache);
 5. on failure, go back to the last release that passed (`.live_tag`).
 
+**Before v1.5.0:** clear the old `failed_jobs` rows first, or expect a 10 to 30 minute migrate step (two
+concurrent index builds). See [`failed-jobs-alert.md`](failed-jobs-alert.md#release-prerequisite-v150).
+
 **Migrations must keep the previous release working** (add columns and tables first; remove them in a
 later release), because a rollback does not undo them.
 
