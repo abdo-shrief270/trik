@@ -98,6 +98,7 @@ final class InboxRules
         }
         $s->workspace_id = $this->tenant->require();
         $s->save();
+        TeamSettings::routingChanged($s->workspace_id);
         $after = $this->show($s);
         $this->audit->workspace($this->tenant->require(), 'team.settings_changed', $actorId, data: ['changed' => array_keys(array_filter(
             $after,

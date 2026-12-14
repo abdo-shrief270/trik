@@ -20,7 +20,7 @@ final class Listeners
      */
     public function customersWrote(CustomersWrote $event): void
     {
-        if (! TeamSettings::anyRuleActs()) {
+        if (! TeamSettings::anyRuleActs($event->workspaceId)) {
             return;
         }
 

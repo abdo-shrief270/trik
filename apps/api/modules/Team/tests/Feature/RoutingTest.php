@@ -125,6 +125,25 @@ describe('agent status and capacity (#86)', function (): void {
 });
 
 describe('smart assignment (#58)', function (): void {
+    it('queues nothing on the webhook path until a rule acts, and sees a new rule at the next message', function (): void {
+        Queue::fake([SendOutgoingMessage::class, RouteConversations::class]);
+        deliver($this->number, customerWrites(from: '201011111111', id: 'wamid.Q1'));
+        Queue::assertNotPushed(RouteConversations::class);
+
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin']]);
+        deliver($this->number, customerWrites(from: '201022222222', id: 'wamid.Q2'));
+        Queue::assertPushed(RouteConversations::class, 1);
+
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'off']]);
+        $team = inboxAs($this->owner['headers'])->postJson('/v1/team/teams', ['name' => 'Sales', 'assignment_strategy' => 'least_busy'])->assertCreated()->json('data.id');
+        deliver($this->number, customerWrites(from: '201033333333', id: 'wamid.Q3'));
+        Queue::assertPushed(RouteConversations::class, 2);
+
+        inboxAs($this->owner['headers'])->deleteJson("/v1/team/teams/{$team}")->assertNoContent();
+        deliver($this->number, customerWrites(from: '201044444444', id: 'wamid.Q4'));
+        Queue::assertPushed(RouteConversations::class, 2);
+    });
+
     it('takes turns among online agents, never someone away or offline, and records why', function (): void {
         routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin']]);
         routeOnline($this->a1);

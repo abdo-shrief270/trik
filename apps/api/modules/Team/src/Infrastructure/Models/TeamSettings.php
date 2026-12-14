@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Team\Infrastructure\Models;
 
+use App\Support\Cache\Generational;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -109,11 +110,26 @@ final class TeamSettings extends Model
     }
 
     /** Does anything here act on a customer's message? (Else the inbox's batches are not routed at all.) */
+    private const string ROUTING_CACHE = 'team-routing';
+
     /**
-     * Whether the workspace or one of its teams has a rule that acts on customer messages: one statement, on the
-     * webhook drain's path (the same rule as acts(), plus a team's own assignment).
+     * Whether the workspace or one of its teams has a rule that acts on customer messages (the same rule as acts(),
+     * plus a team's own assignment). On the webhook drain's path: cached per workspace (Generational, so a change
+     * reaches the next batch), one statement when it isn't.
      */
-    public static function anyRuleActs(): bool
+    public static function anyRuleActs(string $workspaceId): bool
+    {
+        return Generational::remember(self::ROUTING_CACHE, $workspaceId, 600, static fn (): bool => self::loadAnyRuleActs());
+    }
+
+    /** After a change to the rules or the teams: now, and again once the shard's transaction commits. */
+    public static function routingChanged(string $workspaceId): void
+    {
+        Generational::bump(self::ROUTING_CACHE, $workspaceId);
+        DB::afterCommit(static fn () => rescue(static fn () => Generational::bump(self::ROUTING_CACHE, $workspaceId)));
+    }
+
+    private static function loadAnyRuleActs(): bool
     {
         return (bool) DB::selectOne(<<<'SQL'
             select exists (

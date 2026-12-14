@@ -10,6 +10,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Modules\Team\Infrastructure\Models\Team;
 use Modules\Team\Infrastructure\Models\TeamMember;
+use Modules\Team\Infrastructure\Models\TeamSettings;
 use Modules\Workspaces\Application\AuditLog;
 use Modules\Workspaces\Application\WorkspaceMembers;
 
@@ -63,6 +64,7 @@ final class Teams
                 $team = $teamId === null ? new Team : Team::query()->lockForUpdate()->findOrFail($teamId);
                 $team->fill(array_intersect_key($data, array_flip(['name', 'assignment_strategy'])));
                 $team->save();
+                TeamSettings::routingChanged($this->tenant->require());
                 if (isset($data['member_ids'])) {
                     TeamMember::query()->where('team_id', $team->id)->whereNotIn('user_id', $data['member_ids'])->delete();
                     $now = now();
@@ -86,6 +88,7 @@ final class Teams
     {
         $team = Team::query()->findOrFail($teamId);
         $team->delete(); // its conversations stay, without a team (on delete set null)
+        TeamSettings::routingChanged($this->tenant->require());
         $this->audit->workspace($this->tenant->require(), 'team.deleted', $actorId, data: ['team_id' => $team->id, 'name' => $team->name]);
     }
 
