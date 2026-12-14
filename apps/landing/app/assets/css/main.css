@@ -87,3 +87,30 @@ html.lenis, html.lenis body { height: auto; }
   .split-word > span { transform: none; }
   .marquee { animation: none; }
 }
+
+/* A guide's text (/help/<slug>): HTML rendered from docs/guides at build time, so it is styled by element here. */
+.help-prose { font-size: 1.0625rem; line-height: 1.75; overflow-wrap: break-word; }
+.help-prose > :first-child { margin-top: 0; }
+.help-prose h2, .help-prose h3 { font-family: var(--font-display); font-weight: 700; scroll-margin-top: 7rem; }
+html[dir="rtl"] .help-prose h2, html[dir="rtl"] .help-prose h3 { font-family: var(--font-arabic); }
+.help-prose h2 { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--trik-surface-border); font-size: 1.625rem; line-height: 1.25; letter-spacing: -0.02em; }
+.help-prose h2:first-child { padding-top: 0; border-top: 0; }
+.help-prose h3 { margin-top: 2rem; font-size: 1.1875rem; line-height: 1.4; }
+.help-prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
+.help-prose :is(h2, h3) > a::after { content: "#"; margin-inline-start: .4em; color: var(--trik-color-indigo); opacity: 0; transition: opacity .2s; }
+.help-prose :is(h2, h3) > a:is(:hover, :focus-visible)::after { opacity: 1; }
+.help-prose :is(p, ul, ol, .help-table) { margin-top: 1rem; }
+.help-prose :is(ul, ol) { padding-inline-start: 1.5rem; }
+.help-prose ul { list-style: disc; }
+.help-prose ol { list-style: decimal; }
+.help-prose li { margin-top: .5rem; padding-inline-start: .25rem; }
+.help-prose li::marker { color: var(--trik-color-indigo); font-weight: 600; }
+.help-prose :is(p, li, td) a { color: var(--trik-color-indigo); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.help-prose :is(p, li, td) a:hover { color: var(--trik-color-indigo-strong); }
+.help-prose strong { font-weight: 600; }
+.help-prose code { padding: .1em .35em; border-radius: 6px; background: var(--trik-color-indigo-soft); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+.help-prose .help-table { overflow-x: auto; border: 1px solid var(--trik-surface-border); border-radius: 16px; background: var(--trik-surface-card); }
+.help-prose table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.6; }
+.help-prose :is(th, td) { padding: .75rem 1rem; text-align: start; vertical-align: top; }
+.help-prose th { font-size: .875rem; font-weight: 600; color: var(--trik-color-muted); white-space: nowrap; }
+.help-prose tbody tr { border-top: 1px solid var(--trik-surface-border); }

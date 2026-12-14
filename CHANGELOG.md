@@ -10,6 +10,11 @@ Planned as v1.5.0. Clear `failed_jobs` before releasing it, or expect a 10 to 30
 (`docs/runbooks/failed-jobs-alert.md`).
 
 ### Added
+- **Help Center on trik.chat.** The seller guides in `docs/guides` are now public pages at `trik.chat/help` (Arabic) and
+  `trik.chat/en/help` (English), built with the landing site: guides by topic, search that runs in the browser (Arabic
+  spelling variants and digits included), a table of contents, previous/next and related guides. The in-app help links
+  open these pages; their address is one setting (`NUXT_PUBLIC_HELP_URL`, default `https://trik.chat/help`). The edge
+  image now copies `docs/guides` for the landing build.
 - **Demo dataset and developer onboarding.** `make demo` (`php artisan trik:demo`) creates a demo organisation with two
   lab workspaces (Arabic fashion, English electronics), about 150 orders in every confirmation state and risk level, an
   inbox, consents, campaigns, results, a support ticket and, with `--with-hq`, an HQ login. Logins are made for each run

@@ -10,7 +10,8 @@
     "menu": "Menu",
     "close": "Close menu",
     "skip": "Skip to content",
-    "otherLanguage": "عربي"
+    "otherLanguage": "عربي",
+    "help": "Help"
   },
   "cta": {
     "seeHow": "See how it works",
@@ -354,6 +355,10 @@
     "terms": {
       "title": "Terms of Service · Trik",
       "description": "The terms for using Trik, the WhatsApp-first order platform for sellers in Egypt."
+    },
+    "help": {
+      "title": "Help Center · Trik",
+      "description": "Step-by-step guides to set up Trik and use it every day: WhatsApp, your store, confirmation, the inbox, orders and your team."
     }
   },
   "visual": {
@@ -654,6 +659,81 @@
           "items": []
         }
       ]
+    }
+  },
+  "help": {
+    "eyebrow": "Help Center",
+    "title": "How can we help?",
+    "sub": "Step-by-step guides to every screen of Trik, in the words the app uses.",
+    "breadcrumb": "Breadcrumb",
+    "allGuides": "All guides",
+    "popular": "Popular guides",
+    "browse": "Browse by topic",
+    "read": "Read the guide",
+    "search": {
+      "label": "Search the guides",
+      "placeholder": "Search: templates, address, refused order…",
+      "clear": "Clear the search",
+      "loading": "Searching…",
+      "count": "No results | 1 result | {n} results",
+      "none": "Nothing matches \"{q}\".",
+      "noneHint": "Try fewer or different words, or browse the topics below.",
+      "failed": "The search couldn't load. Browse the topics below.",
+      "in": "in {guide}"
+    },
+    "categories": {
+      "start": {
+        "title": "Getting started",
+        "body": "From a new account to your first confirmed order."
+      },
+      "daily": {
+        "title": "Daily work",
+        "body": "The inbox, the board, orders and addresses."
+      },
+      "confirmation": {
+        "title": "Confirmation and risk",
+        "body": "The rules, refusal risk and your results."
+      },
+      "campaigns": {
+        "title": "Campaigns",
+        "body": "Message many customers, with their consent."
+      },
+      "whatsapp": {
+        "title": "WhatsApp and templates",
+        "body": "Your number, your templates and the 24-hour window."
+      },
+      "store": {
+        "title": "Store",
+        "body": "Orders from Shopify and EasyOrders arrive by themselves."
+      },
+      "team": {
+        "title": "Team and settings",
+        "body": "Invite your team and choose what each person can do."
+      },
+      "privacy": {
+        "title": "Privacy and support",
+        "body": "Customer data requests, and how to reach us."
+      }
+    },
+    "guide": {
+      "updated": "Last updated {date}",
+      "contents": "On this page",
+      "previous": "Previous",
+      "next": "Next",
+      "pager": "Previous and next guide",
+      "related": "Related guides"
+    },
+    "support": {
+      "title": "Still stuck?",
+      "body": "Write to Trik support from inside the app, in Arabic or English. We answer in the app and by email.",
+      "contact": "Contact support",
+      "how": "How support works"
+    },
+    "feedback": {
+      "question": "Was this guide helpful?",
+      "yes": "Yes",
+      "no": "No",
+      "thanks": "Thanks for telling us."
     }
   }
 }

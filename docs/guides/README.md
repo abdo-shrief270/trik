@@ -11,9 +11,11 @@ plain Markdown, in Arabic and English, written from the real screens.
 | `en/<slug>.md` | Sellers and their teams, in English | `trik.chat/en/help/<slug>` (the list: `trik.chat/en/help`) |
 | `hq/ar/*.md`, `hq/en/*.md` | Trik staff (the Trik HQ handbook) | Read in the repository for now |
 
-The landing site builds the seller guides into static pages under `/help` (a later PR adds
-`apps/landing/app/pages/help/`). Until then, read them here. The app links to them through
-`helpUrl(topic, locale)` in `apps/web/app/utils/help.ts`: the Help menu (**Guide to this page**, **Getting started**,
+The landing site builds the seller guides into its Help Center at build time: `apps/landing/modules/help` reads this
+folder, and every guide becomes a static page under `/help` with a table of contents, search and previous/next links
+(no CMS, nothing fetched at run time: this folder is the single source). The app links to them through
+`helpUrl(topic, locale)` in `apps/web/app/utils/help.ts` (the address is one setting, `NUXT_PUBLIC_HELP_URL`,
+`https://trik.chat/help` by default): the Help menu (**Guide to this page**, **Getting started**,
 **All guides**), the "Guide" link in page headers and the "Learn more" links in empty states. No component writes a
 guide URL by hand.
 
@@ -44,7 +46,12 @@ Then exactly one `# h1` (the title), and sections at `##`.
 | `## Common problems` | `## مشاكل شائعة وحلولها` | `### <the message or symptom>`, then the fix. Quote error messages exactly. |
 | `## Related guides` | `## أدلة ذات صلة` | Relative links: `[Orders](./orders.md)`. |
 
-No images and no placeholders: a guide is complete text or it isn't merged.
+No images, no raw HTML (other than the anchors below) and no placeholders: a guide is complete text or it isn't
+merged. The landing build stops on an image, on raw HTML and on a link to a guide or section that doesn't exist.
+
+On the Help Center, the h1 becomes the page title, every `##` and `###` gets an id (its own text, or the explicit
+anchor) and a place in the table of contents, and the **Related guides** list is shown as cards. A new guide also
+needs a topic on the Help Center's front page: add its slug to `HELP_CATEGORIES` in `apps/landing/app/utils/help.ts`.
 
 ## Style rules
 
@@ -76,7 +83,8 @@ heading's wording:
 ## The 24-hour window
 ```
 
-Never rename or remove such an id without changing `HELP_TOPICS`; the unit test checks they exist.
+Never rename or remove such an id without changing `HELP_TOPICS`; the unit tests check they exist, in the Markdown
+(`apps/web/tests/unit/shell.spec.ts`) and as headings of the built pages (`apps/landing/tests/unit/help.spec.ts`).
 
 ## Add a guide
 
@@ -85,7 +93,9 @@ Never rename or remove such an id without changing `HELP_TOPICS`; the unit test 
 3. Add the slug to `HELP_GUIDES` and a topic to `HELP_TOPICS` in `apps/web/app/utils/help.ts`. If the guide explains
    one screen, map its path in `helpTopicForPath()` so **Help** › **Guide to this page** finds it.
 4. Add it to both `index.md` files and to the **Related guides** of the guides next to it.
-5. Run the web unit tests (`pnpm -s vitest run` in `apps/web`): `tests/unit/shell.spec.ts` fails if a listed guide is
+5. Put the slug in a topic of `HELP_CATEGORIES` in `apps/landing/app/utils/help.ts` (the Help Center's list); the landing
+   unit test fails when a guide has no category.
+6. Run the web unit tests (`pnpm -s vitest run` in `apps/web`): `tests/unit/shell.spec.ts` fails if a listed guide is
    missing in a language, has no front matter, has more or fewer than one h1, uses Arabic-Indic digits, or lacks an
    anchor a topic points at.
 
