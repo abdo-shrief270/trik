@@ -72,6 +72,8 @@ async function loadTemplates() {
     templatesState.value = 'ready'
     // a resumed draft knows its values but not how many the template takes: the template says
     if (chosenSupport.value) draft.count = chosenSupport.value.count
+    // its template is no longer one a campaign can send (paused, removed, a kind this screen can't fill): choose again
+    else if (draft.template) draft.template = null
   } catch (e) {
     if (draft.numberId !== number) return
     templatesState.value = e instanceof ApiError && e.status === 403 ? 'forbidden' : 'error'
@@ -252,8 +254,8 @@ async function boot() {
       // the flag is checked by the cheapest read, so a workspace without Campaigns is told before filling the form
       await call(useApi().GET('/campaigns', { params: { ...inWorkspace(), query: { per_page: 1 } } }))
     }
+    // choosing the number (here, or the only one there is) loads its templates: see the watcher above
     await loadNumbers()
-    if (draft.numberId) await loadTemplates()
   } catch (e) {
     fatal.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   } finally {
