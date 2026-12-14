@@ -132,7 +132,7 @@ filters (one grouped query).
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/orders?status=&contact_id=&needs_address_fix=1` | `orders.orders.view` |
+| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=` | `orders.orders.view` |
 | POST | `/orders` (create from chat, Idempotency-Key required) | `orders.orders.create` |
 | GET / PATCH | `/orders/{id}` | `orders.orders.view` / `orders.orders.update` |
 | POST | `/orders/{id}/confirm`, `/orders/{id}/cancel` | `orders.orders.confirm` |
@@ -150,3 +150,7 @@ Agents have all four.
 - Writing statuses, fixed addresses and changed items back to the store (with the connectors, #332 #117).
 - Picking items from the store's catalogue and shipping fees by zone when creating an order from chat (#112).
 - Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).
+
+**Phone search (#91):** `?phone=` on the orders list takes a number or its start as typed (local, `+20`, `0020`,
+Arabic-Indic or Persian digits) and matches the start of `customer_phone` (`orders_orders_phone_idx`,
+`varchar_pattern_ops`; the customer history's `customer_phone = ?` uses it too). Fewer than 4 digits: 422.

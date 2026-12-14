@@ -20,7 +20,17 @@ final class RegisterRequest extends FormRequest
             // a team invitation link's token (#36): joins that workspace instead of creating one
             'invitation' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/'],
             'device_name' => ['sometimes', 'string', 'max:100'],
+            // the person's language (#89); without it, the browser's (Accept-Language), else Arabic
+            'locale' => ['sometimes', 'nullable', 'string', 'in:ar,en'],
         ];
+    }
+
+    /** The language chosen at sign-up, or the browser's first supported one, or Arabic (Trik's default). */
+    public function locale(): string
+    {
+        $chosen = $this->input('locale');
+
+        return is_string($chosen) && in_array($chosen, ['ar', 'en'], true) ? $chosen : (string) $this->getPreferredLanguage(['ar', 'en']);
     }
 
     protected function prepareForValidation(): void

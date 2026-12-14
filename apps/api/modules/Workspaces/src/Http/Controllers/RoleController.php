@@ -15,14 +15,19 @@ use Modules\Workspaces\Infrastructure\Models\CustomRole;
 
 final class RoleController
 {
-    /** Built-in roles first, then the workspace's custom roles. */
+    /**
+     * Built-in roles first (with their names and descriptions in Arabic and English, #83), then the workspace's
+     * custom roles (named by the team: no translations).
+     */
     public function index(): JsonResponse
     {
         $builtIn = array_map(fn (WorkspaceRole $r): array => [
-            'id' => $r->value, 'name' => $r->value, 'description' => null, 'permissions' => $r->grants(), 'built_in' => true,
+            'id' => $r->value, 'name' => $r->value, 'description' => $r->description()['en'], 'permissions' => $r->grants(), 'built_in' => true,
+            'label' => $r->label(), 'descriptions' => $r->description(),
         ], array_values(array_filter(WorkspaceRole::cases(), fn (WorkspaceRole $r): bool => $r->isBuiltIn())));
 
-        $custom = CustomRole::query()->orderBy('name')->get()->map(fn (CustomRole $r): array => $r->toApi())->all();
+        $custom = CustomRole::query()->orderBy('name')->get()
+            ->map(fn (CustomRole $r): array => [...$r->toApi(), 'label' => null, 'descriptions' => null])->all();
 
         return response()->json(['data' => [...$builtIn, ...$custom]]);
     }

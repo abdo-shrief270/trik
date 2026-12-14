@@ -8,6 +8,7 @@ use App\Support\Inbox\WorkspaceBadges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Laravel\Sanctum\PersonalAccessToken;
 use Modules\Identity\Application\RegisterUser;
 use Modules\Identity\Application\TwoFactor;
@@ -28,7 +29,7 @@ final class AuthController
         /** @var array{name: string, email: string, password: string, workspace_name?: string|null, invitation?: string|null} $data */
         $data = $request->validated();
 
-        [$user, $workspace] = $register->handle($data['name'], $data['email'], $data['password'], $data['workspace_name'] ?? null, $data['invitation'] ?? null);
+        [$user, $workspace] = $register->handle($data['name'], $data['email'], $data['password'], $data['workspace_name'] ?? null, $data['invitation'] ?? null, $request->locale());
 
         return response()->json([
             'user' => $this->userPayload($user),
@@ -85,13 +86,25 @@ final class AuthController
         ]);
     }
 
-    /** @return array{id: string, name: string, email: string, email_verified: bool} */
+    /** Change your own settings (#89): today the language of the app and of the emails Trik sends you. */
+    public function update(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'locale' => ['required', 'string', Rule::in(User::LOCALES)],
+        ]);
+        $user = $this->user($request);
+        $user->forceFill(['locale' => $data['locale']])->save();
+
+        return response()->json(['user' => $this->userPayload($user)]);
+    }
+
+    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string} */
     private function userPayload(User $user): array
     {
         return self::payload($user, $user->two_factor_confirmed_at !== null);
     }
 
-    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool} */
+    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string} */
     public static function payload(User $user, bool $twoFactor): array
     {
         return [
@@ -100,6 +113,7 @@ final class AuthController
             'email' => $user->email,
             'email_verified' => $user->hasVerifiedEmail(),
             'two_factor' => $twoFactor,
+            'locale' => $user->preferredLocale(),
         ];
     }
 

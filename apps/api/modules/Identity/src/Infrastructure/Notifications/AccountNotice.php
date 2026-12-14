@@ -34,20 +34,21 @@ final class AccountNotice extends Notification implements ShouldQueue
         return ['mail'];
     }
 
+    /** In the person's language (#89): Laravel switches to it while sending (User::preferredLocale()). */
     public function toMail(object $notifiable): MailMessage
     {
-        $mail = (new MailMessage)->greeting('Hello,');
+        $mail = (new MailMessage)->greeting(__('identity::mail.hello'));
 
         return match ($this->kind) {
             'two_factor_reset' => $mail
-                ->subject('Two-step sign-in was turned off on your Trik account')
-                ->line('At your request, Trik support turned off two-step sign-in on your account and signed you out everywhere.')
-                ->line('Turn it back on in Settings → Account as soon as you sign in.')
-                ->line('If you did not ask for this, reply on WhatsApp to Trik support right away.'),
+                ->subject(__('identity::mail.notice.two_factor_reset.subject'))
+                ->line(__('identity::mail.notice.two_factor_reset.line'))
+                ->line(__('identity::mail.notice.two_factor_reset.next'))
+                ->line(__('identity::mail.notice.not_you')),
             default => $mail
-                ->subject('The email on your Trik account was changed')
-                ->line('At your request, Trik support changed the email on your account to '.$this->newEmail.'.')
-                ->line('If you did not ask for this, reply on WhatsApp to Trik support right away.'),
+                ->subject(__('identity::mail.notice.email_changed.subject'))
+                ->line(__('identity::mail.notice.email_changed.line', ['email' => (string) $this->newEmail]))
+                ->line(__('identity::mail.notice.not_you')),
         };
     }
 }
