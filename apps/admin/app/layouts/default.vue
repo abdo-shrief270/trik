@@ -50,7 +50,7 @@ onBeforeUnmount(() => wide?.removeEventListener('change', onWide))
     </div>
 
     <dialog
-      ref="dialog" aria-labelledby="hq-drawer-nav" data-test="hq-drawer"
+      ref="dialog" :aria-label="t('nav.main')" data-test="hq-drawer"
       class="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-transparent p-0 backdrop:bg-ink/45 lg:hidden"
       @close="onClose" @cancel="onCancel" @click="onBackdrop"
     >

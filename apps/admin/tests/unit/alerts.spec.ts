@@ -179,6 +179,20 @@ describe('opsAnnouncement', () => {
     expect(opsAnnouncement(opsAlertLines([{ ...queue, stale: true }], 'en')).map((k) => k.key)).toEqual(['stale', 'alert'])
     expect(opsAnnouncement(opsAlertLines([alert({ key: 'webhooks.backlog', family: 'webhooks_backlog' })], 'en'))).toEqual([{ key: 'ok', titles: [] }])
   })
+
+  it('says a stopped watch once: when the failed-jobs region already said it, this one does not repeat it', () => {
+    // it is one watch (platform:watch): both regions used to announce the stop
+    const stopped = opsAlertLines([{ ...queue, stale: true }], 'en')
+    expect(opsAnnouncement(stopped, true).map((k) => k.key)).toEqual(['alert'])
+    // nothing else open: silent, not "all clear" (the readings are old)
+    const quiet = opsAlertLines([alert({ key: 'webhooks.backlog', family: 'webhooks_backlog', stale: true })], 'en')
+    expect(opsAnnouncement(quiet, true)).toEqual([])
+    expect(opsAnnouncement(quiet).map((k) => k.key)).toEqual(['stale'])
+    // the watch is back: "all clear" again
+    expect(opsAnnouncement(opsAlertLines([alert({ key: 'webhooks.backlog', family: 'webhooks_backlog' })], 'en'), false)).toEqual([{ key: 'ok', titles: [] }])
+    const health = readFileSync(join(__dirname, '../../app/pages/health.vue'), 'utf8')
+    expect(health).toContain("opsAnnouncement(ops.value, announceKeys.value.includes('stale'))")
+  })
 })
 
 describe('runbook links', () => {

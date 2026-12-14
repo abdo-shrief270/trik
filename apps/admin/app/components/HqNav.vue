@@ -3,7 +3,8 @@
  * The HQ navigation, shared by the desktop sidebar and the phone drawer: the brand row with the red Staff tag, the
  * three groups (only what the staff member's `platform.*` permissions allow: the API checks again anyway), and who is
  * signed in, the language switch and sign-out at the bottom. `navigate` fires when a link is followed (the drawer
- * closes on it).
+ * closes on it). The navigation is named with `aria-label` and its groups are labelled lists, not headings: the
+ * sidebar comes first in the page, and no heading may come before the page's `h1`.
  */
 defineProps<{ labelId: string }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -36,11 +37,10 @@ async function signOut() {
       <span class="ms-auto rounded-md bg-danger px-2 py-0.5 text-xs font-bold tracking-wide uppercase">{{ t('shell.staff') }}</span>
       <slot name="close" />
     </div>
-    <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-4" :aria-labelledby="labelId">
-      <h2 :id="labelId" class="sr-only">{{ t('nav.main') }}</h2>
-      <section v-for="g in groups" :key="g.id" class="mt-5 first:mt-2" :aria-labelledby="`${labelId}-${g.id}`">
-        <h3 :id="`${labelId}-${g.id}`" class="px-3 pb-1.5 text-xs font-semibold tracking-wide text-dusk uppercase">{{ t(`nav.groups.${g.id}`) }}</h3>
-        <ul class="flex flex-col gap-0.5">
+    <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-4" :aria-label="t('nav.main')">
+      <div v-for="g in groups" :key="g.id" class="mt-5 first:mt-2">
+        <p :id="`${labelId}-${g.id}`" class="px-3 pb-1.5 text-xs font-semibold tracking-wide text-dusk uppercase">{{ t(`nav.groups.${g.id}`) }}</p>
+        <ul class="flex flex-col gap-0.5" :aria-labelledby="`${labelId}-${g.id}`">
           <li v-for="item in g.items" :key="item.to">
             <NuxtLink
               :to="item.to"
@@ -54,7 +54,7 @@ async function signOut() {
             </NuxtLink>
           </li>
         </ul>
-      </section>
+      </div>
     </nav>
     <div class="shrink-0 space-y-3 border-t border-white/10 px-5 py-4 text-sm">
       <p class="min-w-0">

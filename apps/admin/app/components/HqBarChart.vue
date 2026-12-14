@@ -17,7 +17,8 @@ export interface ChartPoint {
 /**
  * A small daily bar chart for the overview (kit candidate: UiBarChart). One series, or a few stacked.
  *
- * - A visible scale: three gridlines with their values (0, half, a round top) and the first, middle and last day.
+ * - A visible scale: gridlines a round step apart with their values (0, 5, 10 … a round top), and the first, middle
+ *   and last day.
  * - Per-bar values: hover a bar, or focus the chart and use the arrow keys (Home / End jump); the readout under the
  *   plot names the day and every series' value. It is plain text, not a live region (the bars carry their own names).
  * - A legend when there is more than one series, so colour is never the only key; segments keep a 2 px gap.
@@ -64,14 +65,14 @@ const table = ref(false)
     <p v-if="empty" class="grid h-40 place-items-center rounded-control bg-surface-sunken px-4 text-center text-sm text-muted">{{ emptyText }}</p>
     <template v-else>
       <div class="flex gap-2" dir="ltr">
-        <!-- the scale: values of the three gridlines -->
+        <!-- the scale: the value of each gridline -->
         <div class="flex h-40 shrink-0 flex-col justify-between text-end text-caption text-muted tabular-nums" aria-hidden="true">
           <span v-for="tick in [...scale.ticks].reverse()" :key="tick" class="-my-2 leading-4">{{ num(tick) }}</span>
         </div>
         <div class="min-w-0 flex-1">
           <div class="relative h-40">
             <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
-              <span class="border-t border-dashed border-line" /><span class="border-t border-dashed border-line" /><span class="border-t border-line-strong" />
+              <span v-for="(tick, i) in scale.ticks" :key="tick" class="border-t" :class="i === scale.ticks.length - 1 ? 'border-line-strong' : 'border-dashed border-line'" />
             </div>
             <div class="absolute inset-0 flex items-end justify-around" role="group" :aria-label="t('states.chart.bars', { title })" :aria-describedby="`${uid}-hint`" @mouseleave="active = null">
               <button
