@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Inbox\Http\Controllers\BulkController;
 use Modules\Inbox\Http\Controllers\ConversationController;
+use Modules\Inbox\Http\Controllers\ConversationCustomerController;
 use Modules\Inbox\Http\Controllers\ConversationMessageController;
 use Modules\Inbox\Http\Controllers\ConversationOrderController;
 use Modules\Inbox\Http\Controllers\MentionController;
@@ -26,6 +27,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
         Route::post('read', [ConversationController::class, 'read'])->middleware('can:inbox.conversations.view')->name('read');
         Route::get('messages', [ConversationMessageController::class, 'index'])->middleware('can:inbox.conversations.view')->name('messages.index');
         Route::get('orders', [ConversationOrderController::class, 'index'])->middleware(['can:orders.orders.view', 'feature:orders'])->name('orders.index');
+        // the customer panel (#61): also needs contacts.contacts.view (checked in the controller)
+        Route::get('customer', ConversationCustomerController::class)->middleware('can:inbox.conversations.view')->name('customer');
         Route::get('order-draft', [ConversationOrderController::class, 'draft'])->middleware(['can:orders.orders.create', 'feature:orders'])->name('orders.draft');
         Route::post('orders', [ConversationOrderController::class, 'store'])->middleware(['can:orders.orders.create', 'feature:orders', 'idempotency:required'])->name('orders.store');
         Route::post('messages', [ConversationMessageController::class, 'store'])->middleware(['can:inbox.conversations.reply', 'idempotency:required'])->name('messages.store');

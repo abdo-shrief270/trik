@@ -37,6 +37,8 @@ enum WorkspaceRole: string
         'confirmation.settings.view',
         'couriers.settings.view',
         'contacts.contacts.view',
+        'contacts.contacts.update',
+        'contacts.contacts.block',
         'contacts.consent.view',
     ];
 
@@ -107,6 +109,7 @@ enum WorkspaceRole: string
                 'contacts.contacts.view',
                 'contacts.consent.view',
                 'contacts.consent.manage',
+                'contacts.contacts.import',
                 'orders.orders.view',
                 'analytics.reports.view',
             ],

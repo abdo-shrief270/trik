@@ -19,6 +19,73 @@ with `contacts_contacts_phone_prefix_idx` (`varchar_pattern_ops`), as a byte-wis
 under row-level security only leakproof operators reach an index, and `like` isn't one. Fewer than 4 digits: 422. The orders list has the
 same filter.
 
+## Contacts core (#73, #74, #79, #72, #77, #55, #78, #61)
+
+Behind the feature flag `contacts` (`FEATURE_CONTACTS`, default `all`: the inbox customer panel reads it; `none` hides
+the endpoints, the block list keeps working). Thresholds are in `config/contacts.php`.
+
+**Unified profile (#73).** `GET /v1/contacts/{id}`: name, phone, email, language (`ar`/`en`), custom attributes, first
+seen (created) and last seen (the customer's last message), the block, risk flags, conversations, customer value (with
+`orders.orders.view`) and consent (with `contacts.consent.view`). Five queries whatever the history. `PATCH` changes
+name, email, language and attributes (merged; a null removes a key); the phone never changes. Each edit writes a
+`contacts_events` entry (timeline) and an audit entry (`contacts.contact_updated`, field names only, never values).
+
+**Custom attributes.** A small schema per workspace (`contacts_attributes`, at most 50): `text` (500 characters),
+`number` (Western or Arabic-Indic digits), `date` (YYYY-MM-DD), `select` (one of its options, any case). `PUT
+/v1/contacts/attributes` replaces the list (owners and admins); values of a removed key stay stored but hidden.
+
+**Customer value (#74).** `Orders\Application\CustomerValues`: one aggregate query for any number of contacts
+(`orders_orders_contact_idx`). Counts and values (piastres): orders (all but cancelled for the value), open, delivered,
+returned (after delivery), refused (returned without ever being delivered), cancelled; average order value
+(delivered value / delivered), delivery success and refusal rates over orders that reached the door, first and last
+order, and a tier: `vip` from 5 delivered orders or 5,000 EGP delivered, `regular` from 2, else `new`.
+
+**Risk flags (#79).** `contact.flags`, on the profile and on every inbox conversation (two queries per page):
+`manual` (the team, with a reason: `PUT/DELETE /contacts/{id}/flag`), `refusals` (`Risk\Application\CustomerRisk`:
+refused at least 2 times, or a 50% refusal rate over at least 2 finished orders; always on, it is the seller's own
+history) and `high_risk_order` (an open order at or above the seller's risk threshold, where the `risk` feature is on).
+
+**Block list (#72).** `PUT /contacts/{id}/block` (reason) and `DELETE` (`contacts.contacts.block`: owners, admins,
+supervisors, agents). The customer's messages are still received and logged. Nothing automatic goes to them:
+`WhatsApp\SendMessage` logs an automatic message (no `sent_by`) to a blocked number as failed (`contact-blocked`) and
+never queues it, through `App\Support\Contacts\BlockedNumbers`; the confirmation engine doesn't start a run
+(`confirmation_skipped` on the order's timeline); campaign audiences and their counts leave them out. A team member's
+own reply still goes out. The inbox list leaves their conversation out unless `?blocked=1` or `?contact_id=`;
+`GET /contacts?blocked=1` is the list. WhatsApp itself is not told: provider-level blocking (Cloud API
+`block_users`, also behind 360dialog) is not in the provider contract yet. The unread badges still count a blocked
+customer's open conversation.
+
+**Timeline (#77).** `GET /contacts/{id}/timeline`, newest first, cursor on `(at, id)`: conversation opened/closed,
+order created/confirmed/shipped/delivered/returned/cancelled (from `orders_events`), consent changes, campaign messages
+(`whatsapp_broadcast_sends_contact_idx`), inbox notes (for those with `inbox.conversations.view`) and the contact's own
+events (updated, blocked, unblocked, flagged, unflagged, imported). Each source answers its own next page (one indexed
+query each) and the pages are merged: six queries per page whatever the history (a test counts them).
+
+**Import (#55).** `POST /contacts/imports` (`contacts.contacts.import`: owners, admins, marketers; multipart, 5 MB,
+50,000 rows, Idempotency-Key). Headers in English or Arabic (phone/موبايل/رقم, name/الاسم, email/البريد, language/اللغة,
+attributes by key or label); without a header, phone then name. Phones normalised (`PhoneNumber`), one contact per
+phone (the first row wins), empty cells never clear a value, existing values kept unless `overwrite`. `dry_run` answers
+the report (row errors by line, mapped and ignored columns, a 20-row preview) and saves nothing. Up to 2,000 contacts
+are saved in the request, bigger files on the queue (`ApplyContactImport`, file deleted after); one statement per
+1,000 contacts creates or updates them and writes their `imported` timeline entries. `marketing_consent` also grants
+marketing consent through `ContactConsents::grantPhones` (needs `contacts.consent.manage`, the `campaigns` feature and
+`attested`; numbers that opted out are never granted again). `GET /contacts/imports`: the last 20.
+
+**Export (#78).** `POST /contacts/exports` (`contacts.contacts.export`: owners and admins; filters `blocked`, `phone`):
+built in the queue (`BuildContactExport`, id order, chunks of 1,000), UTF-8 with a byte-order mark, one column per
+attribute; the requester is emailed a link to the contacts page and downloads it signed in
+(`GET /contacts/exports/{id}/download`, 410 when expired). Kept 72 hours (`contacts:expire-exports`, hourly), 5 a day.
+Cells that would run as a formula (= + - @, tab, CR, also after leading blanks) get a leading quote
+(`App\Support\Csv\SpreadsheetCell`, also used by the billing export now). Requests and downloads are audited.
+
+**Inbox customer panel (#61).** `GET /v1/inbox/conversations/{id}/customer` (`inbox.conversations.view` and
+`contacts.contacts.view`): the profile above and the 5 newest orders, in one call.
+
+Permissions: `contacts.contacts.update` and `contacts.contacts.block` (owners, admins, supervisors, agents),
+`contacts.contacts.import` (owners, admins, marketers), `contacts.contacts.export` and `contacts.attributes.manage`
+(owners and admins). Privacy requests export the new fields and redaction clears name, email, attributes and the
+team's reasons.
+
 ## Consent (#76, #127)
 
 `contacts_consents` is an append-only ledger (the app role can't update or delete it): every grant and revocation
@@ -51,6 +118,10 @@ logs the messages: no query for a batch without a stop word, one statement for a
 |---|---|
 | `ContactDirectory::resolve(phones)` | find or create contacts in 2 queries, whatever the count |
 | `ContactDirectory::find(ids)` | id, name and phone of contacts |
+| `ContactDirectory::blockedIds()` | the blocked contacts' ids as a subquery (the inbox list) |
+| `ContactProfile::forId(id, withValue, withConsent)` | the unified profile (the inbox panel) |
+| `ContactFlags::forContacts(ids)` | `blocked` and `flags` per contact, two queries (the inbox list) |
+| `App\Support\Contacts\BlockedNumbers` (`ContactBlockList`) | is this phone blocked (automatic senders) |
 | `ContactConsents::current(contactId)` | the state per purpose (`ConsentState`, status `none` when nothing is recorded), one query |
 | `ContactConsents::mayReceive(contactId, purpose)` | `ConsentRules` for one contact |
 | `ContactConsents::grant(contactId, purpose, source, actorId, attested)` / `revoke(contactId, purpose, source, actorId)` | one entry when the state changes; returns whether it did |
@@ -77,4 +148,4 @@ take about 50 statements.
 
 | Emits | Listens to |
 |---|---|
-| — | `WhatsApp\MessagesLogged` (stop words, in the transaction) |
+| — (timeline entries in `contacts_events`, audit entries `contacts.*`) | `WhatsApp\MessagesLogged` (stop words, in the transaction) |

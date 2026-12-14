@@ -42,7 +42,7 @@ return [
     ],
 
     'shard_tables' => [
-        'contacts_contacts', 'contacts_consents',
+        'contacts_contacts', 'contacts_consents', 'contacts_attributes', 'contacts_events', 'contacts_imports', 'contacts_exports',
         'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests',
         'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
         'inbox_conversation_tags', 'inbox_saved_views',

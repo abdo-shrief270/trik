@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Billing\Application;
 
+use App\Support\Csv\SpreadsheetCell;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -31,7 +32,7 @@ final class DataExports
     public const array FILES = [
         'orders' => ['orders_orders', ['id', 'number', 'source', 'external_id', 'status', 'payment_method', 'currency', 'subtotal', 'shipping', 'discount', 'total', 'cod_amount', 'customer_name', 'customer_phone', 'address', 'courier', 'tracking_number', 'note', 'placed_at', 'confirmed_at', 'cancelled_at', 'shipped_at', 'delivered_at', 'returned_at', 'created_at']],
         'order_items' => ['orders_items', ['id', 'order_id', 'sku', 'title', 'variant', 'quantity', 'unit_price', 'total']],
-        'contacts' => ['contacts_contacts', ['id', 'phone', 'name', 'created_at']],
+        'contacts' => ['contacts_contacts', ['id', 'phone', 'name', 'email', 'language', 'attributes', 'blocked_at', 'blocked_reason', 'flag_reason', 'created_at']],
         'conversations' => ['inbox_conversations', ['id', 'contact_id', 'status', 'number_id', 'last_message_at', 'closed_at', 'created_at']],
         'messages' => ['whatsapp_messages', ['id', 'number_id', 'direction', 'contact_phone', 'type', 'status', 'sent_at', 'delivered_at', 'read_at', 'failed_at', 'received_at', 'created_at']],
         'campaigns' => ['campaigns_campaigns', ['id', 'name', 'template_name', 'template_language', 'status', 'audience_count', 'schedule_at', 'started_at', 'completed_at', 'cancelled_at', 'created_at']],
@@ -152,7 +153,7 @@ final class DataExports
         return $e->expires_at !== null ? CarbonImmutable::parse($e->expires_at)->toDayDateTimeString().' UTC' : '';
     }
 
-    /** A CSV cell: jsonb as JSON, times as ISO 8601; a leading = + - @ is quoted so a spreadsheet never runs it. */
+    /** A CSV cell: jsonb as JSON, times as ISO 8601; a leading = + - @ (also after spaces) is quoted so a spreadsheet never runs it. */
     private static function cell(mixed $value): string
     {
         $text = match (true) {
@@ -161,6 +162,6 @@ final class DataExports
             default => (string) (is_scalar($value) ? $value : json_encode($value)),
         };
 
-        return preg_match('/^[=+\-@\t\r]/', $text) === 1 ? "'".$text : $text;
+        return SpreadsheetCell::safe($text);
     }
 }

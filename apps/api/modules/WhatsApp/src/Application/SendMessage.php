@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,21 @@ final class SendMessage
         // every sender comes through here (API, inbox, confirmations, campaigns): a disconnected number sends nothing
         if ($number->status !== 'active') {
             throw Problem::conflict('number-disconnected', 'This WhatsApp number is disconnected. Connect it again in Settings → WhatsApp.');
+        }
+
+        // a blocked customer (#72) gets nothing automatic (confirmations, acknowledgements, courier updates): the message is
+        // logged as failed, never sent, and the conversation isn't touched. A team member's own reply still goes out.
+        if ($sentBy === null && app(BlockedNumbers::class)->isBlocked($to->digits)) {
+            return Message::query()->create([
+                'number_id' => $number->id,
+                'direction' => Direction::Outbound,
+                'contact_phone' => $to->digits,
+                'type' => $message->type(),
+                'body' => CloudApiPayload::message($to, $message, $replyTo),
+                'status' => MessageStatus::Failed,
+                'error' => ['message' => 'The customer is blocked: nothing automatic is sent to them.', 'retryable' => false, 'http_status' => null, 'code' => 'contact-blocked'],
+                'failed_at' => now(),
+            ]);
         }
 
         return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy): Message {

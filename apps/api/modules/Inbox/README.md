@@ -139,7 +139,7 @@ conversations that changed).
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=` | `inbox.conversations.view` |
+| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&contact_id=&blocked=1` (blocked contacts, #72, are left out unless `blocked=1` or `contact_id`) | `inbox.conversations.view` |
 | GET | `/conversations/{id}` | `inbox.conversations.view` |
 | PATCH | `/conversations/{id}` (`status`, `assignee_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
 | POST | `/conversations/bulk` (Idempotency-Key) | `inbox.conversations.reply` (assigning others per conversation: `inbox.conversations.assign`) |
@@ -156,6 +156,7 @@ conversations that changed).
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
 | POST | `/conversations/{id}/messages` (Idempotency-Key required; `last_seen_message_id`, `force`) | `inbox.conversations.reply` |
 | GET | `/conversations/{id}/orders` (the order card, Orders) | `orders.orders.view` |
+| GET | `/conversations/{id}/customer` (#61: the customer panel, Contacts' profile with value, flags, consent, and the 5 newest orders) | `inbox.conversations.view` + `contacts.contacts.view` |
 | GET | `/conversations/{id}/order-draft` (#112: name, phone, last good address) | `orders.orders.create` |
 | POST | `/conversations/{id}/orders` (#112: create an order for this customer, Idempotency-Key) | `orders.orders.create` |
 

@@ -414,6 +414,51 @@ check("quotes in a phone search are dropped, not run", r.status_code == 200 and 
 r = call("GET", "/v1/contacts", editor["token"], A["ws"])
 check("a custom role without contacts.contacts.view cannot list contacts", r.status_code == 403, r.status_code)
 
+# ---------------- contacts core (#73 #72 #79 #77 #55 #78 #61): an account of its own for the outside checks and the
+# admin for the inside ones, so the per-user rate limit (120 a minute) of the main accounts is not spent here
+C = signup("carol")
+for method, path, body in [
+    ("GET", f"/v1/contacts/{CA}", None), ("PATCH", f"/v1/contacts/{CA}", {"name": "pwned"}),
+    ("PUT", f"/v1/contacts/{CA}/block", {"reason": "x"}), ("DELETE", f"/v1/contacts/{CA}/block", None),
+    ("PUT", f"/v1/contacts/{CA}/flag", {"reason": "x"}), ("GET", f"/v1/contacts/{CA}/timeline", None),
+    ("GET", f"/v1/inbox/conversations/{CON}/customer", None),
+]:
+    r = call(method, path, C["token"], C["ws"], body)
+    check(f"{method} {path.split(CA)[0].split(CON)[0]}… of another workspace's contact is not found", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = call(method, path, C["token"], A["ws"], body)
+    check(f"{method} on a contact, naming a workspace you are not in, is refused", r.status_code == 403, r.status_code)
+r = call("PATCH", f"/v1/contacts/{CA}", editor["token"], A["ws"], {"name": "x"})
+check("a custom role without contacts.contacts.update cannot edit a contact", r.status_code == 403, r.status_code)
+r = call("PATCH", f"/v1/contacts/{CA}", agent["token"], A["ws"], {"name": "Probe Edit", "phone": "201999999999", "workspace_id": C["ws"], "blocked_at": "2020-01-01", "attributes": {"x": "1"}})
+check("contact edits refuse unknown attributes", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/contacts/{CA}", agent["token"], A["ws"], {"name": "Probe Edit", "phone": "201999999999", "workspace_id": C["ws"], "blocked_at": "2020-01-01"})
+row = data_sql(f"select phone || '/' || workspace_id || '/' || coalesce(blocked_at::text, 'none') from contacts_contacts where id = '{CA}'")
+check("forged phone, workspace or block fields are ignored on a contact edit", r.status_code == 200 and row == f"201000000001/{A['ws']}/none", f"{r.status_code} {row}")
+r = call("GET", f"/v1/contacts/{CA}/timeline?cursor=forged", admin["token"], A["ws"])
+check("a forged timeline cursor answers 400", r.status_code == 400, r.status_code)
+r = call("PUT", "/v1/contacts/attributes", agent["token"], A["ws"], {"attributes": []})
+check("an agent cannot change the contact attribute schema", r.status_code == 403, r.status_code)
+r = call("PUT", "/v1/contacts/attributes", admin["token"], A["ws"], {"attributes": [{"key": "x'; drop table contacts_contacts;--", "label": "x", "type": "text"}]})
+check("attribute keys are validated", r.status_code == 422, r.status_code)
+r = call("POST", "/v1/contacts/exports", agent["token"], A["ws"], {}, IDEM())
+check("an agent cannot export contacts", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/contacts/exports", admin["token"], A["ws"], {"phone": "0100' or '1'='1"}, IDEM())
+check("export filters are validated", r.status_code in (202, 422) and "or '1'" not in json.dumps(r.json().get("data", {}).get("filters", {})), f"{r.status_code} {r.text[:120]}")
+exp = data_sql(f"select id from contacts_exports where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+r = call("GET", f"/v1/contacts/exports/{exp}/download", C["token"], C["ws"])
+check("another workspace's contact export cannot be downloaded", r.status_code == 404, r.status_code)
+r = requests.post(BASE + "/v1/contacts/imports", headers={"Accept": "application/json", "Authorization": f"Bearer {C['token']}", "X-Workspace-Id": A["ws"], **IDEM()},
+                  files={"file": ("c.csv", b"phone\n01000000009\n", "text/csv")}, timeout=60)
+check("cannot import contacts into another workspace", r.status_code == 403, r.status_code)
+r = requests.post(BASE + "/v1/contacts/imports", headers={"Accept": "application/json", "Authorization": f"Bearer {agent['token']}", "X-Workspace-Id": A["ws"], **IDEM()},
+                  files={"file": ("c.csv", b"phone\n01000000009\n", "text/csv")}, timeout=60)
+check("an agent cannot import contacts", r.status_code == 403, r.status_code)
+r = requests.post(BASE + "/v1/contacts/imports", headers={"Accept": "application/json", "Authorization": f"Bearer {admin['token']}", "X-Workspace-Id": A["ws"], **IDEM()},
+                  data={"marketing_consent": "1"}, files={"file": ("c.csv", b"phone\n01000000009\n", "text/csv")}, timeout=60)
+check("an import cannot grant consent without the attestation (or the campaigns feature)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/inbox/conversations?contact_id=" + requests.utils.quote("x' or 1=1--"), admin["token"], A["ws"])
+check("the inbox contact filter takes ids only", r.status_code == 422, r.status_code)
+
 # ---------------- authentication
 r = call("POST", "/v1/auth/login", body={"email": "' OR 1=1 --", "password": "x", "device_name": "p"})
 check("SQL-ish email rejected by validation", r.status_code == 422, r.status_code)
