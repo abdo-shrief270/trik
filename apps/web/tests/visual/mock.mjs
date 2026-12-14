@@ -113,18 +113,26 @@ export const FIRST_ID = uuid('id', 0)
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view']
 
-function sellerHandlers(state) {
+/** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
+const SETTINGS_PERMS = ['workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
+const ORGANISATION = uuid('org', 1)
+
+function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
+  const workspaces = (fresh ? ['بيت القطن'] : ['بيت القطن', 'Nile Gadgets', 'عطور الشرق']).map((name, i) => ({
+    id: WORKSPACES[i], name, slug: `store-${i + 1}`, role: 'owner', organization_id: ORGANISATION,
+    badges: fresh ? { unread: 0, assigned_to_me: 0 } : { unread: [14, 3, 0][i], assigned_to_me: [5, 1, 0][i] },
+  }))
   return {
     '/auth/me': () => ({
-      user: { id: uuid('user', 1), name: 'Abdo Sherif', email: 'owner@example.test', email_verified: state !== 'firstrun', two_factor: false },
-      workspaces: (fresh ? ['بيت القطن'] : ['بيت القطن', 'Nile Gadgets', 'عطور الشرق']).map((name, i) => ({
-        id: WORKSPACES[i], name, slug: `store-${i + 1}`, role: 'owner',
-        badges: fresh ? { unread: 0, assigned_to_me: 0 } : { unread: [14, 3, 0][i], assigned_to_me: [5, 1, 0][i] },
-      })),
-      organizations: [],
+      // `locale` is the account's language (#89): the app follows it, so each run signs in as someone who reads that language
+      user: { id: uuid('user', 1), name: 'Abdo Sherif', email: 'owner@example.test', email_verified: state !== 'firstrun', two_factor: false, locale },
+      workspaces,
+      organizations: [{ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', workspaces }],
     }),
-    '/workspace/permissions': () => ({ data: { permissions: SELLER_PERMS } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS] } }),
+    // every feature on, except in the `featureoff` state (a workspace without Campaigns)
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff' } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -137,6 +145,52 @@ const staffHandlers = () => ({
 function walk(o, f) {
   if (!o || typeof o !== 'object') return
   for (const [k, v] of Object.entries(o)) { f(o, k, v); walk(v, f) }
+}
+
+const T = (ar, en) => ({ ar, en })
+/** GET /workspace/roles as the API sends it (#83): the built-in roles with their grants, labels and descriptions, then one custom role. */
+const ROLES = [
+  ['owner', ['*'], T('المالك', 'Owner'), T('كل الصلاحيات، ومنها حذف مساحة العمل والفواتير.', 'Everything, including deleting the workspace and billing.')],
+  ['admin', ['*', '!workspace.workspace.delete', '!billing.*'], T('مدير', 'Admin'), T('كل الصلاحيات ما عدا حذف مساحة العمل والفواتير.', 'Everything except deleting the workspace and billing.')],
+  ['supervisor', ['workspace.members.view', 'whatsapp.numbers.view', 'whatsapp.templates.view', 'whatsapp.messages.view', 'whatsapp.messages.send', 'inbox.conversations.view', 'inbox.conversations.reply', 'inbox.conversations.assign', 'orders.orders.view', 'orders.orders.create', 'orders.orders.update', 'orders.orders.confirm', 'confirmation.settings.view', 'couriers.settings.view', 'contacts.contacts.view', 'contacts.consent.view', 'analytics.reports.view', 'campaigns.campaigns.view', 'commerce.stores.view', 'risk.settings.view'], T('مشرف', 'Supervisor'), T('كل اللي يعمله الموظف، وكمان يوزّع المحادثات على الفريق ويشوف التقارير.', 'Everything an agent does, plus assigning conversations to the team and reading reports.')],
+  ['agent', ['workspace.members.view', 'whatsapp.numbers.view', 'whatsapp.templates.view', 'whatsapp.messages.view', 'whatsapp.messages.send', 'inbox.conversations.view', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.create', 'orders.orders.update', 'orders.orders.confirm', 'confirmation.settings.view', 'couriers.settings.view', 'contacts.contacts.view', 'contacts.consent.view'], T('موظف', 'Agent'), T('يرد على العملاء، ويعمل الطلبات ويأكدها، من غير ما يغيّر الإعدادات.', 'Replies to customers, creates and confirms orders; no settings.')],
+  ['confirmation_agent', ['workspace.members.view', 'whatsapp.numbers.view', 'whatsapp.templates.view', 'inbox.conversations.view', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.update', 'orders.orders.confirm', 'contacts.contacts.view'], T('موظف تأكيد', 'Confirmation agent'), T('لوحة التأكيد: يأكد الطلبات أو يلغيها ويرد على العملاء، من غير إعدادات.', 'The confirmation board: confirms or cancels orders and replies to customers; no settings.')],
+  ['marketer', ['workspace.members.view', 'whatsapp.numbers.view', 'whatsapp.templates.view', 'campaigns.campaigns.view', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.cancel', 'contacts.contacts.view', 'contacts.consent.view', 'contacts.consent.manage', 'orders.orders.view', 'analytics.reports.view'], T('مسوّق', 'Marketer'), T('الحملات وموافقات العملاء، ويشوف القوالب والطلبات من غير ما يعدّلها.', 'Campaigns and customer consent; sees templates and orders without changing them.')],
+  ['read_only', ['analytics.reports.view', 'campaigns.campaigns.view', 'commerce.stores.view', 'compliance.requests.view', 'confirmation.settings.view', 'contacts.consent.view', 'contacts.contacts.view', 'couriers.settings.view', 'inbox.conversations.view', 'orders.orders.view', 'risk.settings.view', 'whatsapp.messages.view', 'whatsapp.numbers.view', 'whatsapp.templates.view', 'workspace.audit.view', 'workspace.members.view'], T('مشاهدة فقط', 'Read-only'), T('يشوف كل حاجة ومايغيّرش أي حاجة.', 'Sees everything, changes nothing.')],
+].map(([id, permissions, label, descriptions]) => ({ id, name: id, description: descriptions.en, permissions, built_in: true, label, descriptions }))
+ROLES.push({ id: uuid('role', 1), name: 'تجهيز الطلبات', description: 'بيشوف الطلبات المتأكدة ويحجز الشحنات', permissions: ['orders.orders.view', 'couriers.shipments.create'], built_in: false, label: null, descriptions: null })
+
+/** GET /workspace/audit/actions and a page of GET /workspace/audit that tells one story (#87). */
+const AUDIT_ACTIONS = [
+  ['workspace.settings_changed', T('تغيير إعدادات مساحة العمل', 'Workspace settings changed')],
+  ['member.invited', T('دعوة عضو', 'Member invited')], ['member.joined', T('انضمام عضو', 'Member joined')], ['member.role_changed', T('تغيير دور عضو', 'Member role changed')], ['member.removed', T('إزالة عضو', 'Member removed')],
+  ['role.created', T('إنشاء دور', 'Role created')],
+  ['orders.bulk_confirm', T('تأكيد طلبات بالجملة', 'Orders confirmed in bulk')], ['orders.bulk_cancel', T('إلغاء طلبات بالجملة', 'Orders cancelled in bulk')],
+  ['campaign.completed', T('اكتمال حملة', 'Campaign completed')],
+  ['support_access.granted', T('السماح بدخول الدعم', 'Support access granted')],
+].map(([action, label]) => ({ action, group: action.split('.')[0], label }))
+const AUDIT_EVENTS = [
+  ['member.role_changed', 0, 2, { from: 'agent', to: 'supervisor', custom_role_id: null }, 0.4],
+  ['orders.bulk_confirm', 2, null, { requested: 12, succeeded: 11, order_ids: [] }, 3],
+  ['member.invited', 0, null, { email: 'nour@example.test', role: 'confirmation_agent', custom_role_id: null }, 7],
+  ['workspace.settings_changed', 0, null, { timezone: 'Africa/Cairo' }, 26],
+  ['campaign.completed', null, null, null, 30],
+  ['member.joined', 4, 4, null, 49],
+  ['support_access.granted', 0, null, null, 75],
+  ['member.removed', 1, 6, null, 120],
+].map(([action, actor, subject, data, hours], i) => ({
+  id: uuid('audit', i), action, workspace_id: WORKSPACES[0], data, ip: null, at: ago(hours),
+  actor: actor === null ? null : { id: uuid('user_id', actor), name: pick(NAMES, actor) },
+  subject: subject === null ? null : { id: uuid('user_id', subject), name: pick(NAMES, subject) },
+}))
+
+/** The settings pack's screens (#83, #87, #369): bodies the generator cannot make coherent, filled in place. */
+function settingsPack(pathname, body, state) {
+  const blank = state === 'empty' || state === 'firstrun'
+  if (pathname === '/workspace/roles') body.data = ROLES
+  if (pathname === '/workspace/audit/actions') body.data = AUDIT_ACTIONS
+  if (pathname === '/workspace/audit') body.data = blank ? [] : AUDIT_EVENTS
+  if (pathname === '/organization') body.data = { id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', permissions: ['organization.settings.view', 'organization.settings.update'] }
 }
 
 const NO_DELIVERY = { courier: null, tracking_number: null, tracking_url: null, status: null, status_at: null }
@@ -218,6 +272,7 @@ function orderOps(pathname, body, state) {
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
 function polish(pathname, body, state) {
   if (!body || typeof body !== 'object') return body
+  settingsPack(pathname, body, state)
   if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
   if (pathname.startsWith('/analytics')) {
     walk(body, (o, k, v) => {
@@ -263,10 +318,11 @@ function polish(pathname, body, state) {
  * Answer every API request of a page from the contract.
  *
  * `state`: `data` (lists with rows), `empty` and `firstrun` (a new workspace), `error` (every load fails with a 500),
- * `loading` (nothing ever answers), `guest` (signed out), `closed` / `closedsheet` (inbox with the 24-hour window shut).
+ * `loading` (nothing ever answers), `guest` (signed out), `closed` / `closedsheet` (inbox with the 24-hour window shut),
+ * `featureoff` (Campaigns is not turned on for the workspace). `locale` is the signed-in person's language.
  */
-export async function mockApi(page, app, state = 'data') {
-  const hand = app === 'web' ? sellerHandlers(state) : staffHandlers()
+export async function mockApi(page, app, state = 'data', locale = 'ar') {
+  const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
   await page.route(`${API_ORIGIN}/**`, async (route) => {
     const req = route.request()
     const pathname = new URL(req.url()).pathname.replace(/^\/v1/, '')

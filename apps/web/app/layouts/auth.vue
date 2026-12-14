@@ -1,6 +1,6 @@
 <script setup lang="ts">
-const { t, locale, locales, setLocale } = useI18n()
-const other = computed(() => locales.value.find((l) => l.code !== locale.value))
+const { t } = useI18n()
+const { other, set: setLanguage } = useLanguage()
 </script>
 
 <template>
@@ -11,7 +11,7 @@ const other = computed(() => locales.value.find((l) => l.code !== locale.value))
           <BrandMark :size="34" />
           <span class="font-display text-2xl font-bold tracking-[-0.04em]" lang="en">trik</span>
         </span>
-        <UiButton v-if="other" variant="ghost" size="sm" icon="globe" class="-me-3" @click="setLocale(other.code)"><span :lang="other.code">{{ other.name }}</span></UiButton>
+        <UiButton v-if="other" variant="ghost" size="sm" icon="globe" class="-me-3" @click="setLanguage(other.code)"><span :lang="other.code">{{ other.name }}</span></UiButton>
       </header>
       <main id="main" class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 sm:py-10">
         <slot />

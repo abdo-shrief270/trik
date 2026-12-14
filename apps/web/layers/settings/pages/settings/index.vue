@@ -1,14 +1,15 @@
 <script setup lang="ts">
-const { t, locale, locales, setLocale } = useI18n()
+const { t, locale } = useI18n()
+const { languages, set: setLanguage } = useLanguage()
 const session = useSessionStore()
 const toast = useToast()
 useHead({ title: () => `${t('nav.settings')} · ${t('brand.name')}` })
 
+// Saved to the account (#89): the app on every device and the emails Trik sends follow it.
 const language = computed({
-  get: () => locale.value,
-  set: (v: string) => setLocale(v as typeof locale.value),
+  get: () => locale.value as string,
+  set: (v: string) => void setLanguage(v),
 })
-const languages = computed(() => locales.value.map((l) => ({ value: l.code, label: l.name ?? l.code })))
 
 const { data: sessions, refresh, status } = useAsyncData('sessions', async () => (await call(useApi().GET('/auth/sessions'))).data ?? [])
 const revoking = ref<string | null>(null)
@@ -52,7 +53,7 @@ const fmt = (iso: string | null | undefined) =>
 
     <section class="mt-6 rounded-2xl border border-line bg-white p-6" aria-labelledby="lang">
       <h2 id="lang" class="text-lg font-bold">{{ t('settings.language') }}</h2>
-      <div class="mt-5 max-w-xs"><UiSelect v-model="language" :label="t('settings.languageLabel')" :options="languages" /></div>
+      <div class="mt-5 max-w-xs"><UiSelect v-model="language" :label="t('settings.languageLabel')" :hint="t('language.hint')" :options="languages" /></div>
     </section>
 
     <section class="mt-6 rounded-2xl border border-line bg-white" aria-labelledby="devices">

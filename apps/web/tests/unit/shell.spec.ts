@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildHelpUrl, HELP_GUIDES, HELP_TOPICS, helpTopicForPath, type HelpTopic } from '../../app/utils/help'
-import { BANNER_STYLE, moreIsCurrent, orderBanners, SETTINGS_NAV, settingsNav, settingsSection, SHELL_NAV, shellNav, shellSection, visibleBanners } from '../../app/utils/shell'
+import { BANNER_STYLE, CORE_FEATURES, featureEnabled, featureForPath, moreIsCurrent, orderBanners, SETTINGS_NAV, settingsNav, settingsSection, SHELL_NAV, shellNav, shellSection, switcherOrder, visibleBanners } from '../../app/utils/shell'
 import { ICONS } from '../../layers/ui/utils/icons'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -59,6 +59,9 @@ describe('help links', () => {
     expect(helpTopicForPath('/orders/abc')).toBe('orders')
     expect(helpTopicForPath('/reports/confirmation')).toBe('results')
     expect(helpTopicForPath('/settings/team')).toBe('team-and-roles')
+    expect(helpTopicForPath('/settings/audit')).toBe('audit-log')
+    expect(helpTopicForPath('/settings/workspace')).toBe('workspace-settings')
+    expect(helpTopicForPath('/settings/organisation')).toBe('organisation')
     expect(helpTopicForPath('/settings/shipping')).toBe('shipping-updates')
     expect(helpTopicForPath('/settings')).toBeNull()
     expect(helpTopicForPath('/')).toBe('getting-started')
@@ -75,8 +78,52 @@ describe('shell navigation', () => {
   it('puts Home, Inbox, Confirm and Orders on the phone tab bar, and the rest behind More', () => {
     const nav = shellNav(all)
     expect(nav.tabs.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders'])
-    expect(nav.more.map((i) => i.id)).toEqual(['results'])
-    expect(nav.rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'results'])
+    expect(nav.more.map((i) => i.id)).toEqual(['contacts', 'results'])
+    expect(nav.rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'results'])
+  })
+
+  it('hides the destinations of a feature that is off in the workspace (#32)', () => {
+    const on = (features: Record<string, boolean> | null) => (f: Parameters<typeof featureEnabled>[1]) => featureEnabled(features, f)
+    expect(shellNav(all, on({ inbox: true, orders: true, commerce: false, risk: false, campaigns: true })).rail.map((i) => i.id)).toContain('campaigns')
+    expect(shellNav(all, on({ inbox: false, orders: true, campaigns: false })).rail.map((i) => i.id)).toEqual(['home', 'confirmations', 'orders', 'contacts', 'results'])
+    expect(shellNav(all, on({ inbox: true, orders: false })).tabs.map((i) => i.id)).toEqual(['home', 'inbox'])
+    // the list has not arrived (or could not be read): the core destinations only
+    expect(shellNav(all, on(null)).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'results'])
+  })
+
+  it('reads a feature from the list: off only when the API says so; core features alone while it loads', () => {
+    expect(CORE_FEATURES).toEqual(['inbox', 'orders'])
+    expect(featureEnabled({ risk: false }, 'risk')).toBe(false)
+    expect(featureEnabled({ risk: true }, 'risk')).toBe(true)
+    expect(featureEnabled({}, 'commerce')).toBe(true) // not a flag the API knows: not gated
+    expect(featureEnabled(null, 'orders')).toBe(true)
+    expect(featureEnabled(undefined, 'commerce')).toBe(false)
+  })
+
+  it('knows which feature a work page needs; settings pages explain it themselves', () => {
+    expect(featureForPath('/inbox')).toBe('inbox')
+    expect(featureForPath('/confirmations')).toBe('orders')
+    expect(featureForPath('/orders/new')).toBe('orders')
+    expect(featureForPath('/campaigns/consent')).toBe('campaigns')
+    expect(featureForPath('/confirmations/settings')).toBeNull()
+    expect(featureForPath('/settings/stores')).toBeNull()
+    expect(featureForPath('/contacts')).toBeNull()
+    expect(featureForPath('/')).toBeNull()
+  })
+
+  it('one composable asks for the features, and nothing probes an endpoint for them any more', () => {
+    const src = app('app/composables/useFeatures.ts')
+    expect(src).toContain("GET('/workspace/features'")
+    expect(src).not.toContain("GET('/campaigns'")
+    for (const f of ['app/components/AppRail.vue', 'app/components/AppTabBar.vue', 'app/components/AppMoreSheet.vue', 'app/layouts/default.vue', 'layers/settings/components/SettingsNav.vue']) {
+      expect(app(f), f).toContain('useFeatures()')
+    }
+  })
+
+  it('orders the workspaces as the switcher lists them, for Ctrl / Cmd + 1…9 (#369)', () => {
+    const [a, b, c, d] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]
+    expect(switcherOrder([], [a, b]).map((w) => w.id)).toEqual(['a', 'b'])
+    expect(switcherOrder([{ workspaces: [b] }, { workspaces: [c, a] }], [a, b, c, d]).map((w) => w.id)).toEqual(['b', 'c', 'a', 'd'])
   })
 
   it('hides what the member may not open', () => {
@@ -118,7 +165,7 @@ describe('shell navigation', () => {
 describe('settings navigation', () => {
   it('groups the sections and keeps every existing route', () => {
     expect(SETTINGS_NAV.flatMap((g) => g.items.map((i) => i.to))).toEqual([
-      '/settings', '/settings/team', '/settings/whatsapp', '/settings/stores', '/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/privacy',
+      '/settings', '/settings/workspace', '/settings/team', '/settings/audit', '/settings/whatsapp', '/settings/stores', '/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/privacy', '/settings/organisation',
     ])
     for (const item of SETTINGS_NAV.flatMap((g) => g.items)) {
       for (const locale of [ar, en]) expect((locale.settingsNav as Record<string, unknown>)[item.id], item.id).toBeTypeOf('string')
@@ -126,13 +173,26 @@ describe('settings navigation', () => {
   })
 
   it('drops sections, and empty groups, the member may not open', () => {
-    expect(settingsNav(none).map((g) => g.id)).toEqual(['account'])
-    expect(settingsNav((p) => p === 'risk.settings.view').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([['account', ['account']], ['orders', ['risk']]])
+    // every member reads the workspace's time zone and currency, so that section is always there
+    expect(settingsNav(none).map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([['account', ['account']], ['workspace', ['workspace']]])
+    expect(settingsNav((p) => p === 'risk.settings.view').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([['account', ['account']], ['workspace', ['workspace']], ['orders', ['risk']]])
+    expect(settingsNav((p) => p === 'workspace.audit.view').find((g) => g.id === 'workspace')?.items.map((i) => i.id)).toEqual(['workspace', 'audit'])
+  })
+
+  it('hides Stores and Refusal risk where the feature is off, and Organisation from someone outside it', () => {
+    const ids = (groups: ReturnType<typeof settingsNav>) => groups.flatMap((g) => g.items.map((i) => i.id))
+    expect(ids(settingsNav(all, () => false))).toEqual(['account', 'workspace', 'team', 'audit', 'whatsapp', 'confirmation', 'shipping', 'privacy'])
+    expect(ids(settingsNav(all, (f) => f === 'commerce'))).toContain('stores')
+    expect(ids(settingsNav(all))).not.toContain('organisation')
+    expect(ids(settingsNav(all, () => true, true)).at(-1)).toBe('organisation')
   })
 
   it('finds the open section', () => {
     expect(settingsSection('/settings')).toBe('account')
     expect(settingsSection('/settings/team')).toBe('team')
+    expect(settingsSection('/settings/audit')).toBe('audit')
+    expect(settingsSection('/settings/workspace')).toBe('workspace')
+    expect(settingsSection('/settings/organisation')).toBe('organisation')
     expect(settingsSection('/confirmations/settings')).toBe('confirmation')
     expect(settingsSection('/orders')).toBeNull()
   })

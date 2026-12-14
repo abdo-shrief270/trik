@@ -2,9 +2,9 @@
 /** Who is signed in: language, settings, sign out. An entry at the bottom of the desktop rail (the menu opens upwards). */
 const props = withDefaults(defineProps<{ wide?: boolean }>(), { wide: false })
 const session = useSessionStore()
-const { t, locale, locales, setLocale } = useI18n()
+const { t } = useI18n()
+const { other, set: setLanguage } = useLanguage()
 
-const other = computed(() => locales.value.find((l) => l.code !== locale.value))
 // The accessible name starts with what is shown (the user's name when the rail is wide), then says what it is.
 const shown = computed(() => (props.wide ? (session.user?.name ?? t('nav.account')) : t('nav.account')))
 const row = 'flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2 text-start focus:outline-none'
@@ -23,7 +23,7 @@ const row = 'flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2 t
         <p class="truncate text-sm text-muted" dir="ltr">{{ session.user?.email }}</p>
       </div>
       <div class="pt-1.5">
-        <button v-if="other" type="button" role="menuitem" :class="row" class="hover:bg-paper focus:bg-paper" @click="setLocale(other.code)">
+        <button v-if="other" type="button" role="menuitem" :class="row" class="hover:bg-paper focus:bg-paper" @click="setLanguage(other.code)">
           <UiIcon name="globe" :size="18" class="text-muted" />
           <span :lang="other.code">{{ other.name }}</span>
         </button>

@@ -4,11 +4,11 @@
  */
 export type StepState = 'done' | 'todo' | 'pending' | 'noAccess' | 'needsEmail' | 'unknown' | 'soon'
 
-export type StepId = 'email' | 'whatsapp' | 'template' | 'store' | 'confirmation' | 'team'
+export type StepId = 'email' | 'whatsapp' | 'template' | 'store' | 'confirmation' | 'firstOrder' | 'team' | 'twoFactor'
 
 export interface SetupStep {
   id: StepId
-  icon: 'mail' | 'phone' | 'inbox' | 'store' | 'rules' | 'user'
+  icon: 'mail' | 'phone' | 'inbox' | 'store' | 'rules' | 'user' | 'checkCircle' | 'devices'
   state: StepState
   to: string
   /** Optional steps don't hold the workspace back from confirming orders. */
@@ -22,7 +22,10 @@ export const STEP_ORDER: Omit<SetupStep, 'state'>[] = [
   { id: 'template', icon: 'inbox', to: '/settings/whatsapp' },
   { id: 'store', icon: 'store', to: '/settings/stores' },
   { id: 'confirmation', icon: 'rules', to: '/confirmations/settings' },
+  // the outcome of the steps above (#51): the first order a customer confirmed on WhatsApp, or the team by hand
+  { id: 'firstOrder', icon: 'checkCircle', to: '/confirmations' },
   { id: 'team', icon: 'user', to: '/settings/team', optional: true },
+  { id: 'twoFactor', icon: 'devices', to: '/settings', optional: true },
 ]
 
 export function setupSteps(states: Partial<Record<StepId, StepState>>): SetupStep[] {
