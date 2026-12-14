@@ -37,7 +37,10 @@ in step. Arabic uses the Egyptian voice of the brand book.
 
 ## Brand rules that the code follows
 
-Tokens come from `packages/design-tokens`. Lime only marks a confirmed order (the third tick, the Trik'd label)
+Tokens and the Tailwind theme come from `packages/design-tokens` (`theme.css`, the same file the seller app and Trik
+HQ import, so `bg-indigo`, `text-body`, `rounded-control` mean the same everywhere; `UiButton` and `BrandMark` here
+are drawn from the same tokens as the kit's). No page may be wider than a 390 px phone: `pnpm visual landing` in
+`apps/web` checks every page in both languages (`docs/frontend/visual-checks.md`). Lime only marks a confirmed order (the third tick, the Trik'd label)
 and never sits on a light background. The tick mark sits left of the word in both languages. Arabic text uses
 IBM Plex Sans Arabic throughout. Fonts are self-hosted at build time (`@nuxt/fonts`).
 

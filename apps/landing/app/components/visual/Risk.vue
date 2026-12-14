@@ -53,7 +53,7 @@ const dash = computed(() => `${(score.value / 100) * ARC} ${ARC}`)
       <li
         v-for="(r, i) in reasons"
         :key="i"
-        class="flex items-center gap-3 rounded-xl bg-paper px-4 py-3 text-[15px] transition-all duration-700 ease-out-expo"
+        class="flex items-center gap-3 rounded-xl bg-paper px-4 py-3 text-body transition-all duration-700 ease-out-expo"
         :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'"
         :style="{ transitionDelay: `${600 + i * 250}ms` }"
       >

@@ -19,7 +19,7 @@ const problems = computed(() => list<{ title: string; body: string }>('problem.i
         aria-hidden="true"
       />
 
-      <div class="relative mx-auto grid max-w-7xl items-center gap-16 px-5 sm:px-8 lg:grid-cols-[1.15fr_1fr]">
+      <div class="relative mx-auto grid grid-cols-1 max-w-7xl items-center gap-16 px-5 sm:px-8 lg:grid-cols-[1.15fr_1fr]">
         <div>
           <p class="inline-flex animate-[word-up_.8s_var(--ease-out-expo)_both] items-center gap-2 rounded-full border border-white/15 bg-white/5 py-1.5 ps-2 pe-4 text-sm font-medium text-mist">
             <BrandMark tone="ink" :size="26" draw />
@@ -53,7 +53,7 @@ const problems = computed(() => list<{ title: string; body: string }>('problem.i
 
     <!-- PROBLEM -->
     <section class="px-5 py-28 sm:px-8 lg:py-36">
-      <div class="mx-auto grid max-w-7xl gap-14 lg:grid-cols-[1fr_1.3fr]">
+      <div class="mx-auto grid grid-cols-1 max-w-7xl gap-14 lg:grid-cols-[1fr_1.3fr]">
         <div class="lg:sticky lg:top-32 lg:self-start">
           <p v-reveal class="text-sm font-semibold tracking-[0.12em] text-indigo uppercase">{{ t('problem.eyebrow') }}</p>
           <h2 v-reveal="80" class="mt-4 font-display text-[clamp(36px,4.6vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{{ t('problem.title') }}</h2>

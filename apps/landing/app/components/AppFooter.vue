@@ -10,7 +10,7 @@ const contact = computed(() => startLink())
 <template>
   <footer class="on-dark relative overflow-hidden bg-ink text-white">
     <div class="mx-auto max-w-7xl px-5 pt-20 pb-10 sm:px-8">
-      <div class="grid gap-12 md:grid-cols-[2fr_1fr_1fr]">
+      <div class="grid grid-cols-1 gap-12 md:grid-cols-[2fr_1fr_1fr]">
         <div>
           <NuxtLink :to="localePath('/')" class="inline-flex items-center gap-2.5" dir="ltr" :aria-label="t('brand.name')">
             <BrandMark tone="ink" :size="40" />
