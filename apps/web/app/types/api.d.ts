@@ -970,7 +970,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the customer for their address over WhatsApp (#108)
-         * @description Requires the `orders.orders.update` permission in the workspace. Idempotent: while a request for the order is open it is returned (200) and nothing is sent again; a new one answers 201. Inside the 24-hour window a session message goes out (Arabic or English, after the confirmation template language); outside it the seller's `address_template_name` (confirmation settings), else 409 `window-closed`. The customer's reply is read by the normaliser: a confident address goes on the order (timeline `address_captured`), otherwise one focused follow-up, then a person (`needs_call`, reason `address_unclear`). Only orders waiting for confirmation (409 `order-not-pending`); 409 `no-number` without a connected number. System Lab workspaces send through the lab provider only. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `orders.orders.update` and `inbox.conversations.reply` permissions in the workspace. A template send counts against the workspace's `template-sends` limit (429). Idempotent: while a request for the order is open it is returned (200) and nothing is sent again; a new one answers 201. Inside the 24-hour window a session message goes out (Arabic or English, after the confirmation template language); outside it the seller's `address_template_name` (confirmation settings), else 409 `window-closed`. The customer's reply is read by the normaliser: a confident address goes on the order (timeline `address_captured`), otherwise one focused follow-up, then a person (`needs_call`, reason `address_unclear`). Only orders waiting for confirmation (409 `order-not-pending`); 409 `no-number` without a connected number. System Lab workspaces send through the lab provider only. Returns 404 where orders are not rolled out yet (feature flag).
          */
         post: operations["requestOrderAddress"];
         delete?: never;
@@ -7867,6 +7867,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getConfirmationBoard: {

@@ -291,3 +291,84 @@ describe('asking from the inbox', function (): void {
         }
     });
 });
+
+describe('review fixes (#526)', function (): void {
+    beforeEach(function (): void {
+        $this->order = inWs($this->ws, fn () => app(RecordOrder::class)->handle(vagueOrder()));
+    });
+
+    it('needs inbox.conversations.reply as well: changing orders is not enough to write to the customer', function (): void {
+        deliver($this->number, customerWrites(text: 'السلام عليكم', id: 'wamid.HI'));
+        $user = User::factory()->create();
+        $role = inWs($this->ws, fn () => CustomRole::query()->create(['name' => 'Order editor', 'permissions' => ['orders.orders.view', 'orders.orders.update']]));
+        WorkspaceMember::query()->create(['workspace_id' => $this->ws, 'user_id' => $user->id, 'role' => WorkspaceRole::Custom, 'custom_role_id' => $role->id]);
+        $headers = ['Authorization' => 'Bearer '.$user->createToken('t')->plainTextToken, 'X-Workspace-Id' => $this->ws];
+
+        askAddress($headers, $this->order->id)->assertForbidden();
+        inWs($this->ws, fn () => expect(AddressRequest::query()->count())->toBe(0)->and(textsSent())->toBe([]));
+    });
+
+    it('counts a template against the workspace\'s template-sends limit', function (): void {
+        config(['trik.whatsapp.template_sends_per_minute' => 1]);
+        inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['address_template_name' => 'address_request'])->assertOk();
+        $second = inWs($this->ws, fn () => app(RecordOrder::class)->handle(vagueOrder('V-2')));
+
+        askAddress($this->owner['headers'], $this->order->id)->assertCreated()->assertJsonPath('data.channel', 'template');
+        askAddress($this->owner['headers'], $second->id, 'k-2')->assertStatus(429);
+        inWs($this->ws, fn () => expect(AddressRequest::query()->count())->toBe(1));
+    });
+
+    it('sends a template, not a session message, when the number the customer wrote to is gone', function (): void {
+        deliver($this->number, customerWrites(text: 'السلام عليكم', id: 'wamid.HI'));
+        $other = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-2', ['api_key' => 'k']));
+        inWs($this->ws, fn () => WhatsAppNumber::query()->whereKey($this->number->id)->update(['status' => 'disconnected']));
+        inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['number_id' => $other->id, 'address_template_name' => 'address_request'])->assertOk();
+
+        askAddress($this->owner['headers'], $this->order->id)->assertCreated()->assertJsonPath('data.channel', 'template');
+    });
+
+    it('routes a reply only within the workspace whose number received it', function (): void {
+        inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['address_template_name' => 'address_request'])->assertOk();
+        $mine = askAddress($this->owner['headers'], $this->order->id)->assertCreated()->json('data');
+
+        $other = ownerWithWorkspace('Other Store');
+        $otherNumber = inWs($other['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-9', ['api_key' => 'k']));
+        inboxAs($other['headers'])->putJson('/v1/confirmation/settings', ['enabled' => true, 'template_name' => 'order_confirmation', 'address_template_name' => 'address_request'])->assertOk();
+        $theirOrder = inWs($other['workspace'], fn () => app(RecordOrder::class)->handle(vagueOrder('O-1')));
+        $theirs = askAddress($other['headers'], $theirOrder->id, 'k-o')->assertCreated()->json('data');
+
+        deliver($this->number, customerWrites(text: '5 Makram Ebeid St, Nasr City, building 3', id: 'wamid.R1'));
+
+        inWs($this->ws, fn () => expect(AddressRequest::query()->find($mine['id'])->status->value)->toBe('completed'));
+        inWs($other['workspace'], function () use ($theirs, $theirOrder): void {
+            expect(AddressRequest::query()->find($theirs['id'])->toApi())->toMatchArray(['status' => 'awaiting', 'replies' => 0])
+                ->and(Order::query()->find($theirOrder->id)->address)->toMatchArray(['raw' => 'جنب الجامع'])
+                ->and(Order::query()->find($theirOrder->id)->address_fixed_at)->toBeNull();
+        });
+        expect($otherNumber->id)->not->toBeEmpty();
+    });
+
+    it('gives a customer\'s reply to their newest open request when two orders wait', function (): void {
+        inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['address_template_name' => 'address_request'])->assertOk();
+        $older = askAddress($this->owner['headers'], $this->order->id)->assertCreated()->json('data');
+        $this->travel(1)->seconds();
+        $second = inWs($this->ws, fn () => app(RecordOrder::class)->handle(vagueOrder('V-2')));
+        $newer = askAddress($this->owner['headers'], $second->id, 'k-2')->assertCreated()->json('data');
+
+        deliver($this->number, customerWrites(text: '5 Makram Ebeid St, Nasr City, building 3', id: 'wamid.R1'));
+
+        inWs($this->ws, fn () => expect(AddressRequest::query()->find($newer['id'])->status->value)->toBe('completed')
+            ->and(AddressRequest::query()->find($older['id'])->toApi())->toMatchArray(['status' => 'awaiting', 'replies' => 0])
+            ->and(Order::query()->find($this->order->id)->address_fixed_at)->toBeNull());
+    });
+
+    it('does not answer a stop word with a follow-up', function (): void {
+        deliver($this->number, customerWrites(text: 'السلام عليكم', id: 'wamid.HI'));
+        askAddress($this->owner['headers'], $this->order->id)->assertCreated();
+
+        deliver($this->number, customerWrites(text: 'STOP', id: 'wamid.STOP'));
+
+        inWs($this->ws, fn () => expect(AddressRequest::query()->sole()->toApi())->toMatchArray(['status' => 'awaiting', 'replies' => 0])
+            ->and(textsSent())->toHaveCount(1));
+    });
+});

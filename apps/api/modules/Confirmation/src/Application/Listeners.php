@@ -6,6 +6,7 @@ namespace Modules\Confirmation\Application;
 
 use Modules\Confirmation\Application\Jobs\HandleReply;
 use Modules\Confirmation\Domain\ReplyAction;
+use Modules\Contacts\Domain\StopWords;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
@@ -29,13 +30,14 @@ final class Listeners
 
     /**
      * Customers' texts and location pins, a whole webhook batch at once (in the drain's transaction, set-based: one
-     * query for the batch): replies to an address request get a job each (#108).
+     * query for the batch): replies to an address request get a job each (#108). A stop word is not an address: no
+     * follow-up goes to someone who just asked us to stop (Contacts records the opt-out).
      */
     public function messagesLogged(MessagesLogged $event): void
     {
         $inbound = [];
         foreach ($event->messages as $m) {
-            if ($m->direction === Direction::Inbound && ($m->type === 'text' || $m->type === 'location')) {
+            if ($m->direction === Direction::Inbound && ($m->type === 'location' || ($m->type === 'text' && ! StopWords::matches($m->preview)))) {
                 $inbound[] = ['message_id' => $m->messageId, 'phone' => $m->contactPhone];
             }
         }

@@ -60,11 +60,12 @@ final class AddressCapture
     /**
      * An agent asks (inbox). Idempotent: an open request is returned as it is, nothing sent again.
      *
+     * @param  (callable(): void)|null  $beforeTemplate  runs before a template goes out (the `template-sends` limit)
      * @return array{0: AddressRequest, 1: bool} the request, and whether it was created now
      */
-    public function requestByAgent(string $orderId, ?string $actorId): array
+    public function requestByAgent(string $orderId, ?string $actorId, ?callable $beforeTemplate = null): array
     {
-        return DB::transaction(function () use ($orderId, $actorId): array {
+        return DB::transaction(function () use ($orderId, $actorId, $beforeTemplate): array {
             $order = $this->orders->find($orderId) ?? throw Problem::notFound();
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['address-request:'.$orderId]);
 
@@ -83,10 +84,14 @@ final class AddressCapture
                 throw Problem::conflict('no-number', 'Connect a WhatsApp number first.');
             }
 
-            if ($window['open']) {
+            // the window is per business number: a session message only from the number the customer wrote to
+            if ($window['open'] && $numberId === $window['number_id']) {
                 $channel = 'session';
                 $message = new TextMessage($this->askText($order, $settings));
             } elseif ($settings->address_template_name !== null) {
+                if ($beforeTemplate !== null) {
+                    $beforeTemplate();
+                }
                 $channel = 'template';
                 $message = new TemplateMessage($settings->address_template_name, $settings->template_language, [['type' => 'body', 'parameters' => [
                     ['type' => 'text', 'text' => self::name($order)],
