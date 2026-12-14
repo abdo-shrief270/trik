@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Application;
 
-use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardMirror;
 use App\Support\Sharding\Shards;
 use App\Support\Workspaces\WorkspaceStatus;
@@ -51,7 +50,6 @@ final class WorkspaceSuspensions
             throw new InvalidArgumentException('No such workspace.');
         }
         $this->mirror->workspace($workspaceId); // the shard's jobs read suspended_at there (ADR 0015)
-        WorkspaceStatus::forget($workspaceId);
-        Catalog::afterCommit(fn () => WorkspaceStatus::forget($workspaceId));
+        WorkspaceStatus::invalidate($workspaceId); // now (Redis down: the change rolls back) and again once committed
     }
 }

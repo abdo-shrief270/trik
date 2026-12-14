@@ -1,0 +1,58 @@
+# Cached security state uses generations (#514)
+
+Architecture note, December 2026 (trik-backend, track G). Implemented in the PR that closes #514.
+
+## Context
+
+Four pieces of state are read on hot paths and cached in Redis, and each one is a security control:
+
+| State | Class | Read on | TTL | Writers |
+|---|---|---|---|---|
+| a workspace is suspended | `App\Support\Workspaces\WorkspaceStatus` | every workspace request (`ResolveWorkspace`), every send (`ProviderRegistry`) | 60 s | `WorkspaceSuspensions`, `DeleteWorkspace` |
+| a workspace's features | `App\Support\Features\Features` | every `feature:` route | 300 s | `WorkspaceFeatures`, `SandboxWorkspaces`, `DeleteWorkspace` |
+| maintenance mode | `App\Support\Maintenance\Maintenance` | every app write | 10 s | `Announcements::setMaintenance` |
+| per-account limits | `Platform\Application\PlatformAccountLimits` | workspace creation, invitations, broadcasts | 300 s | `LimitOverrides` |
+
+The first three used `Cache::remember` and `Cache::forget` on change. That leaves a race: a reader loads the database
+just before the change commits, the writer forgets the key, then the reader puts the old value back. A suspended
+workspace kept working (and sending) for up to a minute, a feature turned off stayed on for up to five. The security
+review of #502 found it for limits and fixed it there with a generation counter (see
+[2026-12-limit-overrides.md](2026-12-limit-overrides.md)).
+
+## Decision
+
+One helper, `App\Support\Cache\Generational`, used by all four:
+
+- `remember($name, $id, $ttl, $load)`: reads the generation `{name}:gen:{id}` **first**, then the entry
+  `{name}:{id}:{gen}`; on a miss, loads and caches under that generation. A read that loaded before a change committed
+  can only refill an entry under a generation nobody reads any more.
+- `invalidate($name, $id)`: bumps the generation in the write's transaction (Redis down: it throws, the change rolls
+  back), again after commit (a read between the two), and again after a rollback (a read inside the transaction may
+  have cached a value that never happened). The second and third bumps are reported, not thrown.
+- The generation key lives 24 h and restarts at a random value (1..2^52) when missing, so entries from an earlier run of
+  generations are never read back.
+- Redis down on read: `report()`, then load directly and cache nothing. So a suspended workspace stays suspended,
+  a lowered limit stays lowered and a feature that was turned off stays off while the cache is out. Maintenance still
+  fails open, but only when the catalog cannot be read either.
+- Keys stay on the **default** (evictable) cache store: one counter per workspace must never fill the non-evicting
+  durable store (#513).
+- The old `forget()` methods remain as aliases of `invalidate()`.
+
+An architecture test (`tests/Architecture/GenerationalCacheTest.php`) keeps direct `Cache::` calls out of these classes
+and rejects `Cache::forget('<their prefix>:…')` anywhere.
+
+## Cost
+
+One extra Redis `GET` per check (the generation), on top of the entry's `GET`. Measured locally (see the PR): tens of
+microseconds per `WorkspaceStatus::suspended()` call, against a database round trip of about a millisecond on a miss.
+
+## What is not cached
+
+Staff access is checked against the database on every admin request (`RequirePlatform`: `StaffDirectory::roleOf`, the
+two-step flag, the profile). Revoking a staff member or their role takes effect on their next request; only the idle and
+step-up session markers live in Redis, and their absence signs the staff member out.
+
+## Adding cached security state
+
+Use `Generational::remember` and call `invalidate()` inside the write's transaction. Never `Cache::remember` plus
+`Cache::forget` for something that grants or removes access.

@@ -148,6 +148,10 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
 - Laravel test client keeps the first authenticated user: call `app('auth')->forgetGuards()` before switching
   users (`inboxAs()` in `tests/Helpers.php` does this). Shared test helpers live in `tests/Helpers.php`.
 - A second DB connection in a test can't see the test's uncommitted data (and can deadlock on it).
+- **Cached security state** (suspension, features, maintenance, limits) goes through `App\Support\Cache\Generational`
+  (`remember()`, `invalidate()` in the write's transaction), never `Cache::remember` + `Cache::forget`: a read in flight
+  puts the old value back after the forget. With Redis down it reads the database, never a default
+  (`docs/architecture/notes/2026-12-cache-generations.md`; an architecture test guards it).
 - `failed_jobs` lives on the catalog (the queue failer writes to the `pgsql` connection, whichever shard the job ran on)
   and can hold millions of rows: never `count(*)` or scan its payloads without a time bound (a full `group by` ran for
   minutes in production). Use `failed_at` ranges and `pg_class` estimates.

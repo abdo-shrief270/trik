@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Cache\Generational;
 use App\Support\Limits\AccountLimits;
 use App\Support\Limits\Limit;
 use App\Support\Limits\LimitScope;
 use App\Support\Sharding\Catalog;
-use Illuminate\Support\Facades\Cache;
-use Throwable;
 
 /**
  * Per-account limits (#424): the override staff set in Trik HQ (`platform_limit_overrides`), else config
@@ -18,7 +17,8 @@ use Throwable;
  * is bumped by every change (LimitOverrides), in the write's transaction and again after it commits. A reader reads
  * the generation first, so a read that loaded the catalog before a change committed can only refill the cache under
  * a generation nobody reads any more: every Octane worker sees a change at once, and an old value can't come back.
- * (Plain forget-on-change can't promise that: a slow reader puts the old value back after the forget.)
+ * (Plain forget-on-change can't promise that: a slow reader puts the old value back after the forget.) The mechanism
+ * is App\Support\Cache\Generational, shared with the other cached security state.
  * The default is never cached: a config change applies on the next deploy.
  *
  * Redis down: reported, then the catalog is read directly (never the config default: an account whose limit was
@@ -27,10 +27,9 @@ use Throwable;
  */
 final class PlatformAccountLimits implements AccountLimits
 {
-    private const int TTL = 300;
+    private const string NAME = 'limits';
 
-    /** The generation key lives longer than any entry; when it expires (or is evicted) it restarts at random. */
-    private const int GENERATION_TTL = 86400;
+    private const int TTL = 300;
 
     public function value(Limit $limit, string $subjectId): int
     {
@@ -40,28 +39,8 @@ final class PlatformAccountLimits implements AccountLimits
     /** @return array<string, int> the subject's overrides, key => value */
     public function overrides(LimitScope $scope, string $subjectId): array
     {
-        try {
-            // the generation first: what is loaded below is at least as new as this generation
-            $key = self::cacheKey($scope, $subjectId, self::generation($scope, $subjectId));
-            $cached = Cache::get($key);
-        } catch (Throwable $e) {
-            report($e);
-
-            return self::load($scope, $subjectId);
-        }
-        if (is_array($cached)) {
-            /** @var array<string, int> $cached */
-            return $cached;
-        }
-
-        $fresh = self::load($scope, $subjectId);
-        try {
-            Cache::put($key, $fresh, self::TTL);
-        } catch (Throwable $e) {
-            report($e);
-        }
-
-        return $fresh;
+        /** @var array<string, int> */
+        return Generational::remember(self::NAME, self::subject($scope, $subjectId), self::TTL, fn (): array => self::load($scope, $subjectId));
     }
 
     /**
@@ -70,19 +49,17 @@ final class PlatformAccountLimits implements AccountLimits
      */
     public static function invalidate(LimitScope $scope, string $subjectId): void
     {
-        $key = self::generationKey($scope, $subjectId);
-        Cache::add($key, self::randomStart(), self::GENERATION_TTL);
-        Cache::increment($key);
+        Generational::bump(self::NAME, self::subject($scope, $subjectId));
     }
 
     public static function cacheKey(LimitScope $scope, string $subjectId, int $generation): string
     {
-        return "limits:{$scope->value}:{$subjectId}:{$generation}";
+        return Generational::dataKey(self::NAME, self::subject($scope, $subjectId), $generation);
     }
 
     public static function generationKey(LimitScope $scope, string $subjectId): string
     {
-        return "limits:gen:{$scope->value}:{$subjectId}";
+        return Generational::generationKey(self::NAME, self::subject($scope, $subjectId));
     }
 
     public static function column(LimitScope $scope): string
@@ -90,23 +67,9 @@ final class PlatformAccountLimits implements AccountLimits
         return $scope === LimitScope::Workspace ? 'workspace_id' : 'organization_id';
     }
 
-    private static function generation(LimitScope $scope, string $subjectId): int
+    private static function subject(LimitScope $scope, string $subjectId): string
     {
-        $key = self::generationKey($scope, $subjectId);
-        $generation = Cache::get($key);
-        if ($generation === null) {
-            // first read, or the key expired: a random start, so an entry left under an earlier run of generations
-            // is never read back (atomic: a concurrent reader or writer that got there first wins)
-            $start = self::randomStart();
-            $generation = Cache::add($key, $start, self::GENERATION_TTL) ? $start : Cache::get($key);
-        }
-
-        return (int) $generation;
-    }
-
-    private static function randomStart(): int
-    {
-        return random_int(1, 2 ** 52);
+        return "{$scope->value}:{$subjectId}";
     }
 
     /** @return array<string, int> */

@@ -59,6 +59,8 @@ If the after-commit bump itself fails (a Redis blip), a read that overlapped the
 up to 300 s (the cache TTL); the in-transaction bump already moved the generation for every later reader. **Redis down:** catch, `report()`, read the
 catalog directly; never fall back to the config default (an account lowered for abuse must not get its limit back while
 the cache is out). A write with Redis down fails and rolls back. **Catalog down:** 5xx.
+Since #514 the mechanism lives in `App\Support\Cache\Generational`, shared with the workspace suspension, features and
+maintenance mode (see [2026-12-cache-generations.md](2026-12-cache-generations.md)).
 
 ### Config
 

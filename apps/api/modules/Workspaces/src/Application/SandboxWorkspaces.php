@@ -55,7 +55,7 @@ final class SandboxWorkspaces
         }
         $this->mirror->remove($workspaceId); // its shard's copy goes too, and its data with it
         unset($this->known[$workspaceId]);
-        Features::forget($workspaceId);
+        Features::invalidate($workspaceId);
     }
 
     /** A new lab workspace for a staff member, in their own "Trik Lab" organization (created on first use). */
@@ -71,7 +71,7 @@ final class SandboxWorkspaces
             Workspace::query()->whereKey($workspace->id)->update(['sandbox' => true]);
             $this->mirror->workspace($workspace->id);
             $this->known[$workspace->id] = true;
-            Features::forget($workspace->id); // a sandbox workspace has every feature: drop any cached "not sandbox"
+            Features::invalidate($workspace->id); // a sandbox workspace has every feature: drop any cached "not sandbox"
 
             return $workspace;
         });
