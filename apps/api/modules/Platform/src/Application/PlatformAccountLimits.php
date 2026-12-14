@@ -44,12 +44,13 @@ final class PlatformAccountLimits implements AccountLimits
     }
 
     /**
-     * Call when a subject's overrides change: in the write's transaction (a failure rolls the change back) and again
-     * after it commits (a read that started between the two must not be cached under the generation readers use next).
+     * Call in the transaction that changes a subject's overrides: a new generation now (a failure rolls the change back)
+     * and again after it commits (a read that started between the two must not be cached under the generation readers
+     * use next) or rolls back (Generational::invalidate).
      */
     public static function invalidate(LimitScope $scope, string $subjectId): void
     {
-        Generational::bump(self::NAME, self::subject($scope, $subjectId));
+        Generational::invalidate(self::NAME, self::subject($scope, $subjectId));
     }
 
     public static function cacheKey(LimitScope $scope, string $subjectId, int $generation): string

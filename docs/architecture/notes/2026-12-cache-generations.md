@@ -43,8 +43,12 @@ and rejects `Cache::forget('<their prefix>:…')` anywhere.
 
 ## Cost
 
-One extra Redis `GET` per check (the generation), on top of the entry's `GET`. Measured locally (see the PR): tens of
-microseconds per `WorkspaceStatus::suspended()` call, against a database round trip of about a millisecond on a miss.
+One extra Redis `GET` per check (the generation), on top of the entry's `GET`: two sequential round trips instead of
+one (the entry's key depends on the generation). Measured on the dev server's Redis (Docker, loaded host), 2,000 hits
+each: about 0.2 ms for `Cache::remember`, 0.4 ms for `Generational::remember`. A workspace request reads up to three
+of these (suspension, maintenance on writes, features on `feature:` routes), so at most about 0.6 ms more per request.
+If that ever matters, the generation can move into the entry (`[gen, value]` under one key, read with the generation
+in one `MGET`, a mismatch counted as a miss).
 
 ## What is not cached
 
