@@ -12,8 +12,10 @@ new settings, Meta templates to create). Nothing here is live until the release 
 ### Added
 - **Inbox tools** ([#542](https://github.com/abdo-shrief270/trik/pull/542), API): internal notes and @mentions, quick
   replies with shortcuts, tags and priority, snooze (the chat comes back when the customer writes or the time ends),
-  saved views, who is looking at a chat, bulk actions, and search over customers' names and message text. The screens
-  for these are still to do.
+  saved views, who is looking at a chat, bulk actions, and search over customers' names and message text. Their screens
+  ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer, `@` mentions, `/` quick
+  replies, a warning when a teammate replied first, filters and saved views, snooze, tags, priority, bulk actions and
+  new keyboard shortcuts; Settings has Quick replies and Tags pages, and a new Quick replies guide.
 - **Send approved templates after the 24-hour window** ([#511](https://github.com/abdo-shrief270/trik/pull/511)). When
   the window is closed, the composer shows the number's approved templates with a live preview of their values.
 - **Address capture** ([#526](https://github.com/abdo-shrief270/trik/pull/526), [#536](https://github.com/abdo-shrief270/trik/pull/536)).

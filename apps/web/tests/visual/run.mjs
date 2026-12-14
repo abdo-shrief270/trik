@@ -93,6 +93,43 @@ async function act(page, job) {
     }
   }
   if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
+  // inbox tools
+  if (job.name === 'inbox-search') {
+    const search = page.locator('main [data-inbox-search] input').first()
+    if (await search.isVisible().catch(() => false)) await search.fill('منى')
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'inbox-bulk') {
+    await click('main [data-select-toggle]')
+    const boxes = page.locator('main input[data-select]')
+    if ((await boxes.count()) > 2) {
+      await boxes.nth(0).click()
+      await boxes.nth(2).click({ modifiers: ['Shift'] })
+      await page.waitForTimeout(300)
+    }
+  }
+  if (job.name === 'inbox-note') {
+    await click('main [data-mode-toggle] [role=radio]:nth-child(2)')
+    const note = page.locator('main textarea#note')
+    if (await note.isVisible().catch(() => false)) await note.pressSequentially('راجع العنوان @')
+    await page.waitForTimeout(400)
+  }
+  if (job.name === 'inbox-quick-reply') {
+    const reply = page.locator('main textarea#reply')
+    if (await reply.isVisible().catch(() => false)) await reply.pressSequentially('/')
+    await page.waitForTimeout(700)
+  }
+  if (job.name === 'inbox-snooze') await click('main [data-tool=snooze]')
+  if (job.name === 'inbox-tags') await click('main [data-tool=tags]')
+  if (job.state === 'collision') {
+    const reply = page.locator('main textarea#reply')
+    if (await reply.isVisible().catch(() => false)) {
+      await reply.fill('تمام، هنغيّر العنوان ونشحن النهارده.')
+      await reply.press('Enter')
+    }
+    await page.waitForTimeout(900)
+  }
+  if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')

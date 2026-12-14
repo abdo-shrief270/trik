@@ -14,6 +14,9 @@ const { enabled } = useFeatures()
 const items = computed(() => shellNav(can, enabled).rail)
 const section = computed(() => shellSection(route.path))
 const unread = computed(() => session.workspace?.badges?.unread ?? 0)
+// Notes that mention this person (#62): the bell opens the list in the inbox.
+const { count: mentions } = useMentionCount()
+const showMentions = computed(() => items.value.some((i) => i.id === 'inbox'))
 
 // Read before the first render (the app renders in the browser only), so a compact rail never starts out wide.
 // Storage can be unavailable (blocked cookies, some private modes): then the rail is wide and not remembered.
@@ -58,6 +61,9 @@ function toggle() {
     </ul>
 
     <ul class="mt-auto flex flex-col gap-1">
+      <li v-if="showMentions">
+        <AppRailItem to="/inbox?mentions=1" icon="bell" :label="t('inbox.mentions.title')" :wide="wide" :badge="mentions" :badge-label="t('inbox.mentions.buttonUnread', { n: mentions })" />
+      </li>
       <li><HelpMenu :wide="wide" /></li>
       <li><AppRailItem to="/settings" icon="settings" :label="t('nav.settings')" :current="section === 'settings'" :wide="wide" /></li>
       <li><AccountMenu :wide="wide" /></li>
