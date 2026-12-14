@@ -139,7 +139,7 @@ it('keeps the counters equal to a full recount through every kind of change', fu
 it('answers /me quickly for someone in 20 workspaces', function (): void {
     $user = $this->owner['user'];
     $orgId = (string) Catalog::table('workspaces')->where('id', $this->ws)->value('organization_id');
-    config(['trik.max_workspaces_per_organization' => 50]);
+    config(['trik.limits.max_workspaces_per_organization.default' => 50]);
     foreach (range(1, 19) as $i) {
         app(CreateWorkspace::class)->handle("Brand {$i}", $user->id, $orgId);
     }

@@ -377,8 +377,11 @@
       "reset-two-factorDone": "Two-step sign-in reset; they were emailed.",
       "change-email": "Change email",
       "change-emailHint": "The new address must be verified; {email} is told about the change.",
-      "change-emailDone": "Email changed; a verification link was sent."
-    }
+      "change-emailDone": "Email changed; a verification link was sent.",
+      "resendThrottled": "The verification email was resent to this account {n} times in the last hour. Try again later."
+    },
+    "ownAccount": "You can’t do this to your own account: ask another admin.",
+    "staffAccount": "Only the owner can do this to a staff member’s account."
   },
   "deletions": {
     "sub": "Deleting a workspace takes two people: one asks, an owner approves, and it runs 24 hours later unless cancelled.",
@@ -724,5 +727,68 @@
       "assignment": "{by} changed the assignee",
       "change": "{by} set {field} to {to}"
     }
+  },
+  "limits": {
+    "title": "Limits",
+    "hint": "An override here beats the platform default for this account. Every change needs a reason and is in the audit log.",
+    "workspace": "This workspace",
+    "workspaceHint": "Counts only in this workspace.",
+    "organization": "Organization · {name}",
+    "organizationHint": "Shared by every workspace in the organization.",
+    "noOrganization": "This workspace has no organization.",
+    "readOnly": "Read only: changing limits needs the “manage accounts” permission.",
+    "none": "No limits here.",
+    "retry": "Try again",
+    "edit": "Change",
+    "editLabel": "Change {label}",
+    "defaultCeiling": "default {d} · ceiling {c}",
+    "aboveCeilingBadge": "above ceiling",
+    "source": {
+      "override": "Override",
+      "default": "Default",
+      "overrideBy": "set by {by} {when}",
+      "defaultLine": "platform default",
+      "overrideByDeleted": "set by a deleted staff account {when}"
+    },
+    "dialog": {
+      "title": "Change limit: {label}",
+      "current": "Now {value}",
+      "value": "New value",
+      "valueHint": "A whole number from 0 (turns it off) to 1,000,000",
+      "aboveCeiling": "That is above the ceiling of {c}: only the owner can set it. Anyone else is refused.",
+      "save": "Save",
+      "reset": "Reset to default ({d})",
+      "saved": "Limit saved.",
+      "resetDone": "Limit back to the default.",
+      "lowering": "Lowering it removes nothing the account already has. The seller is not emailed.",
+      "aboveCeilingOwner": "That is above the ceiling of {c}: you can set it as the owner, and the audit log marks it."
+    },
+    "invalid": {
+      "empty": "Enter a number.",
+      "integer": "Whole numbers only.",
+      "range": "From 0 to 1,000,000."
+    },
+    "errors": {
+      "aboveCeiling": "Only the owner can set a limit above its ceiling of {c}. Choose {c} or less, or ask the owner.",
+      "forbidden": "You don’t have permission for limits.",
+      "unknownKey": "This limit no longer exists. Reload the page.",
+      "stepUp": "Changing a limit needs a fresh authenticator code. Save again and enter it.",
+      "invalid": "Check the value and the reason."
+    },
+    "keys": {
+      "max_open_invitations": {
+        "label": "Open invitations",
+        "hint": "Team invitations waiting to be accepted at the same time."
+      },
+      "broadcast_daily_cap": {
+        "label": "Broadcast messages a day",
+        "hint": "Campaign messages this workspace can send in one day."
+      },
+      "max_workspaces_per_organization": {
+        "label": "Workspaces",
+        "hint": "How many workspaces this organization can have."
+      }
+    },
+    "off": "off"
   }
 }

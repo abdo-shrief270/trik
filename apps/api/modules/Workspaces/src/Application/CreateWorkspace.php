@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Workspaces\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Limits\AccountLimits;
+use App\Support\Limits\Limit;
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\ShardMirror;
 use App\Support\Sharding\Shards;
@@ -28,18 +30,20 @@ final class CreateWorkspace
         private readonly Shards $shards,
         private readonly ShardDirectory $directory,
         private readonly ShardMirror $mirror,
+        private readonly AccountLimits $limits,
     ) {}
 
     public function handle(string $name, string $ownerId, string $organizationId): WorkspaceData
     {
         return $this->shards->catalogTransaction(function () use ($name, $ownerId, $organizationId): WorkspaceData {
-            $limit = (int) config('trik.max_workspaces_per_organization', 10);
+            // config trik.limits, or what staff set for this organization in Trik HQ (#424)
+            $limit = $this->limits->value(Limit::MaxWorkspacesPerOrganization, $organizationId);
 
             // lock the organization row: two creations at once can't both pass the limit
             Organization::query()->whereKey($organizationId)->lockForUpdate()->firstOrFail();
 
             if (Workspace::query()->where('organization_id', $organizationId)->count() >= $limit) {
-                throw Problem::forbidden('workspace-limit', "This organization already has {$limit} workspaces. Contact support to raise the limit.");
+                throw Problem::forbidden('workspace-limit', "This organization can have at most {$limit} workspaces. Contact support to raise the limit.");
             }
 
             $workspace = Workspace::query()->create([

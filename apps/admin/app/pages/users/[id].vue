@@ -43,6 +43,10 @@ function act(action: Action) {
           case 'reset-two-factor': return api.POST('/admin/users/{user}/reset-two-factor', { ...args, body: { reason: input.reason, identity_checks: input.identity_checks! } })
           default: return api.POST('/admin/users/{user}/change-email', { ...args, body: { reason: input.reason, email: input.email! } })
         }
+      }).catch((e: unknown) => {
+        // the dialog shows the problem's detail: ours, in the staff member's language, for the ones we know
+        const key = userActionProblemKey(e)
+        throw key && e instanceof ApiError ? new ApiError({ ...e.problem, detail: t(key, { n: RESEND_PER_HOUR }), errors: undefined }) : e
       })
       user.value = res.data
       notice.value = t(`actions.user.${action}Done`)

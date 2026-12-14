@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Http\Problem;
+use App\Support\Limits\AccountLimits;
+use App\Support\Limits\Limit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Jobs\SendBroadcastChunk;
@@ -21,9 +24,14 @@ final class SendBroadcast
 {
     public const CHUNK = 200;
 
+    public function __construct(private readonly AccountLimits $limits) {}
+
     /**
      * @param  list<PhoneNumber>  $recipients
      * @return int sends queued (duplicates in the list are dropped)
+     *
+     * @throws Problem 403 broadcast-daily-cap when the workspace's sends today (UTC) plus these would pass its daily
+     *                 cap (#424): the whole broadcast is refused, nothing is queued
      */
     public function handle(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template, array $recipients): int
     {
@@ -34,8 +42,18 @@ final class SendBroadcast
 
         $now = now();
         $ids = [];
+        $workspaceId = (string) $number->workspace_id;
+        $cap = $this->limits->value(Limit::BroadcastDailyCap, $workspaceId);
 
-        DB::transaction(function () use ($unique, $number, $broadcastId, $template, $now, &$ids): void {
+        DB::transaction(function () use ($unique, $number, $broadcastId, $template, $now, $workspaceId, $cap, &$ids): void {
+            // one broadcast at a time per workspace past this point, so two can't both fit under the cap
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['broadcast-cap:'.$workspaceId]);
+            $today = DB::table('whatsapp_broadcast_sends')->where('workspace_id', $workspaceId)
+                ->where('created_at', '>=', $now->copy()->utc()->startOfDay())->count();
+            if ($today + count($unique) > $cap) {
+                throw Problem::forbidden('broadcast-daily-cap', "This workspace can send {$cap} broadcast messages a day (UTC); {$today} are queued or sent today. Send fewer, or try again tomorrow.");
+            }
+
             foreach (array_chunk(array_values($unique), 1000) as $chunk) {
                 $rows = [];
 
