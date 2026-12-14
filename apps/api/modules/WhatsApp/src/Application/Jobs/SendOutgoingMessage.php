@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Jobs;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Events\EventPublisher;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Support\Facades\Cache;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
@@ -42,6 +44,13 @@ final class SendOutgoingMessage implements ShouldQueue
     public function backoff(): array
     {
         return [10, 30, 120, 600, 1800];
+    }
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        // credentials no key can read (#362) don't get better with retries: fail now, once
+        return [new FailOnException([UnreadableSecret::class])];
     }
 
     public function handle(ProviderRegistry $providers, EventPublisher $events): void
@@ -104,6 +113,9 @@ final class SendOutgoingMessage implements ShouldQueue
         $row = Message::query()->find($this->messageId);
 
         if ($row !== null && $row->status === MessageStatus::Queued) {
+            if ($e instanceof UnreadableSecret) {
+                $row->forceFill(['error' => ['message' => 'The number\'s credentials can no longer be read: connect it again.', 'retryable' => false, 'http_status' => null, 'code' => 'credentials-unreadable']])->save();
+            }
             $this->markFailed($row, app(EventPublisher::class));
         }
     }

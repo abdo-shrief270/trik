@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application\Jobs;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Domain\Address;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
@@ -58,6 +60,13 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
     public function uniqueId(): string
     {
         return "commerce-writeback:{$this->orderId}:{$this->what}";
+    }
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        // credentials no key can read (#362) don't get better with retries: fail now, once
+        return [new FailOnException([UnreadableSecret::class])];
     }
 
     public function handle(TenantContext $context, OrderReader $orders, ShopifyAdminClient $client): void

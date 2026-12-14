@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Http\Controllers;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -56,7 +57,14 @@ final class WebhookController
             $record = WhatsAppNumber::query()->findOrFail($number);
             $adapter = $this->providers->webhooks($route['provider']);
 
-            if (! $adapter->verify($this->headers($request), $request->getContent(), $record->webhookSecret())) {
+            try {
+                $secret = $record->webhookSecret();
+            } catch (UnreadableSecret $e) {
+                report($e); // fails closed for this number only: a 401, never a 500 the provider retries forever
+                $secret = null;
+            }
+
+            if (! $adapter->verify($this->headers($request), $request->getContent(), $secret)) {
                 // a known number with a wrong secret counts against that number only, never the
                 // provider's shared IP (one misconfigured number must not block everyone's webhooks)
                 $this->failed($request, 'number:'.$record->id);

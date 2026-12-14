@@ -361,7 +361,9 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
   - the Shopify client refuses `trik-lab-*` shops;
   - the EasyOrders client answers lab stores' order fetch from what the Lab sent, and refuses anything else;
   - Shopify's lab secret (`SHOPIFY_LAB_SECRET`, or derived from `APP_KEY`) is accepted only for lab shops of sandbox
-    workspaces.
+    workspaces. Set it in production: derived, it changes with an APP_KEY rotation (while the old key is in
+    `APP_PREVIOUS_KEYS`, the one derived from it is still accepted). Lab numbers' webhook secrets are random, stored
+    encrypted in their credentials, and re-encrypted by `trik:keys:reencrypt` like any number's.
 - **Lab state** that outlives a request (the EasyOrders orders the Lab sent, recorded write-backs, templates created
   on lab numbers) is on the durable store (`Durable::store()`, the never-evicting queue instance, #361), so a cache
   eviction or restart never fails a Lab check. It is small: one order per scenario run, 200 write-backs per workspace.

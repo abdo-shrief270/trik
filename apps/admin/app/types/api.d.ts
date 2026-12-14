@@ -2801,6 +2801,7 @@ export interface components {
             title: string;
             status: number;
             detail?: string;
+            /** @description Stable machine-readable code. Cross-cutting codes any route may answer: `secret-unreadable` (409, a saved secret no key can decrypt, #362). */
             code: string;
             instance?: string;
             request_id?: string;
@@ -3594,11 +3595,17 @@ export interface components {
             created_at: string;
             /** @description The lab customer every WhatsApp and store scenario uses. */
             customer_phone: string;
-            /** Format: uuid */
-            whatsapp_number_id: string;
-            /** @description `trik-lab-<12 hex>.myshopify.com` */
-            shopify_domain: string;
-            easyorders_store_id: string;
+            /**
+             * Format: uuid
+             * @description Null when its secrets can no longer be read (`secrets_readable` false).
+             */
+            whatsapp_number_id: string | null;
+            /** @description `trik-lab-<12 hex>.myshopify.com`. Null when its secrets can no longer be read (`secrets_readable` false). */
+            shopify_domain: string | null;
+            /** @description Null when its secrets can no longer be read (`secrets_readable` false). */
+            easyorders_store_id: string | null;
+            /** @description False when no key can decrypt its secrets (an APP_KEY rotation left the row behind, #362): it can still be deleted, but running anything on it answers 409 `secret-unreadable`. */
+            secrets_readable: boolean;
             has: {
                 shopify_order?: boolean;
                 easyorders_order?: boolean;
@@ -5017,7 +5024,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Conflicts with the current state (e.g. last owner, idempotency key in use) */
+        /** @description Conflicts with the current state (e.g. last owner, idempotency key in use). Any route that reads a saved secret (a number's or store's credentials, two-step sign-in, a lab environment) may answer `secret-unreadable` when no key can decrypt it any more (an APP_KEY rotation missed the row, #362): connect the number or store again. */
         Conflict: {
             headers: {
                 [name: string]: unknown;

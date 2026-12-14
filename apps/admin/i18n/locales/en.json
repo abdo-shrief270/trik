@@ -129,6 +129,7 @@
     "customer": "Lab customer",
     "workspace": "Workspace",
     "openHint": "You own this workspace: sign in to the seller app with your account to see the inbox, the board and orders fill up.",
+    "unreadable": "This environment's secrets can no longer be read (an APP_KEY rotation left it behind): runs on it are refused. Delete it and create a new one.",
     "needs": "Needs {what}",
     "runs": "Runs",
     "noRuns": "Nothing sent yet.",
