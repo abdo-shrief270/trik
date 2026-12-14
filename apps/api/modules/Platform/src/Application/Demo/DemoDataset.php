@@ -278,10 +278,10 @@ final class DemoDataset
         // approved templates: the lab's two utility confirmation templates are built in; these are for campaigns
         $campaignTemplate = $ar ? 'summer_sale_ar' : 'new_arrivals_en';
         $this->numbers->approveTemplate($numberId, $campaignTemplate, $spec['lang'], 'MARKETING', [
-            ['type' => 'BODY', 'text' => $ar ? 'أهلاً {{1}} 🌸 خصم ٢٠٪ على كل الفساتين لمدة ٣ أيام فقط. اطلبي دلوقتي!' : 'Hi {{1}} 👋 New arrivals are in, with 15% off for 3 days. Reply to order!', 'example' => ['body_text' => [[$ar ? 'منى' : 'Mona']]]],
+            ['type' => 'BODY', 'text' => $ar ? 'أهلاً {{1}} 🌸 خصم 20٪ على كل الفساتين لمدة 3 أيام فقط. اطلبي دلوقتي!' : 'Hi {{1}} 👋 New arrivals are in, with 15% off for 3 days. Reply to order!', 'example' => ['body_text' => [[$ar ? 'منى' : 'Mona']]]],
         ]);
         $this->numbers->approveTemplate($numberId, $ar ? 'shipping_update_ar' : 'shipping_update_en', $spec['lang'], 'UTILITY', [
-            ['type' => 'BODY', 'text' => $ar ? 'طلبك رقم {{1}} خرج للتوصيل وهيوصلك خلال ٢٤ ساعة.' : 'Your order {{1}} is out for delivery and arrives within 24 hours.', 'example' => ['body_text' => [['1048']]]],
+            ['type' => 'BODY', 'text' => $ar ? 'طلبك رقم {{1}} خرج للتوصيل وهيوصلك خلال 24 ساعة.' : 'Your order {{1}} is out for delivery and arrives within 24 hours.', 'example' => ['body_text' => [['1048']]]],
         ]);
 
         // customers, then their orders
