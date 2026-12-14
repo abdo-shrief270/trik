@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Http\Controllers;
 
 use App\Support\Http\CursorPage;
+use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -67,7 +68,7 @@ final class ConsentController
         $states = $consents->current($contact->id);
 
         return [
-            'contact' => ['id' => $contact->id, 'name' => $contact->name, 'phone' => $contact->phone],
+            'contact' => ['id' => $contact->id, 'name' => $contact->name, 'phone' => PersonalDataMask::phone($contact->phone)],
             'states' => array_values(array_map(fn (ConsentState $s): array => $s->toApi(), $states)),
             'may_receive' => array_combine(
                 array_map(fn (ConsentPurpose $p): string => $p->value, ConsentPurpose::cases()),

@@ -52,7 +52,8 @@
             "Modules\\WhatsApp\\": "modules/WhatsApp/src/",
             "Modules\\Workspaces\\": "modules/Workspaces/src/",
             "Modules\\Platform\\": "modules/Platform/src/",
-            "Modules\\Support\\": "modules/Support/src/"
+            "Modules\\Support\\": "modules/Support/src/",
+            "Modules\\Team\\": "modules/Team/src/"
         }
     },
     "autoload-dev": {
@@ -80,7 +81,8 @@
             "Modules\\WhatsApp\\Tests\\": "modules/WhatsApp/tests/",
             "Modules\\Workspaces\\Tests\\": "modules/Workspaces/tests/",
             "Modules\\Platform\\Tests\\": "modules/Platform/tests/",
-            "Modules\\Support\\Tests\\": "modules/Support/tests/"
+            "Modules\\Support\\Tests\\": "modules/Support/tests/",
+            "Modules\\Team\\Tests\\": "modules/Team/tests/"
         }
     },
     "scripts": {

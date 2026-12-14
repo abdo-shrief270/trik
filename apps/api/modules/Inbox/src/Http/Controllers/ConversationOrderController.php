@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Http\Controllers;
 
+use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Inbox\Infrastructure\Models\Conversation;
@@ -21,7 +22,9 @@ final class ConversationOrderController
     /** What the "new order" form starts with (#112): the customer's name and phone, and their last good address. */
     public function draft(string $conversation, ChatOrders $orders): JsonResponse
     {
-        return response()->json(['data' => $orders->draft(Conversation::query()->findOrFail($conversation)->contact_id)]);
+        $draft = $orders->draft(Conversation::query()->findOrFail($conversation)->contact_id);
+
+        return response()->json(['data' => [...$draft, 'customer_phone' => PersonalDataMask::phone($draft['customer_phone'])]]);
     }
 
     /** Creates an order for this conversation's customer (#112); name and address default to the draft's. */

@@ -7,6 +7,7 @@
 | [`WhatsApp`](WhatsApp/README.md) | Embedded signup, coexistence with the WhatsApp Business app, numbers, templates, quality and limits. | Launch |
 | [`Channels`](Channels/README.md) | Instagram, Messenger, website chat, SMS and email, behind one channel interface. | Launch → Scale |
 | [`Inbox`](Inbox/README.md) | Conversations, assignment, internal notes, quick replies, the 24-hour window, snooze and search. | Launch |
+| [`Team`](Team/README.md) | Teams, agents' status and capacity, working hours, smart assignment, welcome and away messages, response targets. | Launch |
 | [`Contacts`](Contacts/README.md) | Customer profiles, consent ledger, segments, activity timeline, deals. | Launch |
 | [`Orders`](Orders/README.md) | The order card, lifecycle states, order edits from chat, returns and exchanges. | Launch |
 | [`Confirmation`](Confirmation/README.md) | Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-cancel. | Launch → Growth |

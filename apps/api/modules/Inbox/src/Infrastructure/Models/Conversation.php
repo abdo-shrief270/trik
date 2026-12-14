@@ -32,6 +32,14 @@ use Modules\Inbox\Domain\Priority;
  * @property Carbon|null $snoozed_until
  * @property string|null $snoozed_by
  * @property Carbon|null $created_at
+ * @property string|null $team_id
+ * @property string|null $assignment_source person|auto
+ * @property Carbon|null $awaiting_since
+ * @property Carbon|null $first_reply_at
+ * @property Carbon|null $last_reply_at
+ * @property Carbon|null $response_due_at
+ * @property Carbon|null $response_breached_at
+ * @property bool $last_message_automatic
  */
 final class Conversation extends Model
 {
@@ -56,9 +64,21 @@ final class Conversation extends Model
             'ad_referral_at' => 'datetime',
             'free_until' => 'datetime',
             'closed_at' => 'datetime',
+            'awaiting_since' => 'datetime',
+            'first_reply_at' => 'datetime',
+            'last_reply_at' => 'datetime',
+            'response_due_at' => 'datetime',
+            'response_breached_at' => 'datetime',
+            'last_message_automatic' => 'boolean',
             'priority' => Priority::class,
             'snoozed_until' => 'datetime',
         ];
+    }
+
+    /** A person still has to answer, and the target has passed (#231). */
+    public function overdue(): bool
+    {
+        return $this->awaiting_since !== null && $this->response_due_at !== null && $this->response_due_at->isPast();
     }
 
     public function window(): MessagingWindow

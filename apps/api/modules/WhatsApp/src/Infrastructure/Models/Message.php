@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Models;
 
+use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -68,7 +69,7 @@ final class Message extends Model
             'number_id' => $this->number_id,
             'direction' => $this->direction->value,
             'provider_message_id' => $this->provider_message_id,
-            'contact_phone' => $this->contact_phone,
+            'contact_phone' => PersonalDataMask::phone($this->contact_phone), // #85
             'type' => $this->type,
             'status' => $this->status->value,
             'error' => $this->error,

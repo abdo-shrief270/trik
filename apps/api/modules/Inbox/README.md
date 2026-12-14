@@ -104,7 +104,7 @@ function (`contacts_search_names`, `whatsapp_search_message_phones`) that takes 
 `SearchTest` checks the plans and the isolation.
 
 Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|include`, `mentioned=1` (a note mentions me),
-with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
+`team` and `overdue` (Team), with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
 for anyone else), up to 20, checked like the list's filters.
 
 ## Bulk actions (#71)
@@ -115,17 +115,39 @@ can't take a colleague's conversation: `error` + `cannot-assign`), reported as `
 workspace's id is just not found) or `error` + `code`. One audit entry per request (`inbox.bulk_<action>`, with the
 conversations that changed).
 
+## Teams, assignment and response times (#84 #58 #231, rules in the Team module)
+
+- `team_id` (a team's queue, `?team={id}|none`; `PATCH team_id`, which is assigning when the conversation is someone
+  else's), `assignment_source` (`person` or `auto`).
+- The response clock, kept by `RecordConversationActivity` in the same upsert: `awaiting_since` (oldest customer message
+  no person answered; automatic messages and confirmations don't stop it), `first_reply_at`, `last_reply_at`,
+  `response_due_at`, `response_breached_at`. The API shows `response` (`awaiting_since`, `due_at`, `overdue`,
+  `breached_at`) and filters `?overdue=1`. Closing a conversation clears it.
+- `last_message_automatic`: the last message was a welcome or away message; it doesn't mark the conversation read.
+- After commit, a batch of customer messages emits `CustomersWrote` (each with `opened`: `new`, `reopened` or null);
+  every change of assignee or team emits `ConversationAssigned` (in the transaction: the Team module's timeline).
+- `ConversationRouting` is what the Team module uses: lock and assign an open, unassigned conversation (`source auto`),
+  release an agent's conversations, open load per agent (the badge counters), set a due time, mark overdue waits
+  (`conversation.response_overdue`), response stats.
+
+## Data masking (#85)
+
+Without `contacts.pii.view`, the contact's phone is masked (`+2010••••5678`) in the conversation, the messages and the
+order draft (`App\Support\Privacy\PersonalDataMask`). Phone search still works; creating an order from chat uses the
+real number.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
 |---|---|
 | `ConversationPresenter` | API shape of conversations (with contacts) |
-| `ManageConversation` | assign, close/reopen, mark read, priority, tags, snooze (with real-time notification) |
+| `ManageConversation` | assign, move to a team, close/reopen, mark read, priority, tags, snooze (with real-time notification) |
 | `InboxNotes` | notes and mentions |
 | `ConversationFilters`, `ConversationSearch` | the list's filters and the search |
 | `Presence` | viewing / typing heartbeats |
 | `QuickReplies` | fill a quick reply in |
 | `WakeSnoozed` | the snooze tick |
+| `ConversationRouting` | automatic assignment, release, load, response due times and overdue marks (Team module) |
 | `Channels::inbox($workspaceId)`, `Channels::user($userId)` | real-time channel names |
 | `BadgeCounts` (implements `App\Support\Inbox\WorkspaceBadges`) | badges per workspace, push to members, rebuild |
 
@@ -133,15 +155,15 @@ conversations that changed).
 
 | Emits | Listens to |
 |---|---|
-| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit | `WhatsApp\MessagesLogged` (in transaction) |
+| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction) | `WhatsApp\MessagesLogged` (in transaction) |
 
 ## HTTP API (`/v1/inbox`, signed in, `X-Workspace-Id`)
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=` | `inbox.conversations.view` |
+| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1` | `inbox.conversations.view` |
 | GET | `/conversations/{id}` | `inbox.conversations.view` |
-| PATCH | `/conversations/{id}` (`status`, `assignee_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
+| PATCH | `/conversations/{id}` (`status`, `assignee_id`, `team_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
 | POST | `/conversations/bulk` (Idempotency-Key) | `inbox.conversations.reply` (assigning others per conversation: `inbox.conversations.assign`) |
 | GET, POST | `/conversations/{id}/notes` (POST: Idempotency-Key) | view; `inbox.notes.create` |
 | PATCH, DELETE | `/notes/{id}` (the author) | `inbox.notes.create` |
@@ -158,6 +180,7 @@ conversations that changed).
 | GET | `/conversations/{id}/orders` (the order card, Orders) | `orders.orders.view` |
 | GET | `/conversations/{id}/order-draft` (#112: name, phone, last good address) | `orders.orders.create` |
 | POST | `/conversations/{id}/orders` (#112: create an order for this customer, Idempotency-Key) | `orders.orders.create` |
+| GET | `/conversations/{id}/assignments` (the assignment timeline, Team module) | `inbox.conversations.view` |
 
 Agents get view and reply; they can take an unassigned conversation or let go of their own.
 
