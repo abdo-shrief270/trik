@@ -102,6 +102,7 @@ export async function call<T>(
   if (res.response.ok) return res.data as T
 
   const problem = toProblem(res.response.status, res.error)
+  problem.retryAfter ??= retryAfterSeconds(res.response.headers?.get('Retry-After'))
   if (problem.status === 401 && !opts.quiet401) {
     const session = useSessionStore()
     if (session.user) {

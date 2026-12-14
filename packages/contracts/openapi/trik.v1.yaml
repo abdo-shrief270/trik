@@ -954,6 +954,16 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: The provider is down, throttling, or didn't answer within 20 seconds (`templates-unavailable`). Retry after `Retry-After` seconds.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     post:
       operationId: createTemplate
       summary: Submit a template for approval
@@ -1179,7 +1189,7 @@ paths:
                     filename:
                       type: string
       x-permission: whatsapp.messages.send
-      description: Requires the `whatsapp.messages.send` permission in the workspace.
+      description: Requires the `whatsapp.messages.send` permission in the workspace. A template must be approved on the number in that language (422 `template-not-approved`; any category here) and counts against the workspace's `template-sends` limit (429 `rate-limited`).
       responses:
         '202':
           description: Queued
@@ -1203,7 +1213,46 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: Invalid input (`validation-failed`), or a template the number can't send from here (`template-not-approved`).
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationProblem'
+                - $ref: '#/components/schemas/TemplateSendProblem'
+        '429':
+          description: 'Too many template messages from this workspace this minute (`rate-limited`, the `template-sends` limit, default 120 a minute). Retry after `Retry-After` seconds with the same Idempotency-Key: the refusal is not stored under it.'
+          headers:
+            Retry-After:
+              description: Seconds until a template can be sent again.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    retry_after:
+                      type: integer
+              example:
+                type: https://trik.chat/problems/rate-limited
+                title: Too Many Requests
+                status: 429
+                code: rate-limited
+                detail: Slow down and retry later.
+                retry_after: 42
+        '503':
+          description: The number's templates couldn't be checked with the provider (it is down, throttling, or didn't answer within the send's 10-second budget) and the cache doesn't show the template as approved (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key (this answer isn't stored, so the retry checks again).
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /workspace/audit:
     get:
       operationId: workspaceAudit
@@ -1964,7 +2013,7 @@ paths:
             schema:
               $ref: '#/components/schemas/OutgoingMessage'
       x-permission: inbox.conversations.reply
-      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '202':
           description: Queued
@@ -1980,13 +2029,52 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/ValidationFailed'
+          description: Invalid input (`validation-failed`), or a template the number can't send from here (`template-not-approved`, `template-category-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationProblem'
+                - $ref: '#/components/schemas/TemplateSendProblem'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          description: 'Too many template messages from this workspace this minute (`rate-limited`, the `template-sends` limit, default 120 a minute). Retry after `Retry-After` seconds with the same Idempotency-Key: the refusal is not stored under it.'
+          headers:
+            Retry-After:
+              description: Seconds until a template can be sent again.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Problem'
+                - type: object
+                  properties:
+                    retry_after:
+                      type: integer
+              example:
+                type: https://trik.chat/problems/rate-limited
+                title: Too Many Requests
+                status: 429
+                code: rate-limited
+                detail: Slow down and retry later.
+                retry_after: 42
+        '503':
+          description: The number's templates couldn't be checked with the provider (it is down, throttling, or didn't answer within the send's 10-second budget) and the cache doesn't show the template as approved (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key (this answer isn't stored, so the retry checks again).
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /orders:
     get:
       operationId: listOrders
@@ -7741,7 +7829,7 @@ components:
       schema:
         type: string
         maxLength: 255
-      description: Any write may send one; retries with the same key replay the first response for 24 h.
+      description: 'Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`.'
     IdempotencyKeyRequired:
       in: header
       name: Idempotency-Key
@@ -7749,7 +7837,7 @@ components:
       schema:
         type: string
         maxLength: 255
-      description: Required here. Use a new UUID per action and reuse it on retries.
+      description: Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`).
     PerPage:
       in: query
       name: per_page
@@ -8406,12 +8494,46 @@ components:
           properties:
             name:
               type: string
+              pattern: ^[a-z0-9_]{1,512}$
+              description: 'The template''s name on the number: lowercase letters, digits and underscores.'
             language:
               type: string
             components:
               type: array
+              description: 'The template''s values in the Cloud API shape, e.g. [{type: body, parameters: [{type: text, text: Mona}]}].'
               items:
                 type: object
+                additionalProperties: true
+                properties:
+                  type:
+                    type: string
+                    description: body, header or button
+                  sub_type:
+                    type: string
+                  index:
+                    type: string
+                  parameters:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        type:
+                          type: string
+                          description: text, payload, currency, date_time, image…
+                        text:
+                          type: string
+                          maxLength: 32768
+                          description: 'No control characters (new lines, tabs) and at most 4 spaces in a row: WhatsApp rejects those.'
+                        payload:
+                          type: string
+                      required:
+                      - type
+                    maxItems: 100
+                required:
+                - type
+              maxItems: 20
+          description: An approved template. Required once the 24-hour window has closed.
         body:
           type: string
         buttons:
@@ -11460,6 +11582,7 @@ components:
           - max_bytes
           - clients
           - version
+          description: 'The queue instance, as before the Redis split (#361): null when it could not be read. Kept for older readers: use redis_instances.'
         disk:
           type:
           - object
@@ -11490,6 +11613,13 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AdminFailedJobsWatch'
           - type: 'null'
+        redis_instances:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRedisInstance'
+          minItems: 2
+          maxItems: 2
+          description: The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read.
       required:
       - at
       - queues
@@ -11497,10 +11627,103 @@ components:
       - webhooks
       - postgres
       - redis
+      - redis_instances
       - disk
       - centrifugo
       - failed_jobs_watch
       description: System health (#425). Each part is null when it could not be read, so one broken dependency never hides the rest.
+    AdminRedisInstance:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - queue
+          - cache
+          description: 'queue: queues, sessions, locks, rate limits and idempotency (AOF, noeviction); cache: the plain cache (may evict).'
+        state:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - down
+          description: 'queue: down when unreadable; degraded without AOF, with a failed AOF write, a policy other than noeviction, evicted keys or memory at 90 %. cache: down when unreadable (workspace requests still read through it), degraded at 95 % of its memory (evicting is its job).'
+        reachable:
+          type: boolean
+        shared:
+          type: boolean
+          description: Both roles are on the same Redis server (one Redis, two databases).
+        used_bytes:
+          type:
+          - integer
+          - 'null'
+          description: null when unreachable
+        peak_bytes:
+          type:
+          - integer
+          - 'null'
+          description: null when unreachable
+        max_bytes:
+          type:
+          - integer
+          - 'null'
+          description: maxmemory; 0 is no limit, null when unreachable
+        policy:
+          type:
+          - string
+          - 'null'
+          description: maxmemory-policy, e.g. noeviction or allkeys-lru
+        aof_enabled:
+          type:
+          - boolean
+          - 'null'
+        aof_last_write_status:
+          type:
+          - string
+          - 'null'
+          description: ok or err
+        evicted_keys:
+          type:
+          - integer
+          - 'null'
+          description: keys evicted since the server started
+        clients:
+          type:
+          - integer
+          - 'null'
+          description: connected clients
+        version:
+          type:
+          - string
+          - 'null'
+        pending:
+          type:
+          - integer
+          - 'null'
+          description: 'queue instance only: jobs waiting in the queues the workers serve'
+        oldest_pending_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'queue instance only: when the oldest waiting job was queued'
+      required:
+      - role
+      - state
+      - reachable
+      - shared
+      - used_bytes
+      - peak_bytes
+      - max_bytes
+      - policy
+      - aof_enabled
+      - aof_last_write_status
+      - evicted_keys
+      - clients
+      - version
+      - pending
+      - oldest_pending_at
+      description: One Redis role (#361). Sizes and counters only.
     AdminFailedJob:
       type: object
       properties:
@@ -12912,6 +13135,42 @@ components:
       - events
       - seller
       description: A ticket with its conversation, internal notes and the seller panel.
+    TemplateSendProblem:
+      description: 'A template send refused before it was queued. `template-not-approved`: the number has no approved template with this name in this language (unknown, pending, rejected, paused…; `template.status` says which, null when it doesn''t exist): refresh the list of templates. `template-category-not-allowed`: the inbox never sends this category (authentication); `allowed_categories` lists the ones it does.'
+      allOf:
+      - $ref: '#/components/schemas/Problem'
+      - type: object
+        properties:
+          code:
+            type: string
+            enum:
+            - template-not-approved
+            - template-category-not-allowed
+          template:
+            type: object
+            properties:
+              name:
+                type: string
+              language:
+                type: string
+              status:
+                type:
+                - string
+                - 'null'
+                description: The template's status on the number (lowercase), null when the number doesn't have it. Only with template-not-approved.
+              category:
+                type: string
+                description: Lowercase. Only with template-category-not-allowed.
+            required:
+            - name
+            - language
+          allowed_categories:
+            type: array
+            items:
+              type: string
+            description: Only with template-category-not-allowed.
+        required:
+        - template
     AdminFailedJobsWatch:
       type: object
       description: 'Failed queue jobs, as the watch last saw them: counts, queue names and job class names only, never a payload or an error text.'

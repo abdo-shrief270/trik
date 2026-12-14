@@ -61,6 +61,16 @@ shards-test: ## Run the API tests on two shards (shard 2 reads from the replica)
 		TRIK_SHARDS=1,2 DB_SHARD_2_DATABASE=trik_test_shard2 DB_SHARD_2_READ_HOST=127.0.0.1 DB_SHARD_2_READ_PORT=5443 \
 		TRIK_SHARD_PLACEMENT=2 vendor/bin/pest $(args)
 
+# ---------------------------------------------------------------- Redis roles (#361)
+redis-pair-up: ## Start production's Redis pair (redis-queue 6391, redis-cache 6392) with test passwords
+	sh infra/docker/redis/pair.sh up
+
+redis-pair-down: ## Stop it (its data goes with it)
+	sh infra/docker/redis/pair.sh down
+
+redis-drill: ## Restart drill on production's Redis pair: 1,000 queued jobs survive restarts, SIGKILL, a full cache
+	sh infra/docker/redis/drill.sh
+
 # ---------------------------------------------------------------- first-time scaffolding
 scaffold-api: ## Create the Laravel app in apps/api
 	./scripts/scaffold-api.sh

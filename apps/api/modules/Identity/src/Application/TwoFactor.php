@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Application;
 
+use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -118,7 +118,7 @@ final class TwoFactor
     public function challenge(User $user): string
     {
         $token = bin2hex(random_bytes(32));
-        Cache::put(self::challengeKey($token), ['user_id' => $user->id, 'tries' => 0], self::CHALLENGE_TTL);
+        Durable::store()->put(self::challengeKey($token), ['user_id' => $user->id, 'tries' => 0], self::CHALLENGE_TTL);
 
         return $token;
     }
@@ -128,7 +128,7 @@ final class TwoFactor
     {
         $key = self::challengeKey($token);
         /** @var array{user_id: string, tries: int}|null $state */
-        $state = Cache::get($key);
+        $state = Durable::store()->get($key);
 
         if ($state === null) {
             throw Problem::make(410, 'two-factor-challenge-expired', 'This sign-in expired. Enter your email and password again.');
@@ -136,18 +136,18 @@ final class TwoFactor
 
         $user = User::query()->find($state['user_id']);
         if ($user === null || ! $this->enabled($user)) {
-            Cache::forget($key);
+            Durable::store()->forget($key);
             throw Problem::make(410, 'two-factor-challenge-expired', 'This sign-in expired. Enter your email and password again.');
         }
 
         if (! $this->verify($user, $code)) {
             $state['tries']++;
-            $state['tries'] >= self::CHALLENGE_TRIES ? Cache::forget($key) : Cache::put($key, $state, self::CHALLENGE_TTL);
+            $state['tries'] >= self::CHALLENGE_TRIES ? Durable::store()->forget($key) : Durable::store()->put($key, $state, self::CHALLENGE_TTL);
 
             throw ValidationException::withMessages(['code' => 'That code is not right.']);
         }
 
-        Cache::forget($key);
+        Durable::store()->forget($key);
 
         return $user;
     }

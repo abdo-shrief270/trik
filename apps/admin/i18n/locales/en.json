@@ -420,6 +420,16 @@
     "pg": "{n} of {max} connections · {size}",
     "longest": "longest active query: {s} s",
     "clients": "{n} clients",
+    "redis": {
+      "queue": "Queue",
+      "cache": "Cache",
+      "degraded": "Degraded",
+      "down": "Down",
+      "off": "off",
+      "evicted": "{n} evicted",
+      "pending": "{n} jobs waiting",
+      "shared": "same server as the queue"
+    },
     "disk": "Disk",
     "free": "{free} free of {total}",
     "queues": "Queues",

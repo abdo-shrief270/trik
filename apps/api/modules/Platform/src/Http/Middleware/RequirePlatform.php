@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Http\Middleware;
 
+use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 use Modules\Identity\Application\StaffCredentials;
@@ -49,11 +49,11 @@ final class RequirePlatform
         }
 
         $idleKey = self::idleKey((int) $token->getKey());
-        if (! Cache::has($idleKey)) {
+        if (! Durable::store()->has($idleKey)) {
             $token->delete();
             throw Problem::make(401, 'admin-session-expired', 'Your admin session ended. Sign in again.');
         }
-        Cache::put($idleKey, true, now()->addMinutes((int) config('trik.platform.session.idle_minutes', 30)));
+        Durable::store()->put($idleKey, true, now()->addMinutes((int) config('trik.platform.session.idle_minutes', 30)));
 
         // staff's own limit, counted per admin session (only now: strangers got their 404 above)
         if (! RateLimiter::attempt("platform:requests:{$token->getKey()}", 120, fn () => true, 60)) {

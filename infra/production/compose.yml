@@ -14,7 +14,8 @@ x-app: &app
     APP_RELEASE: ${IMAGE_TAG}
   depends_on:
     postgres: { condition: service_healthy }
-    redis: { condition: service_healthy }
+    redis-queue: { condition: service_healthy }
+    redis-cache: { condition: service_healthy }
   networks: [backend]
   logging: &logging
     driver: json-file
@@ -110,21 +111,69 @@ services:
     networks: [backend]
     logging: *logging
 
-  # One Redis for the pilot: queues, cache, locks and rate limits. noeviction, because losing queued jobs or
-  # locks is worse than a full cache; cache keys carry TTLs. Split per ADR 0010 when load needs it.
-  redis:
+  # Two Redis instances with different jobs (#361, docs/runbooks/deploy.md "Redis roles"). Neither publishes a port.
+  # Passwords never appear on a command line or in the environment (docker inspect shows both): each instance reads
+  # its users from a file Ansible writes (templates/redis-users.conf.j2, SHA-256 hashes only). Users: `default` is the
+  # app (no admin or other dangerous commands: FLUSHALL, KEYS, SWAPDB, MIGRATE…; FLUSHDB on the cache instance only),
+  # `health` may only PING, `admin` is for operators (`docker compose exec redis-queue redis-cli --user admin --askpass`).
+  #
+  # The queue instance: queues, sessions, locks, rate limits, idempotency responses. Nothing here may be lost or
+  # evicted: AOF fsynced every second (a crash loses at most ~1 s; a clean stop loses nothing), noeviction (a full
+  # instance refuses writes instead of dropping jobs). Keeps the volume of the single Redis it replaces.
+  redis-queue:
     image: redis:8-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "${REDIS_MAXMEMORY:-1536mb}", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
-    volumes: [redis_data:/data]
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+    command:
+      - redis-server
+      - /etc/redis/users.conf
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --no-appendfsync-on-rewrite
+      - "no"
+      - --maxmemory
+      - ${REDIS_QUEUE_MAXMEMORY:-768mb}
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis_data:/data
+      - ./redis/queue-users.conf:/etc/redis/users.conf:ro
+    healthcheck: &redis-health
+      # the `health` user can run PING and nothing else
+      test: ["CMD-SHELL", "redis-cli --user health --pass health --no-auth-warning ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 10
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-    deploy: { resources: { limits: { memory: 2g } } }
+      start_period: 60s  # loading a large AOF answers LOADING until it is done
+    # ~25% above maxmemory: the AOF rewrite forks (copy-on-write pages count here), plus client buffers
+    deploy: { resources: { limits: { memory: "${REDIS_QUEUE_MEMORY:-1g}" } } }
+    networks:
+      backend:
+        # containers created before the cutover still say REDIS_HOST=redis; drop the alias once none are left
+        aliases: [redis]
+    logging: *logging
+
+  # The cache instance: the plain cache store only. Disposable: not persisted (a restart starts empty), and when
+  # full it evicts the least recently used keys instead of refusing writes.
+  redis-cache:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - /etc/redis/users.conf
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - ${REDIS_CACHE_MAXMEMORY:-384mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - ./redis/cache-users.conf:/etc/redis/users.conf:ro
+    healthcheck: *redis-health
+    deploy: { resources: { limits: { memory: "${REDIS_CACHE_MEMORY:-512m}" } } }
     networks: [backend]
     logging: *logging
 

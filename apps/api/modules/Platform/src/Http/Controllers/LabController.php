@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Http\Controllers;
 
+use App\Support\Cache\Durable;
 use App\Support\Http\CursorPage;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Modules\Platform\Application\Lab\AdvanceLabCheck;
 use Modules\Platform\Application\Lab\DriveLabLoad;
@@ -189,7 +189,7 @@ final class LabController
     {
         $l = LabLoad::query()->find($load) ?? throw Problem::notFound();
         if (in_array($l->status, ['queued', 'sending'], true)) {
-            Cache::put(DriveLabLoad::stopKey($l->id), true, now()->addMinutes(30));
+            Durable::store()->put(DriveLabLoad::stopKey($l->id), true, now()->addMinutes(30));
             $this->audit->record('lab.load.stopped', (string) $this->staff->email(), ['lab_load', $l->id], $l->workspace_id);
         }
 
