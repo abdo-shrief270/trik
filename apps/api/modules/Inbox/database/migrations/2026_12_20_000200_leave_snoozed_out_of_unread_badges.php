@@ -12,21 +12,41 @@ use Illuminate\Support\Facades\DB;
  * counters both ways. `assigned` is unchanged (a snoozed conversation is still yours).
  *
  * Counters already hold the conversations snoozed today: they are taken out in the same transaction, with the table
- * locked against conversation writes for that moment (the partial snooze index: only snoozed rows are read).
- * BadgeCounts::recount (the nightly safety net) follows the same rule.
+ * locked against conversation writes for that moment (the partial snooze index: only snoozed rows are read). Safe while
+ * the previous release still serves: reads go on, writes wait for the short correction, and a write waiting behind the
+ * lock runs the new functions once it commits. The wait for the lock is capped (lock_timeout): behind a long write the
+ * migration fails and rolls back whole instead of holding up the webhook path; run it again. A run that finds the
+ * functions already replaced does nothing (a re-run after the transaction committed but before the migration was
+ * recorded doesn't subtract twice). BadgeCounts::recount (the nightly safety net) follows the same rule.
  */
 return new class extends Migration
 {
+    private const string RULE = 'snoozed_until is null';
+
     public function up(): void
     {
+        if ($this->applied()) {
+            return;
+        }
         $this->triggers("(status = 'open' and unread_count > 0 and snoozed_until is null)");
         $this->correct('-');
     }
 
     public function down(): void
     {
+        if (! $this->applied()) {
+            return;
+        }
         $this->triggers("(status = 'open' and unread_count > 0)");
         $this->correct('+');
+    }
+
+    /** Whether the counter functions already leave snoozed conversations out (read inside this migration's transaction). */
+    private function applied(): bool
+    {
+        $row = DB::selectOne("select prosrc from pg_proc where proname = 'inbox_badges_on_update' and pronamespace = 'public'::regnamespace");
+
+        return $row !== null && str_contains((string) $row->prosrc, self::RULE);
     }
 
     /** The three counter functions (as created in create_inbox_badge_counts) with $unread as the unread rule. */
@@ -75,6 +95,7 @@ return new class extends Migration
     /** Takes the conversations snoozed now out of the unread counters ($sign '-'), or puts them back ('+'). */
     private function correct(string $sign): void
     {
+        DB::statement("set local lock_timeout = '5s'");
         DB::statement('lock table inbox_conversations in share mode');
         DB::statement(<<<SQL
             insert into inbox_badge_counts as b (workspace_id, user_id, unread, assigned)

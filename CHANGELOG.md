@@ -13,6 +13,29 @@ Nothing here is live until the next release is published.
   `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
   priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
   a new Quick replies guide.
+- **Team, working hours and smart assignment** ([#544](https://github.com/abdo-shrief270/trik/pull/544), API): teams
+  (queues) on conversations, agent status (online, away, offline, with auto-away) and capacity, working hours and
+  closures, welcome and away messages, assignment by round-robin or least-busy, response-time targets with overdue
+  alerts, and an assignment timeline. Everything automatic is off by default. The screens are still to do.
+- **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
+  masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
+- Owners and admins can delete anyone's internal note (`inbox.notes.delete_any`, audited with the note's author); only
+  the author edits a note ([#552](https://github.com/abdo-shrief270/trik/pull/552)).
+
+### Changed
+- Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
+  - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
+    order confirmations, address requests and shipping updates for the customer's own orders still go out; review
+    requests don't. Customers who wrote STOP before keep only marketing revoked (they were already left out of
+    utility campaigns);
+  - people whose language was never set get their browser's language once, on their next sign-in or app load; a
+    choice is never changed;
+  - snoozed chats don't count in the unread badge until they wake, and the badge updates when the snooze ends;
+  - address capture in chat is off for workspaces that never saved their confirmation settings, and for new ones;
+    workspaces whose settings were saved keep what they had (the confidence line stays 60);
+  - WhatsApp webhooks accept up to 5 MiB, at the edge and in the app (Meta batches changes); the other webhooks stay
+    at 1 MiB;
+  - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
 
 ## [1.6.0] - 2026-12-14
 
@@ -28,7 +51,7 @@ templates to create).
   the window is closed, the composer shows the number's approved templates with a live preview of their values.
 - **Address capture** ([#526](https://github.com/abdo-shrief270/trik/pull/526), [#536](https://github.com/abdo-shrief270/trik/pull/536)).
   334 Egyptian districts with the spellings people use, an address score, "paste the address" to fill the fields. When
-  a customer taps Confirm on an order with a weak address, Trik asks for the address in chat (once the seller turns it on), reads the reply (text or
+  a customer taps Confirm on an order with a weak address, Trik asks for the address in chat, reads the reply (text or
   a location pin) and hands over to a person after two unclear replies. Workspace time zone and currency are now settings.
 - **Orders from chat** ([#531](https://github.com/abdo-shrief270/trik/pull/531), [#538](https://github.com/abdo-shrief270/trik/pull/538)).
   Create an order from a conversation, a "Change" menu on the confirmation (address, items or something else) with a
@@ -70,17 +93,7 @@ templates to create).
 - Idempotency keeps only successful (2xx) answers, caps the stored body at 64 KB and has a per-person budget
   ([#513](https://github.com/abdo-shrief270/trik/pull/513), [#523](https://github.com/abdo-shrief270/trik/pull/523)).
   Retrying a failed request with the same key now runs it again.
-- The edge and the app accept at most 5 MiB on WhatsApp webhooks (`/webhooks/whatsapp*`, Meta batches changes) and
-  1 MiB on the other webhooks ([#537](https://github.com/abdo-shrief270/trik/pull/537), [#552](https://github.com/abdo-shrief270/trik/pull/552)).
-- Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
-  - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
-    order confirmations, address requests and shipping updates for the customer's own orders still go out;
-  - people whose language was never set get their browser's language once, on their next sign-in; a choice is never
-    changed;
-  - owners and admins can delete anyone's internal note (audited); only the author edits;
-  - snoozed chats don't count in the unread badge until they wake;
-  - address capture in chat is off until the seller turns it on (the confidence line stays 60);
-  - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
+- The edge accepts at most 1 MiB on `/webhooks/*` ([#537](https://github.com/abdo-shrief270/trik/pull/537)).
 - HQ failed-jobs search reads in time slices under a 2 second budget and says when it stopped early
   ([#519](https://github.com/abdo-shrief270/trik/pull/519)).
 - Front-end polish: no double reminders on retry, focus and permission fixes, copy ([#545](https://github.com/abdo-shrief270/trik/pull/545)).

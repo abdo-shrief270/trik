@@ -129,3 +129,17 @@ it('refuses setting up twice, and challenges that were never issued', function (
     test()->flushHeaders()->postJson('/v1/auth/two-factor/challenge', ['challenge' => str_repeat('a', 64), 'code' => '123456'])->assertStatus(410);
     test()->postJson('/v1/auth/two-factor/setup', ['password' => TF_PASSWORD])->assertUnauthorized();
 });
+
+it('takes the browser\'s language after the code, not before, for someone who never set one (#89)', function (): void {
+    $u = tfUser();
+    [, $codes] = tfEnable($u);
+    Catalog::table('users')->where('id', $u['user']->id)->update(['locale' => 'ar', 'locale_set_at' => null]);
+
+    $challenge = tfLogin($u['user']); // the password step alone changes nothing
+    expect($u['user']->fresh()?->locale_set_at)->toBeNull();
+
+    test()->withHeader('Accept-Language', 'en-US,en;q=0.9')
+        ->postJson('/v1/auth/two-factor/challenge', ['challenge' => $challenge, 'code' => $codes[0], 'device_name' => 't'])
+        ->assertOk()->assertJsonPath('user.locale', 'en');
+    expect($u['user']->fresh()?->locale)->toBe('en')->and($u['user']->fresh()?->locale_set_at)->not->toBeNull();
+});
