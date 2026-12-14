@@ -8,7 +8,7 @@ import { fakeD1 } from './fakeD1'
 const MINUTE = Date.parse('2026-12-04T10:00:00Z')
 const INCIDENT = {
   id: '0193f000-0000-7000-8000-0000000000aa', kind: 'incident', status: 'identified', impact: 'major', components: ['whatsapp_sending'],
-  title: { ar: 'تأخير في إرسال رسائل واتساب', en: 'Delays sending WhatsApp messages' }, started_at: '2026-12-04T09:40:00Z', resolved_at: null,
+  title: { ar: 'تأخير في إرسال رسائل WhatsApp', en: 'Delays sending WhatsApp messages' }, started_at: '2026-12-04T09:40:00Z', resolved_at: null,
   scheduled_start: null, scheduled_end: null, updates: [{ status: 'identified', body: { ar: 'عرفنا السبب.', en: 'We found the cause.' }, at: '2026-12-04T09:50:00Z' }],
 }
 const status = (over: Record<string, string> = {}, incidents: unknown[] = [INCIDENT]) => ({ data: {

@@ -242,9 +242,11 @@ describe('stop words', function (): void {
         $this->number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-1', ['api_key' => 'k']));
     });
 
-    it('revokes marketing consent when a customer writes one, with no reply', function (): void {
+    it('revokes marketing and utility consent when a customer writes one, with no reply (#127)', function (): void {
         $contact = consentContact($this->ws, '201012345678');
         inWs($this->ws, fn () => app(ContactConsents::class)->grant($contact, ConsentPurpose::Marketing, ConsentSource::Manual, null, true));
+        // an explicit utility grant does not survive a STOP either: it ends every broadcast
+        inWs($this->ws, fn () => app(ContactConsents::class)->grant($contact, ConsentPurpose::Utility, ConsentSource::Manual, null, true));
 
         deliver($this->number, customerWrites(from: '201012345678', text: '  إلغاء الإشتراك. ', id: 'wamid.S1'));
 
@@ -252,12 +254,15 @@ describe('stop words', function (): void {
         expect($states['marketing']->status->value)->toBe('revoked')
             ->and($states['marketing']->source?->value)->toBe('stop_word')
             ->and($states['marketing']->actorId)->toBeNull()
-            ->and($states['utility']->status->value)->toBe('none');
+            ->and($states['utility']->status->value)->toBe('revoked')
+            ->and($states['utility']->source?->value)->toBe('stop_word')
+            ->and(inWs($this->ws, fn () => [app(ContactConsents::class)->mayReceive($contact, ConsentPurpose::Marketing), app(ContactConsents::class)->mayReceive($contact, ConsentPurpose::Utility)]))
+            ->toBe([false, false]);
         Queue::assertNothingPushed();
 
         // again (another message): nothing more is written
         deliver($this->number, customerWrites(from: '201012345678', text: 'STOP', id: 'wamid.S2'));
-        expect(consentRows($this->ws))->toHaveCount(2);
+        expect(consentRows($this->ws))->toHaveCount(4);
     });
 
     it('opts out a customer it has never seen, and ignores longer messages', function (): void {
@@ -266,8 +271,10 @@ describe('stop words', function (): void {
 
         $rows = consentRows($this->ws);
         $contact = inWs($this->ws, fn () => DB::table('contacts_contacts')->where('phone', '201055555555')->first());
-        expect($rows)->toHaveCount(1)
-            ->and($rows[0])->toMatchArray(['contact_id' => $contact->id, 'purpose' => 'marketing', 'status' => 'revoked', 'source' => 'stop_word', 'attested' => false])
+        expect($rows)->toHaveCount(2)
+            ->and(collect($rows)->pluck('purpose')->sort()->values()->all())->toBe(['marketing', 'utility'])
+            ->and($rows[0])->toMatchArray(['contact_id' => $contact->id, 'status' => 'revoked', 'source' => 'stop_word', 'attested' => false])
+            ->and($rows[1])->toMatchArray(['contact_id' => $contact->id, 'status' => 'revoked', 'source' => 'stop_word', 'attested' => false])
             ->and($contact->name)->toBe('Mona'); // the inbox still fills the profile name
     });
 
@@ -280,12 +287,12 @@ describe('stop words', function (): void {
         deliver($this->number, $payload);
         deliver($this->number, $payload); // the provider redelivers it
 
-        expect(consentRows($this->ws))->toHaveCount(1)
+        expect(consentRows($this->ws))->toHaveCount(2)
             ->and(inWs($other['workspace'], fn () => app(ContactConsents::class)->current($theirs)['marketing']->status->value))->toBe('granted')
             ->and(consentRows($other['workspace']))->toHaveCount(1);
     });
 
-    it('costs no query for a batch without stop words and one for a batch with many', function (): void {
+    it('costs no query for a batch without stop words and one per purpose for a batch with many', function (): void {
         $message = fn (string $phone, string $text, Direction $direction = Direction::Inbound, string $type = 'text'): LoggedMessage => new LoggedMessage(
             (string) Str::uuid7(), $this->number->id, $direction, $phone, $type, now(), $text,
         );
@@ -311,8 +318,8 @@ describe('stop words', function (): void {
         });
 
         expect($quiet)->toBe(0)
-            ->and($busy)->toBe(1)
-            ->and(consentRows($this->ws))->toHaveCount(300);
+            ->and($busy)->toBe(2)
+            ->and(consentRows($this->ws))->toHaveCount(600);
     });
 });
 
@@ -421,7 +428,7 @@ describe('on a second shard', function (): void {
         $contact = inWs($this->ws2, fn () => DB::table('contacts_contacts')->where('phone', '201012345679')->value('id'));
         inboxAs($this->owner2['headers'])->getJson("/v1/contacts/{$contact}/consent")->assertOk()
             ->assertJsonPath('data.states.0.status', 'revoked')->assertJsonPath('data.states.0.source', 'stop_word');
-        expect(inWs($this->ws2, fn () => $this->shard2->table('contacts_consents')->count()))->toBe(3)
+        expect(inWs($this->ws2, fn () => $this->shard2->table('contacts_consents')->count()))->toBe(4)
             ->and(DB::connection('owner')->table('contacts_consents')->where('workspace_id', $this->ws2)->count())->toBe(0)
             ->and(inWs($this->ws2, fn () => collect(iterator_to_array(app(ContactConsents::class)->audience(ConsentPurpose::Marketing), false))->flatten(1)->pluck('phone')->all()))
             ->toBe(['201012345678']);

@@ -17,7 +17,7 @@ updated: 2026-12-14
 ## التجهيز
 
 1. [البداية مع تريك](./getting-started.md): من حساب جديد إلى أول طلب مؤكَّد.
-2. [ربط رقم واتساب](./connect-whatsapp.md): عن طريق 360dialog أو Meta Cloud API.
+2. [ربط رقم WhatsApp](./connect-whatsapp.md): عن طريق 360dialog أو Meta Cloud API.
 3. [قوالب الرسائل ونافذة الـ 24 ساعة](./message-templates.md): احصل على موافقة Meta على رسالة التأكيد.
 4. [ربط المتجر](./connect-store.md): طلبات Shopify وEasyOrders تصل وحدها.
 5. [قواعد التأكيد](./confirmation-rules.md): الرسالة والتذكيرات ومتى يتصل فريقك.

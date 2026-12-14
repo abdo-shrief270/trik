@@ -33,6 +33,10 @@ flagged with **Flag to fix**.
 
 ## What happens when the address needs fixing
 
+Asking in the chat is **off** until you turn it on: **Ask the customer for the address** in
+[Confirmation rules](./confirmation-rules.md). While it is off, a **Confirm** tap on an order whose address needs fixing
+moves the order to **Needs a call** instead, and your team can still ask from the order page (below). When it is on:
+
 1. Trik sends the confirmation message as usual.
 2. The customer taps **Confirm**. Instead of confirming straight away, Trik answers in the chat and asks for the full
    address: governorate and area, street, building, floor and apartment, a landmark, or simply a location pin.
@@ -64,7 +68,8 @@ The messages go out in the language of your confirmation template, with the orde
 A delivery address needs at least the governorate, the area and the street.
 
 If an address looks fine to Trik but you know it is wrong, choose **Flag to fix** on the order page: the order can't
-be confirmed until someone fixes it, and Trik asks the customer when they tap **Confirm**. **Clear the flag** removes
+be confirmed until someone fixes it, and Trik asks the customer when they tap **Confirm** (if asking in the chat is
+on). **Clear the flag** removes
 the flag.
 
 If your store is connected, Trik can send the fixed address back to it (see [Connect your store](./connect-store.md)).

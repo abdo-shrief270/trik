@@ -3,30 +3,10 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
-use Modules\Inbox\Application\WakeSnoozed;
 use Modules\Workspaces\Application\WorkspaceLocale;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 /** Tags and priority (#68), snooze (#67). */
-
-/**
- * What inbox:wake-snoozed does on each shard. Its owner connection can't see the test's uncommitted rows, so the
- * workspace's own connection reads as the owner for a moment (inside the test's transaction), then wakes as the app.
- */
-function wakeSnoozed(string $ws): int
-{
-    $db = shardOf($ws);
-    $appRole = (string) config('database.connections.pgsql.role');
-    $db->statement('set role "'.$db->scalar('select session_user').'"');
-    $due = app(WakeSnoozed::class)->due($db, 100);
-    $db->statement('set role "'.$appRole.'"');
-    $woken = 0;
-    foreach ($due as $workspaceId => $ids) {
-        $woken += app(WakeSnoozed::class)->wake($workspaceId, $ids);
-    }
-
-    return $woken;
-}
 beforeEach(function (): void {
     $this->realtime = new RecordingRealtime;
     app()->instance(Realtime::class, $this->realtime);

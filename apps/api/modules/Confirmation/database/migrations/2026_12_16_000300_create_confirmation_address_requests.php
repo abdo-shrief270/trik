@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\Schema;
  * Address capture in chat (#108): asking a customer for their address over WhatsApp, and reading their reply.
  *  - confirmation_address_requests: one open request per order at most (partial unique index); the customer's
  *    replies so far, the confidence of the last one, when a person takes over (expires_at, the minute tick).
- *  - confirmation_settings: address_capture (ask instead of escalating when Confirm meets a bad address, on by
- *    default) and the template to ask with outside the 24-hour window.
+ *  - confirmation_settings: address_capture (ask instead of escalating when Confirm meets a bad address; off by
+ *    default since 2026-12-14, before any release shipped it on: see turn_address_capture_off_by_default) and the
+ *    template to ask with outside the 24-hour window.
  */
 return new class extends Migration
 {
@@ -50,7 +51,7 @@ return new class extends Migration
         DB::statement('create index confirmation_address_requests_order on confirmation_address_requests (order_id, created_at desc)');
         RowLevelSecurity::enable('confirmation_address_requests');
 
-        DB::statement('alter table confirmation_settings add column if not exists address_capture boolean not null default true, add column if not exists address_template_name varchar(512)');
+        DB::statement('alter table confirmation_settings add column if not exists address_capture boolean not null default false, add column if not exists address_template_name varchar(512)');
     }
 
     public function down(): void

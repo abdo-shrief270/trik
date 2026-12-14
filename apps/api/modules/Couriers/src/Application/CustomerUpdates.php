@@ -202,11 +202,12 @@ final class CustomerUpdates
 
     /**
      * Sends $row's message: a session message inside the window, the template outside it. Skipped (and recorded) when
-     * the customer opted out, there is no number, or the window is closed and there is no template.
+     * there is no number, the window is closed and there is no template, or (review requests only) the customer opted
+     * out. A shipping update is about the customer's own order, not a broadcast: a STOP doesn't stop it (#127).
      */
     private function deliver(OrderMessage $row, OrderSnapshot $order, CouriersSettings $settings, OutgoingMessage $session, ?TemplateMessage $template, bool $marketingAllowed): void
     {
-        if (! $this->consents->mayReceive($order->contactId, ConsentPurpose::Utility)) {
+        if ($row->kind === 'review' && ! $this->consents->mayReceive($order->contactId, ConsentPurpose::Utility)) {
             $this->skip($row, 'opted_out');
 
             return;

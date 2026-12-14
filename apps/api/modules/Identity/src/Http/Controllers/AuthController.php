@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Laravel\Sanctum\PersonalAccessToken;
+use Modules\Identity\Application\BrowserLocale;
 use Modules\Identity\Application\RegisterUser;
 use Modules\Identity\Application\TwoFactor;
 use Modules\Identity\Http\Controllers\Concerns\StartsSessions;
@@ -38,7 +39,7 @@ final class AuthController
         ], 201);
     }
 
-    public function login(LoginRequest $request, TwoFactor $twoFactor): JsonResponse
+    public function login(LoginRequest $request, TwoFactor $twoFactor, BrowserLocale $browser): JsonResponse
     {
         $user = $request->authenticate();
 
@@ -46,6 +47,8 @@ final class AuthController
         if ($twoFactor->enabled($user)) {
             return response()->json(['two_factor' => true, 'challenge' => $twoFactor->challenge($user)])->header('Cache-Control', 'no-store');
         }
+
+        $browser->adopt($user, $request);
 
         return response()->json(['user' => $this->userPayload($user), ...$this->startSession($request, $user)]);
     }
@@ -68,9 +71,10 @@ final class AuthController
         return response()->json(null, 204);
     }
 
-    public function me(Request $request, WorkspaceDirectory $directory, WorkspaceBadges $badges): JsonResponse
+    public function me(Request $request, WorkspaceDirectory $directory, WorkspaceBadges $badges, BrowserLocale $browser): JsonResponse
     {
         $user = $this->user($request);
+        $browser->adopt($user, $request); // once, for someone whose language was never set
         $workspaces = $directory->forUser($user->id);
         // where work is waiting, per workspace (maintained counters: one query whatever the count)
         $counts = $badges->forUser($user->id, array_map(fn (WorkspaceData $w): string => $w->id, $workspaces));
@@ -86,14 +90,14 @@ final class AuthController
         ]);
     }
 
-    /** Change your own settings (#89): today the language of the app and of the emails Trik sends you. */
+    /** Change your own settings (#89): today the language of the app and of the emails Trik sends you (set: the browser's never replaces it). */
     public function update(Request $request): JsonResponse
     {
         $data = $request->validate([
             'locale' => ['required', 'string', Rule::in(User::LOCALES)],
         ]);
         $user = $this->user($request);
-        $user->forceFill(['locale' => $data['locale']])->save();
+        $user->forceFill(['locale' => $data['locale'], 'locale_set_at' => now()])->save();
 
         return response()->json(['user' => $this->userPayload($user)]);
     }

@@ -11,15 +11,17 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Refuses oversized bodies before any work (also set at the edge: Caddy `request_body max_size`).
- * Webhooks get a tighter limit than the app API.
+ * Webhooks get a tighter limit than the app API (1 MiB), except WhatsApp's (5 MiB: Meta batches changes in one delivery).
  */
 final class LimitRequestSize
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $limit = (int) ($request->is('webhooks/*')
-            ? config('trik.max_body_bytes.webhooks', 1_048_576)
-            : config('trik.max_body_bytes.api', 2_097_152));
+        $limit = (int) match (true) {
+            $request->is('webhooks/whatsapp', 'webhooks/whatsapp/*') => config('trik.max_body_bytes.whatsapp_webhooks', 5_242_880),
+            $request->is('webhooks/*') => config('trik.max_body_bytes.webhooks', 1_048_576),
+            default => config('trik.max_body_bytes.api', 2_097_152),
+        };
 
         $declared = (int) $request->headers->get('Content-Length', '0');
 

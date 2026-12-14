@@ -51,7 +51,7 @@ const columns = computed(() => [
 ])
 const steps = computed(() => [
   { id: 'email', title: L('أكّد إيميلك', 'Confirm your email'), state: 'done' as const },
-  { id: 'wa', title: L('اربط رقم واتساب', 'Connect a WhatsApp number'), state: 'pending' as const, meta: L('مستني مراجعة Meta', 'Waiting for Meta'), body: L('المراجعة بتاخد من دقايق ليوم.', 'The review takes minutes to a day.') },
+  { id: 'wa', title: L('اربط رقم WhatsApp', 'Connect a WhatsApp number'), state: 'pending' as const, meta: L('مستني مراجعة Meta', 'Waiting for Meta'), body: L('المراجعة بتاخد من دقايق ليوم.', 'The review takes minutes to a day.') },
   { id: 'store', title: L('اربط متجرك', 'Connect your store'), state: 'todo' as const, meta: L('دقيقتين', '2 min'), body: L('الطلبات الجديدة هتوصل لوحدها لقايمة التأكيد.', 'New orders will arrive on the confirmation board by themselves.'), actionLabel: L('اربط متجر', 'Connect a store') },
   { id: 'rules', title: L('قواعد التأكيد', 'Confirmation rules'), state: 'blocked' as const, actionLabel: L('افتح', 'Open') },
 ])
@@ -221,7 +221,7 @@ function reload() {
         </template>
       </UiCard>
 
-      <UiTabs :label="L('الإعدادات', 'Settings')" :tabs="[{ id: 'a', label: L('الحساب', 'Account'), to: '/settings' }, { id: 'k', label: L('المكونات', 'Kit'), to: '/dev/kit' }, { id: 't', label: L('الفريق', 'Team'), to: '/settings/team' }, { id: 'w', label: L('واتساب', 'WhatsApp'), to: '/settings/whatsapp' }, { id: 's', label: L('المتاجر', 'Stores'), to: '/settings/stores' }, { id: 'r', label: L('قواعد التأكيد', 'Confirmation rules'), to: '/confirmations/settings' }, { id: 'p', label: L('الخصوصية', 'Privacy'), to: '/settings/privacy' }]" />
+      <UiTabs :label="L('الإعدادات', 'Settings')" :tabs="[{ id: 'a', label: L('الحساب', 'Account'), to: '/settings' }, { id: 'k', label: L('المكونات', 'Kit'), to: '/dev/kit' }, { id: 't', label: L('الفريق', 'Team'), to: '/settings/team' }, { id: 'w', label: L('WhatsApp', 'WhatsApp'), to: '/settings/whatsapp' }, { id: 's', label: L('المتاجر', 'Stores'), to: '/settings/stores' }, { id: 'r', label: L('قواعد التأكيد', 'Confirmation rules'), to: '/confirmations/settings' }, { id: 'p', label: L('الخصوصية', 'Privacy'), to: '/settings/privacy' }]" />
     </div>
 
     <UiModal v-model="modal" :title="L('دعوة عضو', 'Invite a teammate')">

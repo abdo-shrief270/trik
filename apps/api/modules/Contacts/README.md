@@ -33,7 +33,12 @@ Rules (`Domain\ConsentRules`, defaults chosen for Campaigns v1, Abdo may change 
 - **marketing** goes only to contacts whose marketing consent is granted;
 - **utility** goes to existing customers without an opt-in, except those who opted out (an explicit utility choice
   wins; otherwise a marketing opt-out keeps them out too);
-- a **stop word** revokes marketing consent at once, with no reply; an import never grants a revoked number again
+- a **stop word** revokes marketing AND utility consent at once, with no reply (#127, decided 2026-12-14: a STOP ends
+  every broadcast). Messages about the customer's own orders are not broadcasts and still go out: the order
+  confirmation, an address request, shipping updates (the review request after delivery is skipped). Contacts who
+  wrote a stop word before this change have only marketing revoked; with no utility choice ConsentRules already keeps
+  them out of utility, while an explicit utility grant from before still stands (no backfill). An import never grants a
+  revoked number again
   (a utility import also skips a marketing opt-out with no utility choice: ConsentRules keeps it out of utility), only
   a team member can (one contact at a time, with the attestation: the customer opted in again);
 - no cost estimate in v1; the audience is every contact allowed by these rules (tags later, #124).
@@ -42,7 +47,8 @@ Rules (`Domain\ConsentRules`, defaults chosen for Campaigns v1, Abdo may change 
 `توقف`. The whole message must match once normalised (NFKC, invisible marks dropped, punctuation and spaces trimmed,
 lower case; Arabic diacritics and tatweel removed, أ إ آ ٱ → ا, ة → ه, ى → ي), in typed text and quick-reply
 buttons (not captions). `RevokeConsentOnStopWords` listens to WhatsApp's `MessagesLogged` inside the transaction that
-logs the messages: no query for a batch without a stop word, one statement for a batch with any number of them
+logs the messages: no query for a batch without a stop word, one statement per purpose (two) for a batch with any
+number of them
 (contacts created when new). Lab workspaces behave the same.
 
 ## Public API (Application layer)

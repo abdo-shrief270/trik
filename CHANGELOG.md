@@ -18,7 +18,7 @@ new settings, Meta templates to create). Nothing here is live until the release 
   the window is closed, the composer shows the number's approved templates with a live preview of their values.
 - **Address capture** ([#526](https://github.com/abdo-shrief270/trik/pull/526), [#536](https://github.com/abdo-shrief270/trik/pull/536)).
   334 Egyptian districts with the spellings people use, an address score, "paste the address" to fill the fields. When
-  a customer taps Confirm on an order with a weak address, Trik asks for the address in chat, reads the reply (text or
+  a customer taps Confirm on an order with a weak address, Trik asks for the address in chat (once the seller turns it on), reads the reply (text or
   a location pin) and hands over to a person after two unclear replies. Workspace time zone and currency are now settings.
 - **Orders from chat** ([#531](https://github.com/abdo-shrief270/trik/pull/531), [#538](https://github.com/abdo-shrief270/trik/pull/538)).
   Create an order from a conversation, a "Change" menu on the confirmation (address, items or something else) with a
@@ -60,7 +60,17 @@ new settings, Meta templates to create). Nothing here is live until the release 
 - Idempotency keeps only successful (2xx) answers, caps the stored body at 64 KB and has a per-person budget
   ([#513](https://github.com/abdo-shrief270/trik/pull/513), [#523](https://github.com/abdo-shrief270/trik/pull/523)).
   Retrying a failed request with the same key now runs it again.
-- The edge accepts at most 1 MiB on `/webhooks/*` ([#537](https://github.com/abdo-shrief270/trik/pull/537)).
+- The edge and the app accept at most 5 MiB on WhatsApp webhooks (`/webhooks/whatsapp*`, Meta batches changes) and
+  1 MiB on the other webhooks ([#537](https://github.com/abdo-shrief270/trik/pull/537), PR_LINK).
+- Owner decisions of 2026-12-14 (PR_LINK):
+  - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
+    order confirmations, address requests and shipping updates for the customer's own orders still go out;
+  - people whose language was never set get their browser's language once, on their next sign-in; a choice is never
+    changed;
+  - owners and admins can delete anyone's internal note (audited); only the author edits;
+  - snoozed chats don't count in the unread badge until they wake;
+  - address capture in chat is off until the seller turns it on (the confidence line stays 60);
+  - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
 - HQ failed-jobs search reads in time slices under a 2 second budget and says when it stopped early
   ([#519](https://github.com/abdo-shrief270/trik/pull/519)).
 - Front-end polish: no double reminders on retry, focus and permission fixes, copy ([#545](https://github.com/abdo-shrief270/trik/pull/545)).
