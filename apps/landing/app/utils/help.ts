@@ -11,7 +11,7 @@ export const HELP_CATEGORIES = [
   { id: 'campaigns', guides: ['campaigns'] },
   { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates'] },
   { id: 'store', guides: ['connect-store'] },
-  { id: 'team', guides: ['team-and-roles', 'workspace-settings', 'audit-log'] },
+  { id: 'team', guides: ['team-and-roles', 'workspace-settings', 'billing', 'audit-log'] },
   { id: 'privacy', guides: ['privacy-requests', 'get-support'] },
 ] as const
 export type HelpCategory = (typeof HELP_CATEGORIES)[number]['id']
