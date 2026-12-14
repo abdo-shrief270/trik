@@ -13,7 +13,9 @@ return [
         'max_body_bytes' => (int) env('IDEMPOTENCY_MAX_BODY_BYTES', 64 * 1024),
         // Budget for stored entries per account (#516), counted in bytes (body + 512 B overhead per entry) per fixed
         // window, per user and per workspace; 0 = no limit. Over budget a response is still returned but not stored
-        // (`Idempotency-Stored: false`, one log line per scope and window): a retry runs again. Defaults: ~4 MiB/h/user
+        // (`Idempotency-Stored: false`, one log line per scope and window): a retry runs again. On `idempotency:required`
+        // routes (sends, orders) an exhausted budget is a 429 `idempotency-budget-exceeded` before the write runs instead.
+        // The workspace counts only once its membership is verified. Defaults: ~4 MiB/h/user
         // is about 7,000 small entries an hour, 16 MiB/h/workspace.
         'budget' => [
             'window_seconds' => (int) env('IDEMPOTENCY_BUDGET_WINDOW', 3600),

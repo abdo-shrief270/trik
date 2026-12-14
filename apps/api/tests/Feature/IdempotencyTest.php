@@ -250,6 +250,16 @@ describe('on the durable Redis store (the never-evicting queue instance)', funct
 
 describe('the per-account budget (#516)', function (): void {
     beforeEach(function (): void {
+        Route::middleware(['api', 'auth:sanctum', 'workspace'])->post('/v1/_ws', function () {
+            $this->calls++;
+
+            return response()->json(['call' => $this->calls], 201);
+        });
+        Route::middleware(['api', 'auth:sanctum', 'workspace', 'idempotency:required'])->post('/v1/_ws_send', function () {
+            $this->calls++;
+
+            return response()->json(['call' => $this->calls], 201);
+        });
         config(['trik.idempotency.budget' => ['window_seconds' => 3600, 'user_bytes_per_window' => 3 * (Idempotency::ENTRY_OVERHEAD_BYTES + 20), 'workspace_bytes_per_window' => 0]]);
     });
 
@@ -289,12 +299,45 @@ describe('the per-account budget (#516)', function (): void {
         expect($r->headers->get(Idempotency::STORED_HEADER))->toBeNull();
     });
 
-    it('budgets each workspace on its own', function (): void {
+    it('budgets each verified workspace on its own', function (): void {
         config(['trik.idempotency.budget.user_bytes_per_window' => 0, 'trik.idempotency.budget.workspace_bytes_per_window' => Idempotency::ENTRY_OVERHEAD_BYTES + 20]);
-        $go = fn (string $ws, string $key) => $this->withToken($this->token)->withHeaders([Idempotency::HEADER => $key, 'X-Workspace-Id' => $ws])->postJson('/v1/_probe', ['a' => 1]);
-        $go('ws-a', 'a1');
-        expect($go('ws-a', 'a2')->headers->get(Idempotency::STORED_HEADER))->toBe('false')
-            ->and($go('ws-b', 'b1')->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+        [$a, $b] = [ownerWithWorkspace('A'), ownerWithWorkspace('B')];
+        $go = fn (array $who, string $key) => inboxAs($who['headers'] + [Idempotency::HEADER => $key])->postJson('/v1/_ws', ['a' => 1])->assertCreated();
+        $go($a, 'a1');
+        expect($go($a, 'a2')->headers->get(Idempotency::STORED_HEADER))->toBe('false')
+            ->and($go($b, 'b1')->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+    });
+
+    it('never charges a workspace the caller is not a verified member of', function (): void {
+        // a non-member names the victim's workspace on a route without the workspace check (and on one with it)
+        config(['trik.idempotency.budget.user_bytes_per_window' => 0, 'trik.idempotency.budget.workspace_bytes_per_window' => 2 * (Idempotency::ENTRY_OVERHEAD_BYTES + 20)]);
+        $victim = ownerWithWorkspace('Victim');
+        $attacker = User::factory()->create()->createToken('t')->plainTextToken;
+        for ($i = 0; $i < 5; $i++) {
+            inboxAs(['Authorization' => 'Bearer '.$attacker, 'X-Workspace-Id' => $victim['workspace'], Idempotency::HEADER => "x-$i"])->postJson('/v1/_probe', ['a' => 1])->assertCreated();
+            inboxAs(['Authorization' => 'Bearer '.$attacker, 'X-Workspace-Id' => $victim['workspace'], Idempotency::HEADER => "y-$i"])->postJson('/v1/_ws', ['a' => 1])->assertForbidden();
+        }
+        $own = inboxAs($victim['headers'] + [Idempotency::HEADER => 'v1'])->postJson('/v1/_ws', ['a' => 1])->assertCreated();
+        expect($own->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+        inboxAs($victim['headers'] + [Idempotency::HEADER => 'v1'])->postJson('/v1/_ws', ['a' => 1])->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+    });
+
+    it('refuses a required-key send with 429 once the budget is spent, and always keeps an admitted one', function (): void {
+        config(['trik.idempotency.budget.user_bytes_per_window' => 0, 'trik.idempotency.budget.workspace_bytes_per_window' => 2 * Idempotency::ENTRY_OVERHEAD_BYTES + 15]);
+        $owner = ownerWithWorkspace();
+        $send = fn (string $key) => inboxAs($owner['headers'] + [Idempotency::HEADER => $key])->postJson('/v1/_ws_send', ['a' => 1]);
+        $send('s1')->assertCreated();
+        // admitted although its bytes pass the limit: stored all the same, so a retry replays
+        expect($send('s2')->assertCreated()->headers->get(Idempotency::STORED_HEADER))->toBeNull();
+        $send('s2')->assertCreated()->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+        $calls = $this->calls;
+        $refused = $send('s3')->assertStatus(429)->assertJsonPath('code', 'idempotency-budget-exceeded');
+        expect($this->calls)->toBe($calls) // the send never ran
+            ->and((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(3601);
+        // optional-key writes in the same workspace still run, just unstored
+        expect(inboxAs($owner['headers'] + [Idempotency::HEADER => 'o1'])->postJson('/v1/_ws', ['a' => 1])->assertCreated()->headers->get(Idempotency::STORED_HEADER))->toBe('false');
+        $this->travelTo(now()->addSeconds(3601));
+        $send('s3')->assertCreated();
     });
 
     it('charges an oversized body only its fingerprint overhead', function (): void {

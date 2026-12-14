@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Http;
 
+use App\Http\Middleware\ResolveWorkspace;
 use Closure;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -33,6 +34,10 @@ use Symfony\Component\HttpFoundation\Response;
  *    response that would exceed it is NOT stored and is still returned normally (the write is never failed for the
  *    budget) with `Idempotency-Stored: false`; a retry with that key therefore runs again, as for a key that was never
  *    stored. One warning per scope and window is logged. The counters live on the same store as the entries.
+ *    The workspace scope counts only a workspace whose membership `ResolveWorkspace` verified (never the raw header:
+ *    anyone could otherwise spend another workspace's budget). On `idempotency:required` routes (sends, orders) an
+ *    exhausted budget is a 429 `idempotency-budget-exceeded` before the write runs, and an admitted write is always
+ *    stored: a retry of a paid send never runs twice.
  *  - Stored in the durable store (`cache.durable`: the Redis queue instance in production, #361), never in the
  *    evictable cache: an evicted response would let a retry run the write twice. That instance never evicts and a
  *    full one stops the queues, hence the two rules above.
@@ -64,6 +69,12 @@ final class Idempotency
 
         // Registered on the api group and again as `idempotency:required` on some routes: work once.
         if ($request->attributes->get('idempotency.handled') === true) {
+            if ($mode === 'required') {
+                // a send or create: refuse it up front rather than run it without replay safety (#516)
+                $this->admit($this->store(), $request);
+                $request->attributes->set('idempotency.required', true);
+            }
+
             return $next($request);
         }
 
@@ -140,31 +151,19 @@ final class Idempotency
     /**
      * Charges the entry to the caller's and the workspace's budget for the current window; false (and nothing kept
      * charged) when either is exhausted. Check-after-INCRBY, so concurrent requests never both fit the last bytes.
+     * A write admitted on an `idempotency:required` route is always kept (and charged).
      */
     private function withinBudget(Repository $store, Request $request, int $cost): bool
     {
-        $window = self::budgetWindow();
-        $now = time();
-        $bucket = intdiv($now, $window);
-        $ttl = $window - ($now % $window) + 1;
+        [$window, $ttl] = [self::budgetWindow(), self::budgetTtl()];
         $charged = [];
-        $workspace = (string) $request->header('X-Workspace-Id', '');
-        $scopes = [
-            ['user', $this->caller($request), self::budgetLimit('user_bytes_per_window', 4 * 1024 * 1024)],
-            ['workspace', $workspace, self::budgetLimit('workspace_bytes_per_window', 16 * 1024 * 1024)],
-        ];
 
-        foreach ($scopes as [$scope, $id, $limit]) {
-            if ($limit === 0 || $id === '') {
-                continue;
-            }
-
-            $counter = 'idempotency-budget:'.$scope.':'.hash('sha256', $id).':'.$bucket;
+        foreach ($this->budgetScopes($request) as [$scope, $id, $limit, $counter]) {
             $store->add($counter, 0, $ttl);
             $used = $store->increment($counter, $cost);
             $charged[] = $counter;
 
-            if (! is_int($used) || $used <= $limit) {
+            if (! is_int($used) || $used <= $limit || $request->attributes->get('idempotency.required') === true) {
                 continue;
             }
 
@@ -183,6 +182,53 @@ final class Idempotency
         }
 
         return true;
+    }
+
+    /**
+     * Refuses a required-key write when a budget has no room left for one more entry (read only: nothing charged).
+     */
+    private function admit(Repository $store, Request $request): void
+    {
+        foreach ($this->budgetScopes($request) as [, , $limit, $counter]) {
+            $used = $store->get($counter);
+
+            if (is_numeric($used) && (int) $used + self::ENTRY_OVERHEAD_BYTES > $limit) {
+                throw new Problem(429, 'idempotency-budget-exceeded', 'Too Many Requests',
+                    'Too many writes with an '.self::HEADER.' in this window. Retry after it ends.',
+                    [], ['Retry-After' => (string) self::budgetTtl()]);
+            }
+        }
+    }
+
+    /**
+     * The budgets that apply: the caller, and the workspace only once `ResolveWorkspace` verified membership.
+     *
+     * @return list<array{string, string, int, string}> scope, id, limit, counter key
+     */
+    private function budgetScopes(Request $request): array
+    {
+        $bucket = intdiv(time(), self::budgetWindow());
+        $workspace = $request->attributes->get(ResolveWorkspace::VERIFIED);
+        $scopes = [];
+
+        foreach ([
+            ['user', $this->caller($request), self::budgetLimit('user_bytes_per_window', 4 * 1024 * 1024)],
+            ['workspace', is_string($workspace) ? $workspace : '', self::budgetLimit('workspace_bytes_per_window', 16 * 1024 * 1024)],
+        ] as [$scope, $id, $limit]) {
+            if ($limit > 0 && $id !== '') {
+                $scopes[] = [$scope, $id, $limit, 'idempotency-budget:'.$scope.':'.hash('sha256', $id).':'.$bucket];
+            }
+        }
+
+        return $scopes;
+    }
+
+    /** Seconds until the current window ends (+1), the counters' TTL. */
+    private static function budgetTtl(): int
+    {
+        $window = self::budgetWindow();
+
+        return $window - (time() % $window) + 1;
     }
 
     private static function budgetWindow(): int
