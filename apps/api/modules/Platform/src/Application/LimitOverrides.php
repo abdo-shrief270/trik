@@ -11,7 +11,6 @@ use App\Support\Limits\LimitScope;
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * Per-account limit overrides from Trik HQ (#424). An override wins over config `trik.limits.<key>.default`; clearing
@@ -94,16 +93,9 @@ final class LimitOverrides
                 ]);
             }
 
-            // a new cache generation now (Redis down: the change rolls back) and again once committed, so a read
-            // that loaded the old value before the commit can't be cached where readers look next
+            // a new cache generation now (Redis down: the change rolls back) and again once committed or rolled back,
+            // so a read that loaded the old value before the commit can't be cached where readers look next
             PlatformAccountLimits::invalidate($scope, $subjectId);
-            Catalog::afterCommit(function () use ($scope, $subjectId): void {
-                try {
-                    PlatformAccountLimits::invalidate($scope, $subjectId);
-                } catch (Throwable $e) {
-                    report($e);
-                }
-            });
 
             $this->audit->record('limit.changed', (string) $this->staff->email(), [$scope->value, $subjectId],
                 $scope === LimitScope::Workspace ? $subjectId : null,

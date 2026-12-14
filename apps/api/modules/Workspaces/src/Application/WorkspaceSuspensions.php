@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Application;
 
-use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardMirror;
 use App\Support\Sharding\Shards;
 use App\Support\Workspaces\WorkspaceStatus;
@@ -44,14 +43,22 @@ final class WorkspaceSuspensions
         ];
     }
 
-    /** @param array<string, mixed> $values */
+    /**
+     * In a catalog transaction of its own (nested when the caller has one), so a cache that can't be bumped rolls the
+     * change back instead of leaving a committed suspension the cache contradicts. The bump comes before the shard copy:
+     * a failed bump must not leave the shard's copy changed (its jobs read suspended_at there) while the catalog rolls back.
+     *
+     * @param  array<string, mixed>  $values
+     */
     private function set(string $workspaceId, array $values): void
     {
-        if (DB::connection($this->shards->catalog())->table('workspaces')->where('id', $workspaceId)->update($values) !== 1) {
-            throw new InvalidArgumentException('No such workspace.');
-        }
-        $this->mirror->workspace($workspaceId); // the shard's jobs read suspended_at there (ADR 0015)
-        WorkspaceStatus::forget($workspaceId);
-        Catalog::afterCommit(fn () => WorkspaceStatus::forget($workspaceId));
+        $catalog = DB::connection($this->shards->catalog());
+        $catalog->transaction(function () use ($catalog, $workspaceId, $values): void {
+            if ($catalog->table('workspaces')->where('id', $workspaceId)->update($values) !== 1) {
+                throw new InvalidArgumentException('No such workspace.');
+            }
+            WorkspaceStatus::invalidate($workspaceId); // now (Redis down: the change rolls back) and again once committed
+            $this->mirror->workspace($workspaceId); // the shard's jobs read suspended_at there (ADR 0015)
+        });
     }
 }

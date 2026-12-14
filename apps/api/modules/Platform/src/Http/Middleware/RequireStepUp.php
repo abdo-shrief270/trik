@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Http\Middleware;
 
+use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Modules\Platform\Application\StaffContext;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,7 +18,7 @@ final class RequireStepUp
     {
         $tokenId = app(StaffContext::class)->tokenId();
 
-        if ($tokenId === null || ! Cache::has(RequirePlatform::stepUpKey($tokenId))) {
+        if ($tokenId === null || ! Durable::store()->has(RequirePlatform::stepUpKey($tokenId))) {
             throw Problem::make(401, 'step-up-required', 'Enter a code from your authenticator app to continue.');
         }
 

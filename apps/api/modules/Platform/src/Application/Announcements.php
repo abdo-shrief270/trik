@@ -136,12 +136,14 @@ final class Announcements
     /** @return array{enabled: bool, message_ar: string|null, message_en: string|null, since: string|null, changed_by: string|null} */
     public function setMaintenance(bool $enabled, ?string $messageAr, ?string $messageEn, string $reason): array
     {
-        Catalog::table('platform_maintenance')->updateOrInsert(['id' => 1], [
-            'enabled' => $enabled, 'message_ar' => $enabled ? $messageAr : null, 'message_en' => $enabled ? $messageEn : null,
-            'changed_by' => (string) $this->staff->email(), 'changed_at' => now(),
-        ]);
-        Maintenance::forget();
-        $this->audit->record($enabled ? 'maintenance.on' : 'maintenance.off', (string) $this->staff->email(), null, null, null, $reason);
+        Catalog::transaction(function () use ($enabled, $messageAr, $messageEn, $reason): void {
+            Catalog::table('platform_maintenance')->updateOrInsert(['id' => 1], [
+                'enabled' => $enabled, 'message_ar' => $enabled ? $messageAr : null, 'message_en' => $enabled ? $messageEn : null,
+                'changed_by' => (string) $this->staff->email(), 'changed_at' => now(),
+            ]);
+            Maintenance::invalidate(); // now (Redis down: the change rolls back) and again once committed
+            $this->audit->record($enabled ? 'maintenance.on' : 'maintenance.off', (string) $this->staff->email(), null, null, null, $reason);
+        });
 
         return $this->maintenance();
     }

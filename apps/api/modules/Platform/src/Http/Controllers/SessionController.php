@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Http\Controllers;
 
+use App\Support\Cache\Durable;
 use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Identity\Application\StaffCredentials;
 use Modules\Platform\Application\PlatformAudit;
@@ -66,9 +66,9 @@ final class SessionController
 
         $expires = now()->addHours((int) config('trik.platform.session.max_hours', 8));
         $token = $this->identity->issueToken($userId, 'platform', [RequirePlatform::ABILITY], $expires);
-        Cache::put(RequirePlatform::idleKey($token['id']), true, now()->addMinutes((int) config('trik.platform.session.idle_minutes', 30)));
+        Durable::store()->put(RequirePlatform::idleKey($token['id']), true, now()->addMinutes((int) config('trik.platform.session.idle_minutes', 30)));
         // signing in with a fresh code counts as a step-up
-        Cache::put(RequirePlatform::stepUpKey($token['id']), true, now()->addMinutes((int) config('trik.platform.session.step_up_minutes', 10)));
+        Durable::store()->put(RequirePlatform::stepUpKey($token['id']), true, now()->addMinutes((int) config('trik.platform.session.step_up_minutes', 10)));
 
         app(StaffContext::class)->set($userId, $role, $email, $token['id']);
         $this->audit->record('session.started', $email, data: ['role' => $role->value, 'expires_at' => $expires->toIso8601String()]);
@@ -84,8 +84,8 @@ final class SessionController
     {
         $staff = app(StaffContext::class);
         $tokenId = (int) $staff->tokenId();
-        Cache::forget(RequirePlatform::idleKey($tokenId));
-        Cache::forget(RequirePlatform::stepUpKey($tokenId));
+        Durable::store()->forget(RequirePlatform::idleKey($tokenId));
+        Durable::store()->forget(RequirePlatform::stepUpKey($tokenId));
         $request->user()?->currentAccessToken()?->delete();
         $this->audit->record('session.ended', (string) $staff->email());
 
@@ -111,7 +111,7 @@ final class SessionController
         }
 
         $minutes = (int) config('trik.platform.session.step_up_minutes', 10);
-        Cache::put(RequirePlatform::stepUpKey((int) $staff->tokenId()), true, now()->addMinutes($minutes));
+        Durable::store()->put(RequirePlatform::stepUpKey((int) $staff->tokenId()), true, now()->addMinutes($minutes));
         $this->audit->record('step_up.done', (string) $staff->email());
 
         return response()->json(['data' => ['valid_until' => now()->addMinutes($minutes)->toIso8601String()]]);

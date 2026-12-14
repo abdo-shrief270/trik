@@ -78,9 +78,19 @@ return [
             ],
         ],
 
+        // The plain cache, on the cache instance (may evict, #361). Its locks (Cache::lock, onOneServer,
+        // withoutOverlapping, ShouldBeUnique) are on the queue instance, which never evicts.
         'redis' => [
             'driver' => 'redis',
             'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
+            'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
+        ],
+
+        // State that must survive eviction and a cache flush (rate limits, idempotency responses, sign-in
+        // challenges), on the queue instance: keep it small and short-lived, that instance never evicts.
+        'redis-durable' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_DURABLE_CONNECTION', 'durable'),
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
@@ -106,6 +116,20 @@ return [
         ],
 
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Durable store and rate limiter (#361)
+    |--------------------------------------------------------------------------
+    |
+    | `durable` names the store for state that must not be evicted (App\Support\Cache\Durable); `limiter` is
+    | the rate limiter's. Both follow the default store unless it is Redis, then they use `redis-durable`.
+    |
+    */
+
+    'durable' => env('CACHE_DURABLE_STORE', env('CACHE_STORE', 'database') === 'redis' ? 'redis-durable' : null),
+
+    'limiter' => env('CACHE_LIMITER_STORE', env('CACHE_STORE', 'database') === 'redis' ? 'redis-durable' : null),
 
     /*
     |--------------------------------------------------------------------------

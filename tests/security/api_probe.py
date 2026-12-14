@@ -21,7 +21,8 @@ ap.add_argument("base")
 ap.add_argument("--db", required=True, help="libpq connection string for seeding members")
 ap.add_argument("--shard-db", help="the probe workspaces' shard, for their data (ADR 0015; default: --db)")
 ap.add_argument("--shopify-secret", default="probe-shopify-secret", help="SHOPIFY_CLIENT_SECRET of the app under test")
-ap.add_argument("--redis", help="host:port of the app's cache (Redis), to expire a staff session's step-up; those probes are skipped without it")
+ap.add_argument("--redis", help="host:port of the app's queue instance (Redis), to expire a staff session's step-up; those probes are skipped without it")
+ap.add_argument("--redis-password", help="the app's Redis password (default: REDIS_PASSWORD from the environment)")
 args = ap.parse_args()
 BASE = args.base.rstrip("/")
 results = []
@@ -621,24 +622,45 @@ def staff_session(u):
 
 
 def redis_del_step_up(token):
-    """Expires a staff session's step-up (the app keeps it in its cache): a tiny RESP client, no extra package."""
+    """Expires a staff session's step-up (the app keeps it on its durable store, the queue instance): a tiny RESP
+    client, no extra package. Authenticates as the app (REDIS_PASSWORD) and uses SCAN: production's ACL (CI's Redis
+    pair) refuses KEYS to the app."""
+    import os
     import socket
     host, port = args.redis.split(":")
+    password = args.redis_password if args.redis_password is not None else os.environ.get("REDIS_PASSWORD")
     token_id = token.split("|")[0]
 
-    def cmd(sock, *parts):
+    def read(f):
+        line = f.readline().decode(errors="replace").rstrip("\r\n")
+        kind, rest = line[:1], line[1:]
+        if kind == "*":
+            return [read(f) for _ in range(int(rest))] if int(rest) >= 0 else None
+        if kind == "$":
+            return None if int(rest) < 0 else f.read(int(rest) + 2)[:-2].decode(errors="replace")
+        return line  # +OK, -ERR …, :1
+
+    def cmd(sock, f, *parts):
         sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
-        return sock.recv(65536).decode(errors="replace")
+        return read(f)
 
     removed = 0
-    with socket.create_connection((host, int(port)), timeout=5) as sock:
-        for db in range(16):  # the cache's database (REDIS_CACHE_DB, 1 by default) and its prefixes vary: look in each
-            if not cmd(sock, "SELECT", str(db)).startswith("+OK"):
+    with socket.create_connection((host, int(port)), timeout=5) as sock, sock.makefile("rb") as f:
+        if password and password != "null":
+            reply = cmd(sock, f, "AUTH", password)
+            assert reply == "+OK", f"redis AUTH: {reply}"
+        for db in range(16):  # the durable store's database (REDIS_DURABLE_DB, 2 by default) and prefixes vary: look in each
+            if cmd(sock, f, "SELECT", str(db)) != "+OK":
                 break
-            keys = [line for line in cmd(sock, "KEYS", f"*platform:step-up:{token_id}").split("\r\n") if "platform:step-up:" in line]
-            for key in keys:
-                cmd(sock, "DEL", key)
-            removed += len(keys)
+            cursor = "0"
+            while True:
+                reply = cmd(sock, f, "SCAN", cursor, "MATCH", f"*platform:step-up:{token_id}", "COUNT", "1000")
+                assert isinstance(reply, list), f"redis SCAN: {reply}"
+                cursor, keys = reply
+                for key in keys:
+                    removed += cmd(sock, f, "DEL", key) == ":1"
+                if cursor == "0":
+                    break
     return removed
 
 
