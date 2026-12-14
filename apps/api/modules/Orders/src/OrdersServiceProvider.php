@@ -6,9 +6,13 @@ namespace Modules\Orders;
 
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use Illuminate\Support\Facades\Event;
+use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderChangeRequests;
 use Modules\Orders\Application\OrdersPersonalData;
 
-/** Orders from every source in one shape, the order card in chat, confirm / cancel, address fixes. */
+/** Orders from every source in one shape, the order card in chat, confirm / cancel, address fixes, changes in chat. */
 final class OrdersServiceProvider extends ModuleServiceProvider
 {
     protected function permissions(): array
@@ -16,7 +20,7 @@ final class OrdersServiceProvider extends ModuleServiceProvider
         return [
             'orders.orders.view' => 'See orders and their timeline',
             'orders.orders.create' => 'Create orders from chat',
-            'orders.orders.update' => 'Fix addresses and edit notes on orders',
+            'orders.orders.update' => 'Fix addresses, edit notes and approve customers\' changes on orders',
             'orders.orders.confirm' => 'Confirm and cancel orders',
         ];
     }
@@ -24,5 +28,12 @@ final class OrdersServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         app(PersonalDataRegistry::class)->register(OrdersPersonalData::class);
+
+        // a change can't apply to an order that shipped or closed: its open request is cancelled (#111)
+        Event::listen(OrderChanged::class, function (OrderChanged $event): void {
+            if ($event->change === 'status_changed' && $event->to !== null && ! ManageOrder::editable($event->to)) {
+                app(OrderChangeRequests::class)->cancelForOrder($event->orderId, 'order_'.$event->to->value);
+            }
+        });
     }
 }

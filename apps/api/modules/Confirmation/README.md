@@ -16,7 +16,7 @@ Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-ca
 3. **A button reply.** Handled on the queue, never inside the webhook drain:
    - **Confirm** confirms the order and emits `order.confirmed.v1` with channel `whatsapp`;
    - **Cancel** cancels it;
-   - **Change** escalates to a person.
+   - **Change** offers what to change (#111, below), or escalates to a person when `change_options` is off.
    - A short reply (`confirmed_reply`, `cancelled_reply`, `change_reply`, Arabic defaults) goes back.
    - Idempotent: a second tap does nothing.
    - Only the order's own customer counts: a reply from another number is ignored and logged.
@@ -64,12 +64,31 @@ template's language, with the order number and the amount in the workspace's cur
   redaction cover it (`AddressRequestsPersonalData`). Lab workspaces send through the lab provider, like every
   other message.
 
+## Changing the order in chat (#111)
+
+After **Change**, a session message (the window is open: the customer just tapped) offers three buttons, payloads
+`trik:c1:change_address|change_items|change_other:<run id>`, and the run waits (`awaiting_change`; the minute tick
+escalates it after `escalate_after_minutes`, `change_no_reply`). `ChangeFlow`:
+- **Address** → `AddressCapture` with trigger `change`; once read, a session message with the new address and the
+  amount asks to confirm again (Confirm / Change / Cancel buttons; the run is `sent` again).
+- **Items / something else** → an Orders change request collects the customer's next text (routed set-based from
+  `MessagesLogged`, read on the queue by `HandleChangeReply`); then the run escalates (`change_requested`) and the customer
+  hears that the team is on it.
+- **Approved** (`OrderChangeDecided`, queued `NotifyChangeApproved`): while the order waits for confirmation, the new
+  summary with Confirm / Change / Cancel inside the window, or the confirmation template again outside it (with the new
+  total, not counted as a reminder, timeline `confirmation_reask`); once confirmed, a plain summary inside the window, else
+  `change_notice_skipped`.
+- Confirm or Cancel while a request still collects drops it; an option from an old menu does nothing.
+
+Texts in `lang/{ar,en}/change.php`.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
 |---|---|
 | `ConfirmationEngine` | start, advance (send / remind / escalate), reply, settled |
-| `AddressCapture` | ask for the address (from a run or an agent), read replies, expire |
+| `AddressCapture` | ask for the address (from a run, a change or an agent), read replies, expire |
+| `ChangeFlow` | the change menu, the customer's choice and words, telling them after approval (#111) |
 
 ## Events
 
@@ -77,7 +96,8 @@ template's language, with the order number and the amount in the workspace's cur
 |---|---|
 | via Orders: `OrderChanged`, `order.confirmed.v1` (channel `whatsapp`) | `Orders\OrderChanged` (start a run / stop it) |
 | real time: `confirmation.escalated`, `address_request.updated` on `inbox:{workspace}` | `WhatsApp\MessageReceived` (button replies) |
-| | `WhatsApp\MessagesLogged` (address replies, in-transaction, set-based) |
+| | `WhatsApp\MessagesLogged` (address replies and change requests' words, in-transaction, set-based) |
+| | `Orders\OrderChangeDecided` (tell the customer, queued) |
 
 ## HTTP API
 

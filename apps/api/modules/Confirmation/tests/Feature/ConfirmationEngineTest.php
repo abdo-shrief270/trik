@@ -111,7 +111,8 @@ it('confirms the order when the customer presses Confirm, once, and thanks them'
     Event::assertDispatched(OrderConfirmed::class, fn (OrderConfirmed $e): bool => $e->channel === 'whatsapp');
 });
 
-it('cancels on Cancel, and hands Change to a person', function (): void {
+it('cancels on Cancel, and hands Change to a person when the change menu is off', function (): void {
+    inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['change_options' => false])->assertOk()->assertJsonPath('data.change_options', false);
     $a = inWs($this->ws, fn () => app(RecordOrder::class)->handle(codOrder('S-A')));
     $b = inWs($this->ws, fn () => app(RecordOrder::class)->handle(codOrder('S-B')));
     [$ra, $rb] = inWs($this->ws, fn () => [ConfirmationRun::query()->where('order_id', $a->id)->sole(), ConfirmationRun::query()->where('order_id', $b->id)->sole()]);

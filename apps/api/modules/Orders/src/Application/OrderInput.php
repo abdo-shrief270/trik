@@ -7,6 +7,7 @@ namespace Modules\Orders\Application;
 use DateTimeInterface;
 use InvalidArgumentException;
 use Modules\Addresses\Domain\Address;
+use Modules\Orders\Domain\DeliveryStatus;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 
@@ -36,6 +37,10 @@ final readonly class OrderInput
         public ?string $courier = null,
         public ?string $trackingNumber = null,
         public ?string $trackingUrl = null,
+        // where the parcel is, when the source knows (Shopify's fulfilment status, #113)
+        public ?DeliveryStatus $deliveryStatus = null,
+        // the conversation a chat order was created from (#112)
+        public ?string $conversationId = null,
     ) {
         if ($items === []) {
             throw new InvalidArgumentException('An order needs at least one item.');

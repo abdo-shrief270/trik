@@ -134,11 +134,12 @@ final class LabNumbers
             return null;
         }
 
-        // the quick-reply payloads Trik set on a template's buttons (what WhatsApp echoes back when one is tapped)
+        // the quick-reply payloads Trik set on a template's buttons, and the ids of an interactive message's buttons
+        // (what WhatsApp echoes back when one is tapped)
         $payloads = [];
         $body = $m->body;
         array_walk_recursive($body, function (mixed $v, int|string $k) use (&$payloads): void {
-            if ($k === 'payload' && is_string($v)) {
+            if (is_string($v) && ($k === 'payload' || ($k === 'id' && str_starts_with($v, 'trik:')))) {
                 $payloads[] = $v;
             }
         });

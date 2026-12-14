@@ -15,6 +15,7 @@ enum RunStatus: string
     case Resolved = 'resolved';    // the customer answered, or the team settled the order
     case Escalated = 'escalated';  // no answer: a person needs to call ("needs a call" on the board)
     case AwaitingAddress = 'awaiting_address'; // the customer tapped Confirm; we asked for the address (#108)
+    case AwaitingChange = 'awaiting_change';   // the customer tapped Change; we asked what to change, or for the details (#111)
     case Failed = 'failed';        // could not send (no number, the message failed)
     case Skipped = 'skipped';      // not a COD order awaiting confirmation, or the engine is off
 

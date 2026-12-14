@@ -8,6 +8,7 @@ use Modules\Confirmation\Application\Jobs\HandleReply;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Contacts\Domain\StopWords;
 use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Orders\Application\Events\OrderChangeDecided;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Domain\Direction;
@@ -15,7 +16,15 @@ use Modules\WhatsApp\Domain\Direction;
 /** Wires the engine to orders and to WhatsApp replies (both events arrive inside the workspace). */
 final class Listeners
 {
-    public function __construct(private readonly ConfirmationEngine $engine, private readonly AddressCapture $capture) {}
+    public function __construct(private readonly ConfirmationEngine $engine, private readonly AddressCapture $capture, private readonly ChangeFlow $changes) {}
+
+    /** A person approved a customer's change (#111): the customer hears about it, on the queue after commit. */
+    public function orderChangeDecided(OrderChangeDecided $event): void
+    {
+        if ($event->approved && $event->notify) {
+            Jobs\NotifyChangeApproved::dispatch($event->orderId, $event->actorId)->afterCommit();
+        }
+    }
 
     public function orderChanged(OrderChanged $event): void
     {
@@ -30,7 +39,7 @@ final class Listeners
 
     /**
      * Customers' texts and location pins, a whole webhook batch at once (in the drain's transaction, set-based: one
-     * query for the batch): replies to an address request get a job each (#108). A stop word is not an address: no
+     * query for the batch): replies to an address request (#108) and the words of a change request (#111) get a job each. A stop word is not an address: no
      * follow-up goes to someone who just asked us to stop (Contacts records the opt-out).
      */
     public function messagesLogged(MessagesLogged $event): void
@@ -38,10 +47,11 @@ final class Listeners
         $inbound = [];
         foreach ($event->messages as $m) {
             if ($m->direction === Direction::Inbound && ($m->type === 'location' || ($m->type === 'text' && ! StopWords::matches($m->preview)))) {
-                $inbound[] = ['message_id' => $m->messageId, 'phone' => $m->contactPhone];
+                $inbound[] = ['message_id' => $m->messageId, 'phone' => $m->contactPhone, 'type' => $m->type];
             }
         }
-        $this->capture->routeReplies($inbound);
+        $this->capture->routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
+        $this->changes->routeReplies($inbound); // the words of a change request (#111)
     }
 
     public function messageReceived(MessageReceived $event): void

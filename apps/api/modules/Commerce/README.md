@@ -42,7 +42,9 @@ stranded ones every minute).
 | `app/uninstalled` | Store `uninstalled`, token dropped. A 401 from Shopify on any call does the same |
 
 **Mapping rules:** phone from the shipping address, then billing, customer, order; paid / authorized / refunded is prepaid, anything
-else cash on delivery; cancelled → `cancelled`, fulfilled → `shipped`, otherwise the status is Trik's; current quantities (lines
+else cash on delivery; cancelled → `cancelled`, fulfilled → `shipped`, otherwise the status is Trik's; the fulfilments' shipment
+status (furthest along) is the order's delivery status (#113: in transit, out for delivery, attempted → failed attempt, delivered),
+which sends the customer's delivery updates; current quantities (lines
 edited to 0 dropped); the province code is the governorate (Shopify's Egyptian codes are the ISO 3166-2:EG suffixes Trik uses),
 city → area, address1 → street, the full text in `raw`.
 
