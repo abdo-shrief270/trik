@@ -63,8 +63,8 @@ new settings, Meta templates to create). Nothing here is live until the release 
   ([#513](https://github.com/abdo-shrief270/trik/pull/513), [#523](https://github.com/abdo-shrief270/trik/pull/523)).
   Retrying a failed request with the same key now runs it again.
 - The edge and the app accept at most 5 MiB on WhatsApp webhooks (`/webhooks/whatsapp*`, Meta batches changes) and
-  1 MiB on the other webhooks ([#537](https://github.com/abdo-shrief270/trik/pull/537), PR_LINK).
-- Owner decisions of 2026-12-14 (PR_LINK):
+  1 MiB on the other webhooks ([#537](https://github.com/abdo-shrief270/trik/pull/537), [#552](https://github.com/abdo-shrief270/trik/pull/552)).
+- Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
   - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
     order confirmations, address requests and shipping updates for the customer's own orders still go out;
   - people whose language was never set get their browser's language once, on their next sign-in; a choice is never
