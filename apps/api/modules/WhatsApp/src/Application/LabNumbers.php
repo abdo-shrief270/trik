@@ -38,6 +38,9 @@ final class LabNumbers
     public function approveTemplate(string $numberId, string $name, string $language, string $category, array $components): void
     {
         $number = WhatsAppNumber::query()->findOrFail($numberId);
+        if ($number->provider !== Provider::Lab) {
+            throw new \InvalidArgumentException('Not a lab number: only the lab provider approves templates on the spot.');
+        }
         $this->providers->for($number->toConnected())->createTemplate($name, $language, $category, $components);
         $this->templates->forget($number);
     }

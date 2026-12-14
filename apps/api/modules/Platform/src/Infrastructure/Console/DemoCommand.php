@@ -13,21 +13,30 @@ use Modules\Platform\Application\Demo\DemoGuard;
 
 /**
  * Creates (or, with --fresh, recreates) the demo dataset: a demo organisation with two lab workspaces, people, about
- * 150 orders, conversations, consents, campaigns and an HQ demo account. Never runs in production; sends nothing.
+ * 150 orders, conversations, consents, campaigns and, when asked for, an HQ demo account. Never runs in production;
+ * sends nothing.
  *
- *   php artisan trik:demo            create it, or say it exists (safe to run again)
- *   php artisan trik:demo --fresh    delete the demo data (and only that), then create it again
+ *   php artisan trik:demo                 create it, or say it exists (safe to run again)
+ *   php artisan trik:demo --fresh         delete the demo data (and only that), then create it again
+ *   php artisan trik:demo --with-hq       also an HQ owner account (two-step sign-in)
+ *   php artisan trik:demo --password=…    use this password instead of a random one
+ *
+ * No credential is fixed or written in the repository: the password is random unless given, the HQ authenticator
+ * secret is always random, and both are printed once, when the demo is created. Anyone who can read this public
+ * repository must not be able to sign in to a demo that runs on a reachable server.
  */
 final class DemoCommand extends Command
 {
-    protected $signature = 'trik:demo {--fresh : Delete the demo data first, then create it again} {--i-know-this-is-not-production : Allow an environment other than local, testing or demo, or a remote database}';
+    protected $signature = 'trik:demo {--fresh : Delete the demo data first, then create it again} {--with-hq : Also create an HQ owner account (staff, two-step sign-in)} {--password= : The password for the demo accounts (at least 12 characters; random when omitted)} {--i-know-this-is-not-production : Allow an environment other than local, testing or demo, or a remote database}';
 
     protected $description = 'Create a demo organisation with realistic data (two workspaces, orders, inbox, campaigns, HQ login)';
 
     public function handle(): int
     {
         $host = (string) config('database.connections.'.config('database.default').'.host', '');
-        $refusal = DemoGuard::refusal((string) config('app.env'), $host, (bool) $this->option(DemoGuard::ACKNOWLEDGE));
+        $refusal = DemoGuard::refusal(
+            (string) config('app.env'), $host, (bool) $this->option(DemoGuard::ACKNOWLEDGE), (string) config('app.url'), (string) config('session.domain'),
+        );
         if ($refusal !== null) {
             $this->components->error($refusal);
 
@@ -41,7 +50,8 @@ final class DemoCommand extends Command
         $dataset = $this->laravel->make(DemoDataset::class);
 
         try {
-            $result = $dataset->run((bool) $this->option('fresh'));
+            $password = $this->option('password');
+            $result = $dataset->run((bool) $this->option('fresh'), is_string($password) && $password !== '' ? $password : null, (bool) $this->option('with-hq'));
         } catch (\RuntimeException $e) {
             $this->components->error($e->getMessage());
 
@@ -64,15 +74,28 @@ final class DemoCommand extends Command
 
         $emails = DemoDataset::emails();
         $this->newLine();
-        $this->line('Sign in (password for every account: <info>'.DemoDataset::PASSWORD.'</info>)');
-        $this->table(['Where', 'Email', 'Role'], [
-            ['Seller app (http://localhost:3000)', $emails['owner'], 'owner of both workspaces'],
-            ['Seller app', $emails['admin'], 'admin'],
-            ['Seller app', $emails['agent'], 'agent'],
-            ['HQ app (http://localhost:3200)', $emails['staff'], 'HQ owner (needs a code, below)'],
-        ]);
-        $this->line('HQ authenticator secret: <info>'.DemoDataset::STAFF_SECRET.'</info> (add it to any authenticator app); a code valid now: <info>'.DemoDataset::staffCode().'</info>');
-        $this->line('Both workspaces are System Lab workspaces on the lab WhatsApp provider: nothing is sent to anyone. In HQ, turn on "Include lab" in Workspaces to see them.');
+        $credentials = $result['credentials'];
+        if ($credentials === null) {
+            $this->line('Sign in with '.$emails['owner'].', '.$emails['admin'].' or '.$emails['agent'].' and the password printed when the demo was created.');
+            $this->line('It is not stored anywhere readable: lost it? Run with --fresh (and --with-hq for an HQ account) to recreate the demo with new logins.');
+        } else {
+            $this->line('Sign in (password for every account, shown only now: <info>'.$credentials['password'].'</info>)');
+            $rows = [
+                ['Seller app (http://localhost:3000)', $emails['owner'], 'owner of both workspaces'],
+                ['Seller app', $emails['admin'], 'admin'],
+                ['Seller app', $emails['agent'], 'agent'],
+            ];
+            if ($credentials['staff_secret'] !== null) {
+                $rows[] = ['HQ app (http://localhost:3200)', $emails['staff'], 'HQ owner (needs a code, below)'];
+            }
+            $this->table(['Where', 'Email', 'Role'], $rows);
+            if ($credentials['staff_secret'] !== null) {
+                $this->line('HQ authenticator secret, shown only now: <info>'.$credentials['staff_secret'].'</info> (add it to any authenticator app); a code valid now: <info>'.DemoDataset::staffCode($credentials['staff_secret']).'</info>');
+            } else {
+                $this->line('No HQ account: add --with-hq (with --fresh on an existing demo) for one.');
+            }
+        }
+        $this->line('Both workspaces are System Lab workspaces on the lab WhatsApp provider: nothing is sent to anyone. In HQ, tick "Include System Lab workspaces" on the Workspaces page to see them.');
 
         return self::SUCCESS;
     }

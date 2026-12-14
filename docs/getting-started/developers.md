@@ -23,7 +23,7 @@ and run Trik; sellers and sales read [`tour.md`](tour.md) and the [user guides](
 
 ```bash
 cp .env.example .env     # local-only passwords and ports (never reuse them anywhere else)
-make up                  # PostgreSQL, PgBouncer, Redis x3, Mailpit, Centrifugo, MinIO, Redpanda, ClickHouse, Meilisearch
+make up                  # PostgreSQL, PgBouncer, Redis (queue and cache), Mailpit, Centrifugo, MinIO, Redpanda, ClickHouse, Meilisearch
 make ps                  # wait until everything is healthy
 ```
 
@@ -53,8 +53,9 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3200
 ## 4. Load the demo data
 
 ```bash
-make demo                  # from the repository root; = php artisan trik:demo
-make demo args=--fresh     # delete the demo data (only that) and create it again
+make demo                            # from the repository root; = php artisan trik:demo
+make demo args=--with-hq             # also an HQ owner account (for the HQ part of the tour)
+make demo args="--fresh --with-hq"   # delete the demo data (only that) and create it again, with new logins
 ```
 
 It creates a demo organisation, **Trik Demo**, with two workspaces:
@@ -68,25 +69,31 @@ in every confirmation state (new, awaiting the customer, needs a call, confirmed
 cancelled) and every risk level, with Egyptian names, governorates and districts from the Addresses dataset, and some
 low-confidence addresses that need a fix. Each workspace also has a connected store, a WhatsApp number, approved
 templates, about 40 to 60 inbox conversations, consents (with a few STOP requests), a draft and a completed campaign
-with delivery results (campaigns are API-only for now: the seller app has no campaigns screens yet), and the data behind **Results**. There is one support ticket, and one HQ staff account.
+with delivery results (on the **Campaigns** screens), and the data behind **Results**. There is one support ticket and,
+with `--with-hq`, one HQ staff account.
 
-**Logins** (the same password for all, printed again at the end of the command):
+**Logins.** There is no fixed demo password: the command makes one for each run and **prints it once**, at the end,
+with the accounts (copy it then; it is stored only as a hash). One password for all of them:
 
-| App | Email | Password | Role |
-|---|---|---|---|
-| Seller app | `owner@demo.trik.test` | `Demo-Trik-2026!` | owner of both workspaces |
-| Seller app | `admin@demo.trik.test` | `Demo-Trik-2026!` | admin |
-| Seller app | `agent@demo.trik.test` | `Demo-Trik-2026!` | agent |
-| HQ | `hq@demo.trik.test` | `Demo-Trik-2026!` + a code | HQ owner |
+| App | Email | Role |
+|---|---|---|
+| Seller app | `owner@demo.trik.test` | owner of both workspaces |
+| Seller app | `admin@demo.trik.test` | admin |
+| Seller app | `agent@demo.trik.test` | agent |
+| HQ (only with `--with-hq`) | `hq@demo.trik.test` | HQ owner |
 
-HQ needs a two-step code. Add the secret `JBSWY3DPEHPK3PXP` to any authenticator app (the command also prints a code
-that is valid right now). It only unlocks the demo's HQ account.
+HQ also needs a two-step code: the command prints a random authenticator secret (add it to any authenticator app) and a
+code that is valid right now. To choose the password yourself (for a sales script), pass
+`--password=<12 characters or more>`; it ends up in your shell history, so use one you don't use anywhere else. Lost the
+password? `make demo args="--fresh --with-hq"` recreates the demo with new logins. Why random: the repository is public,
+and a demo sometimes runs on a server others can reach (a preview for a buyer); a password written here would open it.
 
 **Safe by design.** Both workspaces are System Lab (sandbox) workspaces (ADR 0014): their WhatsApp number is on the lab
 provider and their store is a lab store, so nothing is ever sent to a real person, store or courier. The command also
 turns off mail, queued jobs and live updates while it runs. It is **re-run safe** (a second run finds the demo and
-changes nothing) and `--fresh` deletes only the demo organisation, its workspaces and its five accounts. It **refuses to
-run when `APP_ENV=production`**, whatever the flags. In any environment other than `local`, `testing` or `demo`, or
+changes nothing) and `--fresh` deletes only the demo organisation, its lab workspaces and its accounts (by their exact
+`@demo.trik.test` emails). It **refuses to run in production** whatever the flags: when `APP_ENV=production`, or when
+`APP_URL` or `SESSION_DOMAIN` is on Trik's own domains. In any environment other than `local`, `testing` or `demo`, or
 against a database that is not on this machine or a Docker service, it asks for `--i-know-this-is-not-production`.
 
 ## 5. Run the apps
@@ -102,7 +109,7 @@ against a database that is not on this machine or a Docker service, it asks for 
 The apps read the API address from `NUXT_PUBLIC_API_BASE` (default `http://localhost:8080/v1`). Octane runs with
 FrankenPHP or Swoole; `php artisan serve` is enough for everyday work, but run the Octane probe (below) before a PR.
 
-Sign in to the seller app with `owner@demo.trik.test`. In HQ the two demo workspaces are hidden by default: tick
+Sign in to the seller app with `owner@demo.trik.test` and the printed password. In HQ the two demo workspaces are hidden by default: tick
 **Include System Lab workspaces** on the Workspaces page.
 
 ## 6. Run the tests
@@ -186,9 +193,11 @@ with `make module name=Orders`; module list and layout: [`apps/api/modules/READM
 | `permission denied for table …`, or `relation … does not exist` | migrated with the wrong role or not at all | `php artisan trik:migrate` (never plain `migrate`); `make reset` and start over if the database is in a bad state |
 | `Class … not found` after pulling | new classes or modules | `composer install`, `composer dump-autoload` |
 | `trik:demo` says the demo "exists without its organisation" | a half-deleted demo | `make demo args=--fresh` |
-| `trik:demo` refuses | `APP_ENV=production`, or an unusual environment or remote database | check `.env`; never run it against a real installation |
+| `trik:demo` refuses | `APP_ENV=production` or a production domain in `APP_URL`/`SESSION_DOMAIN`, or an unusual environment or remote database | check `.env`; never run it against a real installation |
+| lost the demo password | it is printed once and stored only as a hash | `make demo args="--fresh --with-hq"` (new logins) |
 | the seller app shows network or CORS errors | the API is not on 8080, or its origin is not allowed | set `NUXT_PUBLIC_API_BASE`; add the origin to `CORS_ALLOWED_ORIGINS`, restart the API |
-| HQ sign-in answers "not found" | the code is wrong or expired, or the account is not staff | use a fresh code from the authenticator secret; check `php artisan trik:staff list` |
+| HQ sign-in says "Those details are not right" | the password or code is wrong or expired, or the account is not staff | use a fresh code from the authenticator secret; check `php artisan trik:staff list` |
+| HQ sign-in answers "not found" | Cloudflare Access is required (`PLATFORM_ACCESS_REQUIRED`) | leave it unset locally (it defaults to on only in production) |
 | Pest cannot find the database | no `trik_test` database | create it (section 6) |
 | CI "API types match the contract" fails | the contract changed without regenerating types | `pnpm api:types` in `apps/web` and `apps/admin` |
 | a `dump.rdb` shows up in `git status` | Redis was started in the working directory | delete it; never commit it |

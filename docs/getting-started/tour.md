@@ -1,13 +1,14 @@
 # A 15-minute product tour
 
 A script for a sales demo, a buyer's technical review or your own first look at Trik, using the demo data. Run
-`make demo` first ([developer getting started](developers.md)); everything below is already in the data, and nothing is
+`make demo args=--with-hq` first ([developer getting started](developers.md)) and keep the logins it prints (the
+password and the HQ authenticator secret are made for each run and shown only once); everything below is already in the data, and nothing is
 ever sent to a real customer (the demo workspaces run on the System Lab's fake WhatsApp provider).
 
 **Before you start.** Open the seller app (http://localhost:3000) and HQ (http://localhost:3200) in two windows. Sign in
-to the seller app as `owner@demo.trik.test` / `Demo-Trik-2026!` and pick **Layla Fashion**, the Arabic-first store, so
-the audience sees right-to-left screens. Keep **Nile Electronics** for the English view. HQ takes `hq@demo.trik.test`,
-the same password and a code from the authenticator secret printed by `make demo`.
+to the seller app as `owner@demo.trik.test` with the printed password and pick **Layla Fashion**, the Arabic-first
+store, so the audience sees right-to-left screens. Keep **Nile Electronics** for the English view. HQ takes
+`hq@demo.trik.test`, the same password and a code from the authenticator secret printed by `make demo`.
 
 ## Part 1. The seller app (10 minutes)
 
@@ -54,21 +55,16 @@ Open **Results**. [Guide](../guides/en/results.md).
 - Open the **confirmation report** for the daily view. "These numbers come from the orders' own statuses, not from a
   separate tracker, so they can't drift."
 
-### 5. Campaigns (1 min, through the API)
+### 5. Campaigns (1 min)
 
-The campaigns screens are not in the seller app yet; the API is live and the demo has data for it. Show it with two
-calls (`/v1/workspaces` lists the workspace ids):
+Open **Campaigns**. [Guide](../guides/en/campaigns.md).
 
-```bash
-TOKEN=$(curl -s localhost:8080/v1/auth/login -H 'Accept: application/json' -H 'Content-Type: application/json' \
-  -d '{"email":"owner@demo.trik.test","password":"Demo-Trik-2026!","device_name":"demo"}' | jq -r .token)
-curl -s localhost:8080/v1/campaigns -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H "X-Workspace-Id: <workspace id>" | jq
-```
-
-- A **draft** you could preview and send, and a **completed** campaign from nine days ago with its results: sent,
+- The list: a **draft** and a **completed** campaign from nine days ago. Open the completed one for its results: sent,
   delivered, read, failed.
-- The audience comes from **consent**: people who sent STOP are left out, and the count is known before sending.
-- Templates are approved ones; the number's limits and quiet hours apply.
+- Open the draft: the steps (number, approved template, audience) and the **count of who will receive it**, known before
+  sending. The audience comes from **consent**: people who sent STOP are left out. Sending it goes to the Lab provider;
+  nothing leaves.
+- **Import consent** shows how a seller records who agreed to marketing ([guide](../guides/en/campaigns.md#consent)).
 
 ## Part 2. HQ, the staff view (5 minutes)
 

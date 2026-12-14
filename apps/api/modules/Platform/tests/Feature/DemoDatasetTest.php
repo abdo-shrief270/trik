@@ -18,6 +18,16 @@ use Modules\Workspaces\Application\SandboxWorkspaces;
  * campaigns, a ticket and an HQ login. Re-run safe, refuses production, sends nothing.
  */
 
+/** @return array{password: string, secret: string|null} the logins the command printed (they are made for each run) */
+function demoLogins(string $output): array
+{
+    preg_match('/password for every account, shown only now: (\S+)\)/', $output, $password);
+    preg_match('/HQ authenticator secret, shown only now: ([A-Z2-7]+)/', $output, $secret);
+    expect($password)->toHaveKey(1);
+
+    return ['password' => $password[1], 'secret' => $secret[1] ?? null];
+}
+
 function demoOrganizations(): int
 {
     return Catalog::table('workspaces_organizations')->where('name', DemoDataset::ORGANIZATION)->count();
@@ -60,7 +70,7 @@ function demoCounts(): array
 it('creates the demo organisation: two lab workspaces, 150 orders in every state and risk level, inbox, consents, campaigns', function (): void {
     Mail::fake();
 
-    expect(Artisan::call('trik:demo'))->toBe(0);
+    expect(Artisan::call('trik:demo', ['--with-hq' => true]))->toBe(0);
     $output = Artisan::output();
 
     $counts = demoCounts();
@@ -95,7 +105,8 @@ it('creates the demo organisation: two lab workspaces, 150 orders in every state
     expect(Catalog::table('platform_admins')->whereNull('revoked_at')->where('role', 'owner')->count())->toBe(1)
         ->and(Catalog::table('support_tickets')->count())->toBe(1)
         ->and(Catalog::table('workspaces_members')->whereIn('workspace_id', array_column($counts, 'id'))->where('role', 'agent')->count())->toBe(2)
-        ->and($output)->toContain(DemoDataset::PASSWORD)->toContain(DemoDataset::STAFF_SECRET)->toContain('nothing is sent');
+        ->and(demoLogins($output)['secret'])->not->toBeNull()
+        ->and($output)->toContain('nothing is sent');
 
     // nothing left the process: no mail
     Mail::assertNothingSent();
@@ -103,7 +114,8 @@ it('creates the demo organisation: two lab workspaces, 150 orders in every state
 });
 
 it('is safe to run again: the second run creates nothing, --fresh rebuilds only the demo', function (): void {
-    expect(Artisan::call('trik:demo'))->toBe(0);
+    expect(Artisan::call('trik:demo', ['--with-hq' => true]))->toBe(0);
+    $password = demoLogins(Artisan::output())['password'];
     $first = demoCounts();
     $users = Catalog::table('users')->count();
     $workspaces = Catalog::table('workspaces')->count();
@@ -112,7 +124,7 @@ it('is safe to run again: the second run creates nothing, --fresh rebuilds only 
     $other = ownerWithWorkspace('Not Demo');
 
     expect(Artisan::call('trik:demo'))->toBe(0)
-        ->and(Artisan::output())->toContain('already exists')
+        ->and(Artisan::output())->toContain('already exists')->not->toContain($password)
         ->and(demoOrganizations())->toBe(1)
         ->and(demoCounts())->toEqual($first)
         ->and(Catalog::table('users')->count())->toBe($users + 1)
@@ -120,20 +132,22 @@ it('is safe to run again: the second run creates nothing, --fresh rebuilds only 
 
     expect(Artisan::call('trik:demo', ['--fresh' => true]))->toBe(0)
         ->and(demoOrganizations())->toBe(1)
-        ->and(Catalog::table('users')->whereIn('email', array_values(DemoDataset::emails()))->count())->toBe(4)
+        ->and(Catalog::table('users')->whereIn('email', array_values(DemoDataset::emails()))->count())->toBe(3)
         ->and(array_map(fn (array $c): int => $c['orders'], array_values(demoCounts())))->toBe([90, 60])
         ->and(Catalog::table('support_tickets')->count())->toBe(1)
-        ->and(Catalog::table('platform_admins')->whereNull('revoked_at')->count())->toBe(1)
+        ->and(Catalog::table('platform_admins')->whereNull('revoked_at')->count())->toBe(0) // no --with-hq this time
         ->and(Catalog::table('users')->where('id', $other['user']->id)->exists())->toBeTrue()
         ->and(Catalog::table('workspaces')->where('id', $other['workspace'])->exists())->toBeTrue()
         ->and(Catalog::table('workspaces')->count())->toBe($workspaces + 1);
 });
 
 it('gives the printed logins access: the seller app with the password, HQ with the password and the authenticator code', function (): void {
-    Artisan::call('trik:demo');
+    Artisan::call('trik:demo', ['--with-hq' => true]);
+    $logins = demoLogins(Artisan::output());
     $emails = DemoDataset::emails();
+    expect($logins['secret'])->toBeString();
 
-    $signIn = fn (string $email) => test()->flushHeaders()->postJson('/v1/auth/login', ['email' => $email, 'password' => DemoDataset::PASSWORD, 'device_name' => 'demo']);
+    $signIn = fn (string $email) => test()->flushHeaders()->postJson('/v1/auth/login', ['email' => $email, 'password' => $logins['password'], 'device_name' => 'demo']);
     $token = $signIn($emails['owner'])->assertOk()->json('token');
     $signIn($emails['agent'])->assertOk();
 
@@ -144,8 +158,45 @@ it('gives the printed logins access: the seller app with the password, HQ with t
     expect(count($orders->json('data')))->toBeGreaterThan(20);
 
     app('auth')->forgetGuards();
-    test()->flushHeaders()->postJson('/v1/admin/session', ['email' => $emails['staff'], 'password' => DemoDataset::PASSWORD, 'code' => Totp::code(DemoDataset::STAFF_SECRET, Totp::step(now()->getTimestamp()))])
+    test()->flushHeaders()->postJson('/v1/admin/session', ['email' => $emails['staff'], 'password' => $logins['password'], 'code' => Totp::code((string) $logins['secret'], Totp::step(now()->getTimestamp()))])
         ->assertCreated()->assertJsonStructure(['data' => ['token']]);
+});
+
+it('has no fixed logins: a random password per run unless given, and an HQ account only with --with-hq', function (): void {
+    expect(Artisan::call('trik:demo'))->toBe(0);
+    $first = demoLogins(Artisan::output());
+    expect($first['secret'])->toBeNull()
+        ->and(mb_strlen($first['password']))->toBeGreaterThanOrEqual(20)
+        ->and(Catalog::table('users')->where('email', DemoDataset::emails()['staff'])->exists())->toBeFalse()
+        ->and(Catalog::table('platform_admins')->count())->toBe(0);
+
+    expect(Artisan::call('trik:demo', ['--fresh' => true]))->toBe(0);
+    expect(demoLogins(Artisan::output())['password'])->not->toBe($first['password']);
+
+    // a chosen password (a sales script), never shorter than 12 characters
+    expect(Artisan::call('trik:demo', ['--fresh' => true, '--password' => 'short']))->toBe(1)
+        ->and(Artisan::output())->toContain('12 characters');
+    expect(Artisan::call('trik:demo', ['--fresh' => true, '--password' => 'a-sales-demo-password']))->toBe(0)
+        ->and(demoLogins(Artisan::output())['password'])->toBe('a-sales-demo-password');
+    test()->postJson('/v1/auth/login', ['email' => DemoDataset::emails()['owner'], 'password' => 'a-sales-demo-password', 'device_name' => 'demo'])->assertOk();
+
+    // the source holds no password or authenticator secret of its own
+    $source = (string) file_get_contents((new ReflectionClass(DemoDataset::class))->getFileName());
+    expect($source)->not->toMatch('/const string (PASSWORD|STAFF_SECRET)/');
+});
+
+it("never takes a seller's own organisation called Trik Demo for the demo, nor deletes it with --fresh", function (): void {
+    $seller = ownerWithWorkspace('My shop');
+    Catalog::table('workspaces_organizations')->where('id', Catalog::table('workspaces')->where('id', $seller['workspace'])->value('organization_id'))
+        ->update(['name' => DemoDataset::ORGANIZATION]);
+
+    expect(Artisan::call('trik:demo'))->toBe(0)
+        ->and(Artisan::output())->toContain('Demo data created');
+    expect(Artisan::call('trik:demo', ['--fresh' => true]))->toBe(0);
+
+    expect(demoOrganizations())->toBe(2)
+        ->and(Catalog::table('workspaces')->where('id', $seller['workspace'])->exists())->toBeTrue()
+        ->and(Catalog::table('users')->where('id', $seller['user']->id)->exists())->toBeTrue();
 });
 
 it('refuses to run in production, with or without the acknowledgement, and creates nothing', function (): void {
@@ -200,6 +251,27 @@ describe('the guard', function (): void {
         'staging, acknowledged' => ['staging', '127.0.0.1', true, false],
         'a cloud database address' => ['local', '10.0.3.7', false, true],
     ]);
+
+    it("refuses on production's own addresses, whatever APP_ENV and the flag say", function (string $appUrl, string $sessionDomain, bool $refused): void {
+        // production's database host is a bare service name (`postgres`), which the host check allows
+        expect(DemoGuard::refusal('local', 'postgres', true, $appUrl, $sessionDomain) !== null)->toBe($refused);
+    })->with([
+        'the API address' => ['https://api.trik.chat', '', true],
+        'the landing domain' => ['https://trik.chat', '', true],
+        'the HQ domain' => ['https://trikhq.cloud', '', true],
+        'the session cookie domain' => ['http://localhost:8080', '.trik.chat', true],
+        'a lookalike domain' => ['https://nottrik.chat', 'trik.chat.example.com', false],
+        'a local install' => ['http://localhost:8080', '', false],
+        'a preview server' => ['https://preview.example.com', '.example.com', false],
+    ]);
+
+    it('refuses through the command when APP_URL is a production address', function (): void {
+        config(['app.url' => 'https://api.trik.chat', 'app.env' => 'local']);
+
+        expect(Artisan::call('trik:demo', ['--i-know-this-is-not-production' => true]))->toBe(1)
+            ->and(Artisan::output())->toContain('production domain')
+            ->and(demoOrganizations())->toBe(0);
+    });
 });
 
 describe('on a second shard', function (): void {

@@ -87,7 +87,7 @@ scaffold-mobile: ## Create the Flutter app in apps/mobile
 migrate: ## Run API migrations (as the table owner)
 	cd $(API) && php artisan trik:migrate
 
-demo: ## Load the demo data (2 workspaces, ~150 orders, logins; local only, sends nothing). make demo args=--fresh recreates it
+demo: ## Load the demo data (2 workspaces, ~150 orders; logins printed once; local only, sends nothing). args="--fresh --with-hq" recreates it with an HQ login
 	cd $(API) && php artisan trik:demo $(args)
 
 module: ## Create a backend module: make module name=Orders

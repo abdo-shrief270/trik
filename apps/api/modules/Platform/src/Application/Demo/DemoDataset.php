@@ -60,10 +60,8 @@ final class DemoDataset
 
     public const string DOMAIN = 'demo.trik.test';
 
-    public const string PASSWORD = 'Demo-Trik-2026!';
-
-    /** The HQ demo account's authenticator secret (anyone may use it: it only signs in to this demo's HQ). */
-    public const string STAFF_SECRET = 'JBSWY3DPEHPK3PXP';
+    /** The shortest password `--password` accepts (the generated ones are longer). */
+    public const int MIN_PASSWORD = 12;
 
     private const string FASHION = 'fashion';
 
@@ -103,7 +101,7 @@ final class DemoDataset
 
     private Randomizer $random;
 
-    /** @var array{owner: string, admin: string, agent: string, staff: string} */
+    /** @var array{owner: string, admin: string, agent: string, staff?: string} */
     private array $users;
 
     public function __construct(
@@ -128,7 +126,8 @@ final class DemoDataset
     }
 
     /**
-     * The demo's logins (one password for all; HQ also needs a code from the authenticator secret).
+     * The demo's logins (one password for all, made for each run unless given; the HQ account, created only when
+     * asked for, also needs a code from its authenticator secret, also made for each run).
      *
      * @return array<string, string>
      */
@@ -139,41 +138,60 @@ final class DemoDataset
         ];
     }
 
-    /** The demo organisation's id, or null when there is none. */
+    /**
+     * The demo organisation's id, or null when there is none: the organisation called "Trik Demo" that the demo owner
+     * account owns (a seller's own organisation with the same name is never taken for it, nor deleted by --fresh).
+     */
     public function existing(): ?string
     {
-        $id = Catalog::table('workspaces_organizations')->where('name', self::ORGANIZATION)->value('id');
+        $owner = Catalog::table('users')->where('email', self::emails()['owner'])->value('id');
+        if ($owner === null) {
+            return null;
+        }
+        $owned = Catalog::table('workspaces_organization_members')->where('user_id', $owner)->where('role', 'owner')->pluck('organization_id');
+        $id = Catalog::table('workspaces_organizations')->where('name', self::ORGANIZATION)->whereIn('id', $owned)->orderBy('created_at')->value('id');
 
         return $id === null ? null : (string) $id;
     }
 
     /**
-     * @return array{created: bool, workspaces: list<array<string, mixed>>}
+     * Credentials are never fixed or stored in the repository: the password is the one given (`--password`) or a random
+     * one, the HQ secret is always random, and both are returned once, for the command to print (only hashes and the
+     * encrypted secret are kept). The HQ owner account exists only with `$withHq`.
+     *
+     * @return array{created: bool, workspaces: list<array<string, mixed>>, credentials: array{password: string, staff_secret: string|null}|null}
      *
      * @throws \RuntimeException when demo accounts exist without their organisation (a half-deleted demo): use --fresh
      */
-    public function run(bool $fresh): array
+    public function run(bool $fresh, ?string $password = null, bool $withHq = false): array
     {
+        if ($password !== null && mb_strlen($password) < self::MIN_PASSWORD) {
+            throw new \RuntimeException('The demo password needs at least '.self::MIN_PASSWORD.' characters.');
+        }
+
         if ($fresh) {
             $this->wipe();
         }
 
         $organization = $this->existing();
         if ($organization !== null) {
-            return ['created' => false, 'workspaces' => $this->report($organization)];
+            return ['created' => false, 'workspaces' => $this->report($organization), 'credentials' => null];
         }
         if (Catalog::table('users')->whereIn('email', array_values(self::emails()))->exists()) {
             throw new \RuntimeException('Demo accounts exist without the demo organisation (a half-deleted demo). Run trik:demo --fresh.');
         }
 
-        $this->users = $this->createUsers();
+        $credentials = ['password' => $password ?? Str::password(20, symbols: false), 'staff_secret' => $withHq ? Totp::newSecret() : null];
+        $this->users = $this->createUsers($credentials['password'], $credentials['staff_secret']);
         $organization = $this->organizations->handle(self::ORGANIZATION, $this->users['owner'])->id;
         foreach ([$this->users['admin'] => 'admin', $this->users['agent'] => 'member'] as $user => $role) {
             Catalog::table('workspaces_organization_members')->insert([
                 'id' => (string) Str::uuid7(), 'organization_id' => $organization, 'user_id' => $user, 'role' => $role, 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
-        $this->staff->grant(self::emails()['staff'], PlatformRole::Owner, 'console:trik-demo', 'Demo HQ account (trik:demo)');
+        if ($withHq) {
+            $this->staff->grant(self::emails()['staff'], PlatformRole::Owner, 'console:trik-demo', 'Demo HQ account (trik:demo --with-hq)');
+        }
 
         foreach (self::WORKSPACES as $key => $spec) {
             $workspace = $this->sandbox->createIn($spec['name'], $this->users['owner'], $organization);
@@ -189,7 +207,7 @@ final class DemoDataset
         $first = (string) Catalog::table('workspaces')->where('organization_id', $organization)->orderBy('created_at')->value('id');
         $this->tickets->open($this->users['owner'], $first, 'Orders from Shopify arrive twice', "Hi,\nsome orders show up twice on the board after the store sends an update. Order LF-1007 is an example.\nThanks!", ['source' => 'demo', 'page' => '/confirmations']);
 
-        return ['created' => true, 'workspaces' => $this->report($organization)];
+        return ['created' => true, 'workspaces' => $this->report($organization), 'credentials' => $credentials];
     }
 
     /** Deletes the demo organisation, its workspaces (lab workspaces only) and its accounts. Nothing else. */
@@ -218,25 +236,28 @@ final class DemoDataset
 
     // ------------------------------------------------------------------------------------------------ people
 
-    /** @return array{owner: string, admin: string, agent: string, staff: string} */
-    private function createUsers(): array
+    /** @return array{owner: string, admin: string, agent: string, staff?: string} */
+    private function createUsers(string $password, ?string $staffSecret): array
     {
-        $hash = Hash::make(self::PASSWORD);
+        $hash = Hash::make($password);
         $names = ['owner' => 'Mona El-Sayed', 'admin' => 'Karim Fouad', 'agent' => 'Salma Hassan', 'staff' => 'Trik HQ Demo'];
         $ids = [];
 
         foreach (self::emails() as $key => $email) {
+            if ($key === 'staff' && $staffSecret === null) {
+                continue; // no HQ account unless asked for (--with-hq)
+            }
             $ids[$key] = (string) Str::uuid7();
             Catalog::table('users')->insert([
                 'id' => $ids[$key], 'name' => $names[$key], 'email' => $email, 'email_verified_at' => now(), 'password' => $hash,
-                // HQ staff need two-step sign-in (ADR 0013): the demo account has it on, with a known secret
-                'two_factor_secret' => $key === 'staff' ? Crypt::encryptString(self::STAFF_SECRET) : null,
+                // HQ staff need two-step sign-in (ADR 0013): the demo account has it on, with this run's secret
+                'two_factor_secret' => $key === 'staff' && $staffSecret !== null ? Crypt::encryptString($staffSecret) : null,
                 'two_factor_confirmed_at' => $key === 'staff' ? now() : null,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
 
-        /** @var array{owner: string, admin: string, agent: string, staff: string} $ids */
+        /** @var array{owner: string, admin: string, agent: string, staff?: string} $ids */
         return $ids;
     }
 
@@ -251,8 +272,8 @@ final class DemoDataset
         // the Lab's number and store: real rows, fenced from the outside world
         $number = $this->numbers->create();
         $numberId = $number['id'];
-        $this->stores->create(Platform::Shopify, $this->users['owner']);
-        DB::table('commerce_stores')->update(['name' => $ar ? 'laylafashion.myshopify.com' : 'nile-electronics.myshopify.com', 'last_webhook_at' => $now->subMinutes(7), 'backfill' => json_encode(['status' => 'done', 'imported' => $spec['orders']])]);
+        $store = $this->stores->create(Platform::Shopify, $this->users['owner']);
+        DB::table('commerce_stores')->where('workspace_id', $workspaceId)->where('id', $store['id'])->update(['name' => $ar ? 'laylafashion.myshopify.com' : 'nile-electronics.myshopify.com', 'last_webhook_at' => $now->subMinutes(7), 'backfill' => json_encode(['status' => 'done', 'imported' => $spec['orders']])]);
 
         // approved templates: the lab's two utility confirmation templates are built in; these are for campaigns
         $campaignTemplate = $ar ? 'summer_sale_ar' : 'new_arrivals_en';
@@ -904,10 +925,10 @@ final class DemoDataset
         return $out;
     }
 
-    /** The current authenticator code of the HQ demo account (for printing; it changes every 30 seconds). */
-    public static function staffCode(): string
+    /** The current authenticator code for an HQ secret (for printing; it changes every 30 seconds). */
+    public static function staffCode(string $secret): string
     {
-        return Totp::code(self::STAFF_SECRET, Totp::step(now()->getTimestamp()));
+        return Totp::code($secret, Totp::step(now()->getTimestamp()));
     }
 
     // ------------------------------------------------------------------------------------------------ random helpers
