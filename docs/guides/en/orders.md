@@ -54,6 +54,43 @@ The order page shows the items and totals, the **Delivery address**, the **Refus
 
 Every change goes on the **Timeline** with who did it and when.
 
+<a id="change-requests"></a>
+
+## Decide a change the customer asked for
+
+When a customer taps Change on the confirmation message, Trik asks what they want to change. An address change is
+saved from the chat. For the items, or anything else, the order shows **Change requested** and waits for your team.
+
+1. Open the order (or choose **Review the change** on the board or in the inbox). The **Change request** card shows
+   what **The customer wrote** and, when Trik understood it, **What the customer asked for**.
+2. Under **The order's new items**, set the items as they should be: **Item**, **Size or colour**, **Qty** and
+   **Price, EGP**. Change **Shipping** and **Discount** if needed. Trik shows **Total now** and
+   **Total after the change**.
+3. Leave **Tell the customer** on to send the new summary on WhatsApp. If the order is not confirmed yet, the
+   customer confirms it again.
+4. Choose **Approve and notify** (or **Approve** with the switch off).
+5. If the change can't be done, choose **Reject**, write a **Reason** for your team, then **Reject the change**.
+   Nothing is sent: explain to the customer in the chat.
+
+**Earlier requests** lists what was decided before. Approving needs the right to edit orders; telling the customer
+also needs the right to reply in the inbox.
+
+<a id="shipping"></a>
+
+## Follow the shipment
+
+The **Shipping** card on the order page shows the **Courier**, the **Tracking number** with **Track the parcel**, and
+the steps: **Picked up**, **In transit**, **Out for delivery**, **Delivered** (or **Delivery attempt failed** and
+**Returned**). The same status shows as a chip on **Orders**, the confirmation board and the order card in the inbox.
+
+**Messages to the customer** lists every delivery update and the review request: **Sent**, **Scheduled**,
+**Not sent** or **Failed**, with the reason, and the customer's answer (**Good**, **Okay** or **Bad**). You choose
+which updates are sent in [Shipping updates](./shipping-updates.md).
+
+To book a shipment with a connected courier: open a confirmed order and choose **Book shipment**. Trik shows
+"Shipment booked. Tracking number …". Only owners and admins can book. If no courier is connected, shipments are
+tracked from your store.
+
 ## What each status means
 
 | Status | What it means |
@@ -93,6 +130,22 @@ Pick another owner, or change that person's role in **Settings** › **Team**.
 
 It may belong to another workspace (switch workspace from the menu), or the link is wrong.
 
+### "This order has shipped or closed, so its items can't change any more."
+
+A change can be approved only before the order ships. Reject the request and explain to the customer in the chat.
+
+### "This change request was already decided. Refresh to see what happened."
+
+A teammate approved or rejected it first. Refresh the page: the request is under **Earlier requests**.
+
+### "Confirm the order first: a shipment can be booked only for a confirmed order."
+
+Confirm the order, then choose **Book shipment** again.
+
+### "The courier isn't answering right now. Try again in a minute."
+
+The courier's system is down. Choose **Book shipment** again in a minute: the order is never booked twice.
+
 ### "Your role can't create orders."
 
 Ask an owner or admin.
@@ -100,6 +153,7 @@ Ask an owner or admin.
 ## Related guides
 
 - [The confirmation board](./confirmation-board.md)
+- [Shipping updates](./shipping-updates.md)
 - [Asking customers for their address](./address-capture.md)
 - [Connect your store](./connect-store.md)
 - [Refusal risk](./refusal-risk.md)

@@ -110,7 +110,7 @@ export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
 /** The id every generated list starts with: the conversation, order and ticket the detail pages open. */
 export const FIRST_ID = uuid('id', 0)
 
-const SELLER_PERMS = ['campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
+const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view']
 
 function sellerHandlers(state) {
@@ -137,6 +137,82 @@ const staffHandlers = () => ({
 function walk(o, f) {
   if (!o || typeof o !== 'object') return
   for (const [k, v] of Object.entries(o)) { f(o, k, v); walk(v, f) }
+}
+
+const NO_DELIVERY = { courier: null, tracking_number: null, tracking_url: null, status: null, status_at: null }
+const TRACKING = { courier: 'Nile Express', tracking_number: 'NX10451204', tracking_url: 'https://track.example.test/NX10451204' }
+const changeRequest = (orderId, over = {}) => ({
+  id: uuid('change', 1), order_id: orderId, kind: 'items', status: 'pending', source: 'customer',
+  customer_text: 'عايزة أغيّر المقاس لـ L وأزوّد قطعة كمان من نفس اللون لو سمحت',
+  proposed: { items: [{ title: 'طقم ملايات قطن', variant: 'L · أبيض', sku: null, quantity: 2, unit_price: 43500 }] },
+  applied: null, decided_by: null, decided_at: null, reason: null, created_at: ago(0.6), updated_at: ago(0.5), ...over,
+})
+
+/**
+ * Order ops (#105, #111–#114), as one story per state: `data` has an open order whose customer asked for a change;
+ * `shipped` a delivered order with its tracking history, delivery messages and a review answer; `book` a confirmed
+ * order waiting for a shipment.
+ */
+function orderOps(pathname, body, state) {
+  const shipped = state === 'shipped'
+  const one = pathname.match(/^\/orders\/([^/]+)$/)
+  const fix = (o, i, detail) => {
+    if (!o || typeof o !== 'object' || !('change_request' in o) || !('delivery' in o)) return
+    if (detail && (shipped || state === 'book') && o.address) Object.assign(o.address, { needs_fix: false })
+    if (detail && shipped) Object.assign(o, { status: 'delivered', next_action: null, change_request: null, delivery: { ...TRACKING, status: 'delivered', status_at: ago(20) } })
+    else if (detail && state === 'book') Object.assign(o, { status: 'confirmed', next_action: null, change_request: null, delivery: { ...NO_DELIVERY } })
+    else {
+      const open = ['new', 'confirming', 'awaiting_deposit'].includes(o.status)
+      o.change_request = open && i % 4 === 0 ? changeRequest(o.id) : null
+      o.items_edited_at = null
+      o.delivery = ['shipped', 'delivered', 'returned'].includes(o.status)
+        ? { ...TRACKING, status: { shipped: 'out_for_delivery', delivered: 'delivered', returned: 'returned' }[o.status], status_at: ago(5) }
+        : { ...NO_DELIVERY }
+    }
+  }
+  if (one && one[1] !== 'board' && body.data && !Array.isArray(body.data)) fix(body.data, 0, true)
+  else if (/^\/(orders|orders\/board)$/.test(pathname) && Array.isArray(body.data)) body.data.forEach((o, i) => fix(o, i, false))
+  else if (/^\/inbox\/conversations\/[^/]+\/orders$/.test(pathname) && Array.isArray(body.data)) {
+    body.data = body.data.slice(0, 3)
+    body.data.forEach((o, i) => fix(o, i, false))
+    // the first one was created from this chat (#112): it shows in the chat timeline
+    if (body.data[0]) Object.assign(body.data[0], { conversation_id: pathname.split('/')[3], placed_at: ago(3), source: 'chat' })
+  }
+  if (/\/change-requests$/.test(pathname)) {
+    const order = pathname.split('/')[2]
+    body.data = shipped || state === 'book' ? [] : [
+      changeRequest(order),
+      changeRequest(order, { id: uuid('change', 2), status: 'approved', customer_text: 'ممكن تشيلوا السماعة من الطلب؟', proposed: null, decided_at: ago(26), created_at: ago(27) }),
+      changeRequest(order, { id: uuid('change', 3), status: 'rejected', kind: 'other', customer_text: 'عايز التوصيل يبقى النهارده', proposed: null, reason: 'التوصيل في نفس اليوم مش متاح للجيزة', decided_at: ago(50), created_at: ago(51) }),
+    ]
+  }
+  if (/\/shipment$/.test(pathname) && body.data) {
+    body.data = shipped
+      ? {
+          order_id: pathname.split('/')[2], delivery_status: 'delivered', ...TRACKING,
+          shipment: { id: uuid('shipment', 1), provider: 'fake', tracking_number: TRACKING.tracking_number, tracking_url: TRACKING.tracking_url, status: 'delivered', status_at: ago(20), created_at: ago(70) },
+          events: [['delivered', 20], ['out_for_delivery', 24], ['failed_attempt', 44], ['out_for_delivery', 48], ['in_transit', 60], ['picked_up', 68]].map(([status, h]) => ({ status, raw_status: status, occurred_at: ago(h) })),
+          messages: [
+            { kind: 'out_for_delivery', status: 'sent', channel: 'session', reason: null, due_at: null, rating: null, answered_at: null, created_at: ago(48), updated_at: ago(48) },
+            { kind: 'failed_attempt', status: 'skipped', channel: null, reason: 'window_closed', due_at: null, rating: null, answered_at: null, created_at: ago(44), updated_at: ago(44) },
+            { kind: 'delivered', status: 'sent', channel: 'template', reason: null, due_at: null, rating: null, answered_at: null, created_at: ago(20), updated_at: ago(20) },
+            { kind: 'review', status: 'answered', channel: 'template', reason: null, due_at: ago(2), rating: 'good', answered_at: ago(1), created_at: ago(20), updated_at: ago(1) },
+          ],
+        }
+      : { order_id: pathname.split('/')[2], delivery_status: null, courier: null, tracking_number: null, tracking_url: null, shipment: null, events: [], messages: [] }
+  }
+  if (pathname === '/couriers/settings' && body.data) {
+    const names = { picked_up: null, in_transit: null, out_for_delivery: 'order_followup', failed_attempt: null, delivered: 'order_confirmation_ar', returned: null }
+    for (const [k, name] of Object.entries(names)) body.data.updates[k] = { enabled: k === 'out_for_delivery' || k === 'delivered' || k === 'failed_attempt', template_name: name }
+    Object.assign(body.data, { language: 'ar', number_id: null, providers: ['fake'], review: { enabled: true, delay_hours: 24, template_name: 'order_followup', link: 'https://reviews.example.test/beit-el-otn' } })
+  }
+  if (/\/order-draft$/.test(pathname) && body.data) {
+    Object.assign(body.data, {
+      customer_name: 'منى أحمد', customer_phone: '201012345678', address_source: 'previous_order',
+      address: { raw: 'ش 9 المعادي عمارة 14 الدور 3', governorate: 'C', area: 'المعادي', street: 'شارع 9', building: '14', floor: '3', apartment: null, landmark: 'جنب محطة المترو', line: 'شارع 9، عمارة 14، المعادي، القاهرة', confidence: 88, order_id: FIRST_ID, order_number: '#1041' },
+    })
+  }
+  return body
 }
 
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
@@ -176,6 +252,7 @@ function polish(pathname, body, state) {
       if (k === 'address' && v && 'next_action' in o) o.next_action = v.needs_fix ? 'fix_address' : 'confirm'
     })
   }
+  body = orderOps(pathname, body, state)
   if (/\/templates$/.test(pathname) && Array.isArray(body.data)) {
     body.data.forEach((t, i) => { t.status = pick(['approved', 'approved', 'pending', 'rejected'], i); t.name = pick(['order_confirmation_ar', 'order_followup', 'summer_sale', 'draft_offer'], i) })
   }

@@ -5,9 +5,9 @@
  * Keys are matched by their physical position (`KeyboardEvent.code`), so J is J with an Arabic keyboard layout too
  * (where the same key types "ت"); `?` is Shift + the slash key in both layouts.
  */
-export type ShortcutKey = 'j' | 'k' | 'c' | 'x' | 'o' | 'r' | 'enter' | '/' | '?'
+export type ShortcutKey = 'j' | 'k' | 'c' | 'x' | 'o' | 'r' | 'n' | 'enter' | '/' | '?'
 
-const BY_CODE: Record<string, ShortcutKey> = { KeyJ: 'j', KeyK: 'k', KeyC: 'c', KeyX: 'x', KeyO: 'o', KeyR: 'r', Enter: 'enter', NumpadEnter: 'enter' }
+const BY_CODE: Record<string, ShortcutKey> = { KeyJ: 'j', KeyK: 'k', KeyC: 'c', KeyX: 'x', KeyO: 'o', KeyR: 'r', KeyN: 'n', Enter: 'enter', NumpadEnter: 'enter' }
 
 export interface KeyLike { code?: string; key?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; isComposing?: boolean; repeat?: boolean }
 
@@ -20,7 +20,7 @@ export function shortcutKey(e: KeyLike): ShortcutKey | null {
   if (k) return k
   // No `code` (some virtual keyboards and tests): fall back to the letter.
   const letter = !e.code && e.key ? e.key.toLowerCase() : ''
-  return letter === 'enter' ? 'enter' : (['j', 'k', 'c', 'x', 'o', 'r'] as const).find((x) => x === letter) ?? null
+  return letter === 'enter' ? 'enter' : (['j', 'k', 'c', 'x', 'o', 'r', 'n'] as const).find((x) => x === letter) ?? null
 }
 
 export interface TargetLike { tagName?: string; isContentEditable?: boolean; type?: string; getAttribute?: (name: string) => string | null; closest?: (selector: string) => unknown }
@@ -82,6 +82,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: 'move', keys: ['J', 'K'] },
       { id: 'open', keys: ['Enter'] },
       { id: 'reply', keys: ['R'] },
+      { id: 'newOrder', keys: ['N'] },
       { id: 'search', keys: ['/'] },
     ],
   },

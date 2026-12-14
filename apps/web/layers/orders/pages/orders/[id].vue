@@ -3,6 +3,8 @@ import type { CancelReasonCode, AddressForm } from '../../utils/orders'
 import type { components } from '~/types/api'
 import { addressBody, addressForm, addressLooksComplete, missingAddressFields } from '../../utils/orders'
 import { orderTone } from '../../../inbox/utils/inbox'
+import { resendConfirmation, useOpsError } from '../../composables/useOrderOps'
+import { canResendConfirmation, needsDecision, nextStep } from '../../utils/ops'
 
 type Order = components['schemas']['Order']
 
@@ -56,10 +58,33 @@ const isOpen = computed(() => !!order.value && ['new', 'confirming', 'awaiting_d
 const activityKey = ref(0)
 const money = (m?: Order['total']) => formatMoney(m, locale.value)
 
-function explain(e: unknown) {
-  if (!(e instanceof ApiError)) return t('errors.generic')
-  for (const k of [`orders.errors.${e.code}`, `inbox.errors.${e.code}`]) if (t(k) !== k) return t(k)
-  return t(problemMessageKey(e.problem))
+const explain = useOpsError()
+const step = computed(() => nextStep(order.value))
+
+// The order changes elsewhere too (the customer answers, the courier reports, a teammate decides): refetch it.
+const soon = settle(() => refresh().then(() => activityKey.value++))
+onRealtime((e) => ((e.type === 'order.updated' && e.id === id.value) || (e.type === 'change_request.updated' && e.order_id === id.value) || e.type === 'resync') && soon())
+async function opsChanged() {
+  await refresh()
+  activityKey.value++
+}
+
+// "Resend confirmation" (#105): the confirmation message again, now.
+const resending = ref(false)
+async function resend() {
+  if (!order.value || resending.value) return
+  resending.value = true
+  try {
+    const result = await resendConfirmation(order.value.id)
+    if (result === 'sent') toast.success(t('ops.next.resent', { n: orderNo(order.value.number) }))
+    else if (result === 'skipped') toast.info(t('ops.next.resendSkipped'))
+    else toast.error(explain(new ApiError({ status: 409, code: result.code })))
+    activityKey.value++
+  } catch (e) {
+    toast.error(explain(e))
+  } finally {
+    resending.value = false
+  }
 }
 
 /** PATCH /orders/{order} and show the result. */
@@ -137,6 +162,7 @@ const ownerOptions = computed(() => [{ value: '', label: t('board.ownerNone') },
 
 // Confirm / cancel
 const busy = ref<'confirm' | 'cancel' | null>(null)
+const changeCard = ref<HTMLElement | null>(null)
 const cancelOpen = ref(false)
 const reason = ref('')
 const reasonCode = ref<CancelReasonCode | ''>('')
@@ -188,7 +214,9 @@ async function act(action: 'confirm' | 'cancel') {
         <span class="text-muted">{{ t(`board.source.${order.source ?? 'chat'}`) }} · {{ placedAt }}</span>
         <span class="flex-1" />
         <div v-if="canConfirm && isOpen" class="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-          <UiButton :loading="busy === 'confirm'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
+          <UiButton v-if="canResendConfirmation(order)" variant="secondary" :loading="resending" :disabled="!!busy" @click="resend">{{ t('ops.next.resend') }}</UiButton>
+          <UiButton v-if="order.next_action !== 'fix_address'" :variant="step === 'review_change' ? 'secondary' : 'primary'" :loading="busy === 'confirm'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
+          <UiButton v-else-if="canUpdate && !editing" @click="startEdit">{{ t('orders.fixAddress') }}</UiButton>
           <UiButton variant="secondary" class="!text-danger" :disabled="!!busy" @click="cancelOpen = true">{{ t('order.cancel') }}</UiButton>
         </div>
       </header>
@@ -198,8 +226,21 @@ async function act(action: 'confirm' | 'cancel') {
         <UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" />
       </p>
 
+      <p v-if="needsDecision(order.change_request)" class="mt-5 flex flex-wrap items-center gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
+        <UiIcon name="alert" :size="18" class="shrink-0" /><span class="min-w-0 flex-1">{{ t('order.next.review_change') }}</span>
+        <UiButton size="sm" variant="secondary" @click="changeCard?.scrollIntoView({ block: 'start' }); changeCard?.focus()">{{ t('ops.change.review') }}</UiButton>
+      </p>
+      <p v-else-if="step === 'resend_deposit_link'" class="mt-5 flex items-start gap-2 rounded-xl bg-paper px-4 py-3 text-body text-muted">
+        <UiIcon name="clock" :size="18" class="mt-0.5 shrink-0" />{{ t('order.next.resend_deposit_link') }}
+      </p>
+
       <div class="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <div class="space-y-6">
+          <!-- What the customer asked to change (#111) -->
+          <div ref="changeCard" tabindex="-1" class="rounded-card outline-none empty:hidden">
+            <ChangeRequestCard :order="order" :can-update="canUpdate" :can-reply="can('inbox.conversations.reply')" class="rounded-card border border-line bg-surface p-4 sm:p-6" @changed="opsChanged" />
+          </div>
+
           <!-- Items -->
           <section class="rounded-card border border-line bg-surface" :aria-label="t('orders.items')">
             <h2 class="px-4 sm:px-6 pt-5 text-lg font-bold">{{ t('orders.items') }}</h2>
@@ -227,6 +268,9 @@ async function act(action: 'confirm' | 'cancel') {
               </div>
             </dl>
           </section>
+
+          <!-- Shipping (#113, #114) -->
+          <ShipmentCard :order="order" :can-book="can('couriers.shipments.create')" class="rounded-card border border-line bg-surface p-4 sm:p-6" @booked="opsChanged" />
 
           <!-- Note -->
           <section class="rounded-card border border-line bg-surface p-4 sm:p-6">

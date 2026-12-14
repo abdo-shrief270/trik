@@ -94,6 +94,8 @@ async function act(page, job) {
   }
   if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
+  if (job.name === 'inbox-create-order') await click('main [data-create-order]')
+  if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')
   if (job.name === 'confirmations-selected') {
     const boxes = page.locator('main tbody input[type=checkbox]')
     if ((await boxes.count()) > 1) {
