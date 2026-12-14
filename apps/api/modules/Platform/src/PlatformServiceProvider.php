@@ -6,6 +6,7 @@ namespace Modules\Platform;
 
 use App\Support\Limits\AccountLimits;
 use App\Support\Modules\ModuleServiceProvider;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -22,6 +23,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Modules\Platform\Application\PlatformAccountLimits;
 use Modules\Platform\Application\ScheduleRecorder;
+use Modules\Platform\Application\SecurityChanges;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Http\Middleware\AuditAdminRequest;
 use Modules\Platform\Http\Middleware\RequirePlatform;
@@ -69,6 +71,8 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([StaffCommand::class, MaintainCommand::class, RunDeletionsCommand::class, WatchCommand::class]);
         }
+        // a seller's password reset goes to the platform audit log (#515), inside the reset's transaction
+        Event::listen(PasswordReset::class, [SecurityChanges::class, 'passwordReset']);
         // the scheduler's last run per task, for Trik HQ's health page (#425)
         Event::listen(ScheduledTaskStarting::class, [ScheduleRecorder::class, 'starting']);
         Event::listen(ScheduledTaskFinished::class, [ScheduleRecorder::class, 'finished']);
