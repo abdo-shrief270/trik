@@ -1,6 +1,7 @@
 /**
- * Links to the user guides on the marketing site: https://trik.chat/help/<slug> (Arabic) and
- * https://trik.chat/en/help/<slug> (English). The guides live in docs/guides/<ar|en>/<slug>.md.
+ * Links to the user guides in the Help Center on the marketing site: https://trik.chat/help/<slug> (Arabic) and
+ * https://trik.chat/en/help/<slug> (English). The address is one setting, `public.helpUrl` (NUXT_PUBLIC_HELP_URL).
+ * The guides live in docs/guides/<ar|en>/<slug>.md; apps/landing builds the pages from them.
  *
  * Every in-app help link goes through `helpUrl(topic, locale)`, and every topic is listed here, so a guide that is
  * renamed or missing is caught in one place (tests/unit/shell.spec.ts checks the list against docs/guides: each guide
@@ -54,16 +55,21 @@ export const HELP_TOPICS = {
 } as const satisfies Record<string, { guide: HelpGuide | null; anchor?: string }>
 export type HelpTopic = keyof typeof HELP_TOPICS
 
-/** The guide URL for a topic on a given site (pure: `helpUrl` passes the configured site). */
-export function buildHelpUrl(siteUrl: string, topic: HelpTopic, locale: string): string {
+/**
+ * The guide URL for a topic. `helpBase` is the Help Center's Arabic address (`https://trik.chat/help`); the English
+ * pages are the same path under `/en` (`https://trik.chat/en/help`), as the landing site serves them. Pure:
+ * `helpUrl` passes the configured address.
+ */
+export function buildHelpUrl(helpBase: string, topic: HelpTopic, locale: string): string {
   const entry: { guide: HelpGuide | null; anchor?: string } = HELP_TOPICS[topic]
-  const base = `${siteUrl.replace(/\/+$/, '')}${locale === 'en' ? '/en' : ''}/help`
+  const [, origin = '', path = ''] = helpBase.replace(/\/+$/, '').match(/^([a-z]+:\/\/[^/]+)?(.*)$/i) ?? []
+  const base = `${origin}${locale === 'en' ? '/en' : ''}${path}`
   return `${base}${entry.guide ? `/${entry.guide}` : ''}${entry.anchor ? `#${entry.anchor}` : ''}`
 }
 
 /** `helpUrl('inbox', locale)` → https://trik.chat/help/inbox. Open it in a new tab. */
 export function helpUrl(topic: HelpTopic, locale: string): string {
-  return buildHelpUrl(useRuntimeConfig().public.siteUrl as string, topic, locale)
+  return buildHelpUrl(useRuntimeConfig().public.helpUrl as string, topic, locale)
 }
 
 /** The guide that explains the screen at `path` (the Help menu's "About this page" link), if there is one. */

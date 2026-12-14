@@ -44,6 +44,8 @@ export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users',
 export const LANDING = [
   ['home', '/'], ['features', '/features'], ['feature-confirmation', '/features/confirmation'], ['feature-risk', '/features/risk'], ['feature-inbox', '/features/inbox'], ['feature-stores', '/features/stores'],
   ['how-it-works', '/how-it-works'], ['pricing', '/pricing'], ['privacy', '/privacy'], ['terms', '/terms'],
+  // The Help Center, built from docs/guides: the list, a guide with tables and a guide with anchors the app links to.
+  ['help', '/help'], ['help-confirmation-board', '/help/confirmation-board'], ['help-message-templates', '/help/message-templates'],
 ]
 
 /**

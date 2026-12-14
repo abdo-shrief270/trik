@@ -31,6 +31,7 @@ const contact = computed(() => startLink())
           <h2 class="text-sm font-semibold text-dusk">{{ t('footer.company') }}</h2>
           <ul class="mt-4 space-y-3">
             <li><NuxtLink :to="localePath('/how-it-works')" class="text-mist transition-colors hover:text-white">{{ t('nav.howItWorks') }}</NuxtLink></li>
+            <li><NuxtLink :to="localePath('/help')" class="text-mist transition-colors hover:text-white">{{ t('nav.help') }}</NuxtLink></li>
             <li>
               <NuxtLink :to="contact.to" :target="contact.external ? '_blank' : undefined" :rel="contact.external ? 'noopener' : undefined" class="text-mist transition-colors hover:text-white">
                 {{ t('footer.contact') }}
