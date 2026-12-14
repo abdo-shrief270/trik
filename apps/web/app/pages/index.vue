@@ -6,59 +6,7 @@ const { t, locale } = useI18n()
 const session = useSessionStore()
 useHead({ title: () => `${t('nav.home')} · ${t('brand.name')}` })
 
-type Step = StepState
-
-/**
- * One step's state from an API read: done/todo from the data. A 403 is either an unverified email (these
- * features refuse unverified accounts, even the owner's) or a missing permission (agents).
- */
-async function probe(read: () => Promise<boolean>): Promise<Step> {
-  try {
-    return (await read()) ? 'done' : 'todo'
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return 'soon' // not rolled out for this workspace yet
-    if (!(e instanceof ApiError) || e.status !== 403) return 'unknown'
-    return e.code === 'email-not-verified' ? 'needsEmail' : 'noAccess'
-  }
-}
-
-const { data: setup, status } = useAsyncData(
-  () => `setup:${session.workspaceId}`,
-  async () => {
-    const api = useApi()
-    const numbers = await call(api.GET('/whatsapp/numbers', { params: inWorkspace() }))
-      .then((r) => (r.data ?? []).filter((n) => n.status === 'active'))
-      .catch((e: unknown) => e)
-    const whatsapp = await probe(async () => {
-      if (numbers instanceof Error || !Array.isArray(numbers)) throw numbers
-      return numbers.length > 0
-    })
-    const [template, confirmation, store, team] = await Promise.all([
-      // the step after a number: an approved template on one of them (Meta reviews it first)
-      whatsapp !== 'done'
-        ? Promise.resolve<Step>(whatsapp === 'todo' ? 'todo' : whatsapp)
-        : (async (): Promise<Step> => {
-            try {
-              const lists = await Promise.all((numbers as { id?: string }[]).map((n) =>
-                call(api.GET('/whatsapp/numbers/{number}/templates', { params: { ...inWorkspace(), path: { number: n.id ?? '' } } })).then((r) => r.data ?? []),
-              ))
-              return templateState(lists.flat().map((tpl) => tpl.status ?? ''))
-            } catch (e) {
-              return probe(() => Promise.reject(e))
-            }
-          })(),
-      probe(async () => !!(await call(api.GET('/confirmation/settings', { params: inWorkspace() }))).data?.enabled),
-      probe(async () => ((await call(api.GET('/commerce/stores', { params: inWorkspace() }))).data ?? []).some((s) => s.status === 'active')),
-      probe(async () => ((await call(api.GET('/workspace/members', { params: { ...inWorkspace(), query: { per_page: 2 } } }))).data?.length ?? 0) > 1),
-    ])
-    return { whatsapp, template, confirmation, store, team }
-  },
-  { watch: [() => session.workspaceId, () => session.user?.email_verified] },
-)
-
-const steps = computed(() => setupSteps({ email: session.user?.email_verified ? 'done' : 'todo', ...setup.value }))
-const doneCount = computed(() => steps.value.filter((s) => s.state === 'done').length)
-const complete = computed(() => setupComplete(steps.value))
+const { steps, status, complete, doneCount } = useSetup()
 const showAll = ref(false)
 
 // The kit's checklist: the next step opens with its one action; a step someone else must unblock says who.
@@ -92,10 +40,12 @@ const firstName = computed(() => session.user?.name?.split(/\s+/)[0] ?? '')
       </p>
     </UiCard>
 
+    <HomeToday class="mb-8" />
+
     <ResultsCard class="mb-8" />
 
-    <!-- Where work is waiting -->
-    <section aria-labelledby="waiting">
+    <!-- Where work is waiting, when there is more than one workspace -->
+    <section v-if="session.workspaces.length > 1" aria-labelledby="waiting">
       <h2 id="waiting" class="text-sm font-semibold text-muted">{{ t('home.waiting') }}</h2>
       <ul class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <li v-for="w in session.workspaces" :key="w.id">

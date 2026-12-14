@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatDate, formatDateTime, formatDuration, formatMoney, formatNumber, formatPercent, formatPhone, formatTime,
-  hasEasternDigits, intlLocale, orderNo, relativeTime, toWesternDigits,
+  hasEasternDigits, intlLocale, orderNo, pluralForm, relativeTime, toWesternDigits,
 } from '../../layers/ui/utils/format'
 import { clockTime, dayLabel, shortTime } from '../../app/utils/format'
 
@@ -101,5 +101,21 @@ describe('the shared formatters', () => {
     expect(toWesternDigits('abc 42')).toBe('abc 42')
     expect(hasEasternDigits('٧ أيام')).toBe(true)
     expect(hasEasternDigits('7 أيام')).toBe(false)
+  })
+})
+
+describe('pluralForm', () => {
+  it('gives English two forms', () => {
+    expect(pluralForm(1, 'en')).toBe('one')
+    expect([0, 2, 7, 24, 1.5].map((n) => pluralForm(n, 'en'))).toEqual(['other', 'other', 'other', 'other', 'other'])
+  })
+
+  it('gives Arabic its counted forms: ساعة واحدة، ساعتين، 4 ساعات، 12 ساعة', () => {
+    expect(pluralForm(1, 'ar')).toBe('one')
+    expect(pluralForm(2, 'ar')).toBe('two')
+    expect([3, 7, 10].map((n) => pluralForm(n, 'ar'))).toEqual(['few', 'few', 'few'])
+    expect([11, 30, 90].map((n) => pluralForm(n, 'ar'))).toEqual(['many', 'many', 'many'])
+    expect(pluralForm(0, 'ar')).toBe('other')
+    expect(pluralForm(100, 'ar')).toBe('other')
   })
 })

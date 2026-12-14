@@ -10,6 +10,10 @@ const route = useRoute()
 const more = ref(false)
 const main = ref<HTMLElement | null>(null)
 
+// `?` lists the keyboard shortcuts (the board and the inbox bind theirs).
+const shortcuts = useShortcutsSheet()
+useShortcuts({ '?': () => (shortcuts.value = true) })
+
 // A new page: keyboard and screen-reader users continue from the top of its content, not from the link they used.
 // (Only the path: a query change, like opening a chat in the inbox, keeps focus where it is.)
 watch(() => route.path, async () => {
@@ -48,6 +52,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
     <AppTabBar v-model:more="more" class="md:hidden" />
     <AppMoreSheet v-model="more" />
+    <ShortcutsSheet />
     <UiToaster />
   </div>
 </template>

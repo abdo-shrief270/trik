@@ -113,3 +113,16 @@ export function hasEasternDigits(text: string): boolean {
 export function toWesternDigits(text: string): string {
   return text.replace(EASTERN_DIGITS, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
 }
+
+export type PluralForm = 'one' | 'two' | 'few' | 'many' | 'other'
+
+/**
+ * Which form of a counted word a number takes: English has two ("1 hour", "3 hours"); Arabic has more ("ساعة واحدة",
+ * "ساعتين", "3 ساعات", "12 ساعة"). Messages keep one key per form:
+ *
+ *   t(`rules.hours.${pluralForm(n, locale)}`, { n })
+ */
+export function pluralForm(n: number, locale: string): PluralForm {
+  const form = new Intl.PluralRules(locale === 'ar' ? 'ar' : 'en').select(n)
+  return form === 'zero' ? 'other' : form
+}

@@ -120,3 +120,30 @@ export function mergeConversations<T extends { id?: string; last_message?: { at?
   for (const c of fresh) if (c.id) byId.set(c.id, c)
   return [...byId.values()].sort((a, b) => (Date.parse(b.last_message?.at ?? '') || 0) - (Date.parse(a.last_message?.at ?? '') || 0))
 }
+
+/** Two in-app locations (`/inbox?f=mine&c=1`) are the same page: same path, same query whatever its order; the hash is ignored. */
+export function sameLocation(a: string, b: string): boolean {
+  const parts = (full: string) => {
+    const [path = '', query = ''] = (full.split('#')[0] ?? '').split('?')
+    return `${path.replace(/\/+$/, '') || '/'}?${query.split('&').filter(Boolean).sort().join('&')}`
+  }
+  return parts(a) === parts(b)
+}
+
+/**
+ * Leaving a view that was opened with a history entry (list → chat → customer panel): when the entry before this
+ * one is where we are going, step back to it, so the browser's Back button does not have to be pressed twice. A
+ * view opened from a link or a refresh has no such entry: replace instead. `previous` is `history.state.back`.
+ */
+export function leaveByGoingBack(previous: unknown, target: string): boolean {
+  return typeof previous === 'string' && sameLocation(previous, target)
+}
+
+/** Does a conversation match what was typed in the list's search box (name, or phone digits)? An empty search matches all. */
+export function matchesConversation(c: { contact?: { name?: string | null; phone?: string | null } | null; last_message?: { preview?: string | null } | null }, search: string): boolean {
+  const q = search.trim().toLowerCase()
+  if (!q) return true
+  const digits = q.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, '')
+  if (digits.length >= 3 && (c.contact?.phone ?? '').replace(/\D/g, '').includes(digits.replace(/^0+/, ''))) return true
+  return (c.contact?.name ?? '').toLowerCase().includes(q) || (c.last_message?.preview ?? '').toLowerCase().includes(q)
+}

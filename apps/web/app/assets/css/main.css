@@ -5,6 +5,10 @@
 /* Components live in layers/ui; Tailwind must scan them. */
 @source "../../../layers";
 
+/* UiTable's two layouts (rows, or cards when stacked): `stacked:justify-end`, `unstacked:block` inside its cells. */
+@custom-variant stacked (&:where([data-stacked], [data-stacked] *));
+@custom-variant unstacked (&:where([data-unstacked], [data-unstacked] *));
+
 /* Arabic: one family for everything, so mixed lines look even (brand book, typography). */
 html[dir="rtl"] body,
 html[dir="rtl"] .font-display { font-family: var(--font-arabic); letter-spacing: 0; }

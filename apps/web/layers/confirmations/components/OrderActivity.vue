@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { eventView } from '../utils/board'
+import { RUN_OUTCOMES, RUN_STATUSES, eventView } from '../utils/board'
 
 /** Where an order's WhatsApp confirmation stands, and its timeline. Used by the board drawer and the order page. */
 const props = defineProps<{ orderId: string; refreshKey?: number }>()
@@ -26,6 +26,9 @@ const when = (iso?: string | null) => {
   const clock = clockTime(iso, locale.value)
   return short === clock ? clock : `${short} · ${clock}`
 }
+// A status or outcome this build has no words for reads "Other", never a raw code.
+const runStatus = (s?: string | null) => ((RUN_STATUSES as readonly string[]).includes(s ?? '') ? t(`board.run.statusName.${s}`) : t('board.run.other'))
+const runOutcome = (s?: string | null) => ((RUN_OUTCOMES as readonly string[]).includes(s ?? '') ? t(`board.run.outcomeName.${s}`) : t('board.run.other'))
 const statusName = (s: string) => (s ? t(`order.status.${s}`, s) : '')
 const storeName = (s?: string) => ({ shopify: 'Shopify', easyorders: 'EasyOrders' } as Record<string, string>)[s ?? ''] ?? s ?? ''
 const actor = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : null) : null)
@@ -38,9 +41,9 @@ const actor = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.
       <UiSkeleton v-if="status === 'pending'" class="mt-3 h-16 w-full" />
       <p v-else-if="!data?.run" class="mt-2 text-[15px] text-muted">{{ t('board.run.none') }}</p>
       <dl v-else class="mt-3 grid grid-cols-2 gap-3 rounded-xl bg-paper p-4 text-[15px]">
-        <div><dt class="text-sm text-muted">{{ t('board.run.status') }}</dt><dd class="font-semibold">{{ t(`board.run.statusName.${data.run.status}`, data.run.status ?? '') }}</dd></div>
+        <div><dt class="text-sm text-muted">{{ t('board.run.status') }}</dt><dd class="font-semibold">{{ runStatus(data.run.status) }}</dd></div>
         <div><dt class="text-sm text-muted">{{ t('board.run.messages') }}</dt><dd class="font-semibold tabular-nums">{{ data.run.messages_sent ?? 0 }} · {{ t('board.run.reminders', { n: data.run.reminders_sent ?? 0 }) }}</dd></div>
-        <div v-if="data.run.outcome" class="col-span-2"><dt class="text-sm text-muted">{{ t('board.run.outcome') }}</dt><dd class="font-semibold">{{ t(`board.run.outcomeName.${data.run.outcome}`, data.run.outcome) }}</dd></div>
+        <div v-if="data.run.outcome" class="col-span-2"><dt class="text-sm text-muted">{{ t('board.run.outcome') }}</dt><dd class="font-semibold">{{ runOutcome(data.run.outcome) }}</dd></div>
         <div v-if="data.run.next_action_at" class="col-span-2"><dt class="text-sm text-muted">{{ t('board.run.next') }}</dt><dd class="font-semibold">{{ when(data.run.next_action_at) }}</dd></div>
       </dl>
     </section>

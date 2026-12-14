@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatMoney } from '../../layers/ui/utils/format'
-import { filterQuery, groupByDay, mergeConversations, messageView, orderTone, riskLevel, windowLeft } from '../../layers/inbox/utils/inbox'
+import { leaveByGoingBack, matchesConversation, sameLocation, filterQuery, groupByDay, mergeConversations, messageView, orderTone, riskLevel, windowLeft } from '../../layers/inbox/utils/inbox'
 
 describe('filterQuery', () => {
   it('maps the inbox filters to the list endpoint', () => {
@@ -83,5 +83,35 @@ describe('orders and list', () => {
     const merged = mergeConversations([c('b', '2026-11-28T12:00:00Z'), c('a', '2026-11-28T11:00:00Z')], [c('a', '2026-11-28T09:00:00Z'), c('z', '2026-11-27T09:00:00Z')])
     expect(merged.map((x) => x.id)).toEqual(['b', 'a', 'z'])
     expect(merged.find((x) => x.id === 'a')?.last_message.at).toBe('2026-11-28T11:00:00Z')
+  })
+})
+
+describe('leaving a view (list → chat → customer)', () => {
+  it('steps back when the entry before is where we are going, so Back is not pressed twice', () => {
+    // the chat was opened from the list: history is [/inbox?f=mine, /inbox?f=mine&c=1]
+    expect(leaveByGoingBack('/inbox?f=mine', '/inbox?f=mine')).toBe(true)
+    expect(leaveByGoingBack('/inbox?c=1&f=mine', '/inbox?f=mine&c=1')).toBe(true)
+    expect(leaveByGoingBack('/inbox', '/inbox/')).toBe(true)
+  })
+
+  it('replaces when the view was opened from a link, a refresh or another page', () => {
+    expect(leaveByGoingBack(null, '/inbox')).toBe(false)
+    expect(leaveByGoingBack(undefined, '/inbox')).toBe(false)
+    expect(leaveByGoingBack('/orders/1', '/inbox')).toBe(false)
+    expect(leaveByGoingBack('/inbox?c=2', '/inbox')).toBe(false) // came from another chat
+    expect(sameLocation('/inbox?f=mine#x', '/inbox?f=mine')).toBe(true)
+  })
+})
+
+describe('searching the loaded conversations', () => {
+  const c = { contact: { name: 'منى أحمد', phone: '+201012345678' }, last_message: { preview: 'الأوردر هيوصل إمتى؟' } }
+  it('matches a name, phone digits (local or Arabic-Indic) or the last message', () => {
+    expect(matchesConversation(c, '')).toBe(true)
+    expect(matchesConversation(c, 'منى')).toBe(true)
+    expect(matchesConversation(c, '0101234')).toBe(true)
+    expect(matchesConversation(c, '٠١٠١٢٣٤')).toBe(true)
+    expect(matchesConversation(c, 'هيوصل')).toBe(true)
+    expect(matchesConversation(c, 'كريم')).toBe(false)
+    expect(matchesConversation({ contact: null }, 'x')).toBe(false)
   })
 })

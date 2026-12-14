@@ -51,7 +51,7 @@ const address = computed(() => {
         <span class="font-bold tabular-nums" :class="{ high: 'text-danger', medium: 'text-warning', low: 'text-success' }[riskLevel(risk)]">{{ risk }} / 100</span>
       </div>
       <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line" role="meter" :aria-valuenow="risk" aria-valuemin="0" aria-valuemax="100" :aria-label="t('order.risk')">
-        <div class="h-full rounded-full" :class="{ high: 'bg-danger', medium: 'bg-[#D97706]', low: 'bg-success' }[riskLevel(risk)]" :style="{ width: `${risk}%` }" />
+        <div class="h-full rounded-full" :class="{ high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' }[riskLevel(risk)]" :style="{ width: `${risk}%` }" />
       </div>
     </div>
 

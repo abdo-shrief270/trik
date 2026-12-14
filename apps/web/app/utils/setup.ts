@@ -49,3 +49,12 @@ export function templateState(statuses: string[]): StepState {
   if (s.some((x) => x === 'pending' || x === 'in_appeal' || x === 'submitted')) return 'pending'
   return 'todo'
 }
+
+/**
+ * The setup step an empty screen should point at: the first of `needs` (in setup order) that is still to do, or
+ * waiting on Meta. Null when they are all done, or their state is unknown (still loading, no access): the screen
+ * then keeps its usual empty state.
+ */
+export function missingStep(steps: SetupStep[], needs: readonly StepId[]): SetupStep | null {
+  return steps.find((s) => needs.includes(s.id) && (s.state === 'todo' || s.state === 'pending')) ?? null
+}

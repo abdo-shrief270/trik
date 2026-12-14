@@ -21,6 +21,7 @@ const when = computed(() => shortTime(props.conversation.last_message?.at, local
     class="relative flex gap-3 border-b border-line px-4 py-3.5 transition-colors duration-fast"
     :class="active ? 'bg-indigo-soft/70' : 'hover:bg-paper'"
     :aria-current="active ? 'true' : undefined"
+    :data-conversation="conversation.id"
   >
     <span v-if="active" class="absolute inset-y-0 start-0 w-1 bg-indigo" aria-hidden="true" />
     <UiAvatar :id="conversation.contact?.id" :name="name" />
@@ -39,7 +40,7 @@ const when = computed(() => shortTime(props.conversation.last_message?.at, local
       <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
         <span v-if="conversation.status === 'closed'" class="rounded-md bg-ink/[.06] px-1.5 py-0.5 text-muted">{{ t('inbox.closed') }}</span>
         <span v-if="assigneeName" class="inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-1.5 py-0.5 text-muted"><UiIcon name="user" :size="12" />{{ assigneeName }}</span>
-        <span v-if="conversation.window && !conversation.window.open && conversation.status !== 'closed'" class="rounded-md bg-warning-bg px-1.5 py-0.5 text-warning">{{ t('inbox.windowClosedShort') }}</span>
+        <span v-if="conversation.window && !conversation.window.open && conversation.status !== 'closed'" class="inline-flex items-center gap-1 rounded-md bg-warning-bg px-1.5 py-0.5 text-warning"><UiIcon name="clock" :size="12" />{{ t('inbox.windowClosedShort') }}</span>
       </span>
       <span class="sr-only">{{ unread ? t('shell.unreadCount', { n: unread }) : '' }}</span>
     </span>
