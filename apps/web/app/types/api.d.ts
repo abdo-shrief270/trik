@@ -4175,7 +4175,7 @@ export interface components {
              */
             role: "queue" | "cache";
             /**
-             * @description queue: down when unreadable; degraded without AOF, with a failed AOF write, a policy other than noeviction, evicted keys or memory at 90 %. cache: degraded when unreadable or at 95 % of its memory, never down (the cache rebuilds).
+             * @description queue: down when unreadable; degraded without AOF, with a failed AOF write, a policy other than noeviction, evicted keys or memory at 90 %. cache: down when unreadable (workspace requests still read through it), degraded at 95 % of its memory (evicting is its job).
              * @enum {string}
              */
             state: "ok" | "degraded" | "down";
@@ -4841,7 +4841,7 @@ export interface components {
     parameters: {
         /** @description The workspace to act in. The caller must be a member. */
         WorkspaceId: string;
-        /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx and 409 responses are kept: after any other 4xx (validation, permission, not found, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. */
+        /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. */
         IdempotencyKey: string;
         /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
         IdempotencyKeyRequired: string;

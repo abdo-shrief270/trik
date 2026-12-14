@@ -159,8 +159,9 @@ final class SystemHealth
 
     /**
      * The two Redis roles (#361): the queue instance (queues, sessions, locks, rate limits, idempotency: must never
-     * lose a key) and the cache instance (may evict). The queue instance unreadable is `down`; the cache instance
-     * unreadable or full is only `degraded` (the cache rebuilds). With one Redis both are the same server (`shared`).
+     * lose a key) and the cache instance (may evict). Either unreadable is `down`: the cache may lose keys (it
+     * rebuilds), but workspace requests still need it to answer (`WorkspaceStatus`, until #514 adds a database
+     * fallback). A full cache instance is only `degraded`. With one Redis both are the same server (`shared`).
      *
      * @param  list<array<string, mixed>>  $queues
      * @return array{0: array<string, mixed>, 1: array<string, mixed>}
@@ -186,7 +187,11 @@ final class SystemHealth
         $cache['shared'] = self::server($cacheConnection) === self::server($queueConnection);
         $cache['pending'] = null;
         $cache['oldest_pending_at'] = null;
-        $cache['state'] = ! $cache['reachable'] || self::fill($cache) >= 0.95 ? 'degraded' : 'ok';
+        $cache['state'] = match (true) {
+            ! $cache['reachable'] => 'down',
+            self::fill($cache) >= 0.95 => 'degraded',
+            default => 'ok',
+        };
         $queue['shared'] = $cache['shared'];
 
         return [$queue, $cache];

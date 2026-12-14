@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
-use Illuminate\Support\Facades\Cache;
+use App\Support\Cache\Durable;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
@@ -21,7 +21,7 @@ use Modules\WhatsApp\Domain\Template;
  * The System Lab's provider (ADR 0014): numbers of sandbox workspaces only, never calls anyone. Sends get a
  * `wamid.lab.*` id (the Lab then posts their statuses, like a BSP would); the confirmation templates are approved
  * from the start, so journeys run the real confirmation engine. State that must outlive a request (templates created
- * in the lab) lives in the cache, since production runs many processes.
+ * in the lab) lives in the durable store (#361: shared by every process, never evicted; a few templates per number).
  */
 final class LabProvider implements WhatsAppProvider
 {
@@ -62,7 +62,7 @@ final class LabProvider implements WhatsAppProvider
             self::APPROVED,
         );
         /** @var array<string, array{language: string, category: string, components: list<array<string, mixed>>}> $created */
-        $created = Cache::get($this->cacheKey(), []);
+        $created = Durable::store()->get($this->cacheKey(), []);
         foreach ($created as $name => $t) {
             $templates[] = new Template($name, $t['language'], 'APPROVED', $t['category'], $t['components'], "lab-{$name}");
         }
@@ -72,18 +72,18 @@ final class LabProvider implements WhatsAppProvider
 
     public function createTemplate(string $name, string $language, string $category, array $components): string
     {
-        $created = Cache::get($this->cacheKey(), []);
+        $created = Durable::store()->get($this->cacheKey(), []);
         $created[$name] = ['language' => $language, 'category' => strtolower($category), 'components' => array_values($components)];
-        Cache::put($this->cacheKey(), $created, now()->addDays(30));
+        Durable::store()->put($this->cacheKey(), $created, now()->addDays(30));
 
         return "lab-{$name}";
     }
 
     public function deleteTemplate(string $name): void
     {
-        $created = Cache::get($this->cacheKey(), []);
+        $created = Durable::store()->get($this->cacheKey(), []);
         unset($created[$name]);
-        Cache::put($this->cacheKey(), $created, now()->addDays(30));
+        Durable::store()->put($this->cacheKey(), $created, now()->addDays(30));
     }
 
     public function downloadMedia(string $mediaId): MediaFile

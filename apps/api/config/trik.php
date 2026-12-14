@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 return [
-    // Idempotency-Key responses (App\Support\Http\Idempotency). Only 2xx and 409 responses are kept, for 24 h, on the
-    // durable store (the never-evicting queue instance in production): keep entries small.
+    // Idempotency-Key responses (App\Support\Http\Idempotency). Only 2xx responses are kept, for 24 h, on the durable
+    // store (the never-evicting queue instance in production): keep entries small.
     'idempotency' => [
         // Cache store (null = `cache.durable`, else the default store).
         'store' => env('IDEMPOTENCY_STORE'),

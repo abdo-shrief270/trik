@@ -20,9 +20,10 @@ use Symfony\Component\HttpFoundation\Response;
  *  - Only for signed-in callers. Keys are scoped to the caller, workspace, method and path.
  *  - The same key with a different body is refused (422); a retry while the first is still
  *    running is refused (409).
- *  - Only responses that changed (or settled) something are kept: 2xx and 409 conflicts. Other 4xx (validation,
- *    auth, permission, not found, 429) and 5xx are not stored: the write did not happen, so a retry with the same key
- *    is evaluated afresh (a corrected body succeeds). Storing them let anyone fill the store with one entry per new key.
+ *  - Only successes (2xx) are kept. Every 4xx (validation, auth, permission, not found, a 409 precondition such as
+ *    `two-factor-enabled` or `order-changed`, 429) and every 5xx is not stored: nothing was written, so a retry with the
+ *    same key is evaluated afresh (a corrected body succeeds; a fixable conflict clears once fixed). Storing them let
+ *    anyone fill the store with one free entry per new key.
  *  - A response body over `trik.idempotency.max_body_bytes` is not kept, only its fingerprint and status: a retry with
  *    the same body gets 409 `idempotency-replay-unavailable` (the write never runs twice; read the result with a GET).
  *  - Stored in the durable store (`cache.durable`: the Redis queue instance in production, #361), never in the
@@ -149,12 +150,12 @@ final class Idempotency
     }
 
     /**
-     * The responses kept for replay: successes, and 409 conflicts (the request was understood and its outcome is
-     * settled). Every other 4xx means nothing was written: the same key may be retried and is evaluated afresh.
+     * The responses kept for replay: successes only. A 4xx (409 conflicts included: they are refused preconditions)
+     * means nothing was written, so the same key may be retried and is evaluated afresh.
      */
     public static function keeps(int $status): bool
     {
-        return ($status >= 200 && $status < 300) || $status === 409;
+        return $status >= 200 && $status < 300;
     }
 
     private function maxBodyBytes(): int

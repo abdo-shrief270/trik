@@ -98,7 +98,7 @@ it('requires a key where the route says so', function (): void {
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-1')->postJson('/v1/_strict')->assertOk();
 });
 
-it('does not keep a 4xx other than 409: a 422 then a corrected request with the same key succeeds', function (): void {
+it('does not keep a 4xx: a 422 then a corrected request with the same key succeeds', function (): void {
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-fix')->postJson('/v1/_validated', ['ok' => false])
         ->assertUnprocessable()->assertJsonPath('code', 'validation-failed');
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-fix')->postJson('/v1/_validated', ['ok' => true])
@@ -110,13 +110,13 @@ it('does not keep a 4xx other than 409: a 422 then a corrected request with the 
     expect($this->calls)->toBe(2);
 });
 
-it('evaluates afresh a retry after 400, 401, 403, 404 or 429', function (int $status): void {
+it('evaluates afresh a retry after 400, 401, 403, 404, 409 or 429', function (int $status): void {
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")->assertStatus($status);
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")
         ->assertStatus($status)->assertHeaderMissing(Idempotency::REPLAYED_HEADER);
 
     expect($this->calls)->toBe(2);
-})->with([400, 401, 403, 404, 429]);
+})->with([400, 401, 403, 404, 409, 429]);
 
 it('keeps every 2xx', function (int $status): void {
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, "k-{$status}")->postJson("/v1/_status/{$status}")->assertStatus($status);
@@ -126,15 +126,26 @@ it('keeps every 2xx', function (int $status): void {
     expect($this->calls)->toBe(1);
 })->with([200, 201, 202]);
 
-it('keeps a 409 conflict: a retry gets the same conflict without running again', function (): void {
+// review of #513: a 409 is a refused precondition (nothing written) and often fixable (`order-changed`, `backfill-running`)
+it('does not keep a 409 conflict: a retry with the same key runs again', function (): void {
     $first = $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-409')->postJson('/v1/_conflict', ['a' => 1])
         ->assertConflict()->assertJsonPath('code', 'invalid-transition');
     $again = $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-409')->postJson('/v1/_conflict', ['a' => 1])
-        ->assertConflict()->assertHeader(Idempotency::REPLAYED_HEADER, 'true');
+        ->assertConflict()->assertHeaderMissing(Idempotency::REPLAYED_HEADER);
 
-    expect($this->calls)->toBe(1)
-        ->and($again->json('detail'))->toBe($first->json('detail'))
-        ->and($again->headers->get('Content-Type'))->toBe('application/problem+json');
+    expect($this->calls)->toBe(2)
+        ->and($first->json('detail'))->toBe('Call 1 conflicts.')
+        ->and($again->json('detail'))->toBe('Call 2 conflicts.');
+});
+
+it('evaluates afresh a 409 an older release kept', function (): void {
+    $slot = 'idempotency:'.hash('sha256', implode('|', ['user:'.User::query()->first()->id, '-', 'POST', 'v1/_conflict', 'k-old-409']));
+    cache()->put($slot, ['fingerprint' => hash('sha256', '{"a":1}'), 'status' => 409, 'content_type' => 'application/problem+json', 'body' => '{}'], 60);
+
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-old-409')->postJson('/v1/_conflict', ['a' => 1])
+        ->assertConflict()->assertHeaderMissing(Idempotency::REPLAYED_HEADER);
+
+    expect($this->calls)->toBe(1);
 });
 
 it('evaluates afresh a 422 an older release kept', function (): void {
@@ -189,6 +200,18 @@ describe('on the durable Redis store (the never-evicting queue instance)', funct
                 ->postJson('/v1/workspaces', ['name' => str_repeat('x', 5000)])->assertStatus(422);
         }
         expect((int) $durable->dbsize() - $before)->toBe(0);
+    });
+
+    // review of #513: a free, repeatable 409 (2FA setup while 2FA is on) must not add a 24 h entry per new key either
+    it('does not keep a 24 h idempotency entry on the queue instance for a refused precondition (409)', function (): void {
+        $durable = Redis::connection('durable');
+        $before = (int) $durable->dbsize();
+        for ($i = 0; $i < 50; $i++) {
+            $this->withToken($this->token)->withHeader('Idempotency-Key', Str::uuid()->toString())
+                ->postJson('/v1/_conflict', ['a' => 1])->assertConflict()->assertJsonPath('code', 'invalid-transition');
+        }
+        expect((int) $durable->dbsize() - $before)->toBe(0)
+            ->and($this->calls)->toBe(50);
     });
 
     it('keeps a success there, at most the size cap per entry', function (): void {

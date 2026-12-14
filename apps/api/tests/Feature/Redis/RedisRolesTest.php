@@ -11,14 +11,20 @@ use Illuminate\Console\Scheduling\CacheSchedulingMutex;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Queue\Worker;
 use Illuminate\Session\SessionManager;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Modules\Commerce\Application\LabStores;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\WhatsApp\Application\ConnectedNumber;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Providers\LabProvider;
 
 // The two Redis roles (#361): the queue instance (queues, sessions, locks, rate limits, idempotency) and the
 // evictable cache instance (the plain cache store only).
@@ -241,6 +247,58 @@ describe('with two instances', function (): void {
 
         expect((int) RateLimiter::attempts("{$this->tag}:rl"))->toBe(1)
             ->and(($this->where)("{$this->cachePrefix}{$this->tag}:rl"))->toBe(['durable']);
+    });
+
+    // review of #513: a worker read its restart signal and pause flags from the cache instance on every loop
+    it('keeps the queue workers\' restart signal on the queue instance, and never polls pause flags', function (): void {
+        $key = $this->cachePrefix.'illuminate:queue:restart';
+        try {
+            Artisan::call('queue:restart');
+            expect(($this->where)($key))->toBe(['durable'])
+                ->and(Worker::$pausable)->toBeFalse();
+        } finally {
+            Redis::connection('durable')->del($key);
+        }
+    });
+
+    it('runs a queue worker while the cache instance is unreachable', function (): void {
+        $cache = config('database.redis.cache');
+        config(['database.redis.cache' => [...(array) $cache, 'port' => 1, 'max_retries' => 0]]);
+        Redis::purge('cache');
+        app('cache')->forgetDriver(['redis']);
+        try {
+            expect(fn () => Cache::get("{$this->tag}:x"))->toThrow(Throwable::class); // the cache instance really is down
+
+            $exit = Artisan::call('queue:work', ['connection' => 'redis', '--queue' => $this->tag, '--stop-when-empty' => true]);
+            expect($exit)->toBe(0);
+        } finally {
+            config(['database.redis.cache' => $cache]);
+            Redis::purge('cache');
+            app('cache')->forgetDriver(['redis']);
+        }
+    });
+
+    it('warns that queue:pause does nothing', function (): void {
+        $this->artisan('queue:pause', ['queue' => "redis:{$this->tag}"])->expectsOutputToContain('Queue pausing is off in Trik');
+        Cache::store()->forget("illuminate:queue:paused:redis:{$this->tag}");
+    });
+
+    // review of #513: System Lab checks failed spuriously after a cache eviction or restart
+    it('keeps System Lab state on the queue instance: orders, write-backs and lab templates survive a cache flush', function (): void {
+        $stores = app(LabStores::class);
+        $stores->putEasyOrdersOrder($this->tag, ['id' => 'o1', 'status' => 'pending']);
+        $stores->recordWriteBack($this->tag, 'o1', 'easyorders', 'status', 'confirmed');
+        $lab = new LabProvider(new ConnectedNumber($this->tag, Provider::Lab, 'lab-x', null, []));
+        $lab->createTemplate('lab_promo', 'ar', 'MARKETING', []);
+
+        evictTheCache();
+
+        expect($stores->easyOrdersOrder($this->tag, 'o1'))->toMatchArray(['id' => 'o1', 'status' => 'pending'])
+            ->and($stores->writeBacks($this->tag))->toHaveCount(1)
+            ->and(array_map(fn ($t) => $t->name, $lab->templates()))->toContain('lab_promo')
+            ->and(($this->where)("{$this->cachePrefix}lab:eo-order:{$this->tag}:o1"))->toBe(['durable'])
+            ->and(($this->where)("{$this->cachePrefix}lab:write-backs:{$this->tag}"))->toBe(['durable'])
+            ->and(($this->where)("{$this->cachePrefix}lab:templates:{$this->tag}"))->toBe(['durable']);
     });
 
     it('stores idempotency responses on the queue instance: a cache flush never lets a retry write twice', function (): void {

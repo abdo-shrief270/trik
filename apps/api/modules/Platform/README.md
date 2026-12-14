@@ -123,8 +123,11 @@ The health snapshot:
 - **Redis** (`redis_instances`, #361): both roles. The queue instance (queues, sessions, locks, rate limits, idempotency)
   is `down` when unreadable and `degraded` without AOF, after a failed AOF write, with a policy other than `noeviction`,
   with evicted keys or at 90 % of its memory; it also carries the queues' backlog and oldest job. The cache instance is
-  only `degraded` when unreadable or at 95 % (evicting is its job). `shared` says both are one server. `redis` keeps the
-  queue instance's old fields for older readers.
+  `down` when unreadable: losing its contents is fine, losing the server is not yet, because every workspace request
+  reads the suspension state through it (`WorkspaceStatus`, until #514 falls back to the database). It is `degraded` at
+  95 % (evicting is its job). The queue workers don't need it: their restart signal is on the durable store and pause
+  polling is off (see `AppServiceProvider`). `shared` says both are one server. `redis` keeps the queue instance's old
+  fields for older readers.
 - **Disk:** the app's volume. **Centrifugo:** nodes and clients (`/api/info`, 2 s timeout).
 
 Each part is `null` when it can't be read, so one broken dependency never hides the rest.
@@ -320,6 +323,9 @@ Synthetic webhooks through the **real** public intake, followed through the pipe
   - the EasyOrders client answers lab stores' order fetch from what the Lab sent, and refuses anything else;
   - Shopify's lab secret (`SHOPIFY_LAB_SECRET`, or derived from `APP_KEY`) is accepted only for lab shops of sandbox
     workspaces.
+- **Lab state** that outlives a request (the EasyOrders orders the Lab sent, recorded write-backs, templates created
+  on lab numbers) is on the durable store (`Durable::store()`, the never-evicting queue instance, #361), so a cache
+  eviction or restart never fails a Lab check. It is small: one order per scenario run, 200 write-backs per workspace.
 - **Scenarios** (`LabScenario`):
   - WhatsApp messages and statuses, in the Cloud API envelope (Meta, 360dialog, most BSPs);
   - Shopify orders created, updated or cancelled, and a privacy request;

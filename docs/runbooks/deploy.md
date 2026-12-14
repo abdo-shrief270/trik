@@ -169,8 +169,9 @@ first. Keep each container's limit ~25% above its `maxmemory`: the AOF rewrite f
 > migration, not for a one-off `artisan`, not "just to look"). The new `compose.yml` starts `redis-queue` as a
 > dependency of every app service, on the same `redis_data` volume the old `trik-redis-1` is still using: two Redis
 > servers on one volume corrupt the AOF. `deploy.sh` refuses while the old container exists, and Ansible refuses to
-> install the new `compose.yml` while it runs (unless `-e redis_cutover=true`, step 2); a Deploy-workflow rollback or a
-> hand-typed `docker compose` does not check. Until step 6 is done, use `docker exec`/`docker compose exec`/`logs` only.
+> install the new `compose.yml` while it runs (unless `-e redis_cutover=true`, step 2). Deploys and Deploy-workflow
+> rollbacks go through `deploy.sh`, so they refuse too; a hand-typed `docker compose` (or a cron calling it) does not check.
+> Until step 6 is done, use `docker exec`/`docker compose exec`/`logs` only.
 
 Sessions stay on the queue instance, which keeps the old volume and the old password, so nobody is signed out. Only
 the cache moves, and it moves in a separate, reversible step.
@@ -201,7 +202,7 @@ the cache moves, and it moves in a separate, reversible step.
 7. **Split the cache** (now, or after a day of watching): `redis_cache_split: true` in `vars.yml`, Ansible `--tags app`,
    `docker compose up -d`. The cache starts cold (a few slower requests). A day later, database 1 of the queue instance
    (the old cache) can go: check it holds only cache keys
-   (`redis-cli --user admin --askpass -n 1 --scan | grep -vc -- '-cache-'` prints 0), then `-n 1 FLUSHDB` as admin.
+   (`redis-cli --user admin --askpass -n 1 --scan | grep -v -- '-cache-' | wc -l` prints 0), then `-n 1 FLUSHDB` as admin.
 
 **Rolling back.** After step 7: `redis_cache_split: false`, flush database 1 of the queue instance first if it still holds
 the old cache (stale values otherwise), Ansible `--tags app`, `docker compose up -d`. After step 6, back to the single
@@ -230,7 +231,9 @@ in database 0 with the queues, sessions and locks. Flush that database first if 
   ```bash
   r() { docker exec -i trik-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --no-auth-warning "$@"' r "$@"; }
   d=$(mktemp -d) && cd "$d"
-  r -n 1 --scan --pattern 'trik-cache-*' > keys          # SCAN, cache prefix only
+  # raw key = Redis prefix (REDIS_PREFIX, default trik-database-) + cache prefix (CACHE_PREFIX, default trik-cache-) + key
+  r -n 1 --scan --pattern 'trik-database-trik-cache-*' > keys   # SCAN, cache keys only
+  wc -l < keys                                            # 0 means the pattern matched nothing: check the prefixes
   sed 's/^/TTL /' keys | r -n 1 > ttls                    # one TTL per key, same order
   paste -d' ' keys ttls | awk '$2 > 0 && $2 <= 3600 { print "COPY", $1, $1, "DB 2" }' | r -n 1 | sort | uniq -c   # 1 = copied, 0 = already there
   cd - >/dev/null && rm -r "$d"
@@ -240,8 +243,10 @@ in database 0 with the queues, sessions and locks. Flush that database first if 
 
 Health lists both instances (queue first): memory used/peak/max, policy, AOF, last AOF write, evicted keys, and for the
 queue instance the pending jobs and the oldest one. The queue instance turns `degraded` without AOF, after a failed AOF
-write, with another policy than noeviction, with evicted keys or at 90% of maxmemory, and `down` when unreadable; the
-cache instance is at worst `degraded` (unreadable, or 95%). The 80% below is an earlier warning than Health's 90%.
+write, with another policy than noeviction, with evicted keys or at 90% of maxmemory, and `down` when unreadable. The
+cache instance is `down` when unreadable too (every workspace request still reads the suspension state from it, until
+#514 adds a database fallback), and `degraded` at 95% (evicting is its job). The 80% below is an earlier warning than
+Health's 90%.
 
 | Signal (`INFO`) | Alert when | What to do |
 |---|---|---|

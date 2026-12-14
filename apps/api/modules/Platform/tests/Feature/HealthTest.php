@@ -109,12 +109,13 @@ describe('system health (#425)', function (): void {
                 'clients' => $queue['clients'], 'version' => $queue['version']]);
     });
 
-    it('shows the cache instance down as degraded, and the queue instance unaffected', function (): void {
+    // workspace requests still read the suspension state through the cache (until #514): unreachable is an outage
+    it('shows the cache instance unreachable as down, and the queue instance unaffected', function (): void {
         config(['database.redis.cache' => [...config('database.redis.default'), 'port' => 1, 'max_retries' => 0]]);
         Redis::purge('cache');
 
         $h = paAs($this->engineer)->getJson('/v1/admin/health')->assertOk()->json('data');
-        expect($h['redis_instances'][1])->toMatchArray(['role' => 'cache', 'reachable' => false, 'state' => 'degraded', 'shared' => false, 'used_bytes' => null])
+        expect($h['redis_instances'][1])->toMatchArray(['role' => 'cache', 'reachable' => false, 'state' => 'down', 'shared' => false, 'used_bytes' => null])
             ->and($h['redis_instances'][0])->toMatchArray(['role' => 'queue', 'reachable' => true, 'shared' => false])
             ->and($h['redis'])->not->toBeNull();
     });
