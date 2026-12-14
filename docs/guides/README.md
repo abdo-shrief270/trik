@@ -93,7 +93,9 @@ Never rename or remove such an id without changing `HELP_TOPICS`; the unit tests
 3. Add the slug to `HELP_GUIDES` and a topic to `HELP_TOPICS` in `apps/web/app/utils/help.ts`. If the guide explains
    one screen, map its path in `helpTopicForPath()` so **Help** › **Guide to this page** finds it.
 4. Add it to both `index.md` files and to the **Related guides** of the guides next to it.
-5. Run the web unit tests (`pnpm -s vitest run` in `apps/web`): `tests/unit/shell.spec.ts` fails if a listed guide is
+5. Put the slug in a topic of `HELP_CATEGORIES` in `apps/landing/app/utils/help.ts` (the Help Center's list); the landing
+   unit test fails when a guide has no category.
+6. Run the web unit tests (`pnpm -s vitest run` in `apps/web`): `tests/unit/shell.spec.ts` fails if a listed guide is
    missing in a language, has no front matter, has more or fewer than one h1, uses Arabic-Indic digits, or lacks an
    anchor a topic points at.
 
