@@ -44,7 +44,8 @@ return new class extends Migration
     /** Whether the counter functions already leave snoozed conversations out (read inside this migration's transaction). */
     private function applied(): bool
     {
-        $row = DB::selectOne("select prosrc from pg_proc where proname = 'inbox_badges_on_update' and pronamespace = 'public'::regnamespace");
+        // the primary, never a read replica: it must see this transaction's own (uncommitted) function
+        $row = DB::selectOne("select prosrc from pg_proc where proname = 'inbox_badges_on_update' and pronamespace = 'public'::regnamespace", [], false);
 
         return $row !== null && str_contains((string) $row->prosrc, self::RULE);
     }

@@ -128,6 +128,7 @@ it('takes conversations snoozed before the deploy out of the counters once, and 
         expect($unread())->toBe(['00000000-0000-0000-0000-000000000000' => 2, $agent => 1]);
 
         $db->statement('set role "'.$db->scalar('select session_user').'"');
+        DB::setDefaultConnection($db->getName()); // reading the badges (TenantContext) moved the default connection
         $migration->up();
         $migration->up(); // a re-run (committed, not yet recorded) doesn't subtract twice
     } finally {
