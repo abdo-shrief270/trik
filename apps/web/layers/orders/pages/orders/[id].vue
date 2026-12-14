@@ -152,7 +152,7 @@ async function act(action: 'confirm' | 'cancel') {
 
 <template>
   <div class="mx-auto w-full max-w-6xl px-8 py-8">
-    <NuxtLink to="/orders" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180 rtl:rotate-0" />{{ t('nav.orders') }}</NuxtLink>
+    <NuxtLink to="/orders" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('nav.orders') }}</NuxtLink>
 
     <UiSkeleton v-if="status === 'pending' && !order" class="mt-6 h-64 w-full" />
     <UiEmptyState v-else-if="error || !order" icon="orders" :title="t('orders.notFound')" :body="loadError">

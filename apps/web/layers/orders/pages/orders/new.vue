@@ -82,7 +82,7 @@ async function submit() {
 
 <template>
   <div class="mx-auto w-full max-w-5xl px-8 py-8">
-    <NuxtLink to="/orders" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180 rtl:rotate-0" />{{ t('nav.orders') }}</NuxtLink>
+    <NuxtLink to="/orders" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('nav.orders') }}</NuxtLink>
     <h1 class="mt-4 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('create.title') }}</h1>
     <p class="mt-2 text-muted">{{ t('create.sub') }}</p>
 

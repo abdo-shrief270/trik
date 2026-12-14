@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { checklistProgress, contrastRatio, deltaTone, describedBy, overflowEdges, placePopover, rovingIndex, selectionState, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
 import { ICONS, MIRRORED } from '../../layers/ui/utils/icons'
@@ -128,6 +128,17 @@ describe('small helpers', () => {
 
   it('only mirrors icons that exist', () => {
     for (const name of MIRRORED) expect(ICONS[name]).toBeTypeOf('string')
+  })
+
+  it('no call site flips a mirrored icon in RTL itself (UiIcon already does: two flips point it the wrong way)', () => {
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? (['node_modules', '.nuxt', '.output'].includes(e.name) ? [] : files(join(dir, e.name))) : e.name.endsWith('.vue') ? [join(dir, e.name)] : [])
+    const app = join(repo, 'apps/web')
+    const tag = new RegExp(`<UiIcon[^>]*name="(${MIRRORED.join('|')})"[^>]*\\brtl:[^>]*>`)
+    const offenders = [...files(join(app, 'app')), ...files(join(app, 'layers')), ...files(join(repo, 'apps/admin/app'))]
+      .filter((f) => tag.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(repo, f))
+    expect(offenders).toEqual([])
   })
 })
 

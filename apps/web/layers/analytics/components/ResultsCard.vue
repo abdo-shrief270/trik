@@ -35,7 +35,7 @@ const tiles = computed(() => (['refusal', 'confirmation'] as const).map((m) => (
         <h2 class="text-lg font-bold">{{ t('results.cardTitle') }}</h2>
         <p class="text-sm text-muted">{{ t('results.cardSub') }}</p>
       </div>
-      <UiButton to="/results" size="sm" variant="secondary">{{ t('results.see') }}<UiIcon name="chevronRight" :size="16" class="rtl:rotate-180" /></UiButton>
+      <UiButton to="/results" size="sm" variant="secondary">{{ t('results.see') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
     </div>
     <dl class="mt-5 grid gap-4 sm:grid-cols-2">
       <div v-for="tile in tiles" :key="tile.id">
