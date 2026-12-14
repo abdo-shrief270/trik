@@ -9,7 +9,7 @@ use App\Support\Limits\AccountLimits;
 use App\Support\Limits\Limit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\WhatsApp\Application\Jobs\SendBroadcastChunk;
+use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -17,12 +17,16 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /**
  * Queues one template to many contacts from one number (the Campaigns module calls this).
- * Rows are inserted in bulk and sent by chunk jobs that respect the number's send rate.
- * At scale (ADR 0010) the Go dispatcher takes over the sending; the table stays the same.
+ * Rows are inserted in bulk, then drain jobs claim them 200 at a time and send within the number's rate
+ * (DrainBroadcast). At scale (ADR 0010) the Go dispatcher takes over the sending; the table stays the same.
  */
 final class SendBroadcast
 {
+    /** Sends a drain job claims and sends at a time. */
     public const CHUNK = 200;
+
+    /** Rows per insert statement. */
+    private const INSERT_CHUNK = 1000;
 
     public function __construct(private readonly AccountLimits $limits) {}
 
@@ -30,56 +34,122 @@ final class SendBroadcast
      * @param  list<PhoneNumber>  $recipients
      * @return int sends queued (duplicates in the list are dropped)
      *
-     * @throws Problem 403 broadcast-daily-cap when the workspace's sends today (UTC) plus these would pass its daily
-     *                 cap (#424): the whole broadcast is refused, nothing is queued
+     * @throws Problem see stream()
      */
-    public function handle(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template, array $recipients): int
+    public function handle(WhatsAppNumber|string $number, string $broadcastId, TemplateMessage $template, array $recipients): int
     {
         $unique = [];
         foreach ($recipients as $to) {
-            $unique[$to->digits] = $to;
+            $unique[$to->digits] = $to->digits;
+        }
+
+        return $this->stream($number, $broadcastId, $template, [array_values($unique)], count($unique));
+    }
+
+    /**
+     * Queues a broadcast whose recipients come in chunks (an audience streamed from the database): memory stays flat
+     * whatever the size. Everything is inserted in one transaction, so a refused or interrupted broadcast leaves
+     * nothing queued; inside a caller's transaction, the drain jobs are queued only once it commits.
+     *
+     * @param  WhatsAppNumber|string  $number  the number or its id (other modules hold only the id)
+     * @param  iterable<list<string|PhoneNumber>>  $chunks  phone digits (wa_id format); a phone appears once in all
+     * @param  int|null  $expected  the expected count, to refuse an over-cap broadcast before inserting anything
+     * @return int sends queued
+     *
+     * @throws Problem 403 broadcast-daily-cap when the workspace's sends today (UTC) plus these would pass its daily
+     *                 cap (#424): the whole broadcast is refused, nothing is queued; 409 number-disconnected
+     */
+    public function stream(WhatsAppNumber|string $number, string $broadcastId, TemplateMessage $template, iterable $chunks, ?int $expected = null): int
+    {
+        $number = is_string($number) ? WhatsAppNumber::query()->findOrFail($number) : $number;
+
+        if ($number->status !== 'active') {
+            throw Problem::conflict('number-disconnected', 'This WhatsApp number is disconnected: connect it again to send.');
         }
 
         $now = now();
-        $ids = [];
         $workspaceId = (string) $number->workspace_id;
         $cap = $this->limits->value(Limit::BroadcastDailyCap, $workspaceId);
 
-        DB::transaction(function () use ($unique, $number, $broadcastId, $template, $now, $workspaceId, $cap, &$ids): void {
+        $queued = DB::transaction(function () use ($chunks, $number, $broadcastId, $template, $now, $workspaceId, $cap, $expected): int {
             // one broadcast at a time per workspace past this point, so two can't both fit under the cap
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['broadcast-cap:'.$workspaceId]);
             $today = DB::table('whatsapp_broadcast_sends')->where('workspace_id', $workspaceId)
                 ->where('created_at', '>=', $now->copy()->utc()->startOfDay())->count();
-            if ($today + count($unique) > $cap) {
-                throw Problem::forbidden('broadcast-daily-cap', "This workspace can send {$cap} broadcast messages a day (UTC); {$today} are queued or sent today. Send fewer, or try again tomorrow.");
+
+            if ($expected !== null && $today + $expected > $cap) {
+                throw self::overCap($cap, $today);
             }
 
-            foreach (array_chunk(array_values($unique), 1000) as $chunk) {
-                $rows = [];
-
-                foreach ($chunk as $to) {
-                    $ids[] = $id = (string) Str::uuid7();
-                    $rows[] = [
-                        'id' => $id,
-                        'workspace_id' => $number->workspace_id,
-                        'number_id' => $number->id,
-                        'broadcast_id' => $broadcastId,
-                        'contact_phone' => $to->digits,
-                        'template' => $template->name,
-                        'status' => MessageStatus::Queued->value,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
+            $count = 0;
+            foreach ($chunks as $chunk) {
+                foreach (array_chunk($chunk, self::INSERT_CHUNK) as $part) {
+                    $rows = [];
+                    foreach ($part as $to) {
+                        $rows[] = [
+                            'id' => (string) Str::uuid7(),
+                            'workspace_id' => $workspaceId,
+                            'number_id' => $number->id,
+                            'broadcast_id' => $broadcastId,
+                            'contact_phone' => $to instanceof PhoneNumber ? $to->digits : $to,
+                            'template' => $template->name,
+                            'status' => MessageStatus::Queued->value,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+                    DB::table('whatsapp_broadcast_sends')->insert($rows);
+                    $count += count($rows);
                 }
 
-                DB::table('whatsapp_broadcast_sends')->insert($rows);
+                if ($today + $count > $cap) {
+                    throw self::overCap($cap, $today);
+                }
             }
+
+            if ($count > 0) {
+                DB::insert(
+                    'insert into whatsapp_broadcast_stats (broadcast_id, workspace_id, number_id, queued, created_at, updated_at) values (?, ?, ?, ?, ?, ?)'
+                    .' on conflict (broadcast_id) do update set queued = whatsapp_broadcast_stats.queued + excluded.queued, updated_at = excluded.updated_at',
+                    [$broadcastId, $workspaceId, $number->id, $count, $now, $now],
+                );
+            }
+
+            return $count;
         });
 
-        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
-            SendBroadcastChunk::dispatch($number->id, $template, $chunk)->afterCommit();
+        if ($queued > 0) {
+            $this->drain($number->id, $broadcastId, $template, $queued);
         }
 
-        return count($ids);
+        return $queued;
+    }
+
+    /**
+     * Queues drain jobs for a broadcast's queued sends: after a lost job or a worker restart (the Campaigns tick calls
+     * it for a broadcast that stopped moving). Parallel drains never take the same send (leases), so an extra one
+     * costs nothing.
+     */
+    public function resume(string $numberId, string $broadcastId, TemplateMessage $template): void
+    {
+        $this->drain($numberId, $broadcastId, $template, self::CHUNK * self::drains());
+    }
+
+    private function drain(string $numberId, string $broadcastId, TemplateMessage $template, int $sends): void
+    {
+        foreach (range(1, min(self::drains(), (int) ceil($sends / self::CHUNK))) as $_) {
+            DrainBroadcast::dispatch($numberId, $broadcastId, $template)->afterCommit();
+        }
+    }
+
+    /** Drain jobs working on one broadcast at once (the number's send rate is shared between them). */
+    private static function drains(): int
+    {
+        return max(1, (int) config('whatsapp.broadcast_drains', 8));
+    }
+
+    private static function overCap(int $cap, int $today): Problem
+    {
+        return Problem::forbidden('broadcast-daily-cap', "This workspace can send {$cap} broadcast messages a day (UTC); {$today} are queued or sent today. Send fewer, or try again tomorrow.");
     }
 }

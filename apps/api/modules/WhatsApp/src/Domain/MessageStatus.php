@@ -12,11 +12,13 @@ enum MessageStatus: string
     case Read = 'read';
     case Failed = 'failed';
     case Received = 'received';
+    /** A broadcast send stopped before it went out (the campaign was cancelled). Final, like failed. */
+    case Cancelled = 'cancelled';
 
     /** Status webhooks can arrive out of order; a message never moves backwards. */
     public function canMoveTo(self $next): bool
     {
-        if ($this === self::Failed || $this === self::Received || $next === self::Queued || $next === self::Received) {
+        if ($this === self::Failed || $this === self::Received || $this === self::Cancelled || $next === self::Queued || $next === self::Received || $next === self::Cancelled) {
             return false;
         }
 
@@ -34,7 +36,7 @@ enum MessageStatus: string
             self::Sent => 1,
             self::Delivered => 2,
             self::Read => 3,
-            self::Failed, self::Received => 9,
+            self::Failed, self::Received, self::Cancelled => 9,
         };
     }
 }

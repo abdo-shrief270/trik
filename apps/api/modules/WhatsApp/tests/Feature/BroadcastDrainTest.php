@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Modules\WhatsApp\Application\BroadcastStats;
+use Modules\WhatsApp\Application\CancelBroadcast;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
+use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\SendBroadcast;
+use Modules\WhatsApp\Domain\Messages\TemplateMessage;
+use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
+use Modules\Workspaces\Application\WorkspaceSuspensions;
+
+/*
+ * The broadcast drain (Campaigns v1): sends are claimed with leases, a cancelled send never goes out, and the counters
+ * per broadcast (#354) always agree with the sends.
+ */
+beforeEach(function (): void {
+    $this->owner = ownerWithWorkspace();
+    $this->ws = $this->owner['workspace'];
+    $this->number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-1', ['api_key' => 'k']));
+    $this->broadcast = (string) Str::uuid7();
+    $this->template = new TemplateMessage('summer_sale', 'ar');
+});
+
+function drainQueue(int $count): int
+{
+    return inWs(test()->ws, fn (): int => app(SendBroadcast::class)->handle(test()->number, test()->broadcast, test()->template,
+        array_map(fn (int $i) => PhoneNumber::fromString('2010000000'.str_pad((string) $i, 2, '0', STR_PAD_LEFT)), range(1, $count))));
+}
+
+function drainRun(): void
+{
+    inWs(test()->ws, function (): void {
+        (new DrainBroadcast(test()->number->id, test()->broadcast, test()->template))->handle(app(ProviderRegistry::class)); // Queue::fake holds dispatches
+    });
+}
+
+/** @return list<string> */
+function campaignDrainSentTo(): array
+{
+    return array_map(fn (array $s): string => $s['to']->digits, app(FakeWhatsApp::class)->sent);
+}
+
+/** @return array<string, int> */
+function drainCounts(): array
+{
+    $c = inWs(test()->ws, fn () => app(BroadcastStats::class)->of(test()->broadcast));
+    $actual = inWs(test()->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', test()->broadcast)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status')->map(fn ($n) => (int) $n)->all());
+    $counted = array_filter(['queued' => $c->queued, 'sent' => $c->sent, 'delivered' => $c->delivered, 'read' => $c->read, 'failed' => $c->failed, 'cancelled' => $c->cancelled]);
+    expect($counted)->toEqual($actual); // the counters agree with the sends
+
+    return $counted;
+}
+
+it('drains a broadcast in batches, re-queuing itself after a full one', function (): void {
+    config(['whatsapp.default_messages_per_second' => 1000]);
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(SendBroadcast::CHUNK + 5);
+    Queue::assertPushed(DrainBroadcast::class, 2); // ceil(205 / 200) drains
+
+    drainRun();
+    Queue::assertPushed(DrainBroadcast::class, 3); // a full batch: the next run is queued
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(SendBroadcast::CHUNK);
+
+    drainRun();
+    drainRun(); // nothing left: sends nothing, queues nothing
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(SendBroadcast::CHUNK + 5)
+        ->and(drainCounts())->toBe(['sent' => SendBroadcast::CHUNK + 5]);
+    Queue::assertPushed(DrainBroadcast::class, 3);
+});
+
+it('never takes a send another drain holds, and takes it back once its lease ends', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    $held = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->orderBy('id')->value('id'));
+    inWs($this->ws, fn () => DB::update("update whatsapp_broadcast_sends set lease_until = now() + interval '5 minutes' where id = ?", [$held]));
+
+    drainRun();
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2);
+
+    inWs($this->ws, fn () => DB::update("update whatsapp_broadcast_sends set lease_until = now() - interval '1 second' where id = ?", [$held]));
+    drainRun();
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(3)->and(drainCounts())->toBe(['sent' => 3]);
+});
+
+it('never sends again a send whose worker died at the provider: it fails as send-outcome-unknown', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    $phones = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->orderBy('id')->pluck('contact_phone', 'id')->all());
+    $ids = array_keys($phones);
+    // [0]: attempted, the worker died before the outcome was written (attempts, no error), lease over
+    // [1]: waiting for a retry after a retryable error, lease over: still to be sent
+    inWs($this->ws, function () use ($ids): void {
+        DB::update("update whatsapp_broadcast_sends set attempts = 1, lease_until = now() - interval '1 second' where id = ?", [$ids[0]]);
+        DB::update("update whatsapp_broadcast_sends set attempts = 1, error = ?::jsonb, lease_until = now() - interval '1 second' where id = ?", [json_encode(['code' => '130429']), $ids[1]]);
+    });
+
+    drainRun();
+    drainRun();
+
+    expect(campaignDrainSentTo())->toBe([$phones[$ids[1]], $phones[$ids[2]]])->and(drainCounts())->toBe(['sent' => 2, 'failed' => 1]);
+    $doubt = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('id', $ids[0])->first(['status', 'error']));
+    expect($doubt->status)->toBe('failed')->and(json_decode((string) $doubt->error, true)['code'])->toBe('send-outcome-unknown');
+});
+
+it('stops taking sends when its time is up, hands the rest back and queues a fresh run', function (): void {
+    config(['whatsapp.broadcast_run_seconds' => 0]); // one send per run
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    Queue::assertPushed(DrainBroadcast::class, 1);
+
+    drainRun();
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(1);
+    Queue::assertPushed(DrainBroadcast::class, 2);
+    $leased = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'queued')->whereNotNull('lease_until')->count());
+    expect($leased)->toBe(0); // the rest is free for the next run at once
+
+    drainRun();
+    drainRun();
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(3)->and(drainCounts())->toBe(['sent' => 3]);
+});
+
+it('leaves a suspended workspace\'s sends queued and unclaimed, without failing or retrying the job', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(2);
+    app(WorkspaceSuspensions::class)->suspend($this->ws, 'Meta spam complaints');
+
+    $job = new DrainBroadcast($this->number->id, $this->broadcast, $this->template);
+    inWs($this->ws, fn () => $job->handle(app(ProviderRegistry::class)));
+
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(0)->and(drainCounts())->toBe(['queued' => 2])
+        ->and(inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->whereNotNull('lease_until')->count()))->toBe(0);
+
+    app(WorkspaceSuspensions::class)->reactivate($this->ws);
+    drainRun();
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2)->and(drainCounts())->toBe(['sent' => 2]);
+});
+
+it('sends nothing after a cancel, and counts what was cancelled', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(4);
+
+    expect(inWs($this->ws, fn () => app(CancelBroadcast::class)->handle($this->broadcast)))->toBe(4);
+    drainRun();
+
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(0)->and(drainCounts())->toBe(['cancelled' => 4])
+        ->and(inWs($this->ws, fn () => app(CancelBroadcast::class)->handle($this->broadcast)))->toBe(0);
+});
+
+it('fails a send for good on a permanent provider error, and waits on a retryable one', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    $fake = app(FakeWhatsApp::class);
+    $fake->failNext(new ProviderRequestFailed('Not a WhatsApp user', false, 400, '131026'));
+
+    drainRun();
+    expect($fake->sent)->toHaveCount(2)->and(drainCounts())->toBe(['sent' => 2, 'failed' => 1]);
+
+    $this->broadcast = (string) Str::uuid7();
+    drainQueue(2);
+    $fake->failNext(new ProviderRequestFailed('Throttled', true, 429, '130429'));
+    drainRun();
+    // the first send waits for its backoff (leased), the rest of the batch is handed back
+    $rows = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->orderBy('id')->get(['status', 'attempts', 'lease_until']));
+    expect($rows[0]->status)->toBe('queued')->and($rows[0]->attempts)->toBe(1)->and($rows[0]->lease_until)->not->toBeNull()
+        ->and($rows[1]->lease_until)->toBeNull()->and(drainCounts())->toBe(['queued' => 2]);
+});
+
+it('refuses a disconnected number before queuing anything', function (): void {
+    inWs($this->ws, fn () => $this->number->forceFill(['status' => 'disconnected'])->save());
+
+    expect(fn () => drainQueue(2))->toThrow(Problem::class);
+    expect(inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->count()))->toBe(0);
+    app(TenantContext::class)->forget();
+});
