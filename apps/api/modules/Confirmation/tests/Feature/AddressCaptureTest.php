@@ -277,8 +277,9 @@ describe('asking from the inbox', function (): void {
             $order = inWs($ws, fn () => app(RecordOrder::class)->handle(vagueOrder('S2-1')));
 
             $data = askAddress($headers, $order->id)->assertCreated()->json('data');
-            expect(DB::connection('shard_2_owner')->table('confirmation_address_requests')->where('id', $data['id'])->exists())->toBeTrue()
-                ->and(DB::connection('owner')->table('confirmation_address_requests')->where('id', $data['id'])->exists())->toBeFalse();
+            // the app connections see their own uncommitted rows (the owner ones cannot, in the two-shard suite)
+            expect(inWs($ws, fn (): bool => shardOf($ws)->table('confirmation_address_requests')->where('id', $data['id'])->exists()))->toBeTrue()
+                ->and(DB::connection('pgsql')->table('confirmation_address_requests')->where('id', $data['id'])->exists())->toBeFalse();
             // the first workspace can't see it
             askAddress($this->owner['headers'], $order->id, 'k-x')->assertNotFound();
             expect($number->id)->not->toBeEmpty();
