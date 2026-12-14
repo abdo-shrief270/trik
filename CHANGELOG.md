@@ -19,6 +19,12 @@ Nothing here is live until the next release is published.
   alerts, and an assignment timeline. Everything automatic is off by default. The screens are still to do.
 - **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
   masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
+- **Contacts core** ([#547](https://github.com/abdo-shrief270/trik/pull/547), API): a unified customer profile (custom
+  attributes, language, email), customer value and tier, risk flags (manual, refusals, a high-risk open order), a block
+  list (nothing automatic reaches a blocked customer: confirmations, courier updates, welcome/away messages,
+  campaigns; a person's own reply still goes out), a merged activity timeline, CSV import (Arabic or English headers,
+  UTF-8/UTF-16/Windows-1256, dry run) and export (owners and admins, 72 hours), and the inbox customer panel. Behind
+  the `contacts` feature flag, on everywhere. Phones and emails follow the data masking.
 - Owners and admins can delete anyone's internal note (`inbox.notes.delete_any`, audited with the note's author); only
   the author edits a note ([#552](https://github.com/abdo-shrief270/trik/pull/552)).
 
