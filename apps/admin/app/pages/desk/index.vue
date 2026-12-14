@@ -99,7 +99,7 @@ const columns = computed<HqColumn[]>(() => [
       <UiTable
         :caption="t(`desk.views.${view}`)" :columns="columns" :rows="items" stack
         :loading="loading" :error="failed" :row-to="(r) => `/desk/${r.id}`"
-        :loaded="items.length" :has-more="!!next" :loading-more="loadingMore" @load-more="next && load(next)"
+        :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="next && load(next)"
       >
         <template #cell-subject="{ row }"><bdi>#{{ row.number }}</bdi> · <span dir="auto">{{ row.subject }}</span></template>
         <template #cell-seller="{ row }">

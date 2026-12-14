@@ -75,7 +75,7 @@ const n = (v: number) => formatNumber(v, locale.value)
     <UiTable
       :caption="t('nav.workspaces')" :columns="columns" :rows="items" stack
       :loading="loading" :error="failed" :row-to="(w) => `/workspaces/${w.id}`"
-      :loaded="items.length" :has-more="!!next" :loading-more="loadingMore" @load-more="next && load(next)"
+      :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="next && load(next)"
     >
       <template #cell-name="{ row }">
         {{ row.name }}

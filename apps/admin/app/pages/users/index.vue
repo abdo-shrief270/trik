@@ -67,7 +67,7 @@ const columns = computed<HqColumn[]>(() => [
     <UiTable
       :caption="t('nav.users')" :columns="columns" :rows="items" stack
       :loading="loading" :error="failed" :row-to="(u) => `/users/${u.id}`"
-      :loaded="items.length" :has-more="!!next" :loading-more="loadingMore" @load-more="next && load(next)"
+      :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="next && load(next)"
     >
       <template #cell-name="{ row }">
         {{ row.name }}
