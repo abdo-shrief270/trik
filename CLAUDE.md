@@ -214,12 +214,12 @@ working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords ar
 #387 (waitlist API) is closed: there is no waitlist.
 
 **State at the v1.6.0 checkpoint** (v1.5.0 is the last published release; v1.6.0 is prepared in `docs/releases/v1.6.0.md`,
-nothing is live until it is published): `main` has the inbox tools API (notes, quick replies, tags, snooze, saved views,
+nothing is live until it is published): `main` has the inbox tools (notes, quick replies, tags, snooze, saved views,
 search), templates after the 24-hour window, address capture, orders from chat with change requests and shipping and
 review messages (fake courier only), campaigns and the consent ledger, the billing core and screens, four more built-in
 roles, audit and language screens, ops alerts, Redis queue and cache roles, the Help Center (`trik.chat/help`), `make demo`
 and the new UI kit across the seller app, HQ and landing. Behind flags (default `none`): `campaigns`, `billing` (no real
-gateway yet), `commerce`, `risk`. Not done: the inbox tools screens, real payment gateways and couriers (#149, #202),
+gateway yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202),
 the APP_KEY rotation itself, the Redis cutover in production (a locked owner step), Meta templates for address requests,
 shipping and reviews. Next: publish v1.6.0 following its checklist, then the open items above.
 
