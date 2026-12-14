@@ -88,6 +88,8 @@ final class OrdersPersonalData implements PersonalDataSource
                     'customer_name' => null,
                     'customer_phone' => '',
                     'address' => '{}',
+                    'address_check' => null, // what the normaliser read holds the address too
+                    'address_confidence' => null,
                     'note' => null,
                     'updated_at' => now(),
                 ]);

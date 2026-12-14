@@ -39,6 +39,13 @@ the list). `address: {governorate, area, street, building, floor, apartment, lan
 address; governorate, area and street are required. The store's original text stays in `raw`.
 Governorates: `GET /v1/addresses/governorates` (the 27, ISO 3166-2:EG codes).
 
+Every new order's address is read and scored (#110, `AddressScore`, the Addresses normaliser): `address.confidence`
+(0–100) and `address.check` (reasons in Arabic and English, the matched district, a `suggestion` with the parsed
+fields). The parse is only a suggestion: the order keeps what the store sent until a person (or the customer in
+chat, #108) fixes it. Scored again when the store changes the address, and when an agent fixes it. Under the
+threshold (`ADDRESS_LOW_CONFIDENCE`, 60), `next_action` is `fix_address`; an address a person fixed is trusted.
+Redaction clears the check.
+
 ## Cancellation reasons (#142)
 
 Cancelling (`POST /orders/{id}/cancel`, or the board's bulk cancel) takes an optional `reason_code`
@@ -87,6 +94,7 @@ filters (one grouped query).
 | GET / PATCH | `/orders/{id}` | `orders.orders.view` / `orders.orders.update` |
 | POST | `/orders/{id}/confirm`, `/orders/{id}/cancel` | `orders.orders.confirm` |
 | GET | `/orders/{id}/timeline` | `orders.orders.view` |
+| GET / POST | `/orders/{id}/address-request` (ask the customer for the address in chat, Confirmation module) | `orders.orders.view` / `orders.orders.update` |
 
 Agents have all four.
 

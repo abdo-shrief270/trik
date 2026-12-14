@@ -9,15 +9,22 @@ const route = useRoute()
 const session = useAdminSession()
 const user = ref<User | null>(null)
 const failed = ref(false)
+const loading = ref(false)
+const toast = useToast()
 useHead({ title: () => `${user.value?.name ?? t('nav.users')} · Trik admin` })
 
-onMounted(async () => {
+async function load() {
+  loading.value = true
+  failed.value = false
   try {
     user.value = (await adminCall(() => useAdminApi().GET('/admin/users/{user}', { params: { path: { user: String(route.params.id) } } }))).data
   } catch {
     failed.value = true
+  } finally {
+    loading.value = false
   }
-})
+}
+onMounted(load)
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
 const at = (iso?: string | null) => dateTime(iso, locale.value)
 
@@ -66,7 +73,6 @@ const checkLabel = (check: string) => {
 type Dialog = { title: string; description: string; danger?: boolean; fields?: { confirmText?: string; email?: boolean; identityChecks?: boolean }; run: (input: { reason: string; email?: string; identity_checks?: { email_code: boolean; whatsapp_code: boolean } }) => Promise<void> }
 const dialog = ref<Dialog | null>(null)
 const api = useAdminApi()
-const notice = ref<string | null>(null)
 type Action = 'suspend' | 'reactivate' | 'revoke-sessions' | 'resend-verification' | 'reset-two-factor' | 'change-email'
 const isSelf = computed(() => user.value?.id === session.staff.value?.id)
 
@@ -95,26 +101,20 @@ function act(action: Action) {
       })
       user.value = res.data
       loadEvents() // the action just wrote a security row
-      notice.value = t(`actions.user.${action}Done`)
+      toast.success(t(`actions.user.${action}Done`))
     },
   }
 }
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl px-4 py-10 sm:px-8">
-    <NuxtLink to="/users" class="text-sm text-indigo-strong hover:underline">← {{ t('nav.users') }}</NuxtLink>
-    <p v-if="failed" role="alert" class="mt-6 text-danger">{{ t('errors.generic') }}</p>
-    <UiSpinner v-if="!user && !failed" class="mt-8" />
-
-    <template v-if="user">
-      <div class="mt-3 flex flex-wrap items-center gap-3">
-        <h1 class="font-display text-3xl font-bold">{{ user.name }}</h1>
+  <UiPage>
+    <UiPageHeader :title="user?.name ?? t('nav.users')" back-to="/users" :back-label="t('nav.users')">
+      <template v-if="user" #badge>
         <UiBadge v-if="user.staff_role" tone="danger">{{ t('users.staff', { role: t(`roles.${user.staff_role}`) }) }}</UiBadge>
         <UiBadge v-if="user.suspended_at" tone="danger">{{ t('actions.suspended') }}</UiBadge>
-      </div>
-      <p v-if="user.suspended_at" role="status" class="mt-3 rounded-xl bg-danger-bg px-4 py-2 text-sm text-danger">{{ t('actions.suspendedSince', { when: ago(user.suspended_at), reason: user.suspended_reason ?? '' }) }}</p>
-      <div v-if="!isSelf && (session.can('platform.accounts.suspend') || session.can('platform.accounts.manage'))" class="mt-4 flex flex-wrap gap-2">
+      </template>
+      <template v-if="user && !isSelf && (session.can('platform.accounts.suspend') || session.can('platform.accounts.manage'))" #actions>
         <template v-if="session.can('platform.accounts.manage')">
           <UiButton size="sm" variant="secondary" @click="act('revoke-sessions')">{{ t('actions.user.revoke-sessions') }}</UiButton>
           <UiButton v-if="!user.email_verified_at" size="sm" variant="secondary" @click="act('resend-verification')">{{ t('actions.user.resend-verification') }}</UiButton>
@@ -125,56 +125,60 @@ function act(action: Action) {
           <UiButton v-if="!user.suspended_at" size="sm" variant="danger" @click="act('suspend')">{{ t('actions.user.suspend') }}</UiButton>
           <UiButton v-else size="sm" variant="secondary" @click="act('reactivate')">{{ t('actions.user.reactivate') }}</UiButton>
         </template>
-      </div>
-      <p v-if="notice" role="status" class="mt-2 text-sm text-success">{{ notice }}</p>
-      <p class="mt-1 text-sm text-muted" dir="ltr">{{ user.email }} · {{ user.id }}</p>
+      </template>
+      <p v-if="user" class="text-caption text-muted"><bdi class="break-all" dir="ltr">{{ user.email }} · <span class="font-mono">{{ user.id }}</span></bdi></p>
+    </UiPageHeader>
 
-      <dl class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="rounded-2xl border border-line bg-white p-4"><dt class="text-xs text-muted">{{ t('users.email') }}</dt><dd class="mt-1 font-medium">{{ user.email_verified_at ? t('users.verifiedAt', { when: ago(user.email_verified_at) }) : t('users.unverified') }}</dd></div>
-        <div class="rounded-2xl border border-line bg-white p-4"><dt class="text-xs text-muted">{{ t('users.twoFactor') }}</dt><dd class="mt-1 font-medium">{{ user.two_factor ? t('workspace.on') : t('workspace.off') }}</dd></div>
-        <div class="rounded-2xl border border-line bg-white p-4"><dt class="text-xs text-muted">{{ t('users.signIn') }}</dt><dd class="mt-1 font-medium" :class="user.sign_in.locked ? 'text-danger' : ''">{{ user.sign_in.locked ? t('users.locked') : t('users.failedAttempts', { n: user.sign_in.failed_attempts }) }}</dd></div>
-        <div class="rounded-2xl border border-line bg-white p-4"><dt class="text-xs text-muted">{{ t('users.joined') }}</dt><dd class="mt-1 font-medium">{{ ago(user.created_at) }}</dd></div>
+    <UiCard v-if="failed && !user"><UiErrorState :message="t('states.error.user')" :retrying="loading" @retry="load" /></UiCard>
+    <HqDetailSkeleton v-else-if="!user" />
+
+    <div v-else class="flex flex-col gap-4">
+      <UiAlert v-if="user.suspended_at" tone="danger">{{ t('actions.suspendedSince', { when: ago(user.suspended_at), reason: user.suspended_reason ?? '' }) }}</UiAlert>
+
+      <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.email') }}</dt><dd class="mt-1 font-semibold">{{ user.email_verified_at ? t('users.verifiedAt', { when: ago(user.email_verified_at) }) : t('users.unverified') }}</dd></div>
+        <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.twoFactor') }}</dt><dd class="mt-1 font-semibold">{{ user.two_factor ? t('workspace.on') : t('workspace.off') }}</dd></div>
+        <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.signIn') }}</dt><dd class="mt-1 font-semibold" :class="user.sign_in.locked ? 'text-danger' : ''">{{ user.sign_in.locked ? t('users.locked') : t('users.failedAttempts', { n: formatNumber(user.sign_in.failed_attempts, locale) }) }}</dd></div>
+        <div class="rounded-card border border-line bg-surface p-4"><dt class="text-caption text-muted">{{ t('users.joined') }}</dt><dd class="mt-1 font-semibold">{{ ago(user.created_at) }}</dd></div>
       </dl>
 
-      <div class="mt-4 grid gap-4 lg:grid-cols-2">
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('nav.workspaces') }}</h2>
-          <ul class="mt-3 divide-y divide-line text-sm">
-            <li v-for="w in user.workspaces" :key="w.id" class="flex items-center gap-2 py-2">
-              <NuxtLink v-if="session.can('platform.workspaces.view')" :to="`/workspaces/${w.id}`" class="font-medium text-indigo-strong hover:underline">{{ w.name }}</NuxtLink>
-              <span v-else>{{ w.name }}</span>
-              <UiBadge>{{ w.role }}</UiBadge><UiBadge v-if="w.lab" tone="warning">LAB</UiBadge>
+      <div class="grid gap-4 lg:grid-cols-2">
+        <UiCard :title="t('nav.workspaces')">
+          <p v-if="!user.workspaces.length" class="text-sm text-muted">{{ t('states.empty.userWorkspaces') }}</p>
+          <ul v-else class="divide-y divide-line text-sm">
+            <li v-for="w in user.workspaces" :key="w.id" class="flex flex-wrap items-center gap-2 py-2.5">
+              <NuxtLink v-if="session.can('platform.workspaces.view')" :to="`/workspaces/${w.id}`" class="font-semibold text-indigo hover:underline">{{ w.name }}</NuxtLink>
+              <span v-else class="font-semibold">{{ w.name }}</span>
+              <UiBadge>{{ w.role }}</UiBadge><UiBadge v-if="w.lab" tone="warning">{{ t('states.lab') }}</UiBadge>
             </li>
           </ul>
-          <p v-for="o in user.organizations" :key="o.id" class="mt-2 text-xs text-muted">{{ t('users.organization', { name: o.name, role: o.role }) }}</p>
-        </section>
-        <section class="rounded-2xl border border-line bg-white p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('users.sessions') }}</h2>
-          <ul class="mt-3 divide-y divide-line text-sm">
-            <li v-for="(s, i) in user.sessions" :key="i" class="flex justify-between py-2"><span>{{ s.device }} <span class="font-mono text-xs text-muted" dir="ltr">{{ s.network }}</span></span><span class="text-muted">{{ ago(s.last_active_at) }}</span></li>
-            <li v-for="(tk, i) in user.tokens" :key="`t${i}`" class="flex flex-wrap justify-between gap-x-3 py-2">
-              <span>{{ tk.name }} <UiBadge v-if="tk.admin" tone="danger">admin</UiBadge></span>
+          <p v-for="o in user.organizations" :key="o.id" class="mt-2 text-caption text-muted">{{ t('users.organization', { name: o.name, role: o.role }) }}</p>
+        </UiCard>
+        <UiCard :title="t('users.sessions')">
+          <ul class="divide-y divide-line text-sm">
+            <li v-for="(s, i) in user.sessions" :key="i" class="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-2.5"><span>{{ s.device }} <bdi class="font-mono text-xs text-muted" dir="ltr">{{ s.network }}</bdi></span><span class="text-muted">{{ ago(s.last_active_at) }}</span></li>
+            <li v-for="(tk, i) in user.tokens" :key="`t${i}`" class="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-2.5">
+              <span>{{ tk.name }} <UiBadge v-if="tk.admin" tone="danger">{{ t('states.adminToken') }}</UiBadge></span>
               <span class="text-muted">
                 <template v-if="tk.created_at"><span :title="ago(tk.created_at)">{{ t('users.tokenCreated', { when: at(tk.created_at) }) }}</span> · </template>{{ tk.last_used_at ? t('users.lastUsed', { when: ago(tk.last_used_at) }) : t('users.neverUsed') }}
               </span>
             </li>
             <li v-if="!user.sessions.length && !user.tokens.length" class="py-2 text-muted">{{ t('users.noSessions') }}</li>
           </ul>
-          <p class="mt-2 text-xs text-muted">{{ t('users.privacy') }}</p>
-        </section>
+          <p class="mt-2 text-caption text-muted">{{ t('users.privacy') }}</p>
+        </UiCard>
       </div>
 
-      <section class="mt-4 rounded-2xl border border-line bg-white p-5" aria-labelledby="security-changes">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="security-changes" class="font-display text-lg font-bold">{{ t('users.sec.title') }}</h2>
-          <NuxtLink v-if="auditLink(null)" :to="auditLink(null)!" class="text-sm text-indigo-strong hover:underline">{{ t('users.sec.allInAudit') }}</NuxtLink>
-        </div>
-        <dl class="mt-3 grid gap-3 sm:grid-cols-3">
-          <div v-for="c in changes" :key="c.key" class="rounded-xl border border-line p-3">
-            <dt class="text-xs text-muted">{{ t(`users.sec.${c.key}`) }}</dt>
+      <UiCard :title="t('users.sec.title')">
+        <template v-if="auditLink(null)" #actions>
+          <NuxtLink :to="auditLink(null)!" class="text-sm font-semibold text-indigo hover:underline">{{ t('users.sec.allInAudit') }}</NuxtLink>
+        </template>
+        <dl class="grid gap-3 sm:grid-cols-3">
+          <div v-for="c in changes" :key="c.key" class="rounded-control border border-line p-3">
+            <dt class="text-caption text-muted">{{ t(`users.sec.${c.key}`) }}</dt>
             <dd class="mt-1 text-sm font-medium">
               <template v-if="c.at">
-                <NuxtLink v-if="auditLink(c.action)" :to="auditLink(c.action)!" class="text-indigo-strong hover:underline" :aria-label="t('users.sec.openAudit', { what: t(`users.sec.${c.key}`), when: at(c.at) })">{{ at(c.at) }}</NuxtLink>
+                <NuxtLink v-if="auditLink(c.action)" :to="auditLink(c.action)!" class="text-indigo hover:underline" :aria-label="t('users.sec.openAudit', { what: t(`users.sec.${c.key}`), when: at(c.at) })">{{ at(c.at) }}</NuxtLink>
                 <span v-else>{{ at(c.at) }}</span>
                 <span class="block text-xs font-normal text-muted">{{ ago(c.at) }}</span>
               </template>
@@ -183,16 +187,13 @@ function act(action: Action) {
           </div>
         </dl>
 
-        <div v-if="historyMode === 'inline'" class="mt-4" :aria-busy="eventsLoading">
-          <h3 class="text-sm font-semibold">{{ t('users.sec.history') }}</h3>
-          <p v-if="eventsFailed" role="alert" class="mt-2 text-sm text-danger">
-            {{ t('users.sec.failed') }}
-            <button type="button" class="font-medium underline" @click="loadEvents(events.length ? eventsNext ?? undefined : undefined)">{{ t('users.sec.retry') }}</button>
-          </p>
-          <UiSpinner v-if="eventsLoading && !events.length" class="mt-3" />
+        <div v-if="historyMode === 'inline'" class="mt-5" :aria-busy="eventsLoading">
+          <h3 class="text-body font-bold">{{ t('users.sec.history') }}</h3>
+          <UiErrorState v-if="eventsFailed" compact :message="t('users.sec.failed')" :retrying="eventsLoading" @retry="loadEvents(events.length ? eventsNext ?? undefined : undefined)" />
+          <div v-if="eventsLoading && !events.length" class="mt-3 space-y-2"><UiSkeleton class="h-4 w-full" /><UiSkeleton class="h-4 w-2/3" /></div>
           <p v-else-if="eventsLoaded && !events.length" class="mt-2 text-sm text-muted">{{ t('users.sec.noHistory') }}</p>
           <ul v-if="events.length" class="mt-2 divide-y divide-line text-sm">
-            <li v-for="e in events" :key="e.id" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2">
+            <li v-for="e in events" :key="e.id" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
               <div class="min-w-0">
                 <p class="font-medium">{{ actionLabel(e.action) }}</p>
                 <ul v-if="summaryParts(e.data_summary).length" class="text-muted">
@@ -214,9 +215,9 @@ function act(action: Action) {
             <UiButton size="sm" variant="secondary" :loading="eventsLoading" @click="loadEvents(eventsNext)">{{ t('audit.more') }}</UiButton>
           </div>
         </div>
-      </section>
-      <div class="mt-4"><NotesPanel subject-type="user" :subject-id="user.id" /></div>
-    </template>
+      </UiCard>
+      <NotesPanel subject-type="user" :subject-id="user.id" />
+    </div>
     <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
-  </div>
+  </UiPage>
 </template>

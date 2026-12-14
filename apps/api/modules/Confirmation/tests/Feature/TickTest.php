@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
+use Modules\Confirmation\Application\Jobs\ExpireAddressRequest;
 
 /*
  * The tick reads due runs across workspaces on the owner connection, so its fixtures are committed through that
@@ -48,4 +49,19 @@ it('queues each due run with its workspace in the payload', function (): void {
     expect($mine)->toHaveCount(1)
         ->and($mine[0]['workspace_id'] ?? null)->toBe($this->ids['ws'])
         ->and($payloads->every(fn (array $p): bool => is_string($p['workspace_id'] ?? null)))->toBeTrue();
+});
+
+it('queues the address requests nobody answered in time, with their workspace (#108)', function (): void {
+    config(['queue.default' => 'database']);
+    $id = (string) Str::uuid7();
+    DB::connection('owner')->table('confirmation_address_requests')->insert([
+        'id' => $id, 'workspace_id' => $this->ids['ws'], 'order_id' => $this->ids['order'], 'contact_phone' => '201012345678',
+        'status' => 'awaiting', 'trigger' => 'agent', 'channel' => 'session', 'expires_at' => now()->subMinute(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $this->artisan('confirmation:tick')->assertSuccessful();
+
+    $mine = DB::table('jobs')->pluck('payload')->map(fn (string $p): array => json_decode($p, true))
+        ->filter(fn (array $p): bool => $p['displayName'] === ExpireAddressRequest::class && str_contains($p['data']['command'], $id))->values();
+    expect($mine)->toHaveCount(1)->and($mine[0]['workspace_id'] ?? null)->toBe($this->ids['ws']);
 });

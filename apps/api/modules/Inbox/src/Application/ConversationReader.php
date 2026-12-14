@@ -26,4 +26,17 @@ final class ConversationReader
             'last_message_direction' => (string) $c->last_message_direction,
         ];
     }
+
+    /**
+     * May the business send a free-form message to this customer now (the 24-hour window, #60), and from which
+     * number did they last write. Closed when there is no conversation yet.
+     *
+     * @return array{open: bool, number_id: string|null}
+     */
+    public function windowForContact(string $contactId): array
+    {
+        $c = Conversation::query()->where('contact_id', $contactId)->orderByDesc('last_inbound_at')->first();
+
+        return ['open' => $c !== null && $c->window()->allowsFreeForm(), 'number_id' => $c?->number_id];
+    }
 }

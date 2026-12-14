@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $confirmed_reply
  * @property string|null $cancelled_reply
  * @property string|null $change_reply
+ * @property bool $address_capture
+ * @property string|null $address_template_name
  */
 final class ConfirmationSettings extends Model
 {
@@ -49,13 +51,14 @@ final class ConfirmationSettings extends Model
         'reminder_after_minutes' => 120,
         'max_reminders' => 1,
         'escalate_after_minutes' => 120,
+        'address_capture' => true,
         ...self::DEFAULT_REPLIES,
     ];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['enabled' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
+        return ['enabled' => 'boolean', 'address_capture' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
     }
 
     /** The workspace's settings, or the defaults (not saved) when none were set. */
@@ -84,6 +87,14 @@ final class ConfirmationSettings extends Model
             'confirmed_reply' => $this->confirmed_reply,
             'cancelled_reply' => $this->cancelled_reply,
             'change_reply' => $this->change_reply,
+            'address_capture' => $this->address_capture,
+            'address_template_name' => $this->address_template_name,
         ];
+    }
+
+    /** The language of what Trik writes to customers: the template's (ar unless it is English). */
+    public function customerLanguage(): string
+    {
+        return str_starts_with($this->template_language, 'en') ? 'en' : 'ar';
     }
 }

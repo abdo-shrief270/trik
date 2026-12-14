@@ -35,6 +35,8 @@ return [
         'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
         'platform_lab_environments', 'platform_lab_runs', 'platform_lab_checks', 'platform_lab_loads', 'platform_limit_overrides',
         'support_tickets', 'support_ticket_events', 'support_access_grants', 'support_access_requests',
+        // reference data, the same for every workspace (each database has a copy: the migration seeds every one)
+        'addresses_districts',
     ],
 
     'shard_tables' => [
@@ -43,7 +45,7 @@ return [
         'inbox_conversations', 'inbox_badge_counts',
         'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats',
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
-        'confirmation_settings', 'confirmation_runs',
+        'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests',
         'risk_settings', 'risk_assessments',
         'analytics_pilots', 'compliance_requests',
         'campaigns_campaigns',

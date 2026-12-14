@@ -7,6 +7,7 @@ namespace Modules\Risk\Application;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Domain\Address;
 use Modules\Orders\Application\OrderHistory;
 use Modules\Orders\Application\OrderReader;
@@ -17,6 +18,7 @@ use Modules\Risk\Domain\RiskScore;
 use Modules\Risk\Domain\RiskScorer;
 use Modules\Risk\Infrastructure\Models\RiskAssessment;
 use Modules\Risk\Infrastructure\Models\RiskSettings;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Scores one order (inside its workspace: every number comes from this seller's own orders), keeps the
@@ -32,6 +34,7 @@ final class ScoreOrder
         private readonly OrderHistory $history,
         private readonly RiskScorer $scorer,
         private readonly TenantContext $tenant,
+        private readonly WorkspaceLocale $locale,
     ) {}
 
     public function handle(string $orderId): ?RiskScore
@@ -59,7 +62,9 @@ final class ScoreOrder
             governorateKnown: $address->governorate !== null,
             addressDeliverable: $address->isDeliverable(),
             addressFlagged: $order->addressNeedsFix,
-            hour: (int) Carbon::instance($order->placedAt ?? now())->setTimezone(self::TIMEZONE)->format('G'),
+            hour: (int) Carbon::instance($order->placedAt ?? now())->setTimezone($this->locale->timezone($this->tenant->require()))->format('G'),
+            addressConfidence: $order->addressFixed ? null : $order->addressConfidence,
+            addressLowBelow: AddressNormaliser::lowBelow(),
         );
         $score = $this->scorer->score($input, $settings->riskWeights());
 

@@ -177,7 +177,8 @@ it('stops when the team settles the order first', function (): void {
     inboxAs($this->owner['headers'])->getJson("/v1/orders/{$order->id}/confirmation")->assertOk()->assertJsonPath('data.outcome', 'settled_elsewhere');
 });
 
-it('escalates instead of confirming when the address is flagged', function (): void {
+it('escalates instead of confirming when the address is flagged and capture in chat is off', function (): void {
+    inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['address_capture' => false])->assertOk()->assertJsonPath('data.address_capture', false);
     $order = inWs($this->ws, fn () => app(RecordOrder::class)->handle(codOrder()));
     inboxAs($this->owner['headers'])->patchJson("/v1/orders/{$order->id}", ['address_needs_fix' => true])->assertOk();
     $run = inWs($this->ws, fn () => ConfirmationRun::query()->sole());

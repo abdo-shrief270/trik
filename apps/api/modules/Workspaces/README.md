@@ -27,6 +27,7 @@ Every workspace belongs to one organization (`workspaces_organizations`). Sign-u
 | `OrganizationTeam` | organization roles, leaving or removing, adding people to workspaces (rules + audit) |
 | `AuditLog` | append-only workspace and organization audit events |
 | `ChangeMemberRole`, `ManageRoles` | team rules and custom roles (grant ceiling) |
+| `WorkspaceLocale` | the workspace's time zone and currency (#92; default `Africa/Cairo`, `EGP`), `money()` for messages |
 | `Invitations` | team invitations by email (#36): invite, withdraw, preview and accept a link, sign-up with one |
 
 ## Team invitations (#36)
@@ -47,3 +48,10 @@ Every workspace belongs to one organization (`workspaces_organizations`). Sign-u
 | Emits | Listens to |
 |---|---|
 | — | — |
+
+## Local formats (#92)
+
+`GET /v1/workspace/settings` (every member) and `PATCH` (`workspace.workspace.update`, audited
+`workspace.settings_changed`): `timezone` (an IANA zone) and `currency` (EGP, SAR, AED, KWD, QAR, BHD, OMR, JOD, USD,
+EUR). Columns on `workspaces` (mirrored to the shard). Used by the address messages in chat and Risk's late-night rule.
+

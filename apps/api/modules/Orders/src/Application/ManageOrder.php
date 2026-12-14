@@ -8,6 +8,7 @@ use App\Support\Events\EventPublisher;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Domain\Address;
+use Modules\Addresses\Domain\NormalisedAddress;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderConfirmed;
 use Modules\Orders\Domain\CancelReason;
@@ -17,7 +18,7 @@ use Modules\Orders\Infrastructure\Models\Order;
 /** What the team does to an order: confirm, cancel, fix the address, flag it, add a note. */
 final class ManageOrder
 {
-    public function __construct(private readonly EventPublisher $events, private readonly OrderNotifier $notifier) {}
+    public function __construct(private readonly EventPublisher $events, private readonly OrderNotifier $notifier, private readonly AddressScore $score) {}
 
     /**
      * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
@@ -124,7 +125,29 @@ final class ManageOrder
             'address' => $merged->toArray(),
             'address_needs_fix' => false,
             'address_fixed_at' => now(),
+            ...$this->score->columns($merged),
         ], 'address_fixed', $actorId, ['address' => $merged->toArray()]);
+    }
+
+    /**
+     * The customer wrote their address in chat (#108) and the normaliser is confident in it: it goes on the order as
+     * the fixed address (the store's original text stays in `raw`), with its score, and the flag is cleared.
+     */
+    public function captureAddress(string $orderId, NormalisedAddress $read): Order
+    {
+        $order = Order::query()->findOrFail($orderId);
+        $parsed = $read->address;
+        $address = new Address(
+            $order->deliveryAddress()->raw ?? $parsed->raw,
+            $parsed->governorate, $parsed->area, $parsed->street, $parsed->building, $parsed->floor, $parsed->apartment, $parsed->landmark,
+        );
+
+        return $this->save($order, [
+            'address' => $address->toArray(),
+            'address_needs_fix' => false,
+            'address_fixed_at' => now(),
+            ...AddressScore::of($read),
+        ], 'address_fixed', null, ['channel' => 'whatsapp', 'confidence' => $read->confidence->score], 'address_captured');
     }
 
     public function flagAddress(Order $order, bool $needsFix, ?string $actorId): Order
@@ -140,17 +163,18 @@ final class ManageOrder
     /**
      * @param  array<string, mixed>  $changes
      * @param  array<string, mixed>|null  $data
+     * @param  string|null  $timelineType  the timeline entry, when it differs from the event
      */
-    private function save(Order $order, array $changes, string $event, ?string $actorId, ?array $data = null): Order
+    private function save(Order $order, array $changes, string $event, ?string $actorId, ?array $data = null, ?string $timelineType = null): Order
     {
         $order->fill($changes);
         if (! $order->isDirty()) {
             return $order;
         }
 
-        DB::transaction(function () use ($order, $event, $actorId, $data): void {
+        DB::transaction(function () use ($order, $event, $actorId, $data, $timelineType): void {
             $order->save();
-            OrderTimeline::add($order->id, $event, $actorId, $data);
+            OrderTimeline::add($order->id, $timelineType ?? $event, $actorId, $data);
         });
 
         $this->events->publish(new OrderChanged($order->workspace_id, $order->id, $event === 'address_fixed' ? 'address_fixed' : 'updated', actorId: $actorId));

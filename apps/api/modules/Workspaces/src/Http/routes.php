@@ -13,6 +13,7 @@ use Modules\Workspaces\Http\Controllers\PermissionController;
 use Modules\Workspaces\Http\Controllers\RoleController;
 use Modules\Workspaces\Http\Controllers\WorkspaceAuditController;
 use Modules\Workspaces\Http\Controllers\WorkspaceController;
+use Modules\Workspaces\Http\Controllers\WorkspaceSettingsController;
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('workspaces', [WorkspaceController::class, 'index'])->name('workspaces.index');
@@ -21,6 +22,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::middleware('workspace')->prefix('workspace')->name('workspaces.')->group(function (): void {
         Route::get('/', [WorkspaceController::class, 'current'])->name('current');
+        Route::get('settings', [WorkspaceSettingsController::class, 'show'])->name('settings.show');
+        Route::patch('settings', [WorkspaceSettingsController::class, 'update'])->middleware('can:workspace.workspace.update')->name('settings.update');
         Route::get('permissions', [PermissionController::class, 'mine'])->name('permissions.mine');
         Route::get('permissions/catalog', [PermissionController::class, 'catalog'])->name('permissions.catalog');
 

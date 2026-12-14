@@ -121,7 +121,7 @@ final class ConfirmationEngine
             }
 
             if (! $run->status->isOpen() && $run->status !== RunStatus::Escalated) {
-                return; // already settled: a second tap does nothing
+                return; // already settled (or waiting for the address): a second tap does nothing
             }
 
             OrderTimeline::add($order->id, 'confirmation_reply', null, ['action' => $action->value]);
@@ -129,6 +129,21 @@ final class ConfirmationEngine
             if ($action === ReplyAction::Change) {
                 $this->escalate($run, $order, 'change_requested');
                 $this->acknowledge($run, $order, ConfirmationSettings::current()->change_reply);
+
+                return;
+            }
+
+            // Confirm on an order whose address needs a fix (flagged, missing, or a low confidence, #110): ask the
+            // customer for it right here, the window is open (#108); a person only if that is off or fails
+            if ($action === ReplyAction::Confirm && $order->needsAddress() && ConfirmationSettings::current()->address_capture) {
+                try {
+                    app(AddressCapture::class)->requestFromConfirmation($run, $order);
+                } catch (Problem $e) {
+                    $this->escalate($run, $order, $e->problemCode);
+
+                    return;
+                }
+                $run->fill(['status' => RunStatus::AwaitingAddress, 'outcome' => 'address_requested', 'next_action_at' => null])->save();
 
                 return;
             }
@@ -188,14 +203,63 @@ final class ConfirmationEngine
         });
     }
 
-    /** The team (or the store) settled the order: stop reminding. */
+    /** The team (or the store) settled the order: stop reminding, stop waiting for an address. */
     public function settled(string $orderId): void
     {
-        $run = ConfirmationRun::query()->where('order_id', $orderId)->first();
+        DB::transaction(function () use ($orderId): void {
+            $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
 
-        if ($run !== null && $run->status->isOpen()) {
-            $this->close($run, RunStatus::Resolved, 'settled_elsewhere');
+            if ($run !== null && ($run->status->isOpen() || $run->status === RunStatus::AwaitingAddress)) {
+                $this->close($run, RunStatus::Resolved, 'settled_elsewhere');
+            }
+            app(AddressCapture::class)->cancelForOrder($orderId, 'settled_elsewhere');
+        });
+    }
+
+    /**
+     * A person fixed the address while we were waiting for the customer's: stop waiting. If the customer had tapped
+     * Confirm, the order goes to "needs a call" for that person to confirm it with the address they entered.
+     */
+    public function addressFixedByPerson(string $orderId): void
+    {
+        DB::transaction(function () use ($orderId): void {
+            if (app(AddressCapture::class)->cancelForOrder($orderId, 'fixed_by_agent') === null) {
+                return;
+            }
+            $run = ConfirmationRun::query()->where('order_id', $orderId)->lockForUpdate()->first();
+            $order = $this->orders->find($orderId);
+            if ($run !== null && $order !== null && $run->status === RunStatus::AwaitingAddress) {
+                $this->escalate($run, $order, 'address_fixed');
+            }
+        });
+    }
+
+    /**
+     * The customer who tapped Confirm sent a good address (AddressCapture, inside its transaction): confirm the order
+     * and thank them. False when the run was not waiting for it, or the order can't be confirmed (escalated then).
+     */
+    public function confirmAfterAddress(ConfirmationRun $run, OrderSnapshot $order): bool
+    {
+        if ($run->status !== RunStatus::AwaitingAddress) {
+            return false;
         }
+        $this->close($run, RunStatus::Resolved, 'confirmed');
+        try {
+            $this->manage->moveById($order->id, OrderStatus::Confirmed, null, 'whatsapp');
+        } catch (Problem $e) {
+            $this->escalate($run, $order, $e->problemCode);
+
+            return false;
+        }
+        $this->acknowledge($run, $order, ConfirmationSettings::current()->confirmed_reply);
+
+        return true;
+    }
+
+    /** The address could not be captured (AddressCapture): a person calls. */
+    public function escalateRun(ConfirmationRun $run, OrderSnapshot $order, string $reason): void
+    {
+        $this->escalate($run, $order, $reason);
     }
 
     private function sendTemplate(ConfirmationRun $run, OrderSnapshot $order, ConfirmationSettings $settings, bool $first): void
