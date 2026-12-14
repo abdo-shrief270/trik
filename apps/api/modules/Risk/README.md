@@ -19,9 +19,9 @@ seller, and the order itself. A baseline plus explainable rules; the reasons' po
 | `delivered_before` | −10 each, 3 counted |
 | `first_order` with this seller | +15 |
 | `high_value`: COD ≥ 2× the seller's usual (median of their last 500 COD orders); half at 1.5×. Under 20 orders: ≥ 3,000 EGP | +15 |
-| `address_incomplete`: no governorate and not deliverable (a third with a governorate) | +15 |
+| `address_incomplete`: address confidence under the threshold (#110; a third when it is close: ≥ ⅔ of it). Before it is scored: no governorate and not deliverable (a third with a governorate) | +15 |
 | `address_flagged` by an agent | +10 |
-| `late_night`: placed 00:00–06:00 Cairo time | +5 |
+| `late_night`: placed 00:00–06:00 in the workspace's time zone (Cairo by default) | +5 |
 | `prepaid` | keeps 30% of the score |
 
 Sellers change any weight (−50…50) and the **threshold** (default 70) with `PUT /v1/risk/settings`; open orders are scored again.

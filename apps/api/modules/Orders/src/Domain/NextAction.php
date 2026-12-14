@@ -13,15 +13,15 @@ enum NextAction: string
     case Confirm = 'confirm';
     case ResendDepositLink = 'resend_deposit_link';
 
-    public static function for(OrderStatus $status, Address $address, bool $needsFix): ?self
+    public static function for(OrderStatus $status, Address $address, bool $needsFix, ?int $confidence = null, int $lowBelow = 60): ?self
     {
         if (! $status->isPendingConfirmation()) {
             return null;
         }
 
-        // flagged by an agent, or nothing to deliver to at all (store orders carry a raw address,
-        // which couriers accept: the structured form is required only once someone flags it)
-        if ($needsFix || ($address->raw === null && ! $address->isDeliverable())) {
+        // flagged by an agent, nothing to deliver to at all, or an address the normaliser can't place (#110: a raw
+        // address couriers can read scores well; the structured form is required only when the score is low)
+        if ($needsFix || ($address->raw === null && ! $address->isDeliverable()) || ($confidence !== null && $confidence < $lowBelow)) {
             return self::FixAddress;
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Orders\Application;
 
 use Illuminate\Support\Collection;
+use Modules\Addresses\Application\AddressReasons;
 use Modules\Orders\Domain\BoardStage;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderItem;
@@ -63,7 +64,8 @@ final class OrderPresenter
                 'unit_price' => $money($i->unit_price),
                 'total' => $money($i->total),
             ])->values()->all(),
-            'address' => [...$address->toArray(), 'line' => $address->line(), 'needs_fix' => $o->address_needs_fix, 'fixed_at' => $o->address_fixed_at?->toIso8601String()],
+            'address' => [...$address->toArray(), 'line' => $address->line(), 'needs_fix' => $o->address_needs_fix, 'fixed_at' => $o->address_fixed_at?->toIso8601String(),
+                'confidence' => $o->address_confidence, 'check' => self::check($o->address_check)],
             'delivery' => ['courier' => $o->courier, 'tracking_number' => $o->tracking_number, 'tracking_url' => $o->tracking_url],
             'note' => $o->note,
             'placed_at' => $o->placed_at->toIso8601String(),
@@ -72,6 +74,23 @@ final class OrderPresenter
             'shipped_at' => $o->shipped_at?->toIso8601String(),
             'delivered_at' => $o->delivered_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * What the normaliser read (#109, #110), with the reasons in Arabic and English.
+     *
+     * @param  array<string, mixed>|null  $check
+     * @return array<string, mixed>|null
+     */
+    private static function check(?array $check): ?array
+    {
+        if ($check === null) {
+            return null;
+        }
+        /** @var list<array{code: string, points: int}> $reasons */
+        $reasons = is_array($check['reasons'] ?? null) ? array_values($check['reasons']) : [];
+
+        return [...$check, 'reasons' => AddressReasons::explain($reasons)];
     }
 
     /**

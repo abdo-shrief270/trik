@@ -1,0 +1,286 @@
+# Egyptian addresses as customers and stores write them, with the governorate a courier would deliver to.
+# One per line: <ISO code>|<address>. Written for the normaliser's test set (#109): Arabic, English, Franco, mixed.
+C|12 شارع مصطفى النحاس، مدينة نصر
+C|مدينه نصر الحي العاشر ش احمد الزمر عماره 15 الدور 3 شقه 9
+C|م نصر ش عباس العقاد بجوار سيتي ستارز
+C|١٥ ش الطيران مدينة نصر القاهرة
+C|Nasr City, Makram Ebeid St, building 22
+C|madinet nasr 7th district street 10
+C|مصر الجديدة ميدان الحجاز عمارة 4
+C|Heliopolis, 5 Baghdad St, floor 2
+C|masr el gedida share3 el merghany
+C|التجمع الخامس النرجس 3 فيلا 120
+C|New Cairo, 5th settlement, south academy, villa 44
+C|tagamoa el khames el banafseg 9 building 33
+C|القاهرة الجديدة التجمع الاول الحي التاني
+C|المعادي شارع 9 عمارة 12
+C|المعادى ش ٢٣٣ برج الأمل الدور ٥
+C|Maadi, Road 9, building 20 apt 4
+C|el maadi degla street 250
+C|زهراء المعادي عمارات الشروق عمارة 7
+C|الزمالك 26 يوليو عمارة 8
+C|Zamalek, 15 Brazil St
+C|وسط البلد شارع طلعت حرب عمارة 30
+C|downtown cairo, sherif st, building 5
+C|عابدين شارع الجمهورية
+C|السيدة زينب ش بورسعيد بجوار المسجد
+C|مصر القديمة فم الخليج ش 10
+C|المنيل شارع الملك الصالح
+C|المقطم الهضبة الوسطى قطعة 5070
+C|Mokattam, street 9, building 3
+C|شبرا ش شبرا الرئيسي امام سانت تريزا
+C|shobra, el khalafawy, street 15
+C|روض الفرج ش الجمهورية
+C|حدائق القبة ش مصر والسودان
+C|العباسية شارع رمسيس
+C|عين شمس الشرقية ش احمد عصمت
+C|ain shams, ahmed esmat st
+C|المطرية ش المطراوي
+C|الزيتون شارع طومان باي
+C|النزهة الجديدة شيراتون عمارة 12
+C|المرج الجديدة شارع 20
+C|مدينة السلام عمارات النهضة
+C|منشية ناصر الدويقة
+C|البساتين ش الخمسين
+C|دار السلام ش الفيوم
+C|حلوان ش منصور عمارة 3
+C|Helwan, Ain Helwan, 10 Sherif St
+C|15 مايو مجاورة 4 عمارة 20
+C|مدينة الشروق الحي الاول
+C|El Shorouk city, 2nd district
+C|مدينة بدر الحي المتميز
+C|مدينتي B6 مجموعة 63
+C|Madinaty, B12, building 45
+C|الرحاب المرحلة الخامسة مجموعة 120
+C|rehab city phase 2 group 70
+C|القاهرة - المعادي - ش النصر
+C|Cairo, Garden City, Kasr El Aini St
+C|المعصرة ش السكة الحديد
+C|التبين حي 5
+C|جسر السويس ش الترعة
+C|القطامية ش الحرية
+C|الوايلي غمرة شارع رمسيس
+GZ|12 شارع التحرير، الدقي
+GZ|الدقي ش مصدق عمارة 40 الدور 7
+GZ|Dokki, Mossadak St, 22
+GZ|el dokki giza share3 el tahrir
+GZ|المهندسين ش جامعة الدول العربية عمارة 50
+GZ|mohandessin, shehab st, building 8
+GZ|العجوزة ش النيل امام مستشفى الشرطة
+GZ|Agouza, Nile St
+GZ|امبابة ش الوحدة
+GZ|imbaba, el kit kat
+GZ|الوراق ش الجمعية
+GZ|بولاق الدكرور ش ناهيا
+GZ|العمرانية ش العشرين
+GZ|الهرم ش الهرم الرئيسي امام كارفور
+GZ|Haram st, El Talbia, building 14
+GZ|فيصل ش العشرين محطة المساحة
+GZ|faisal, el tawabek, street 5
+GZ|حدائق الاهرام البوابة التانية منطقة ب
+GZ|Hadayek El Ahram, gate 4
+GZ|6 أكتوبر الحي السابع مجاورة 3
+GZ|٦ اكتوبر الحى المتميز
+GZ|6th of October, district 2, building 100
+GZ|october city, el hosary
+GZ|الشيخ زايد الحي التاسع
+GZ|Sheikh Zayed, beverly hills, villa 15
+GZ|zayed city, 16th district
+GZ|حدائق اكتوبر ش 15
+GZ|كرداسة طريق كرداسة ابو رواش
+GZ|البدرشين ش المحطة
+GZ|الحوامدية ش البحر
+GZ|العياط ش الجيش
+GZ|الصف بجوار مجلس المدينة
+GZ|اوسيم ش المحطة
+GZ|الجيزة، المنيب، شارع البحر الأعظم
+GZ|Giza, Saft El Laban
+GZ|المريوطية فيصل ش الشركات
+ALX|الاسكندرية سيدي بشر ش خالد بن الوليد
+ALX|سموحة ش فوزي معاذ عمارة 12
+ALX|Smouha, Victor Emmanuel St
+ALX|alex, sidi gaber, street 14 may
+ALX|ميامي ش جمال عبد الناصر
+ALX|العصافرة بحري ش 45
+ALX|المندرة ش المندرة الرئيسي
+ALX|المعمورة البلد
+ALX|ابو قير ش التحرير
+ALX|سبورتنج ش بورسعيد
+ALX|كليوباترا ش مصطفى كامل
+ALX|ستانلي برج الاسكندرية
+ALX|رشدي ش سوريا
+ALX|لوران ش الملك
+ALX|جليم ش احمد شوقي
+ALX|سان ستيفانو امام الفور سيزونز
+ALX|الشاطبي ش بورسعيد
+ALX|الابراهيمية ش عمر لطفي
+ALX|كامب شيزار ش بورسعيد
+ALX|محرم بك ش الرصافة
+ALX|كرموز ش الشيخ الطاهر
+ALX|العطارين ش النبي دانيال
+ALX|المنشية ميدان المنشية
+ALX|الجمرك بحري ش راس التين
+ALX|الانفوشي ش الكورنيش
+ALX|العجمي البيطاش ش الهانوفيل
+ALX|agami, hanoville, street 10
+ALX|العامرية ش السوق
+ALX|برج العرب الجديدة الحي الاول
+ALX|borg el arab, el wahda
+ALX|الدخيلة ش المكس
+ALX|فيكتوريا ش الترام
+ALX|Alexandria, Montaza, El Mandara
+ALX|اسكندرية - محطة الرمل - ش صفية زغلول
+KB|بنها ش فريد ندى
+KB|benha, farid nada st
+KB|شبرا الخيمة ش احمد عرابي
+KB|shubra el kheima, bahtim, street 5
+KB|قليوب البلد ش المحطة
+KB|القناطر الخيرية ش البحر
+KB|الخانكة ابو زعبل
+KB|العبور الحي الاول عمارة 20
+KB|obour city, golf city
+KB|الخصوص ش عبد المنعم رياض
+KB|طوخ ش المركز
+KB|قها ش الجمهورية
+KB|القليوبية كفر شكر
+SHR|الزقازيق ش الجلاء
+SHR|zagazig, el qawmia
+SHR|العاشر من رمضان الحي التاني مجاورة 5
+SHR|10th of Ramadan, district 13
+SHR|بلبيس ش المحطة
+SHR|منيا القمح ش الشهيد
+SHR|ابو حماد ش البحر
+SHR|فاقوس ش الجيش
+SHR|ههيا ش المركز
+SHR|ابو كبير ش المحطة
+SHR|الشرقية ديرب نجم
+SHR|الحسينية ش المدرسة
+DK|المنصورة ش الجمهورية
+DK|mansoura, el gomhoria st, building 12
+DK|المنصورة توريل ش احمد ماهر
+DK|طلخا ش البحر
+DK|ميت غمر ش الجيش
+DK|اجا ش المحطة
+DK|شربين ش البحر
+DK|بلقاس ش سعد زغلول
+DK|السنبلاوين ش المحطة
+DK|دكرنس ش الجمهورية
+DK|المنزلة ش البحر
+DK|جمصة المصيف
+DK|الدقهلية منية النصر
+GH|طنطا ش البحر
+GH|tanta, el bahr st
+GH|المحلة الكبرى ش شكري القوتلي
+GH|mahalla el kubra, abu shahin
+GH|كفر الزيات ش الجيش
+GH|زفتى ش المحطة
+GH|السنطة ش الجمهورية
+GH|سمنود ش البحر
+GH|بسيون ش المركز
+GH|الغربية قطور
+MNF|شبين الكوم ش جمال عبد الناصر
+MNF|shebin el kom, gamal abdel nasser st
+MNF|منوف ش المحطة
+MNF|مدينة السادات المنطقة السكنية الاولى
+MNF|sadat city, zone 3
+MNF|اشمون ش البحر
+MNF|الباجور ش المحطة
+MNF|قويسنا ش الجيش
+MNF|تلا ش المركز
+MNF|المنوفية بركة السبع
+BH|دمنهور ش عبد السلام الشاذلي
+BH|damanhour, el gomhoria st
+BH|كفر الدوار ش المصانع
+BH|رشيد ش دهليز الملك
+BH|ادكو ش البحر
+BH|ابو حمص ش المحطة
+BH|الدلنجات ش المركز
+BH|المحمودية ش البحر
+BH|ايتاي البارود ش المحطة
+BH|كوم حمادة ش الجيش
+BH|وادي النطرون ش 1
+BH|البحيرة النوبارية الجديدة
+KFS|كفر الشيخ ش الجيش
+KFS|kafr el sheikh, el geish st
+KFS|دسوق ش البحر
+KFS|بلطيم المصيف
+KFS|سيدي سالم ش المحطة
+KFS|فوه ش المركز
+DT|دمياط الجديدة الحي الثالث
+DT|new damietta, 2nd district
+DT|راس البر ش 85
+DT|فارسكور ش البحر
+DT|دمياط ش الجلاء
+PTS|بورسعيد حي العرب ش الثلاثيني
+PTS|port said, el sharq district
+PTS|بورفؤاد ش 23 يوليو
+PTS|بور سعيد حي الزهور
+IS|الاسماعيلية ش الثلاثيني
+IS|ismailia, sheikh zayed district
+IS|فايد ش البحر
+IS|القنطرة شرق
+IS|التل الكبير ش المحطة
+SUZ|السويس ش الجيش
+SUZ|suez, el arbaeen
+SUZ|العين السخنة قرية بورتو
+SUZ|السويس حي فيصل
+FYM|الفيوم ش الحرية
+FYM|fayoum, el hadka
+FYM|سنورس ش المركز
+FYM|ابشواي ش البحر
+FYM|طامية ش المحطة
+BNS|بني سويف ش عبد السلام عارف
+BNS|beni suef, el wasta
+BNS|ببا ش المحطة
+BNS|الفشن ش المركز
+BNS|بني سويف الجديدة الحي الاول
+MN|المنيا ش طه حسين
+MN|minya, corniche st
+MN|ملوي ش الجيش
+MN|سمالوط ش المحطة
+MN|مغاغة ش البحر
+MN|بني مزار ش المركز
+MN|ابو قرقاص ش الجمهورية
+AST|اسيوط ش الجمهورية
+AST|assiut, el gomhoria st
+AST|ديروط ش المحطة
+AST|منفلوط ش البحر
+AST|ابنوب ش المركز
+AST|ابو تيج ش الجيش
+AST|اسيوط الجديدة الحي التاني
+SHG|سوهاج ش الجمهورية
+SHG|sohag, el thaqafa st
+SHG|طهطا ش المحطة
+SHG|جرجا ش البحر
+SHG|اخميم ش المركز
+SHG|البلينا ش الجيش
+KN|قنا ش الجمهورية
+KN|qena, el corniche
+KN|نجع حمادي ش البحر
+KN|قوص ش المحطة
+KN|دشنا ش المركز
+LX|الاقصر ش التلفزيون
+LX|luxor, karnak st
+LX|اسنا ش البحر
+LX|ارمنت ش المحطة
+ASN|اسوان ش الكورنيش
+ASN|aswan, corniche el nil
+ASN|كوم امبو ش المحطة
+ASN|ادفو ش البحر
+BA|الغردقة الدهار ش النصر
+BA|hurghada, el kawther, villa 5
+BA|سفاجا ش الجمهورية
+BA|مرسى علم
+BA|الجونة
+WAD|الخارجة ش جمال عبد الناصر
+WAD|الوادي الجديد الداخلة
+MT|مرسى مطروح ش الاسكندرية
+MT|العلمين الجديدة
+MT|north coast, marina 5
+MT|سيوة السوق
+SIN|العريش ش 23 يوليو
+SIN|el arish, el masaeed
+JS|شرم الشيخ خليج نعمة
+JS|sharm el sheikh, el hadaba
+JS|دهب ش المشربة
+JS|الطور ش الجيش

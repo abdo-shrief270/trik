@@ -27,6 +27,7 @@ final class OrderReader
             $o->id, $o->contact_id, $o->number, $o->status, $o->payment_method, $o->customer_phone,
             $o->customer_name, $o->total, $o->currency, $o->address_needs_fix, $o->placed_at,
             $o->source->value, $o->external_id, $o->deliveryAddress()->toArray(), $o->address_fixed_at !== null,
+            $o->address_confidence, $o->nextAction()?->value,
         );
     }
 

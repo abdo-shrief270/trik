@@ -59,6 +59,12 @@ return [
         'max_order_age_hours' => (int) env('CONFIRMATION_MAX_ORDER_AGE_HOURS', 48),
     ],
 
+    // Address confidence (#110): below this score an order's next action is fix_address, Risk counts the address as
+    // incomplete, and a customer who taps Confirm is asked for the address in chat (#108).
+    'addresses' => [
+        'low_confidence' => (int) env('ADDRESS_LOW_CONFIDENCE', 60),
+    ],
+
     // Template sends from people (the inbox, the messages API), per workspace per minute: the `template-sends` limiter.
     // Confirmations and campaigns don't count (they have their own pacing).
     'whatsapp' => [

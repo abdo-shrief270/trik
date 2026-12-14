@@ -70,3 +70,14 @@ it('explains itself: reasons sum to the score, biggest first, baseline out of th
         ->and(array_column($s->top(), 'code'))->toBe(['refused_before', 'high_value', 'late_night'])
         ->and($s->top()[1]['params'])->toBe(['ratio' => 2.5, 'amount' => 200000, 'usual' => 80000]);
 });
+
+it('counts a low address confidence as an incomplete address (#110)', function (): void {
+    $scorer = new RiskScorer;
+    $input = fn (?int $confidence): RiskInput => new RiskInput(0, 0, 0, 0, 0, 50000, false, null, 0, false, false, false, 12, $confidence, 60);
+    $points = fn (?int $confidence): ?int => collect($scorer->score($input($confidence), new RiskWeights([]))->reasons)->firstWhere('code', 'address_incomplete')['points'] ?? null;
+
+    expect($points(15))->toBe(15)   // well under the bar
+        ->and($points(50))->toBe(5) // just under it: a third
+        ->and($points(80))->toBeNull()
+        ->and($points(null))->toBe(15); // not scored yet: the old rule (no governorate, not deliverable)
+});

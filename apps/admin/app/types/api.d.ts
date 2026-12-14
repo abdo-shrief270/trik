@@ -226,6 +226,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Local formats of the workspace: time zone and currency (#92)
+         * @description Any member. Used for dates, amounts and the messages Trik sends to customers (confirmation, address requests).
+         */
+        get: operations["getWorkspaceSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the time zone or the currency (send only the fields to change)
+         * @description Requires the `workspace.workspace.update` permission in the workspace. Written to the workspace audit log (`workspace.settings_changed`). The currency applies to amounts Trik formats; orders keep the currency their store sent.
+         */
+        patch: operations["updateWorkspaceSettings"];
+        trace?: never;
+    };
     "/workspace/permissions": {
         parameters: {
             query?: never;
@@ -847,6 +871,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/addresses/districts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Districts, cities and areas of a governorate (local address data, #90)
+         * @description Built-in reference data, the same for every workspace (no workspace header). Sorted by Arabic name within a governorate. `meta.version` is the dataset version (it changes when areas are added).
+         */
+        get: operations["listDistricts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/addresses/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Normalise a free-text address and score it (#109, #110)
+         * @description Stateless: nothing is stored. For the address form (paste a customer's address, get the structured fields and the confidence). At most 120 a minute per user.
+         */
+        post: operations["parseAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/confirmation/settings": {
         parameters: {
             query?: never;
@@ -885,6 +949,30 @@ export interface paths {
         get: operations["getOrderConfirmation"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/address-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest request to the customer for their address (null if none)
+         * @description Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["getOrderAddressRequest"];
+        put?: never;
+        /**
+         * Ask the customer for their address over WhatsApp (#108)
+         * @description Requires the `orders.orders.update` permission in the workspace. Idempotent: while a request for the order is open it is returned (200) and nothing is sent again; a new one answers 201. Inside the 24-hour window a session message goes out (Arabic or English, after the confirmation template language); outside it the seller's `address_template_name` (confirmation settings), else 409 `window-closed`. The customer's reply is read by the normaliser: a confident address goes on the order (timeline `address_captured`), otherwise one focused follow-up, then a person (`needs_call`, reason `address_unclear`). Only orders waiting for confirmation (409 `order-not-pending`); 409 `no-number` without a connected number. System Lab workspaces send through the lab provider only. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["requestOrderAddress"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3172,7 +3260,7 @@ export interface components {
         };
         /**
          * OrderAddress
-         * @description Delivery address. `raw` as the store or customer wrote it; the structured fields are filled by an agent (#344).
+         * @description Delivery address. `raw` as the store or customer wrote it; the structured fields are filled by an agent (#344) or by the customer's reply in chat (#108). `check` is what the normaliser read and its confidence (#109, #110): `check.suggestion` holds the fields it parsed, for the agent to accept.
          */
         OrderAddress: {
             raw?: string | null;
@@ -3189,10 +3277,13 @@ export interface components {
             needs_fix?: boolean;
             /** Format: date-time */
             fixed_at?: string | null;
+            /** @description Address confidence (#110); null until scored */
+            confidence?: number | null;
+            check?: components["schemas"]["AddressCheck"] | null;
         };
         /** OrderEvent */
         OrderEvent: {
-            /** @description created, status_changed, updated, address_fixed, address_flagged, address_unflagged, note_changed */
+            /** @description created, status_changed, updated, address_fixed, address_flagged, address_unflagged, address_requested, address_reply, address_captured, note_changed */
             type?: string;
             /** Format: uuid */
             actor_id?: string | null;
@@ -3230,6 +3321,13 @@ export interface components {
             confirmed_reply?: string | null;
             cancelled_reply?: string | null;
             change_reply?: string | null;
+            /**
+             * @description When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person.
+             * @default true
+             */
+            address_capture: boolean;
+            /** @description Approved utility template to ask for the address outside the 24-hour window ({{1}} customer name, {{2}} order number). Without it, an agent can ask only inside the window. */
+            address_template_name?: string | null;
         };
         /** ConfirmationRun */
         ConfirmationRun: {
@@ -3238,11 +3336,11 @@ export interface components {
             /** Format: uuid */
             order_id?: string;
             /**
-             * @description escalated = a person needs to call
+             * @description escalated = a person needs to call; awaiting_address = the customer tapped Confirm and is asked for the address
              * @enum {string}
              */
-            status?: "pending" | "sent" | "resolved" | "escalated" | "failed" | "skipped";
-            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed */
+            status?: "pending" | "sent" | "resolved" | "escalated" | "awaiting_address" | "failed" | "skipped";
+            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply */
             outcome?: string | null;
             messages_sent?: number;
             reminders_sent?: number;
@@ -4967,6 +5065,121 @@ export interface components {
                 status?: string;
             } | null;
         };
+        /**
+         * District
+         * @description A district, city or area (qism, markaz, new city) of a governorate.
+         */
+        District: {
+            /** @description Stable id, `<governorate>.<slug>`, e.g. `C.nasr-city` */
+            code?: string;
+            /** @example EG */
+            country?: string;
+            governorate?: string;
+            /** @enum {string} */
+            kind?: "district" | "city" | "markaz" | "new_city" | "area";
+            name_ar?: string;
+            name_en?: string;
+            aliases?: string[];
+        };
+        /**
+         * AddressCheck
+         * @description What the normaliser read in an address, and how sure it is (0–100; below `low_below` the order's next action is `fix_address`).
+         */
+        AddressCheck: {
+            confidence?: number;
+            low?: boolean;
+            /** @example 60 */
+            low_below?: number;
+            reasons?: {
+                /** @description governorate_matched, governorate_from_district, governorate_conflict, district_matched, district_fuzzy, area_unknown, street_present, building_number, landmark, floor_or_apartment, phone_present, location_pin */
+                code?: string;
+                points?: number;
+                ar?: string;
+                en?: string;
+            }[];
+            /** @enum {string|null} */
+            governorate_source?: "structured" | "text" | "district" | null;
+            district?: components["schemas"]["District"] | null;
+            suggestion?: components["schemas"]["OrderAddressFields"];
+            /** @description A location pin the customer sent */
+            location?: {
+                latitude?: number;
+                longitude?: number;
+                name?: string | null;
+                address?: string | null;
+            } | null;
+            /** @description normaliser and dataset version */
+            version?: string;
+        };
+        /**
+         * OrderAddressFields
+         * @description Structured address fields (as in OrderAddress).
+         */
+        OrderAddressFields: {
+            raw?: string | null;
+            /** @description ISO 3166-2:EG code, see GET /addresses/governorates */
+            governorate?: string | null;
+            area?: string | null;
+            street?: string | null;
+            building?: string | null;
+            floor?: string | null;
+            apartment?: string | null;
+            landmark?: string | null;
+        };
+        /** AddressRequest */
+        AddressRequest: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            order_id?: string;
+            /**
+             * @description escalated = a person takes it from here
+             * @enum {string}
+             */
+            status?: "awaiting" | "completed" | "escalated" | "cancelled";
+            /**
+             * @description confirmation = the customer tapped Confirm on an order whose address needs a fix
+             * @enum {string}
+             */
+            trigger?: "confirmation" | "agent";
+            /** @enum {string} */
+            channel?: "session" | "template";
+            /** @description Customer replies read so far (at most 2: the address, then one follow-up) */
+            replies?: number;
+            /**
+             * @description What the last message asked for
+             * @enum {string}
+             */
+            asked?: "address" | "area" | "district" | "street" | "details";
+            /** @description captured, address_unclear, address_no_reply, settled_elsewhere, fixed_by_agent */
+            outcome?: string | null;
+            /** @description Confidence of the latest reply */
+            confidence?: number | null;
+            /** Format: uuid */
+            requested_by?: string | null;
+            /**
+             * Format: date-time
+             * @description No reply by then: a person takes it (the confirmation escalation delay)
+             */
+            expires_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            resolved_at?: string | null;
+        };
+        /** WorkspaceSettings */
+        WorkspaceSettings: {
+            /**
+             * @description IANA time zone (default Africa/Cairo)
+             * @example Africa/Cairo
+             */
+            timezone?: string;
+            /**
+             * @description Default EGP
+             * @enum {string}
+             */
+            currency?: "EGP" | "SAR" | "AED" | "KWD" | "QAR" | "BHD" | "OMR" | "JOD" | "USD" | "EUR";
+        };
     };
     responses: {
         /** @description Bad request */
@@ -5497,6 +5710,67 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceSettings"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSettings"];
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceSettings"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     myPermissions: {
@@ -7124,6 +7398,75 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
         };
     };
+    listDistricts: {
+        parameters: {
+            query?: {
+                /** @description Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given. */
+                governorate?: string;
+                /** @description Search by Arabic or English name or a common spelling (fuzzy, trigram similarity); best matches first, at most 20. */
+                q?: string;
+                /** @description Only Egypt so far; Gulf countries later. */
+                country?: "EG";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Districts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["District"][];
+                        meta: {
+                            country?: string;
+                            version?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    parseAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The address as written (Arabic, English or Franco; Arabic-Indic digits are fine) */
+                    text: string;
+                    /** @description A governorate already known (code), used when the text names none */
+                    governorate?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The parse and its confidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AddressCheck"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     getConfirmationSettings: {
         parameters: {
             query?: never;
@@ -7213,6 +7556,81 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getOrderAddressRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AddressRequest"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    requestOrderAddress: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Already open: nothing sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AddressRequest"];
+                    };
+                };
+            };
+            /** @description Sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AddressRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getConfirmationBoard: {

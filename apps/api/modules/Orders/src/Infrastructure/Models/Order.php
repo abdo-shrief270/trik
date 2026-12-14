@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Domain\Address;
 use Modules\Orders\Domain\NextAction;
 use Modules\Orders\Domain\OrderSource;
@@ -34,6 +35,8 @@ use Modules\Orders\Domain\OrderStatus;
  * @property array<string, mixed> $address
  * @property bool $address_needs_fix
  * @property Carbon|null $address_fixed_at
+ * @property int|null $address_confidence
+ * @property array<string, mixed>|null $address_check
  * @property string|null $courier
  * @property string|null $tracking_number
  * @property string|null $tracking_url
@@ -79,6 +82,8 @@ final class Order extends Model
             'address' => 'array',
             'address_needs_fix' => 'boolean',
             'address_fixed_at' => 'datetime',
+            'address_confidence' => 'integer',
+            'address_check' => 'array',
             'placed_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -103,6 +108,9 @@ final class Order extends Model
 
     public function nextAction(): ?NextAction
     {
-        return NextAction::for($this->status, $this->deliveryAddress(), $this->address_needs_fix);
+        // an address a person (or the customer, in chat) fixed is not second-guessed by its score
+        $confidence = $this->address_fixed_at === null ? $this->address_confidence : null;
+
+        return NextAction::for($this->status, $this->deliveryAddress(), $this->address_needs_fix, $confidence, AddressNormaliser::lowBelow());
     }
 }

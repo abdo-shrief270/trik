@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Modules\Confirmation;
 
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Modules\Confirmation\Application\AddressRequestsPersonalData;
 use Modules\Confirmation\Application\Listeners;
 use Modules\Confirmation\Infrastructure\Console\TickCommand;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\WhatsApp\Application\Events\MessageReceived;
+use Modules\WhatsApp\Application\Events\MessagesLogged;
 
 /** The confirmation engine: template on new COD orders, button replies, reminders, escalation. */
 final class ConfirmationServiceProvider extends ModuleServiceProvider
@@ -27,6 +30,9 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
     {
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);
         Event::listen(MessageReceived::class, [Listeners::class, 'messageReceived']);
+        Event::listen(MessagesLogged::class, [Listeners::class, 'messagesLogged']);
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'confirmation');
+        app(PersonalDataRegistry::class)->register(AddressRequestsPersonalData::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([TickCommand::class]);

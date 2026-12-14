@@ -40,18 +40,44 @@ Suggested template (category *utility*, Arabic):
 > أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟
 > Buttons: «تأكيد» · «تعديل» · «إلغاء»
 
+## Asking for the address in chat (#108)
+
+When the customer taps Confirm on an order whose address needs a fix (flagged, or confidence under the threshold),
+and `address_capture` is on (the default), the run waits (`awaiting_address`) and `AddressCapture` asks for the
+address: a session message inside the 24-hour window (it always is right after a button tap), in the confirmation
+template's language, with the order number and the amount in the workspace's currency.
+
+- The reply (text, or a location pin) is read together with the earlier replies. Good enough → the order's
+  address is fixed (`address_captured` on the timeline, the store's text kept), scored again, and the order is
+  confirmed. Not good enough → one focused follow-up (the area, the district, the street, or the details). Still
+  not → the run escalates (`address_unclear`) to a person, who calls.
+- No reply before `escalate_after_minutes` → `address_no_reply` (`ExpireAddressRequest`, queued by
+  `confirmation:tick`).
+- From the inbox: `POST /v1/orders/{id}/address-request` (Idempotency-Key; one open request per order; 200 with the
+  open one). Session message inside the window, the `address_template_name` template outside it (409
+  `window-closed` without one); 409 `order-not-pending`, `no-number`. A captured address does not confirm the order:
+  the agent does.
+- A person fixing the address or settling the order closes the request.
+- Replies are routed by a documented in-transaction, set-based listener on `WhatsApp\MessagesLogged` (one query
+  per batch for the open requests of the senders; the work is a queued `HandleAddressReply` after commit).
+- `confirmation_address_requests` (shard, RLS) keeps the replies' text for the conversation: the privacy export and
+  redaction cover it (`AddressRequestsPersonalData`). Lab workspaces send through the lab provider, like every
+  other message.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
 |---|---|
 | `ConfirmationEngine` | start, advance (send / remind / escalate), reply, settled |
+| `AddressCapture` | ask for the address (from a run or an agent), read replies, expire |
 
 ## Events
 
 | Emits | Listens to |
 |---|---|
 | via Orders: `OrderChanged`, `order.confirmed.v1` (channel `whatsapp`) | `Orders\OrderChanged` (start a run / stop it) |
-| real time: `confirmation.escalated` on `inbox:{workspace}` | `WhatsApp\MessageReceived` (button replies) |
+| real time: `confirmation.escalated`, `address_request.updated` on `inbox:{workspace}` | `WhatsApp\MessageReceived` (button replies) |
+| | `WhatsApp\MessagesLogged` (address replies, in-transaction, set-based) |
 
 ## HTTP API
 
@@ -59,6 +85,7 @@ Suggested template (category *utility*, Arabic):
 |---|---|---|
 | GET / PUT | `/v1/confirmation/settings` | `confirmation.settings.view` / `confirmation.settings.manage` |
 | GET | `/v1/orders/{id}/confirmation` | `orders.orders.view` |
+| GET / POST | `/v1/orders/{id}/address-request` | `orders.orders.view` / `orders.orders.update` |
 | POST | `/v1/confirmation/bulk` (`confirm`, `cancel`, `remind`; up to 100; per-order results; audit log) | `orders.orders.confirm` |
 
 ## Not yet
