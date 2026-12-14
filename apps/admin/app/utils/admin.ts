@@ -239,3 +239,37 @@ export const FAILED_24H_CAP = 100_000
 export function failed24hCapped(queues: readonly { failed: number }[]): boolean {
   return queues.reduce((sum, q) => sum + q.failed, 0) > FAILED_24H_CAP
 }
+
+/** The failed-jobs list's meta (#504): a filtered search can stop early (`partial`) and say how far back it got. */
+export type FailedJobsMeta = components['schemas']['AdminFailedJobsMeta']
+
+/**
+ * What the failed-jobs list says under its rows, from the last page's meta. `shown` counts the rows on screen (every
+ * page so far); `filtered` is whether the search had a job name.
+ * - more: a full page, more to load;
+ * - searched: the search stopped on its time budget after finding some ("Searched back to …", keep searching);
+ * - noMatch: it stopped before finding any ("No match back to …", keep searching);
+ * - none: a filtered search went through the whole window and found nothing ("None in the last 14 days");
+ * - empty: nothing failed at all (no filter); end: everything is on screen.
+ */
+export type FailedJobsSearchState =
+  | { kind: 'more' | 'none' | 'empty' | 'end' }
+  | { kind: 'searched' | 'noMatch'; at: string }
+
+export function failedJobsSearchState(meta: Pick<FailedJobsMeta, 'next_cursor' | 'partial' | 'searched_back_to'> | null | undefined, shown: number, filtered: boolean): FailedJobsSearchState {
+  if (meta?.next_cursor) {
+    if (meta.partial && meta.searched_back_to) return { kind: shown ? 'searched' : 'noMatch', at: meta.searched_back_to }
+    return { kind: 'more' }
+  }
+  if (shown) return { kind: 'end' }
+  return { kind: filtered ? 'none' : 'empty' }
+}
+
+/**
+ * "14 Dec, 09:30" / "14 ديسمبر، 09:30", Cairo time, Western digits, in a first-strong isolate (U+2068…U+2069): the
+ * Arabic date reads right to left, the English one left to right, and neither reorders the sentence around it.
+ */
+export function searchedBackTo(iso: string, locale: string): string {
+  const text = new Intl.DateTimeFormat(intlLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date(iso))
+  return `⁨${text}⁩`
+}

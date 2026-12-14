@@ -55,9 +55,13 @@ return [
             'step_up_minutes' => (int) env('PLATFORM_STEP_UP_MINUTES', 10),
         ],
         'audit_retention_months' => 24,
-        // HQ's failed-jobs list with a filter (?job=, ?queue=) gives up after this many ms (a 503): failed_jobs can hold
-        // millions of rows, and a filter that matches little reads them all
-        'failed_jobs_filter_timeout_ms' => 5000,
+        // HQ's failed-jobs list with a filter (?job=, ?queue=) searches the last 14 days in time slices, newest first
+        // (#504): failed_jobs can hold millions of rows, and a filter that matches little reads them all. A page stops
+        // after budget_ms (then `meta.partial`, and the cursor searches on); one slice may take at most slice_timeout_ms.
+        'failed_jobs_search' => [
+            'budget_ms' => (int) env('PLATFORM_FAILED_JOBS_SEARCH_BUDGET_MS', 2000),
+            'slice_timeout_ms' => (int) env('PLATFORM_FAILED_JOBS_SLICE_TIMEOUT_MS', 1000),
+        ],
     ],
 
     // System Lab (ADR 0014): where synthetic webhooks are sent. Empty = APP_URL (through Cloudflare and the edge, like a

@@ -7,6 +7,8 @@ namespace Modules\Platform\Application;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\QueueTenancy;
+use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
@@ -26,7 +28,9 @@ final class FailedJobs
 {
     public const int MAX_IDS = 100;
 
-    /** `?job=` searches this far back: the prune window (queue:prune-failed --hours=336), older rows are leftovers. */
+    private const array COLUMNS = ['id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at'];
+
+    /** `?job=` and `?queue=` search this far back: the prune window (queue:prune-failed --hours=336), older rows are leftovers. */
     public const int JOB_FILTER_DAYS = 14;
 
     /**
@@ -51,45 +55,168 @@ final class FailedJobs
         substring(payload from '"workspace_id":"([0-9a-fA-F-]{36})"')
         SQL;
 
+    /** A filtered search's first time slice, and its bounds: halved when a slice is slow, doubled when it is quick. */
+    public const int SLICE_SECONDS = 6 * 3600;
+
+    public const int SLICE_MIN_SECONDS = 15 * 60;
+
+    public const int SLICE_MAX_SECONDS = self::JOB_FILTER_DAYS * 86400;
+
+    private const int SLOW_SLICE_MS = 500;
+
+    private const int QUICK_SLICE_MS = 100;
+
+    /** Less budget than this left: the page ends (partial) rather than start a slice that can't finish. */
+    private const int MIN_SLICE_MS = 50;
+
     /**
-     * Newest first. `$job` is part of the job class, case-sensitive, over the last JOB_FILTER_DAYS days. A filter that
-     * matches little reads every row in its range, so it is cheap first: strpos() on the payload's text (the class as
-     * the payload's JSON writes it) rejects nearly every row, about 20 times faster than the regex in JOB_SQL, which
-     * then only confirms the match is the job's class. Filtered lists give up after
-     * `trik.platform.failed_jobs_filter_timeout_ms` (a 503 problem) rather than hold an Octane worker for minutes.
-     *
-     * @return CursorPaginator<int, stdClass>
+     * @param  (Closure(Connection, CarbonImmutable): void)|null  $beforeSlice  a test seam: runs inside each slice's
+     *                                                                          transaction, after its statement timeout is set, with the slice's lower bound
      */
-    public function list(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): CursorPaginator
+    public function __construct(private readonly ?Closure $beforeSlice = null) {}
+
+    /**
+     * Newest first. Without a filter: one page off the failed_at index. With `$job` (part of the job class,
+     * case-sensitive) or `$queue` (exactly): see search().
+     */
+    public function list(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): FailedJobsPage
     {
-        $page = function () use ($job, $queue, $perPage, $cursor): CursorPaginator {
+        if ($job === null && $queue === null) {
             /** @var CursorPaginator<int, stdClass> $page */
-            $page = Catalog::table('failed_jobs')->select('id', 'uuid', 'connection', 'queue', 'payload', 'exception', 'failed_at')
-                ->when($job !== null, fn ($q) => $q
-                    ->where('failed_at', '>=', now()->utc()->subDays(self::JOB_FILTER_DAYS)->format('Y-m-d H:i:s'))
-                    ->whereRaw('strpos(payload, ?) > 0', [substr((string) json_encode((string) $job, JSON_UNESCAPED_UNICODE), 1, -1)])
-                    ->whereRaw(self::JOB_SQL.' like ?', ['%'.addcslashes((string) $job, '%_\\').'%']))
-                ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
+            $page = Catalog::table('failed_jobs')->select(...self::COLUMNS)
                 ->orderByDesc('failed_at')->orderByDesc('id')->cursorPaginate($perPage, cursor: $cursor);
 
-            return $page;
-        };
-        if ($job === null && $queue === null) {
-            return $page(); // the failed_at index, newest first: reads one page
+            return new FailedJobsPage(array_values($page->items()), $perPage, $page->nextCursor(), $page->previousCursor());
         }
 
-        try {
-            return Catalog::transaction(function (Connection $db) use ($page): CursorPaginator {
-                $db->statement('set local statement_timeout = '.max(1, (int) config('trik.platform.failed_jobs_filter_timeout_ms', 5000)));
+        return $this->search($job, $queue, $perPage, $cursor);
+    }
 
-                return $page();
-            });
-        } catch (QueryException $e) {
-            if (($e->errorInfo[0] ?? null) === '57014') { // query_canceled: the statement timeout
-                throw Problem::make(503, 'failed-jobs-filter-timeout', 'The filter took too long over this many failed jobs. Narrow it (a queue, more of the class name) or try again later.');
+    /**
+     * A filter that matches little reads every row in its range, and failed_jobs can hold millions (#504). So the
+     * search walks the last JOB_FILTER_DAYS days newest first, in time slices (`failed_at >= lo and failed_at < hi`, on
+     * the failed_at index), until it has a page, its time budget (`trik.platform.failed_jobs_search.budget_ms`) runs
+     * out, or the window ends. Each slice runs under a statement timeout (the budget left, at most `slice_timeout_ms`);
+     * a slice that takes too long ends the page as partial, with a cursor at the oldest moment fully searched, so
+     * "keep searching" goes on from there. Only a search that can't finish even its smallest first slice answers 503.
+     *
+     * In a slice: `queue = ?` (an INCLUDE column of the index) first; then strpos() on the payload's text (the class as
+     * the payload's JSON writes it), which rejects nearly every row about 20 times faster than the regex in JOB_SQL,
+     * which then only confirms the match is the job's class. The slice size adapts (halved after a slow slice, doubled
+     * after a quick one) and travels in the cursor, so the next page starts at the size that worked.
+     *
+     * The cursor is the list's (failed_at, id) cursor: after a full page, its last row; after a partial one, the oldest
+     * second searched with id 0 (everything at or after it was read). No cursor once the window is searched through.
+     */
+    private function search(?string $job, ?string $queue, int $perPage, ?Cursor $cursor): FailedJobsPage
+    {
+        if ($cursor !== null && $cursor->pointsToPreviousItems()) {
+            throw Problem::badRequest('invalid-cursor', 'The cursor is not valid. Start again from the first page.');
+        }
+        $started = hrtime(true);
+        $budgetMs = max(1, (int) config('trik.platform.failed_jobs_search.budget_ms', 2000));
+        $sliceCapMs = max(1, (int) config('trik.platform.failed_jobs_search.slice_timeout_ms', 1000));
+        $now = CarbonImmutable::now('UTC')->startOfSecond();
+        $floor = $now->subDays(self::JOB_FILTER_DAYS);
+        $after = $cursor === null ? null : [CarbonImmutable::parse((string) $cursor->parameter('failed_at'), 'UTC')->utc()->startOfSecond(), (int) $cursor->parameter('id')];
+        if ($after !== null && $after[0] > $now->addDay()) {
+            $after = null; // a forged cursor in the future: from now, rather than walk empty slices towards it
+        }
+        $hint = $cursor?->toArray()['slice'] ?? null;
+        $size = is_int($hint) && $hint >= self::SLICE_MIN_SECONDS && $hint <= self::SLICE_MAX_SECONDS ? $hint : self::SLICE_SECONDS;
+
+        $upper = $after[0] ?? $now->addSecond(); // the newest moment not searched yet
+        $first = true; // the first slice is bounded by the cursor (or open towards the future), the others by $upper
+        $rows = [];
+        $need = $perPage + 1;
+        $progress = false;
+        $partial = false;
+
+        while ($upper > $floor) {
+            $remaining = $budgetMs - intdiv(hrtime(true) - $started, 1_000_000);
+            if ($remaining < self::MIN_SLICE_MS) {
+                $partial = true;
+                break;
             }
-            throw $e;
+            $timeout = min($remaining, $sliceCapMs);
+            $lo = $upper->subSeconds($size)->max($floor);
+            $t0 = hrtime(true);
+            try {
+                $found = $this->slice($job, $queue, $lo, $first ? null : $upper, $first ? $after : null, $need - count($rows), $timeout);
+            } catch (QueryException $e) {
+                if (($e->errorInfo[0] ?? null) !== '57014') { // query_canceled: the statement timeout
+                    throw $e;
+                }
+                if (! $progress && $size <= self::SLICE_MIN_SECONDS && $timeout >= $sliceCapMs) {
+                    throw Problem::make(503, 'failed-jobs-filter-timeout', 'The filter took too long over this many failed jobs. Narrow it (a queue, more of the class name) or try again later.');
+                }
+                $size = max(self::SLICE_MIN_SECONDS, intdiv($size, 2));
+                if ($progress) {
+                    $partial = true;
+                    break;
+                }
+
+                continue; // nothing searched yet: try a smaller slice while the budget lasts
+            }
+            $ms = intdiv(hrtime(true) - $t0, 1_000_000);
+            $progress = true;
+            array_push($rows, ...$found);
+            if (count($rows) >= $need) {
+                break;
+            }
+            $upper = $lo;
+            $first = false;
+            $size = $ms > self::SLOW_SLICE_MS ? max(self::SLICE_MIN_SECONDS, intdiv($size, 2))
+                : ($ms < self::QUICK_SLICE_MS ? min(self::SLICE_MAX_SECONDS, $size * 2) : $size);
         }
+
+        if (count($rows) >= $need) { // a full page: the next one starts after its last row
+            $rows = array_slice($rows, 0, $perPage);
+            $last = $rows[$perPage - 1];
+
+            return new FailedJobsPage($rows, $perPage, new Cursor(['failed_at' => (string) $last->failed_at, 'id' => (int) $last->id, 'slice' => $size]),
+                searchedBackTo: CarbonImmutable::parse((string) $last->failed_at, 'UTC'));
+        }
+        if ($partial) { // out of time: go on from the oldest moment searched (or, with nothing searched, from where this page began)
+            [$at, $id] = $progress ? [$upper, 0] : [$after[0] ?? $upper, $after[1] ?? 0];
+
+            return new FailedJobsPage($rows, $perPage, new Cursor(['failed_at' => $at->format('Y-m-d H:i:s'), 'id' => $id, 'slice' => $size]),
+                searchedBackTo: $at, partial: true);
+        }
+
+        return new FailedJobsPage($rows, $perPage, null, searchedBackTo: $floor); // the whole window searched
+    }
+
+    /**
+     * One slice, newest first, at most $limit rows: `failed_at` in [$lo, $hi) ($hi null: no upper bound), or before the
+     * cursor's (failed_at, id) when $after is given.
+     *
+     * @param  array{0: CarbonImmutable, 1: int}|null  $after
+     * @return list<stdClass>
+     */
+    private function slice(?string $job, ?string $queue, CarbonImmutable $lo, ?CarbonImmutable $hi, ?array $after, int $limit, int $timeoutMs): array
+    {
+        return Catalog::transaction(function (Connection $db) use ($job, $queue, $lo, $hi, $after, $limit, $timeoutMs): array {
+            $db->statement('set local statement_timeout = '.max(1, $timeoutMs));
+            if ($this->beforeSlice !== null) {
+                ($this->beforeSlice)($db, $lo);
+            }
+            $at = fn (CarbonImmutable $t): string => $t->format('Y-m-d H:i:s');
+            $rows = Catalog::table('failed_jobs')->select(...self::COLUMNS)
+                ->when($queue !== null, fn ($q) => $q->where('queue', $queue))
+                ->where('failed_at', '>=', $at($lo))
+                ->when($hi !== null, fn ($q) => $q->where('failed_at', '<', $at($hi ?? $lo)))
+                ->when($after !== null, fn ($q) => $q->where('failed_at', '<=', $at($after[0] ?? $lo))
+                    ->whereRaw('(failed_at, id) < (?::timestamp, ?::bigint)', [$at($after[0] ?? $lo), $after[1] ?? 0]))
+                ->when($job !== null, fn ($q) => $q
+                    ->whereRaw('strpos(payload, ?) > 0', [substr((string) json_encode((string) $job, JSON_UNESCAPED_UNICODE), 1, -1)])
+                    ->whereRaw(self::JOB_SQL.' like ?', ['%'.addcslashes((string) $job, '%_\\').'%']))
+                ->orderByDesc('failed_at')->orderByDesc('id')->limit($limit)->get();
+            $db->statement('set local statement_timeout to default');
+
+            /** @var list<stdClass> */
+            return array_values($rows->all());
+        });
     }
 
     /** @return array<string, mixed> */

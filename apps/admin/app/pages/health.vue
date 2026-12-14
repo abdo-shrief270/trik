@@ -4,6 +4,7 @@ import type { components } from '~/types/api'
 /** System health (#425): what used to take an ssh session. Refreshes every 30 seconds while open. */
 type Health = components['schemas']['AdminHealth']
 type FailedJob = components['schemas']['AdminFailedJob']
+type JobsMeta = components['schemas']['AdminFailedJobsMeta']
 
 const { t, locale } = useI18n()
 const api = useAdminApi()
@@ -14,6 +15,8 @@ const failed = ref(false)
 const jobs = ref<FailedJob[]>([])
 const next = ref<string | null>(null)
 const jobFilter = ref('')
+const searchedFor = ref('') // the job name of the rows on screen: "more" goes on with it, not with an edited box
+const jobsMeta = ref<JobsMeta | null>(null)
 const jobsProblem = ref<string | null>(null)
 const selected = ref<string[]>([])
 const notice = ref<string | null>(null)
@@ -28,22 +31,25 @@ async function loadHealth() {
     failed.value = true
   }
 }
-function fetchJobs(cursor?: string) {
-  return adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(jobFilter.value.trim() ? { job: jobFilter.value.trim() } : {}), ...(cursor ? { cursor } : {}) } } }))
+function fetchJobs(job: string, cursor?: string) {
+  return adminCall(() => api.GET('/admin/failed-jobs', { params: { query: { per_page: 50, ...(job ? { job } : {}), ...(cursor ? { cursor } : {}) } } }))
 }
 async function loadJobs(cursor?: string) {
+  const job = cursor ? searchedFor.value : jobFilter.value.trim()
   let res: Awaited<ReturnType<typeof fetchJobs>>
   try {
-    res = await fetchJobs(cursor)
+    res = await fetchJobs(job, cursor)
   } catch (e) {
     const key = failedJobsProblemKey(e)
     if (!key) throw e
     jobsProblem.value = key
-    if (!cursor) { jobs.value = []; next.value = null; selected.value = [] }
+    if (!cursor) { jobs.value = []; next.value = null; jobsMeta.value = null; selected.value = [] }
     return
   }
   jobsProblem.value = null
+  searchedFor.value = job
   jobs.value = cursor ? [...jobs.value, ...res.data] : res.data
+  jobsMeta.value = res.meta
   next.value = res.meta?.next_cursor ?? null
   selected.value = selected.value.filter((id) => jobs.value.some((j) => j.id === id))
 }
@@ -56,6 +62,14 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 const ago = (iso?: string | null) => (iso ? relativeTime(iso, locale.value) : '–')
+// a filtered search can stop early (#504): say how far back it got, and let staff keep searching from there
+const search = computed(() => failedJobsSearchState(jobsMeta.value, jobs.value.length, searchedFor.value !== ''))
+const searchLine = computed(() => {
+  const s = search.value
+  if (s.kind === 'searched') return t('health.jobs.searchedBack', { when: searchedBackTo(s.at, locale.value) })
+  if (s.kind === 'noMatch') return t('health.jobs.noMatchBack', { when: searchedBackTo(s.at, locale.value) })
+  return ''
+})
 // isolated left to right (U+2066…U+2069), so "9.4 GB" keeps its order inside an Arabic sentence
 const bytes = (n?: number | null) => (n == null ? '–' : `\u2066${n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.round(n / 1e3)} KB`}\u2069`)
 const allSelected = computed(() => jobs.value.length > 0 && selected.value.length === jobs.value.length)
@@ -278,11 +292,13 @@ function act(action: 'retry' | 'forget') {
               <td class="px-4 py-3 text-muted">{{ ago(j.failed_at) }}</td>
             </tr>
             <tr v-if="jobsProblem"><td colspan="4" role="alert" class="px-4 py-8 text-center text-danger" data-test="failed-jobs-problem">{{ t(jobsProblem) }}</td></tr>
-            <tr v-else-if="!jobs.length"><td colspan="4" class="px-4 py-8 text-center text-muted">{{ t('health.jobs.none') }}</td></tr>
+            <tr v-else-if="!jobs.length"><td colspan="4" class="px-4 py-8 text-center text-muted" data-test="failed-jobs-none">{{ search.kind === 'noMatch' ? searchLine : t(search.kind === 'none' ? 'health.jobs.noneWindow' : 'health.jobs.none') }}</td></tr>
           </tbody>
         </table>
       </div>
-      <div v-if="next" class="mt-4 flex justify-center"><UiButton variant="secondary" @click="loadJobs(next)">{{ t('audit.more') }}</UiButton></div>
+      <!-- one sentence per search step, read out once; for "no match" the table's row shows it -->
+      <p role="status" class="mt-4 text-center text-sm text-muted" :class="{ 'sr-only': search.kind === 'noMatch' }" data-test="failed-jobs-search">{{ searchLine }}</p>
+      <div v-if="next" class="mt-2 flex justify-center"><UiButton variant="secondary" @click="loadJobs(next)">{{ t(searchLine ? 'health.jobs.keepSearching' : 'audit.more') }}</UiButton></div>
     </section>
     <ActionDialog v-if="dialog" v-bind="dialog" @close="dialog = null" @done="dialog = null" />
   </div>
