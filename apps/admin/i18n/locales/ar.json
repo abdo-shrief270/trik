@@ -584,7 +584,11 @@
       "retryDone": "اتعادت {n}.",
       "forget": "انساها ({n})",
       "forgetHint": "سجلات {n} مهمة هتتمسح نهائي. مش هتشتغل.",
-      "forgetDone": "اتنست {n}."
+      "forgetDone": "اتنست {n}.",
+      "searchedBack": "دوّرنا لحد {when}.",
+      "noMatchBack": "مفيش نتايج لحد {when}.",
+      "keepSearching": "كمّل التدوير",
+      "noneWindow": "مفيش حاجة في آخر 14 يوم."
     }
   },
   "ops": {

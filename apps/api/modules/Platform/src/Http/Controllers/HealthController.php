@@ -40,7 +40,16 @@ final class HealthController
         $q = $request->validate(['job' => ['sometimes', 'string', 'max:200'], 'queue' => ['sometimes', 'string', 'max:100']]);
         $page = $jobs->list($q['job'] ?? null, $q['queue'] ?? null, CursorPage::perPage($request), CursorPage::cursor($request, ['failed_at' => 'datetime', 'id' => 'int']));
 
-        return CursorPage::response($page, fn (stdClass $row): array => $jobs->present($row));
+        return response()->json([
+            'data' => array_map(fn (stdClass $row): array => $jobs->present($row), $page->items),
+            'meta' => [
+                'per_page' => $page->perPage,
+                'next_cursor' => $page->next?->encode(),
+                'prev_cursor' => $page->previous?->encode(),
+                'searched_back_to' => $page->searchedBackTo?->toIso8601String(),
+                'partial' => $page->partial,
+            ],
+        ]);
     }
 
     public function failedJobsAction(Request $request, FailedJobs $jobs, PlatformAudit $audit, StaffContext $staff): JsonResponse

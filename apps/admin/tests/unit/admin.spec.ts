@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, clockTime, drillDuration, drillResult, drillRows, repoHealth, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { auditSummary, clockTime, drillDuration, drillResult, drillRows, repoHealth, failed24hCapped, failedJobsProblemKey, failedJobsSearchState, searchedBackTo, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -292,5 +292,41 @@ describe('failed-jobs list problems', () => {
     expect(failedJobsProblemKey(new ApiError(toProblem(503, { code: 'maintenance' })))).toBeNull()
     expect(failedJobsProblemKey(new ApiError(toProblem(500, null)))).toBeNull()
     expect(failedJobsProblemKey(new Error('x'))).toBeNull()
+  })
+})
+
+describe('failed-jobs search state (#504)', () => {
+  const at = '2026-12-14T07:30:00+00:00'
+  it('offers more after a full page, keeps searching after a partial one, says how far back', () => {
+    expect(failedJobsSearchState({ next_cursor: 'c', partial: false, searched_back_to: at }, 50, true)).toEqual({ kind: 'more' })
+    expect(failedJobsSearchState({ next_cursor: 'c', partial: true, searched_back_to: at }, 3, true)).toEqual({ kind: 'searched', at })
+    expect(failedJobsSearchState({ next_cursor: 'c', partial: true, searched_back_to: at }, 0, true)).toEqual({ kind: 'noMatch', at })
+    expect(failedJobsSearchState({ next_cursor: 'c', partial: true, searched_back_to: at }, 0, false)).toEqual({ kind: 'noMatch', at }) // ?queue= alone
+  })
+  it('tells a search that found nothing in the window from an empty list and from the end of the results', () => {
+    expect(failedJobsSearchState({ next_cursor: null, partial: false, searched_back_to: at }, 0, true)).toEqual({ kind: 'none' })
+    expect(failedJobsSearchState({ next_cursor: null, partial: false, searched_back_to: null }, 0, false)).toEqual({ kind: 'empty' })
+    expect(failedJobsSearchState({ next_cursor: null, partial: false, searched_back_to: at }, 7, true)).toEqual({ kind: 'end' })
+    expect(failedJobsSearchState(null, 0, true)).toEqual({ kind: 'none' })
+    expect(failedJobsSearchState({ next_cursor: 'c', partial: false, searched_back_to: null }, 25, false)).toEqual({ kind: 'more' })
+  })
+  it('writes the time in Cairo, Western digits, isolated, in both languages', () => {
+    const en = searchedBackTo(at, 'en')
+    const ar = searchedBackTo(at, 'ar')
+    for (const s of [en, ar]) {
+      expect(s.startsWith('\u2068') && s.endsWith('\u2069')).toBe(true)
+      expect(s).toMatch(/09:30/) // UTC+2
+      expect(s).not.toMatch(/[\u0660-\u0669]/)
+    }
+    expect(en).toMatch(/14/)
+    expect(ar).toMatch(/[\u0600-\u06FF]/)
+  })
+  it('has the sentences in both languages', () => {
+    for (const key of ['searchedBack', 'noMatchBack', 'keepSearching', 'noneWindow'] as const) {
+      expect(en.health.jobs[key]).toBeTruthy()
+      expect(ar.health.jobs[key]).toBeTruthy()
+    }
+    expect(en.health.jobs.searchedBack).toContain('{when}')
+    expect(ar.health.jobs.noMatchBack).toContain('{when}')
   })
 })
