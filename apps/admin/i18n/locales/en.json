@@ -52,7 +52,82 @@
   },
   "shell": {
     "staff": "Staff",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "skip": "Skip to the content",
+    "openMenu": "Open the menu",
+    "closeMenu": "Close the menu",
+    "areas": {
+      "desk": "Help desk",
+      "workspaces": "Workspaces",
+      "users": "Users",
+      "accounts": "Account actions",
+      "support": "Support access",
+      "notes": "Internal notes",
+      "diagnostics": "Diagnostics",
+      "flags": "Features",
+      "limits": "Limits",
+      "maintenance": "Platform operations",
+      "lab": "System Lab",
+      "deletions": "Deletions",
+      "audit": "Audit log",
+      "staff": "Staff",
+      "billing": "Billing",
+      "other": "Other"
+    },
+    "permissions": {
+      "desk": {
+        "view": "See the help desk queue and tickets",
+        "reply": "Reply to sellers, add notes and triage tickets",
+        "assign": "Assign tickets to other staff"
+      },
+      "workspaces": {
+        "view": "See workspaces and the overview numbers"
+      },
+      "users": {
+        "view": "See user accounts",
+        "audit": "See one user's security history"
+      },
+      "accounts": {
+        "manage": "End sessions, resend verification, reset two-step sign-in, change an email, disconnect numbers and stores",
+        "suspend": "Suspend and reactivate workspaces and users"
+      },
+      "support": {
+        "session": "Ask a seller for support access",
+        "break_glass": "Open a workspace without the seller's consent in an emergency"
+      },
+      "notes": {
+        "write": "Read and write internal notes"
+      },
+      "diagnostics": {
+        "view": "See a workspace's send and webhook diagnostics"
+      },
+      "flags": {
+        "manage": "Turn features on or off for a workspace"
+      },
+      "limits": {
+        "above_ceiling": "Set a limit above its ceiling"
+      },
+      "maintenance": {
+        "manage": "Health, operations, the status page, announcements, maintenance mode and webhook replay"
+      },
+      "lab": {
+        "run": "Run System Lab scenarios"
+      },
+      "deletions": {
+        "request": "Request a workspace deletion",
+        "approve": "Approve another staff member's deletion request"
+      },
+      "audit": {
+        "view": "Read the whole audit log"
+      },
+      "staff": {
+        "view": "See the staff list",
+        "manage": "Add staff and change their roles"
+      },
+      "billing": {
+        "manage": "Manage billing"
+      }
+    }
   },
   "nav": {
     "main": "Admin",
@@ -67,7 +142,12 @@
     "operations": "Operations",
     "announcements": "Announcements",
     "status": "Status page",
-    "desk": "Desk"
+    "desk": "Desk",
+    "groups": {
+      "support": "Support",
+      "platform": "Platform",
+      "governance": "Governance"
+    }
   },
   "roles": {
     "owner": "Owner",
@@ -976,5 +1056,96 @@
     "suspended": "Account suspended",
     "reactivated": "Account reactivated",
     "verification_resent": "Verification email resent"
+  },
+  "states": {
+    "lab": "LAB",
+    "twoFactor": "2FA",
+    "cod": "COD",
+    "adminToken": "admin",
+    "actions": "Actions",
+    "copied": "Copied.",
+    "copyFailed": "Couldn't copy. Select the link and copy it yourself.",
+    "stale": "We couldn't refresh this just now. You're looking at the last version we loaded.",
+    "chart": {
+      "sep": " · ",
+      "legend": "Legend",
+      "bars": "{title}: one bar per day",
+      "hint": "Hover a bar, or focus the chart and use the arrow keys, to see a day.",
+      "showTable": "Show as a table",
+      "hideTable": "Hide the table",
+      "day": "Day"
+    },
+    "error": {
+      "overview": "We couldn't load the numbers. Your access is listed below.",
+      "list": "We couldn't load this list. Check your connection and try again.",
+      "more": "We couldn't load more. Try again.",
+      "workspace": "We couldn't load this workspace.",
+      "user": "We couldn't load this user.",
+      "ticket": "We couldn't load this ticket.",
+      "timeline": "We couldn't load the timeline.",
+      "diagnostics": "We couldn't load the diagnostics."
+    },
+    "empty": {
+      "searchBody": "Nothing matches “{q}”. Check the spelling, or search for less.",
+      "clearSearch": "Clear the search",
+      "workspacesTitle": "No workspaces yet",
+      "workspacesBody": "A workspace appears here as soon as a seller signs up. System Lab workspaces are hidden unless you include them.",
+      "usersTitle": "No users yet",
+      "usersBody": "Everyone who creates a Trik account appears here, newest first.",
+      "deskSearchTitle": "No ticket matches",
+      "deskAllTitle": "No tickets yet",
+      "deskAllBody": "When a seller writes to support from the app, the request appears here.",
+      "deskSeeOpen": "See open tickets",
+      "desk": {
+        "mineTitle": "Nothing assigned to you",
+        "mineBody": "Tickets you take, or that are assigned to you, wait here.",
+        "unassignedTitle": "Nothing waiting for an owner",
+        "unassignedBody": "New requests from sellers land here until someone takes them.",
+        "openTitle": "No open tickets",
+        "openBody": "Every request is solved or closed."
+      },
+      "numbersBody": "The seller connects a WhatsApp number in the app: Settings, then WhatsApp.",
+      "storesBody": "The seller connects Shopify or EasyOrders in the app: Settings, then Stores.",
+      "userWorkspaces": "Not a member of any workspace."
+    },
+    "alerts": {
+      "title": "Operational alerts",
+      "open": "Open Health",
+      "failed": "We couldn't read the alerts.",
+      "stale": "The watch has stopped: the alerts may be old. Check the scheduler.",
+      "never": "The watch hasn't run yet.",
+      "quiet": "All quiet: queues, webhooks, scheduled tasks, backups and Redis.",
+      "summary": "{alerts} alert(s) · {warnings} warning(s) · {unknown} unknown",
+      "more": "and {n} more on Health",
+      "checked": "Checked {when}"
+    },
+    "overview": {
+      "ordersSeries": "Orders",
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled",
+      "escalated": "Needs a call",
+      "ofWorkspaces": "of {n} workspaces",
+      "failuresHint": "{failed} failed of {sent} sent",
+      "noOrders": "No orders in these days.",
+      "noConfirmations": "No confirmations in these days.",
+      "confirmationsSub": "How each day's confirmations ended.",
+      "accessSub": "Role: {role} · {n} permission(s)",
+      "showPermissions": "Show my permissions",
+      "hidePermissions": "Hide my permissions",
+      "accessHint": "Your role decides what you see in the menu and what you may change. An owner changes roles on the Staff page.",
+      "noPermissions": "Your role has no permissions yet."
+    },
+    "labels": {
+      "organization": "Organization",
+      "workspaceTabs": "Workspace sections"
+    },
+    "desk": {
+      "searchLabel": "Search tickets",
+      "viewsLabel": "Ticket views",
+      "conversation": "Conversation",
+      "replyKind": "Reply or internal note",
+      "side": "Ticket details",
+      "saveReason": "Save the reason tag"
+    }
   }
 }
