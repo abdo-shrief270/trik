@@ -89,7 +89,7 @@ function onLeave() {
             class="rounded-2xl border p-4 transition-colors duration-500"
             :class="confirmed ? 'border-ink bg-ink text-white' : 'border-indigo/20 bg-indigo-soft'"
           >
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div class="flex items-center gap-2 font-semibold">
                 <BrandMark :tone="confirmed ? 'ink' : 'light'" :size="26" />
                 <span class="whitespace-nowrap">{{ t('chat.order') }}</span>
