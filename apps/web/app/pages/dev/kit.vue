@@ -81,10 +81,10 @@ function reload() {
       <template #actions>
         <UiButton variant="secondary" @click="setLocale(locale === 'ar' ? 'en' : 'ar')"><UiIcon name="globe" :size="16" />{{ locale === 'ar' ? 'English' : 'العربية' }}</UiButton>
       </template>
-      <UiTabs v-model="tab" :label="L('أقسام', 'Sections')" :tabs="[{ id: 'open', label: L('مفتوحة', 'Open'), count: 3 }, { id: 'waiting', label: L('مستنية العميل', 'Awaiting customer') }, { id: 'done', label: L('خلصت', 'Done'), icon: 'check' }]" />
+      <UiTabs id="kit" v-model="tab" :label="L('أقسام', 'Sections')" :tabs="[{ id: 'open', label: L('مفتوحة', 'Open'), count: 3 }, { id: 'waiting', label: L('مستنية العميل', 'Awaiting customer') }, { id: 'done', label: L('خلصت', 'Done'), icon: 'check' }]" />
     </UiPageHeader>
 
-    <div :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="flex flex-col gap-6">
+    <div :id="tabPanelId('kit', tab)" role="tabpanel" :aria-labelledby="tabDomId('kit', tab)" class="flex flex-col gap-6">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <UiStat :label="L('نسبة التأكيد', 'Confirmation rate')" :value="formatPercent(0.712, locale)" :delta="L('+4.2 نقطة', '+4.2 pts')" delta-tone="success" delta-direction="up" :hint="L('عن قبل تريك', 'vs before Trik')">
           <template #help><UiHelp :title="L('نسبة التأكيد', 'Confirmation rate')" href="https://trik.chat/help/results">{{ L('الطلبات اللي العميل أكّدها من كل الطلبات اللي اتبعتلها رسالة.', 'Orders the customer confirmed, out of all orders that got a message.') }}</UiHelp></template>

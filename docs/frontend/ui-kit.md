@@ -23,8 +23,8 @@ available in HQ with no import. Both apps need the `ui.*` keys in their locale f
    ESLint (`no-restricted-syntax` in each app's `eslint.config.mjs`) rejects the plain literal, and
    `tests/unit/digits.spec.ts` fails on it and on any Arabic-Indic digit in a locale file. Write "24 ساعة" in copy.
 2. **Lime means "confirmed", and never on a light background.** In the kit it appears only in `BrandMark`
-   (`tone="ink" | "indigo"`) and the success icon of a toast (on ink). Success on light is green (`success`), "on" is
-   indigo. There is no lime badge, button or switch: don't add one.
+   (`tone="ink" | "indigo"`). Success on light is green (`success`), a success toast (on ink) has a white tick, "on"
+   is indigo. There is no lime badge, button or switch: don't add one.
 3. **Arabic RTL is the default, English LTR second.** Use logical classes only (`ps-*`, `pe-*`, `ms-*`, `me-*`,
    `start-*`, `end-*`, `text-start`, `text-end`, `border-s`, `rounded-s-*`), never `left`/`right`. Arrows that point
    along the reading direction use `UiIcon name="arrowStart"` (it flips by itself). Wrap LTR data in an RTL
@@ -143,7 +143,7 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 | `UiPage` | The page frame: gutters and one of three widths | `<UiPage width="form">…</UiPage>` |
 | `UiPageHeader` | Back link, the page's one `h1`, subtitle, actions, guide link | `<UiPageHeader :title="t('orders.all')" back-to="/" :help-href="…"><template #actions>…</template></UiPageHeader>` |
 | `UiCard` | A white card; with `title` a section (description, `#actions`, `#help`, `#footer`, `flush`) | `<UiCard :title="t('team.members')" flush>…</UiCard>` |
-| `UiTabs` | In-page tabs (`v-model`) or link tabs (`to` on each tab); scrolls with faded edges | `<UiTabs v-model="tab" :label="…" :tabs="[{ id, label, count }]" />` |
+| `UiTabs` | In-page tabs (`v-model`; `id` prefixes the tab and panel ids, see `tabDomId()` / `tabPanelId()`) or link tabs (`to` on each tab); scrolls with faded edges | `<UiTabs id="orders" v-model="tab" :label="…" :tabs="[{ id, label, count }]" />` |
 
 ### Data
 
@@ -213,7 +213,7 @@ The content could not load: `UiErrorState` in its place. Nothing there: `UiEmpty
 | `UiSheet` | Bottom sheet on phones, drawer (or `desktop="modal"`) from `md`: filters, pickers, "More" | `<UiSheet v-model="filters" :title="…">…</UiSheet>` |
 | `UiConfirmDialog` + `useConfirm()` | Promise-based confirmation; replaces `window.confirm` | `if (await confirm({ title, body, confirmLabel, tone: 'danger' })) …` |
 | `UiMenu` | Dropdown menu (arrow keys, Esc) | `<UiMenu :label="…"><template #trigger="{ toggle, attrs }">…</template>…</UiMenu>` |
-| `UiTooltip` | Hint on hover, focus and long press; `aria-describedby` | `<UiTooltip :text="…"><UiBadge>82</UiBadge></UiTooltip>` |
+| `UiTooltip` | Hint on hover, focus and long press; merged into `aria-describedby`; makes a non-focusable target focusable | `<UiTooltip :text="…"><UiBadge>82</UiBadge></UiTooltip>` |
 | `UiHelp` | "?" button with a short explanation and a "Learn more" link | `<UiHelp :title="…" :href="guideUrl">{{ t('help.x') }}</UiHelp>` |
 | `UiIcon` | Stroke icons (`layers/ui/utils/icons.ts`); `label` when it carries meaning | `<UiIcon name="filter" :size="16" />` |
 | `BrandMark` | The three-tick mark (`tone`: light, ink, indigo) | `<BrandMark tone="ink" :size="18" />` |

@@ -23,8 +23,8 @@ function act(toast: { id: number; action?: { onClick: () => void } }) {
         :key="toast.id"
         class="on-dark pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl bg-surface-inverse px-4 py-3 text-body text-white shadow-2"
       >
-        <!-- lime only on ink, and only for "done": the brand rule -->
-        <UiIcon :name="icon[toast.tone]" :size="18" class="mt-0.5" :class="toast.tone === 'error' ? 'text-danger-on-dark' : toast.tone === 'success' ? 'text-lime' : 'text-mist'" />
+        <!-- No lime here: lime means a confirmed order, and "Saved" is not one. Success is the white tick. -->
+        <UiIcon :name="icon[toast.tone]" :size="18" class="mt-0.5" :class="toast.tone === 'error' ? 'text-danger-on-dark' : toast.tone === 'success' ? 'text-white' : 'text-mist'" />
         <p class="min-w-0 flex-1">{{ toast.message }}</p>
         <button v-if="toast.action" type="button" class="relative shrink-0 rounded-md font-semibold text-white underline underline-offset-4 hit-44 hover:text-mist" @click="act(toast)">
           {{ toast.action.label }}

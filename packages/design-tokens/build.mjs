@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates tokens.css from tokens.json. Run `node packages/design-tokens/build.mjs` after editing the JSON;
-// `--check` exits 1 when tokens.css is stale (apps/web's tokens.spec.ts runs it).
+// `--check` exits 1 when tokens.css is stale (apps/web's tests/unit/kit.spec.ts runs it).
 //
 // Each entry becomes `--trik-<group>-<name>`; extra keys become a suffix (`bg` → `-bg`, `line-height` →
 // `-line-height`). `use` is documentation. `dark` is the reserved slot for a future dark theme: it is not emitted

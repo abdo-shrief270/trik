@@ -1,7 +1,12 @@
 <script setup lang="ts">
 /**
  * A short hint for the control it wraps: shown on hover, on keyboard focus and on a long press (touch); Esc hides it.
- * The text is linked with `aria-describedby`, so screen readers get it without hovering.
+ * The text is added to the target's `aria-describedby` (what is already there stays), so screen readers get it
+ * without hovering.
+ *
+ * Keyboard: the target is the first focusable element inside (a button, a link, a field). When there is none (a
+ * badge, a number) the tooltip makes its first element focusable (`tabindex="0"`), so the hint can be reached
+ * with Tab. Prefer wrapping a real control when one is there.
  *
  *   <UiTooltip :text="t('board.riskHint')"><UiBadge tone="danger">82</UiBadge></UiTooltip>
  *
@@ -34,14 +39,39 @@ function onTouchEnd() {
   else clearTimeout(timer)
 }
 
-// describe the wrapped control itself (the first focusable element, else the first child)
+// The wrapped control: the first focusable element; else the first child, which we make focusable ourselves.
+const OURS = 'data-tooltip-tabindex'
 function target(): Element | null {
-  return root.value?.querySelector('a[href], button, input, select, textarea, [tabindex]') ?? root.value?.firstElementChild ?? null
+  const el = root.value
+  if (!el) return null
+  const kids = [...el.children].filter((c) => c !== panel.value)
+  const focusable = kids.map((c) => (c.matches(FOCUSABLE) ? c : c.querySelector(FOCUSABLE))).find(Boolean)
+  if (focusable) return focusable
+  const first = kids[0] ?? null
+  if (first && !first.hasAttribute('tabindex')) {
+    first.setAttribute('tabindex', '0')
+    first.setAttribute(OURS, '')
+  }
+  return first
 }
-onMounted(() => {
-  if (props.describe) target()?.setAttribute('aria-describedby', id)
+// Merge into aria-describedby (a field's hint or error id may already be there); again after each render, as a
+// re-render of the slot may write the attribute back without ours.
+function link() {
+  const el = target()
+  if (!el || !props.describe) return
+  const merged = addIdRef(el.getAttribute('aria-describedby'), id)
+  if (el.getAttribute('aria-describedby') !== merged) el.setAttribute('aria-describedby', merged)
+}
+onMounted(link)
+onUpdated(link)
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  const el = root.value?.querySelector(`[aria-describedby~="${id}"]`)
+  const rest = removeIdRef(el?.getAttribute('aria-describedby'), id)
+  if (rest) el?.setAttribute('aria-describedby', rest)
+  else el?.removeAttribute('aria-describedby')
+  root.value?.querySelector(`[${OURS}]`)?.removeAttribute('tabindex')
 })
-onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>

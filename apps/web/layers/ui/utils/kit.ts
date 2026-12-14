@@ -124,6 +124,29 @@ export function describedBy(...ids: (string | false | null | undefined)[]): stri
   return ids.filter(Boolean).join(' ') || undefined
 }
 
+/** Add `id` to a space-separated id list (an existing `aria-describedby`), keeping what is there and never twice. */
+export function addIdRef(list: string | null | undefined, id: string): string {
+  const ids = (list ?? '').split(/\s+/).filter(Boolean)
+  return ids.includes(id) ? ids.join(' ') : [...ids, id].join(' ')
+}
+
+/** Take `id` out of a space-separated id list; `undefined` when nothing is left (drop the attribute). */
+export function removeIdRef(list: string | null | undefined, id: string): string | undefined {
+  return (list ?? '').split(/\s+/).filter((x) => x && x !== id).join(' ') || undefined
+}
+
+/** What a keyboard can reach: UiTooltip looks for this inside its slot, and makes its target focusable when there is none. */
+export const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** DOM ids of a tab and its panel: `base` is the UiTabs `id` prop, so two tab sets on one page never share an id. */
+export const tabDomId = (base: string, tab: string): string => `${base}-tab-${tab}`
+export const tabPanelId = (base: string, tab: string): string => `${base}-panel-${tab}`
+
+/** The selected tab of in-page tabs: the model when it names a tab, else the first one (so one tab is always tabbable). */
+export function selectedTab(tabs: readonly { id: string }[], model: string | undefined): string | undefined {
+  return tabs.some((t) => t.id === model) ? model : tabs[0]?.id
+}
+
 /** Contrast ratio of two #RRGGBB colours (WCAG 2): the tokens test keeps control borders at 3:1 or more. */
 export function contrastRatio(a: string, b: string): number {
   const lum = (hex: string) => {
