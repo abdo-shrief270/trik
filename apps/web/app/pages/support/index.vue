@@ -45,7 +45,7 @@ async function send() {
     busy.value = false
   }
 }
-const when = (iso: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+const when = (iso: string) => formatDateTime(iso, locale.value)
 const tone = (s: string) => (s === 'waiting' ? 'warning' : s === 'solved' || s === 'closed' ? 'success' : 'neutral')
 </script>
 

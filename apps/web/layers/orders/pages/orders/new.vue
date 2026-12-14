@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { addressBody, addressLooksComplete, draftTotals, emptyAddress, parsePounds, validateDraft, type DraftErrors, type DraftItem } from '../../utils/orders'
-import { formatMoney } from '../../../inbox/utils/inbox'
 
 // A new order typed by an agent (from a call or a chat). Needs orders.orders.create.
 const { t, locale } = useI18n()

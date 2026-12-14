@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Conversation, Message, Order } from '../composables/useInbox'
-import { formatMoney, groupByDay, messageView, orderTone } from '../utils/inbox'
+import { groupByDay, messageView, orderTone } from '../utils/inbox'
 import { customerLanguage, type TemplatePayload } from '../utils/templates'
 
 const props = defineProps<{

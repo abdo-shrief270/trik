@@ -2,7 +2,7 @@
 import type { CancelReasonCode, AddressForm } from '../../utils/orders'
 import type { components } from '~/types/api'
 import { addressBody, addressForm, addressLooksComplete, missingAddressFields } from '../../utils/orders'
-import { formatMoney, orderTone } from '../../../inbox/utils/inbox'
+import { orderTone } from '../../../inbox/utils/inbox'
 
 type Order = components['schemas']['Order']
 

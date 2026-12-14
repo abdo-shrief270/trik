@@ -55,4 +55,7 @@ export default defineNuxtConfig({
     },
   },
   typescript: { strict: true },
+  // The kit preview (/dev/kit, every Ui* component) is a development page: production builds leave it out.
+  // TRIK_KIT_PREVIEW=1 pnpm generate builds it in, for screenshots.
+  $production: { ignore: process.env.TRIK_KIT_PREVIEW ? [] : ['**/pages/dev/**'] },
 })

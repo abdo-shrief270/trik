@@ -4,7 +4,51 @@
     "cancel": "Cancel",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
-    "count": "Count"
+    "count": "Count",
+    "confirm": {
+      "ok": "Confirm"
+    },
+    "undo": "Undo",
+    "loading": "Loading…",
+    "back": "Back",
+    "dismiss": "Dismiss",
+    "newTab": "(opens in a new tab)",
+    "search": {
+      "clear": "Clear search"
+    },
+    "help": {
+      "about": "Help: {topic}",
+      "learnMore": "Learn more",
+      "guide": "Guide"
+    },
+    "error": {
+      "title": "Something went wrong",
+      "retry": "Try again",
+      "support": "Contact support",
+      "reference": "Reference:"
+    },
+    "pagination": {
+      "loaded": "Showing {n}",
+      "loadedOf": "Showing {n} of {total}",
+      "more": "Load more"
+    },
+    "filters": {
+      "remove": "Remove filter: {label}",
+      "clear": "Clear filters"
+    },
+    "checklist": {
+      "progress": "{done} of {total} done",
+      "state": {
+        "todo": "To do",
+        "pending": "Waiting",
+        "done": "Done",
+        "blocked": "Needs an earlier step"
+      }
+    },
+    "table": {
+      "selectAll": "Select all",
+      "selectRow": "Select {label}"
+    }
   },
   "shell": {
     "staff": "Staff",

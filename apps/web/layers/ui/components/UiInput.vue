@@ -1,12 +1,19 @@
 <script setup lang="ts">
 /**
  * A labelled text field with hint and error, wired for screen readers (label, aria-describedby, aria-invalid).
- * `type="password"` gets a show/hide toggle.
+ * `type="password"` gets a show/hide toggle. `prefix` / `suffix` show a unit inside the field (always LTR text such
+ * as "EGP" or "+20" should be passed as is; it sits at the reading start / end).
+ *
+ *   <UiInput v-model="name" :label="t('x.name')" :error="errors.name" required />
+ *   <UiInput v-model="price" type="number" inputmode="decimal" :label="t('x.price')" suffix="EGP" dir="ltr" />
+ *
+ * The model is always a string (also for `type="number"`): parse it where you validate it, and run typed digits
+ * through `toWesternDigits()` first if the field accepts Arabic keyboards.
  */
 const props = withDefaults(
   defineProps<{
     label: string
-    type?: 'text' | 'email' | 'password' | 'tel' | 'search' | 'url'
+    type?: 'text' | 'email' | 'password' | 'tel' | 'search' | 'url' | 'number'
     hint?: string
     error?: string
     autocomplete?: string
@@ -14,56 +21,75 @@ const props = withDefaults(
     required?: boolean
     disabled?: boolean
     readonly?: boolean
-    inputmode?: 'text' | 'numeric' | 'email' | 'tel' | 'url' | 'search'
+    inputmode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'url' | 'search'
+    placeholder?: string
+    prefix?: string
+    suffix?: string
+    min?: number | string
+    max?: number | string
+    step?: number | string
+    maxlength?: number | string
+    hideLabel?: boolean
   }>(),
-  { type: 'text', hint: undefined, error: undefined, autocomplete: undefined, dir: undefined, required: false, disabled: false, readonly: false, inputmode: undefined },
+  {
+    type: 'text', hint: undefined, error: undefined, autocomplete: undefined, dir: undefined, required: false, disabled: false, readonly: false,
+    inputmode: undefined, placeholder: undefined, prefix: undefined, suffix: undefined, min: undefined, max: undefined, step: undefined,
+    maxlength: undefined, hideLabel: false,
+  },
 )
 const model = defineModel<string>({ default: '' })
 
 const { t } = useI18n()
-const id = useId()
 const reveal = ref(false)
 const inputType = computed(() => (props.type === 'password' && reveal.value ? 'text' : props.type))
-const describedBy = computed(() => [props.error ? `${id}-error` : '', props.hint ? `${id}-hint` : ''].filter(Boolean).join(' ') || undefined)
+const adorned = computed(() => !!props.prefix || !!props.suffix || !!useSlots().prefix || !!useSlots().suffix)
 
 const input = ref<HTMLInputElement | null>(null)
 defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5">
-    <label :for="id" class="text-sm font-semibold">{{ label }}</label>
-    <div class="relative">
-      <input
-        :id="id"
-        ref="input"
-        v-model="model"
-        :type="inputType"
-        :autocomplete="autocomplete"
-        :dir="dir"
-        :required="required"
-        :disabled="disabled"
-        :readonly="readonly"
-        :inputmode="inputmode"
-        :aria-invalid="!!error || undefined"
-        :aria-describedby="describedBy"
-        class="h-11 w-full rounded-lg border bg-white px-3.5 text-[15px] transition-[border-color,box-shadow] outline-none placeholder:text-muted focus:border-indigo focus:shadow-[0_0_0_4px_rgb(79_59_240/.14)] disabled:bg-paper read-only:bg-paper read-only:text-muted"
-        :class="[error ? 'border-danger' : 'border-line', type === 'password' ? 'pe-11' : '', dir === 'ltr' ? 'rtl:text-right' : '']"
+  <UiField :label="label" :hint="hint" :error="error" :hide-label="hideLabel">
+    <template v-if="$slots.help" #help><slot name="help" /></template>
+    <template #default="{ id, describedBy: ids, invalid }">
+      <div
+        class="relative flex h-11 items-center rounded-control border bg-surface transition-[border-color,box-shadow] duration-fast focus-within:border-indigo focus-within:shadow-focus"
+        :class="[error ? 'border-danger' : 'border-line-strong', disabled || readonly ? 'bg-paper' : '']"
       >
-      <button
-        v-if="type === 'password'"
-        type="button"
-        class="absolute inset-y-0 end-0 grid w-11 place-items-center text-muted hover:text-ink"
-        :aria-label="reveal ? t('ui.hidePassword') : t('ui.showPassword')"
-        :aria-pressed="reveal"
-        @click="reveal = !reveal"
-      >
-        <UiIcon :name="reveal ? 'eyeOff' : 'eye'" :size="18" />
-      </button>
-    </div>
-    <p v-if="hint && !error" :id="`${id}-hint`" class="text-[13px] text-muted">{{ hint }}</p>
-    <p v-if="error" :id="`${id}-error`" class="flex items-center gap-1.5 text-[13px] text-danger">
-      <UiIcon name="alert" :size="14" />{{ error }}
-    </p>
-  </div>
+        <span v-if="prefix || $slots.prefix" class="flex shrink-0 items-center ps-3.5 text-body text-muted select-none"><slot name="prefix">{{ prefix }}</slot></span>
+        <input
+          :id="id"
+          ref="input"
+          v-model="model"
+          :type="inputType"
+          :autocomplete="autocomplete"
+          :dir="dir"
+          :required="required"
+          :disabled="disabled"
+          :readonly="readonly"
+          :inputmode="inputmode"
+          :placeholder="placeholder"
+          :min="min"
+          :max="max"
+          :step="step"
+          :maxlength="maxlength"
+          :aria-invalid="invalid"
+          :aria-describedby="ids"
+          class="h-full w-full min-w-0 rounded-control bg-transparent px-3.5 text-body outline-none placeholder:text-muted read-only:text-muted disabled:cursor-not-allowed"
+          :class="[type === 'password' ? 'pe-11' : '', dir === 'ltr' && !adorned ? 'rtl:text-right' : '', type === 'number' ? 'tabular-nums' : '']"
+        >
+        <span v-if="suffix || $slots.suffix" class="flex shrink-0 items-center pe-3.5 text-body text-muted select-none"><slot name="suffix">{{ suffix }}</slot></span>
+        <button
+          v-if="type === 'password'"
+          type="button"
+          class="absolute inset-y-0 end-0 grid w-11 place-items-center rounded-control text-muted hover:text-ink"
+          :aria-label="reveal ? t('ui.hidePassword') : t('ui.showPassword')"
+          :aria-pressed="reveal"
+          @click="reveal = !reveal"
+        >
+          <UiIcon :name="reveal ? 'eyeOff' : 'eye'" :size="18" />
+        </button>
+      </div>
+    </template>
+  </UiField>
 </template>

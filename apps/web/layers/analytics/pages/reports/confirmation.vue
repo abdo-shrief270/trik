@@ -15,7 +15,7 @@ const { data, status, refresh } = useAsyncData('confirmation-report', async (): 
   return (await call(useApi().GET('/analytics/confirmation', { params: { ...inWorkspace(), query: { from: ymd(from), to: ymd(to) } } }))).data
 }, { watch: [days] })
 
-const pct = (v?: number | null) => (v == null ? '–' : new Intl.NumberFormat(locale.value === 'ar' ? 'ar-EG' : 'en', { style: 'percent', maximumFractionDigits: 1 }).format(v))
+const pct = (v?: number | null) => (v == null ? '–' : formatPercent(v, locale.value))
 const minutes = (m?: number | null) => {
   if (m == null) return '–'
   if (m < 60) return t('confirmationReport.minutes', { n: Math.round(m) })

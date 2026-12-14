@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { orderNo } from '../../app/utils/format'
+import {
+  formatDate, formatDateTime, formatDuration, formatMoney, formatNumber, formatPercent, formatPhone, formatTime,
+  hasEasternDigits, intlLocale, orderNo, relativeTime, toWesternDigits,
+} from '../../layers/ui/utils/format'
+import { clockTime, dayLabel, shortTime } from '../../app/utils/format'
 
 describe('orderNo', () => {
   it('drops the "#" stores send, so screens show "#1001" once', () => {
@@ -13,5 +17,89 @@ describe('orderNo', () => {
     expect(orderNo(1001)).toBe('1001')
     expect(orderNo(null)).toBe('')
     expect(orderNo(undefined)).toBe('')
+  })
+})
+
+describe('the shared formatters', () => {
+  const iso = '2026-12-14T15:04:00Z'
+
+  it('uses Latin digits for Arabic and British English otherwise', () => {
+    expect(intlLocale('ar')).toBe('ar-EG-u-nu-latn')
+    expect(intlLocale('en')).toBe('en-GB')
+  })
+
+  it('formats numbers, percentages and money', () => {
+    expect(formatNumber(1234567.5, 'en')).toBe('1,234,567.5')
+    expect(formatNumber(1234567.5, 'ar')).toBe('1,234,567.5')
+    expect(formatNumber(null, 'en')).toBe('0')
+    expect(formatPercent(0.3333, 'en')).toBe('33.3%')
+    expect(formatPercent(0.3333, 'ar')).toBe('33.3%')
+    expect(formatPercent(0.5, 'en', 0)).toBe('50%')
+    expect(formatPercent(null, 'ar')).toBe('—')
+    expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250$/) // a no-break space
+    expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250\.50$/)
+    expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'ar')).toContain('1,250')
+    expect(formatMoney(null, 'ar')).toBe('—')
+  })
+
+  it('formats dates and times, and nothing for a missing or broken value', () => {
+    expect(formatDate(iso, 'en', 'medium', 'UTC')).toBe('14 Dec 2026')
+    expect(formatDate(iso, 'en', 'long', 'UTC')).toBe('14 December 2026')
+    expect(formatDate(iso, 'en', 'short', 'UTC')).toBe('14 Dec')
+    expect(formatDateTime(iso, 'en', 'Africa/Cairo')).toBe('14 Dec 2026, 17:04')
+    expect(formatTime(iso, 'en', 'UTC')).toBe('15:04')
+    expect(formatDate(iso, 'ar', 'long', 'UTC')).toBe('14 ديسمبر 2026')
+    for (const empty of [null, undefined, '', 'not a date']) {
+      expect(formatDate(empty, 'en')).toBe('')
+      expect(formatDateTime(empty, 'ar')).toBe('')
+      expect(formatTime(empty, 'ar')).toBe('')
+    }
+  })
+
+  it('reads durations and relative times', () => {
+    const u = { h: 'h', min: 'min' }
+    expect(formatDuration(90, 'en', u)).toBe('1 h 30 min')
+    expect(formatDuration(12.5, 'en', u)).toBe('13 min')
+    expect(formatDuration(120, 'en', u)).toBe('2 h')
+    expect(formatDuration(null, 'en', u)).toBe('—')
+    expect(formatDuration(65, 'ar', { h: 'س', min: 'د' })).toBe('1 س 5 د')
+    const now = Date.parse(iso)
+    expect(relativeTime('2026-12-14T14:52:00Z', 'en', now)).toBe('12 minutes ago')
+    expect(relativeTime('2026-12-16T15:04:00Z', 'en', now)).toBe('in 2 days')
+    expect(relativeTime('2026-12-11T15:04:00Z', 'ar', now)).toMatch(/3/)
+  })
+
+  it('groups Egyptian mobiles', () => {
+    expect(formatPhone('201012345678')).toBe('+20 10 1234 5678')
+    expect(formatPhone('971501234567')).toBe('+971501234567')
+    expect(formatPhone(null)).toBe('—')
+  })
+
+  // The brand book: Western digits in both languages. A plain 'ar-EG' formatter prints ٠-٩.
+  it('never prints Arabic-Indic digits in Arabic', () => {
+    const now = new Date(iso)
+    const outputs = [
+      formatNumber(9876543210.12, 'ar'),
+      formatPercent(0.987, 'ar'),
+      formatMoney({ amount: 987654, currency: 'EGP' }, 'ar'),
+      formatDate(iso, 'ar'), formatDate(iso, 'ar', 'long'), formatDate(iso, 'ar', 'short'),
+      formatDateTime(iso, 'ar'), formatTime(iso, 'ar'),
+      formatDuration(1234, 'ar', { h: 'س', min: 'د' }),
+      relativeTime('2026-12-01T00:00:00Z', 'ar', now.getTime()),
+      shortTime(iso, 'ar', now), shortTime('2026-11-01T10:00:00Z', 'ar', now), clockTime(iso, 'ar'),
+      dayLabel('2026-12-01', 'ar', { today: 'النهارده', yesterday: 'امبارح' }, now),
+    ]
+    for (const text of outputs) {
+      expect(text).not.toBe('')
+      expect(hasEasternDigits(text), text).toBe(false)
+    }
+  })
+
+  it('turns typed Arabic-Indic and Persian digits into Western ones', () => {
+    expect(toWesternDigits('١٢٥٠')).toBe('1250')
+    expect(toWesternDigits('۳۰ قطعة')).toBe('30 قطعة')
+    expect(toWesternDigits('abc 42')).toBe('abc 42')
+    expect(hasEasternDigits('٧ أيام')).toBe(true)
+    expect(hasEasternDigits('7 أيام')).toBe(false)
   })
 })
