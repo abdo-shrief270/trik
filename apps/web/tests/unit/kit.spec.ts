@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { checklistProgress, contrastRatio, deltaTone, describedBy, overflowEdges, placePopover, rovingIndex, selectionState, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
+import { addIdRef, checklistProgress, contrastRatio, deltaTone, describedBy, FOCUSABLE, overflowEdges, placePopover, removeIdRef, rovingIndex, selectedTab, selectionState, tabDomId, tabPanelId, toggleAll, toggleOne } from '../../layers/ui/utils/kit'
 import { ICONS, MIRRORED } from '../../layers/ui/utils/icons'
 import { useConfirm, useConfirmQueue } from '../../layers/ui/composables/useConfirm'
 import { useToast } from '../../layers/ui/composables/useToast'
 
 const repo = join(import.meta.dirname, '../../../..')
+const kitFile = (name: string) => readFileSync(join(repo, 'apps/web/layers/ui', name), 'utf8')
 
 describe('roving focus (tabs, segmented control, menu)', () => {
   it('moves with the arrows and wraps at the ends', () => {
@@ -142,6 +143,77 @@ describe('small helpers', () => {
   })
 })
 
+describe('tooltip target', () => {
+  it('adds its id to aria-describedby without dropping what is there, and only once', () => {
+    expect(addIdRef(null, 'tip')).toBe('tip')
+    expect(addIdRef('f-error  f-hint', 'tip')).toBe('f-error f-hint tip')
+    expect(addIdRef('f-hint tip', 'tip')).toBe('f-hint tip')
+  })
+
+  it('takes only its own id back out', () => {
+    expect(removeIdRef('f-hint tip', 'tip')).toBe('f-hint')
+    expect(removeIdRef('tip', 'tip')).toBeUndefined()
+    expect(removeIdRef(null, 'tip')).toBeUndefined()
+  })
+
+  it('merges instead of overwriting, and makes a target without a focusable element focusable', () => {
+    const src = kitFile('components/UiTooltip.vue')
+    expect(src).not.toMatch(/setAttribute\('aria-describedby', id\)/)
+    expect(src).toContain('addIdRef(el.getAttribute(\'aria-describedby\'), id)')
+    expect(src).toContain("setAttribute('tabindex', '0')")
+    // tabindex="-1" and disabled controls are not keyboard-reachable
+    expect(FOCUSABLE).toContain('[tabindex]:not([tabindex="-1"])')
+    expect(FOCUSABLE).toContain('button:not([disabled])')
+  })
+})
+
+describe('tabs', () => {
+  it('prefixes tab and panel ids with the instance id', () => {
+    expect(tabDomId('orders', 'open')).toBe('orders-tab-open')
+    expect(tabPanelId('orders', 'open')).toBe('orders-panel-open')
+    expect(tabDomId('a', 'open')).not.toBe(tabDomId('b', 'open'))
+    const src = kitFile('components/UiTabs.vue')
+    expect(src).toContain('useId()')
+    expect(src).not.toMatch(/:id="`tab-\$\{/)
+  })
+
+  it('selects the first tab when there is no model, or it names no tab', () => {
+    const tabs = [{ id: 'open' }, { id: 'done' }]
+    expect(selectedTab(tabs, undefined)).toBe('open')
+    expect(selectedTab(tabs, 'gone')).toBe('open')
+    expect(selectedTab(tabs, 'done')).toBe('done')
+    expect(selectedTab([], undefined)).toBeUndefined()
+  })
+})
+
+describe('kit source rules', () => {
+  it('lime is the brand mark only: no lime class in a kit component', () => {
+    const dir = join(repo, 'apps/web/layers/ui/components')
+    const offenders = readdirSync(dir).filter((f) => /(?:text|bg|border|ring|fill|stroke)-lime\b/.test(readFileSync(join(dir, f), 'utf8')))
+    expect(offenders).toEqual([])
+  })
+
+  it('UiInput calls useSlots() in setup, not inside a computed', () => {
+    const src = kitFile('components/UiInput.vue')
+    expect(src).toMatch(/^const slots = useSlots\(\)/m)
+    expect(src).not.toMatch(/computed\([^\n]*useSlots\(\)/)
+  })
+
+  it('stacked-table row links and "Learn more" links are 44 px tall at phone width', () => {
+    expect(kitFile('components/UiTable.vue')).toMatch(/<NuxtLink v-if="c\.primary[^>]*hit-44[^>]*max-md:min-h-11/)
+    for (const f of ['components/UiHelp.vue', 'components/UiEmptyState.vue']) {
+      const link = kitFile(f).match(/<a v-if="(?:href|learnMoreHref)"[^>]*>/)?.[0] ?? ''
+      expect(link, f).toContain('max-md:min-h-11')
+    }
+  })
+
+  it('the token generator names the test that runs its --check', () => {
+    const src = readFileSync(join(repo, 'packages/design-tokens/build.mjs'), 'utf8')
+    expect(src).toContain('kit.spec.ts')
+    expect(src).not.toContain('tokens.spec')
+  })
+})
+
 describe('useConfirm', () => {
   it('queues questions and resolves each with its answer', async () => {
     const confirm = useConfirm()
@@ -173,6 +245,22 @@ describe('useToast', () => {
     expect(toast.toasts.value).toEqual([])
     for (const n of [1, 2, 3, 4, 5]) toast.info(`m${n}`)
     expect(toast.toasts.value.map((t) => t.message)).toEqual(['m2', 'm3', 'm4', 'm5'])
+    vi.runAllTimers()
+    vi.useRealTimers()
+  })
+
+  it('announces the same message again when it comes twice in a row', () => {
+    vi.useFakeTimers()
+    const toast = useToast()
+    toast.success('Saved')
+    const first = toast.announcement.value
+    toast.success('Saved')
+    const second = toast.announcement.value
+    toast.success('Saved')
+    expect(second).not.toBe(first) // the live region's text changed, so it is read
+    expect(toast.announcement.value).not.toBe(second)
+    expect([first, second, toast.announcement.value].map((m) => m.trim())).toEqual(['Saved', 'Saved', 'Saved'])
+    expect(toast.toasts.value.every((t) => t.message === 'Saved')).toBe(true)
     vi.runAllTimers()
     vi.useRealTimers()
   })

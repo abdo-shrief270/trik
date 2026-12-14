@@ -77,7 +77,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
     >
       <p class="font-bold">{{ title }}</p>
       <div class="mt-1.5 leading-relaxed text-muted"><slot>{{ text }}</slot></div>
-      <a v-if="href" :href="href" target="_blank" rel="noopener" class="mt-3 inline-flex items-center gap-1.5 font-semibold text-indigo hover:underline">
+      <a v-if="href" :href="href" target="_blank" rel="noopener" class="mt-3 inline-flex items-center gap-1.5 font-semibold text-indigo hover:underline max-md:min-h-11">
         {{ linkLabel ?? t('ui.help.learnMore') }}<UiIcon name="externalLink" :size="14" /><span class="sr-only">{{ t('ui.newTab') }}</span>
       </a>
     </div>

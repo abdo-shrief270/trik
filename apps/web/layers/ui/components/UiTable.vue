@@ -181,7 +181,7 @@ const S = computed(() => ({
               :class="[pad, align(c), c.numeric ? 'tabular-nums' : '', n === 0 && !selectable ? 'ps-5' : '', n === columns.length - 1 ? 'pe-5' : '', c.class, c.stackHidden && stack ? 'max-md:hidden' : '', c.primary ? S.primary : S.cell]"
               :data-label="c.primary || c.hideLabel ? undefined : c.label"
             >
-              <NuxtLink v-if="c.primary && rowTo?.(row)" :to="rowTo(row)!" class="rounded-sm font-semibold text-indigo hover:underline">
+              <NuxtLink v-if="c.primary && rowTo?.(row)" :to="rowTo(row)!" class="relative rounded-sm font-semibold text-indigo hit-44 hover:underline" :class="stack ? 'max-md:inline-flex max-md:min-h-11 max-md:items-center' : ''">
                 <slot :name="`cell-${c.id}`" :row="row" :value="valueOf(row, c)" :index="i">{{ text(valueOf(row, c)) }}</slot>
               </NuxtLink>
               <span v-else :class="stack && !c.primary ? 'contents max-md:block max-md:min-w-0 max-md:text-end' : 'contents'">

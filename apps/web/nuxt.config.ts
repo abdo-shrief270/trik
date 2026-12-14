@@ -13,7 +13,7 @@ export default defineNuxtConfig({
     head: {
       title: 'Trik',
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         { name: 'robots', content: 'noindex' },
         { name: 'theme-color', content: '#14121F' },
       ],

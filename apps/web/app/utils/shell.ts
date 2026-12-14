@@ -1,0 +1,139 @@
+/**
+ * Pure logic of the app shell (layouts/default.vue and the App* components): which destinations exist, where each
+ * one shows (rail, phone tab bar, "More" sheet), which one is current, and the order of the notices above the page.
+ * Tested in tests/unit/shell.spec.ts.
+ */
+import type { IconName } from '../../layers/ui/utils/icons'
+
+export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'results' | 'settings' | 'support'
+
+export interface ShellNavItem {
+  id: ShellSection
+  to: string
+  icon: IconName
+  /** The permission the member needs to see it (none: everyone). */
+  permission?: string
+  /** On the phone tab bar; the rest sit in the "More" sheet. */
+  tab?: boolean
+}
+
+/** The work destinations, in order. Settings, Help and the account are separate (bottom of the rail, "More" sheet). */
+export const SHELL_NAV: readonly ShellNavItem[] = [
+  { id: 'home', to: '/', icon: 'home', tab: true },
+  { id: 'inbox', to: '/inbox', icon: 'inbox', tab: true },
+  { id: 'confirmations', to: '/confirmations', icon: 'checkCircle', tab: true },
+  { id: 'orders', to: '/orders', icon: 'orders', tab: true },
+  { id: 'results', to: '/results', icon: 'results', permission: 'analytics.reports.view' },
+]
+
+/** What this member sees: `rail` (desktop), `tabs` (phone tab bar, before "More") and `more` (in the sheet). */
+export function shellNav(can: (permission: string) => boolean): { rail: ShellNavItem[]; tabs: ShellNavItem[]; more: ShellNavItem[] } {
+  const rail = SHELL_NAV.filter((i) => !i.permission || can(i.permission))
+  return { rail, tabs: rail.filter((i) => i.tab), more: rail.filter((i) => !i.tab) }
+}
+
+/**
+ * The section a path belongs to, for `aria-current` and the phone top bar. The confirmation rules page lives under
+ * /confirmations but is a settings page; reports belong to Results.
+ */
+export function shellSection(path: string): ShellSection | null {
+  const under = (p: string) => path === p || path.startsWith(`${p}/`)
+  if (path === '/') return 'home'
+  if (under('/confirmations/settings') || under('/settings')) return 'settings'
+  if (under('/inbox')) return 'inbox'
+  if (under('/confirmations')) return 'confirmations'
+  if (under('/orders')) return 'orders'
+  if (under('/results') || under('/reports')) return 'results'
+  if (under('/support')) return 'support'
+  return null
+}
+
+/** "More" on the phone tab bar is current when the page is one the sheet holds (not one of the four tabs). */
+export function moreIsCurrent(path: string): boolean {
+  const section = shellSection(path)
+  return section !== null && !SHELL_NAV.some((i) => i.tab && i.id === section)
+}
+
+export type BannerKind = 'suspended' | 'maintenance' | 'incident' | 'verify' | 'warning' | 'info'
+export interface ShellBanner {
+  id: string
+  kind: BannerKind
+}
+
+const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'maintenance', 'incident', 'verify', 'warning', 'info']
+
+/** Most urgent first; notices of the same kind keep the order they came in. */
+export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] {
+  return banners
+    .map((b, i) => ({ b, i }))
+    .sort((x, y) => BANNER_ORDER.indexOf(x.b.kind) - BANNER_ORDER.indexOf(y.b.kind) || x.i - y.i)
+    .map((x) => x.b)
+}
+
+/**
+ * Suspension, maintenance and incidents always show (they explain why things fail); of the rest, one shows when
+ * nothing urgent does, and the others wait behind "+N" until the user opens them. `live`: how many of the rows
+ * shown are announced (the ones not asked for).
+ */
+export function visibleBanners<T extends ShellBanner>(banners: readonly T[], expanded: boolean): { shown: T[]; hidden: number; live: number } {
+  const ordered = orderBanners(banners)
+  const pinned = ordered.filter((b) => PINNED_BANNERS.includes(b.kind)).length
+  const first = Math.max(pinned, Math.min(1, ordered.length))
+  return expanded ? { shown: ordered, hidden: 0, live: first } : { shown: ordered.slice(0, first), hidden: ordered.length - first, live: first }
+}
+
+/** Never behind "+N". */
+export const PINNED_BANNERS: readonly BannerKind[] = ['suspended', 'maintenance', 'incident']
+
+/** Colours and live-region role of a notice. Urgent kinds interrupt (`alert`); the rest are polite. */
+export const BANNER_STYLE: Record<BannerKind, { tone: string; icon: IconName; role: 'alert' | 'status' }> = {
+  suspended: { tone: 'bg-danger-bg text-danger', icon: 'alert', role: 'alert' },
+  maintenance: { tone: 'bg-warning-bg text-warning', icon: 'info', role: 'alert' },
+  incident: { tone: 'bg-danger-bg text-danger', icon: 'alert', role: 'alert' },
+  verify: { tone: 'bg-warning-bg text-warning', icon: 'mail', role: 'status' },
+  warning: { tone: 'bg-warning-bg text-warning', icon: 'alert', role: 'status' },
+  info: { tone: 'bg-paper text-ink', icon: 'info', role: 'status' },
+}
+
+export interface SettingsNavItem {
+  id: string
+  to: string
+  permission?: string
+}
+export interface SettingsNavGroup {
+  id: 'account' | 'workspace' | 'orders' | 'privacy'
+  items: SettingsNavItem[]
+}
+
+/** The settings sections, grouped. `/settings` itself is the list of sections on a phone, and the account page from `md`. */
+export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
+  { id: 'account', items: [{ id: 'account', to: '/settings' }] },
+  {
+    id: 'workspace',
+    items: [
+      { id: 'team', to: '/settings/team', permission: 'workspace.members.view' },
+      { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
+      { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view' },
+    ],
+  },
+  {
+    id: 'orders',
+    items: [
+      { id: 'confirmation', to: '/confirmations/settings', permission: 'confirmation.settings.view' },
+      { id: 'risk', to: '/settings/risk', permission: 'risk.settings.view' },
+    ],
+  },
+  { id: 'privacy', items: [{ id: 'privacy', to: '/settings/privacy', permission: 'compliance.requests.view' }] },
+]
+
+/** The groups this member may open (a group with nothing left is dropped). */
+export function settingsNav(can: (permission: string) => boolean): SettingsNavGroup[] {
+  return SETTINGS_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) })).filter((g) => g.items.length > 0)
+}
+
+/** The settings section a path shows (`account` for /settings). */
+export function settingsSection(path: string): string | null {
+  const items = SETTINGS_NAV.flatMap((g) => g.items)
+  const hit = items.filter((i) => path === i.to || path.startsWith(`${i.to}/`)).sort((a, b) => b.to.length - a.to.length)[0]
+  return hit?.id ?? null
+}

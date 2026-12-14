@@ -15,8 +15,13 @@ export interface TabItem {
  *
  * In-page tabs (ARIA tabs pattern: arrow keys move between tabs, mirrored in RTL; Home/End jump):
  *
- *   <UiTabs v-model="tab" :label="t('x.sections')" :tabs="[{ id: 'open', label: t('x.open'), count: 3 }, …]" />
- *   <div :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" tabindex="0">…</div>
+ *   <UiTabs id="orders" v-model="tab" :label="t('x.sections')" :tabs="[{ id: 'open', label: t('x.open'), count: 3 }, …]" />
+ *   <div :id="tabPanelId('orders', tab)" role="tabpanel" :aria-labelledby="tabDomId('orders', tab)" tabindex="0">…</div>
+ *
+ * `id` is the prefix of the tab and panel ids (`<id>-tab-<tab>`, `<id>-panel-<tab>`): give each tab set on a page
+ * its own, and build the panel's ids with `tabPanelId()` / `tabDomId()`. Without `id` a unique one is generated
+ * (then the panel cannot name its tab: fine for link tabs, not for in-page tabs). Without `v-model`, or while the
+ * model names no tab, the first tab is selected, so the keyboard can always reach the tab list.
  *
  * Link tabs (a <nav> of links, `aria-current="page"` on the current one; each tab has its own URL):
  *
@@ -25,7 +30,9 @@ export interface TabItem {
  * In link mode the current tab is the one whose `to` matches the route (or is its parent path); pass `v-model`
  * to decide yourself.
  */
-const props = defineProps<{ tabs: TabItem[]; label: string }>()
+const props = defineProps<{ tabs: TabItem[]; label: string; id?: string }>()
+const generated = useId()
+const base = computed(() => props.id ?? generated)
 const active = defineModel<string>()
 const refs = ref<HTMLElement[]>([])
 const scroller = ref<HTMLElement | null>(null)
@@ -34,7 +41,8 @@ const route = useRoute()
 
 const linkMode = computed(() => props.tabs.some((t) => t.to))
 const current = computed(() => {
-  if (active.value !== undefined || !linkMode.value) return active.value
+  if (!linkMode.value) return selectedTab(props.tabs, active.value)
+  if (active.value !== undefined) return active.value
   // the longest matching `to`, so "/settings" does not win over "/settings/team"
   const hits = props.tabs.filter((t) => t.to && (route.path === t.to || route.path.startsWith(`${t.to}/`)))
   return hits.sort((a, b) => b.to!.length - a.to!.length)[0]?.id
@@ -83,13 +91,13 @@ const tabClass = (on: boolean) => [
       <template v-else>
         <button
           v-for="(tab, i) in tabs"
-          :id="`tab-${tab.id}`"
+          :id="tabDomId(base, tab.id)"
           :key="tab.id"
           ref="refs"
           type="button"
           role="tab"
           :aria-selected="current === tab.id"
-          :aria-controls="`panel-${tab.id}`"
+          :aria-controls="tabPanelId(base, tab.id)"
           :tabindex="current === tab.id ? 0 : -1"
           :class="tabClass(current === tab.id)"
           @click="active = tab.id"

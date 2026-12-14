@@ -42,7 +42,8 @@ const model = defineModel<string>({ default: '' })
 const { t } = useI18n()
 const reveal = ref(false)
 const inputType = computed(() => (props.type === 'password' && reveal.value ? 'text' : props.type))
-const adorned = computed(() => !!props.prefix || !!props.suffix || !!useSlots().prefix || !!useSlots().suffix)
+const slots = useSlots() // outside the computed: useSlots() needs the component instance, which a later re-evaluation does not have
+const adorned = computed(() => !!props.prefix || !!props.suffix || !!slots.prefix || !!slots.suffix)
 
 const input = ref<HTMLInputElement | null>(null)
 defineExpose({ focus: () => input.value?.focus() })

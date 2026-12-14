@@ -31,10 +31,7 @@ const fmt = (iso: string | null | undefined) =>
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <h1 class="mb-6 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('nav.settings') }}</h1>
-    <SettingsNav />
-
+  <SettingsFrame>
     <section class="rounded-2xl border border-line bg-white p-6" aria-labelledby="account">
       <h2 id="account" class="text-lg font-bold">{{ t('settings.account') }}</h2>
       <dl class="mt-5 grid gap-4 sm:grid-cols-2">
@@ -84,5 +81,5 @@ const fmt = (iso: string | null | undefined) =>
     <div class="mt-8">
       <UiButton variant="danger" @click="session.signOut()"><UiIcon name="logout" :size="18" />{{ t('auth.signOut') }}</UiButton>
     </div>
-  </div>
+  </SettingsFrame>
 </template>
