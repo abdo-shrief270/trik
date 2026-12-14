@@ -19,7 +19,7 @@ use Modules\WhatsApp\Application\SendBroadcast;
  * Starts a due campaign: freezes its audience and queues it in WhatsApp (SendBroadcast::stream).
  *
  * The audience is frozen by being queued: one transaction locks the campaign's row, streams the contacts
- * ContactConsents::audience() allows at that moment (1,000 per query, flat memory) into whatsapp_broadcast_sends, and
+ * ContactConsents::audience() allows at that moment (1,000 per query, flat memory) into WhatsApp's broadcast sends, and
  * moves the campaign to "sending". Those rows are the snapshot, so no second copy of the audience is written and read
  * back; a crash or a refusal (the daily cap) rolls everything back and nothing is half-queued. Consent is not checked
  * again per message: the window is the send itself (100,000 contacts take about 21 minutes at 80 a second), a contact
