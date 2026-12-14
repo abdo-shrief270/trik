@@ -2,6 +2,7 @@
 import type { Message, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
 import { isInboxFilter, type InboxFilter } from '../../utils/inbox'
+import type { TemplatePayload } from '../../utils/templates'
 
 // The shared inbox: filters · conversations · chat · customer and orders. State lives in the URL (?f=, ?c=).
 const { t } = useI18n()
@@ -56,13 +57,30 @@ function explain(e: unknown) {
   return t(specific) !== specific ? t(specific) : t(problemMessageKey(e.problem))
 }
 
-async function send(text: string, key?: string) {
+// The window closed while the page was open (our clock hadn't caught up): show the templates instead.
+const justClosed = ref<string | null>(null)
+watch(selected, () => (justClosed.value = null))
+
+async function send(text: string, key: string = crypto.randomUUID()) {
   try {
     await chat.send(text, key)
     void list.refresh()
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'window-closed') {
+      // the text can't go out any more: drop it and offer a template
+      chat.discard(`local-${key}`)
+      justClosed.value = selected.value
+      chat.markWindowClosed()
+      return
+    }
     toast.error(explain(e))
   }
+}
+
+async function sendTemplate(template: TemplatePayload, key: string) {
+  await chat.sendTemplate(template, key)
+  justClosed.value = null
+  void list.refresh()
 }
 function retry(m: Message) {
   if (m.local) void send(m.local.text, m.local.key)
@@ -176,6 +194,8 @@ function close() {
           :members="members"
           :can="can"
           :busy-order="busyOrder"
+          :just-closed="justClosed === selected"
+          :send-template="sendTemplate"
           @keydown.esc="close"
           @send="send"
           @retry="retry"

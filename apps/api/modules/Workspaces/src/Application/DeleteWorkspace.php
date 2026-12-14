@@ -26,8 +26,8 @@ final class DeleteWorkspace
     {
         $deleted = DB::connection($this->shards->catalogOwner())->table('workspaces')->where('id', $workspaceId)->delete() === 1;
         $this->mirror->remove($workspaceId); // and its shard's copy, which cascades to its data there (ADR 0015)
-        WorkspaceStatus::forget($workspaceId);
-        Features::forget($workspaceId);
+        WorkspaceStatus::invalidate($workspaceId);
+        Features::invalidate($workspaceId);
 
         return $deleted;
     }

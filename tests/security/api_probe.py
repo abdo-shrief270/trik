@@ -162,6 +162,7 @@ for method, path, body in [
     ("POST", f"/v1/inbox/conversations/{CON}/read", None),
     ("GET", f"/v1/inbox/conversations/{CON}/messages", None),
     ("POST", f"/v1/inbox/conversations/{CON}/messages", {"type": "text", "text": "x"}),
+    ("POST", f"/v1/inbox/conversations/{CON}/messages", {"type": "template", "template": {"name": "x", "language": "ar"}}),
 ]:
     r = call(method, path, B["token"], B["ws"], body, {"Idempotency-Key": str(uuid.uuid4())})
     check(f"IDOR {method} {path.replace(CON, '{A-conversation}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
@@ -175,6 +176,28 @@ r = call("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"assig
 check("conversations cannot be assigned to someone outside the team", r.status_code == 422, r.status_code)
 r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", A["token"], A["ws"], {"type": "text", "text": "late"}, {"Idempotency-Key": str(uuid.uuid4())})
 check("free-form reply refused after the 24-hour window", r.status_code == 409 and r.json().get("code") == "window-closed", f"{r.status_code} {r.text[:120]}")
+# templates after the window (#60): only a template the number has approved goes out (the probe's Fake number has
+# none: the sent case is in Pest, TemplateRepliesTest), never an authentication one from the inbox; a forged
+# components shape is refused
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar", "components": [{"type": "body", "parameters": [{"type": "text", "text": "probe"}]}]}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a template the number doesn't have approved is refused before it is queued", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/whatsapp/numbers/{NA}/messages", A["token"], A["ws"], {"to": "01012345678", "type": "template", "template": {"name": "not_on_this_number", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("the messages API refuses a template the number doesn't have approved", r.status_code == 422 and r.json().get("code") == "template-not-approved", f"{r.status_code} {r.text[:120]}")
+# a role that can reply but not see templates can't send one (the picker's list is already 403 for it). The
+# role editor's role becomes that role: no new sign-up, the auth limit (20 a minute per IP) is near in this script
+r = call("PATCH", f"/v1/workspace/roles/{role_editor}", A["token"], A["ws"], {"permissions": ["inbox.conversations.view", "inbox.conversations.reply"]})
+check("the owner can make a reply-only role", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", editor["token"], A["ws"], {"type": "template", "template": {"name": "order_followup", "language": "ar"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("sending a template needs whatsapp.templates.view", r.status_code == 403 and r.json().get("code") == "missing-permission", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": {"name": "x", "language": "ar", "components": "'; drop table whatsapp_messages; --"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("template components must be a list", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for label, tpl in [
+    ("a template name with markup", {"name": "<img src=x onerror=alert(1)>", "language": "ar"}),
+    ("a template value with a new line", {"name": "order_followup", "language": "ar", "components": [{"type": "body", "parameters": [{"type": "text", "text": "a\nb"}]}]}),
+    ("a template component without a type", {"name": "order_followup", "language": "ar", "components": [{"parameters": []}]}),
+]:
+    r = call("POST", f"/v1/inbox/conversations/{OLD}/messages", agent["token"], A["ws"], {"type": "template", "template": tpl}, {"Idempotency-Key": str(uuid.uuid4())})
+    check(f"{label} is refused (422)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/inbox/conversations?cursor=eyJsYXN0X21lc3NhZ2VfYXQiOiInIG9yIDE9MSAtLSIsImlkIjoieCIsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0", A["token"], A["ws"])
 check("crafted inbox cursor answers 400", r.status_code == 400, r.status_code)
 

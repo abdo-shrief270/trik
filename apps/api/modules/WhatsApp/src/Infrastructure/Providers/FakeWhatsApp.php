@@ -21,6 +21,18 @@ final class FakeWhatsApp
     /** @var array<string, Template> */
     public array $templates = [];
 
+    /** When set, listing templates fails with it (the provider is down). */
+    public ?ProviderRequestFailed $templatesFailure = null;
+
+    /** How many times the templates were listed (asked of the provider). */
+    public int $templateListings = 0;
+
+    /** @var list<int|null> the seconds each listing was given (null: no deadline) */
+    public array $templateDeadlines = [];
+
+    /** How long listing takes: a caller whose deadline comes sooner gets a retryable failure. */
+    public int $templatesTakeSeconds = 0;
+
     /** @var array<string, array{url: string, secret: string}> */
     public array $webhooks = [];
 

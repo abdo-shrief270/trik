@@ -20,6 +20,7 @@ use Modules\Orders\Application\OrderTimeline;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\WhatsApp\Application\NumberDirectory;
+use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
@@ -284,17 +285,21 @@ final class ConfirmationEngine
      * Template parameters: {{1}} customer name, {{2}} order number, {{3}} amount to pay on delivery;
      * three quick-reply buttons in this order: Confirm, Change, Cancel.
      *
+     * Values come from stores as typed (a name on two lines, an order number padded with spaces): cleaned the way
+     * WhatsApp accepts them (OutgoingMessages::cleanTemplateText), or Meta fails the message with 132018.
+     *
      * @return list<array<string, mixed>>
      */
     public static function components(string $runId, OrderSnapshot $order): array
     {
         $amount = number_format($order->total / 100, $order->total % 100 === 0 ? 0 : 2).' '.($order->currency === 'EGP' ? 'ج.م' : $order->currency);
+        $name = OutgoingMessages::cleanTemplateText($order->customerName ?? '');
 
         return [
             ['type' => 'body', 'parameters' => [
-                ['type' => 'text', 'text' => $order->customerName ?? 'عميلنا'],
-                ['type' => 'text', 'text' => $order->number],
-                ['type' => 'text', 'text' => $amount],
+                ['type' => 'text', 'text' => $name !== '' ? $name : 'عميلنا'],
+                ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($order->number)],
+                ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($amount)],
             ]],
             ...array_map(fn (int $i, ReplyAction $a): array => [
                 'type' => 'button', 'sub_type' => 'quick_reply', 'index' => (string) $i,

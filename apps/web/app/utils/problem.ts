@@ -9,6 +9,8 @@ export interface ApiProblem {
   detail?: string
   errors?: Record<string, string[]>
   requestId?: string
+  /** Seconds to wait before trying again (429 and some 503s: `retry_after`, or the Retry-After header). */
+  retryAfter?: number
 }
 
 export class ApiError extends Error {
@@ -37,17 +39,24 @@ export class ApiError extends Error {
 /** Builds the problem from a failed response's status and parsed body (anything, even HTML from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string') {
-    const b = body as { code: string; detail?: unknown; errors?: unknown; request_id?: unknown }
+    const b = body as { code: string; detail?: unknown; errors?: unknown; request_id?: unknown; retry_after?: unknown }
     return {
       status,
       code: b.code,
       detail: typeof b.detail === 'string' ? b.detail : undefined,
       errors: isErrorMap(b.errors) ? b.errors : undefined,
       requestId: typeof b.request_id === 'string' ? b.request_id : undefined,
+      retryAfter: retryAfterSeconds(b.retry_after),
     }
   }
 
   return { status, code: status === 0 ? 'network' : status >= 500 ? 'server-error' : `http-${status}` }
+}
+
+/** A Retry-After value in seconds (a number or a numeric string, as the header carries it), else undefined. */
+export function retryAfterSeconds(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : Number.NaN
+  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : undefined
 }
 
 function isErrorMap(v: unknown): v is Record<string, string[]> {
@@ -105,7 +114,14 @@ export function isTransient(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 0 || e.status === 429 || (e.status >= 502 && e.status <= 504))
 }
 
-/** Runs `fn`, trying again after each delay while it fails transiently (isTransient). Other errors are thrown at once. */
+/** The longest Retry-After worth waiting for on the user's behalf; past it the caller shows the error (and "Try again"). */
+export const MAX_RETRY_AFTER_MS = 10_000
+
+/**
+ * Runs `fn`, trying again after each delay while it fails transiently (isTransient). Other errors are thrown at once.
+ * A server that says when to come back (Retry-After) is waited for, if that is soon; otherwise the error is thrown
+ * at once rather than asking again too early.
+ */
 export async function withRetry<T>(
   fn: () => Promise<T>,
   delays: number[] = [1500, 4000],
@@ -117,7 +133,9 @@ export async function withRetry<T>(
     } catch (e) {
       const delay = delays[attempt]
       if (delay === undefined || !isTransient(e)) throw e
-      await sleep(delay)
+      const after = e instanceof ApiError && e.problem.retryAfter !== undefined ? e.problem.retryAfter * 1000 : 0
+      if (after > MAX_RETRY_AFTER_MS) throw e
+      await sleep(Math.max(delay, after))
     }
   }
 }

@@ -432,7 +432,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a message (sent with retries; status follows by webhook)
-         * @description Requires the `whatsapp.messages.send` permission in the workspace.
+         * @description Requires the `whatsapp.messages.send` permission in the workspace. A template must be approved on the number in that language (422 `template-not-approved`; any category here) and counts against the workspace's `template-sends` limit (429 `rate-limited`).
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -693,7 +693,7 @@ export interface paths {
         put?: never;
         /**
          * Reply from the number the customer last wrote to
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace's `template-sends` limit (429 `rate-limited`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["replyToConversation"];
         delete?: never;
@@ -3018,10 +3018,29 @@ export interface components {
             type: "text" | "template" | "buttons" | "media";
             reply_to?: string;
             text?: string;
+            /** @description An approved template. Required once the 24-hour window has closed. */
             template?: {
+                /** @description The template's name on the number: lowercase letters, digits and underscores. */
                 name?: string;
                 language?: string;
-                components?: Record<string, never>[];
+                /** @description The template's values in the Cloud API shape, e.g. [{type: body, parameters: [{type: text, text: Mona}]}]. */
+                components?: ({
+                    /** @description body, header or button */
+                    type: string;
+                    sub_type?: string;
+                    index?: string;
+                    parameters?: ({
+                        /** @description text, payload, currency, date_time, image… */
+                        type: string;
+                        /** @description No control characters (new lines, tabs) and at most 4 spaces in a row: WhatsApp rejects those. */
+                        text?: string;
+                        payload?: string;
+                    } & {
+                        [key: string]: unknown;
+                    })[];
+                } & {
+                    [key: string]: unknown;
+                })[];
             };
             body?: string;
             buttons?: {
@@ -4743,6 +4762,21 @@ export interface components {
                 tickets: number;
             };
         };
+        /** @description A template send refused before it was queued. `template-not-approved`: the number has no approved template with this name in this language (unknown, pending, rejected, paused…; `template.status` says which, null when it doesn't exist): refresh the list of templates. `template-category-not-allowed`: the inbox never sends this category (authentication); `allowed_categories` lists the ones it does. */
+        TemplateSendProblem: components["schemas"]["Problem"] & {
+            /** @enum {string} */
+            code?: "template-not-approved" | "template-category-not-allowed";
+            template: {
+                name: string;
+                language: string;
+                /** @description The template's status on the number (lowercase), null when the number doesn't have it. Only with template-not-approved. */
+                status?: string | null;
+                /** @description Lowercase. Only with template-category-not-allowed. */
+                category?: string;
+            };
+            /** @description Only with template-category-not-allowed. */
+            allowed_categories?: string[];
+        };
         /** @description Failed queue jobs, as the watch last saw them: counts, queue names and job class names only, never a payload or an error text. */
         AdminFailedJobsWatch: {
             /**
@@ -5735,6 +5769,16 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            /** @description The provider is down, throttling, or didn't answer within 20 seconds (`templates-unavailable`). Retry after `Retry-After` seconds. */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     createTemplate: {
@@ -5908,7 +5952,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationFailed"];
+            /** @description Invalid input (`validation-failed`), or a template the number can't send from here (`template-not-approved`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblem"] | components["schemas"]["TemplateSendProblem"];
+                };
+            };
+            /** @description Too many template messages from this workspace this minute (`rate-limited`, the `template-sends` limit, default 120 a minute). Retry after `Retry-After` seconds with the same Idempotency-Key: the refusal is not stored under it. */
+            429: {
+                headers: {
+                    /** @description Seconds until a template can be sent again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://trik.chat/problems/rate-limited",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate-limited",
+                     *       "detail": "Slow down and retry later.",
+                     *       "retry_after": 42
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        retry_after?: number;
+                    };
+                };
+            };
+            /** @description The number's templates couldn't be checked with the provider (it is down, throttling, or didn't answer within the send's 10-second budget) and the cache doesn't show the template as approved (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key (this answer isn't stored, so the retry checks again). */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     workspaceAudit: {
@@ -6543,7 +6628,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationFailed"];
+            /** @description Invalid input (`validation-failed`), or a template the number can't send from here (`template-not-approved`, `template-category-not-allowed`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblem"] | components["schemas"]["TemplateSendProblem"];
+                };
+            };
+            /** @description Too many template messages from this workspace this minute (`rate-limited`, the `template-sends` limit, default 120 a minute). Retry after `Retry-After` seconds with the same Idempotency-Key: the refusal is not stored under it. */
+            429: {
+                headers: {
+                    /** @description Seconds until a template can be sent again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://trik.chat/problems/rate-limited",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate-limited",
+                     *       "detail": "Slow down and retry later.",
+                     *       "retry_after": 42
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        retry_after?: number;
+                    };
+                };
+            };
+            /** @description The number's templates couldn't be checked with the provider (it is down, throttling, or didn't answer within the send's 10-second budget) and the cache doesn't show the template as approved (`templates-unavailable`). Retry after `Retry-After` seconds with the same Idempotency-Key (this answer isn't stored, so the retry checks again). */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listOrders: {

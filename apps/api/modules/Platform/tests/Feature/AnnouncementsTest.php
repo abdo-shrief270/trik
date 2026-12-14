@@ -94,9 +94,7 @@ describe('maintenance mode (#434)', function (): void {
 
         paAs($this->engineer)->putJson('/v1/admin/maintenance', ['enabled' => false, 'reason' => 'done'])->assertOk()->assertJsonPath('data.enabled', false)->assertJsonPath('data.message_en', null);
         asUser($this->seller)->postJson('/v1/workspaces', ['name' => 'Second'])->assertSuccessful();
-        // `at` is stored to the second: both events usually share it, so compare by action, not by order
-        expect(Catalog::table('platform_audit_events')->whereIn('action', ['maintenance.on', 'maintenance.off'])->pluck('reason', 'action')->all())
-            ->toEqual(['maintenance.on' => 'database upgrade', 'maintenance.off' => 'done']);
+        expect(Catalog::table('platform_audit_events')->whereIn('action', ['maintenance.on', 'maintenance.off'])->orderBy('at')->orderBy('id')->pluck('reason')->all())->toBe(['database upgrade', 'done']);
     });
 
     it('needs platform.maintenance.manage and a fresh code', function (): void {

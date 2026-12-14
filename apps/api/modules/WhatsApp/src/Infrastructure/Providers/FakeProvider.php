@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
+use DateTimeInterface;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
@@ -53,8 +55,18 @@ final class FakeProvider implements WhatsAppProvider
         $this->state->read[] = $messageId;
     }
 
-    public function templates(): array
+    public function templates(?DateTimeInterface $deadline = null): array
     {
+        $this->state->templateListings++;
+        $this->state->templateDeadlines[] = $deadline === null ? null : (int) round(now()->diffInSeconds($deadline));
+        if ($this->state->templatesFailure !== null) {
+            throw $this->state->templatesFailure;
+        }
+        // a slow provider (FakeWhatsApp::$templatesTakeSeconds) runs out of the caller's time like the real adapters do
+        if ($deadline !== null && now()->addSeconds($this->state->templatesTakeSeconds)->greaterThan($deadline)) {
+            throw new ProviderRequestFailed('Ran out of time listing templates.', retryable: true);
+        }
+
         return array_values($this->state->templates);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Contracts;
 
+use DateTimeInterface;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
@@ -39,8 +40,14 @@ interface WhatsAppProvider
 
     public function markRead(string $messageId): void;
 
-    /** @return list<Template> */
-    public function templates(): array;
+    /**
+     * The number's (its WABA's) templates, every page the provider has, up to a cap.
+     *
+     * @param  DateTimeInterface|null  $deadline  stop asking at this instant and throw ProviderRequestFailed (retryable):
+     *                                            a send checks templates under Idempotency's lock, so it can't wait long
+     * @return list<Template>
+     */
+    public function templates(?DateTimeInterface $deadline = null): array;
 
     /**
      * @param  list<array<string, mixed>>  $components
