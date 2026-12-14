@@ -7,11 +7,15 @@
 const props = withDefaults(defineProps<{ list?: boolean }>(), { list: false })
 const { t } = useI18n()
 const route = useRoute()
+const session = useSessionStore()
 const { can } = usePermissions()
+const { enabled } = useFeatures()
 
-const groups = computed(() => settingsNav(can))
+// The organisation page: only for someone in the people list of this workspace's organisation.
+const inOrganisation = computed(() => session.organizations.some((o) => o.id && o.id === session.workspace?.organization_id))
+const groups = computed(() => settingsNav(can, enabled, inOrganisation.value))
 const current = computed(() => settingsSection(route.path))
-const ICON: Record<string, IconName> = { account: 'user', team: 'building', whatsapp: 'phone', stores: 'store', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
+const ICON: Record<string, IconName> = { account: 'user', workspace: 'settings', team: 'user', audit: 'clock', organisation: 'building', whatsapp: 'phone', stores: 'store', confirmation: 'rules', risk: 'alert', privacy: 'eye' }
 // On a phone the account page is /settings?section=account: /settings alone is the list of sections.
 // From `md`, /settings shows the account page beside this list, so Account is current there (`aria-current`).
 const desktop = ref(false)

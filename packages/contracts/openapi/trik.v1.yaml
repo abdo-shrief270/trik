@@ -41,6 +41,8 @@ tags:
   description: 'Courier connectors (the contract and a fake courier so far; real couriers are #202), shipments and their tracking, delivery updates to customers (#113) and the review request after delivery (#114).'
 - name: Campaigns
   description: 'Campaigns v1 (#123): one approved MARKETING or UTILITY template from one connected number to every contact the consent rules allow (marketing: opted in; utility: existing customers except those who opted out), now or at a set time. States: `draft` → `scheduled` → `sending` → `completed`, or `cancelled` (any time before it ends) or `failed` (refused when it was due to start: daily cap, template no longer approved, number disconnected, nobody left to send to; `failure` says why). Marketing never starts in quiet hours (#126, default 22:00–09:00 in the time zone of the workspace, from `/workspace/settings`) nor runs into them: the start moves to when they end (`deferred_for_quiet_hours`). The audience is frozen when the campaign starts. Owners and admins only.'
+- name: Billing
+  description: 'Plans, the usage meter, the trial, invoices, payments and the data export on exit (#147–#153, #149, #292, #371). Money is in integer piastres (1 EGP = 100). Behind the feature flag `billing` until released; the plan catalogue is public. Gateway webhooks arrive at `POST /webhooks/billing/{gateway}` (`fake` signs with `X-Fake-Signature`).'
 paths:
   /auth/register:
     post:
@@ -657,47 +659,6 @@ paths:
                                 type: string
                               description:
                                 type: string
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-  /workspace/features:
-    get:
-      operationId: workspaceFeatures
-      summary: The features turned on for this workspace (#32)
-      tags:
-      - Workspaces
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      description: 'For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server''s default. Cached on the server per workspace; a change in HQ shows at once.'
-      responses:
-        '200':
-          description: Features
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: object
-                    required:
-                    - features
-                    properties:
-                      features:
-                        type: object
-                        additionalProperties:
-                          type: boolean
-                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns…) and whether it is on.
-                        example:
-                          inbox: true
-                          orders: true
-                          commerce: false
-                          risk: false
-                          campaigns: false
-        '400':
-          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1470,36 +1431,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /workspace/audit/actions:
-    get:
-      operationId: workspaceAuditActions
-      summary: Every action the workspace audit log holds, with labels in Arabic and English
-      tags:
-      - Team
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      x-permission: workspace.audit.view
-      description: 'Requires the `workspace.audit.view` permission in the workspace. For the audit screen: the filter and the label of each row (show the raw action for one not listed).'
-      responses:
-        '200':
-          description: Actions
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AuditAction'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /organization:
     get:
       operationId: showOrganization
@@ -8442,49 +8373,6 @@ paths:
           description: Missing the permission.
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown id.'
-  /contacts:
-    get:
-      operationId: listContacts
-      summary: Contacts (customers), newest first, with a phone search (#91)
-      tags:
-      - Contacts
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - $ref: '#/components/parameters/PerPage'
-      - $ref: '#/components/parameters/Cursor'
-      - in: query
-        name: phone
-        schema:
-          type: string
-          maxLength: 40
-        description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422.'
-      x-permission: contacts.contacts.view
-      description: Requires the `contacts.contacts.view` permission in the workspace.
-      responses:
-        '200':
-          description: Contacts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                - meta
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ContactListItem'
-                  meta:
-                    $ref: '#/components/schemas/CursorMeta'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /contacts/{contact}/consent:
     get:
       operationId: getContactConsent
@@ -9390,12 +9278,22 @@ paths:
                     $ref: '#/components/schemas/Campaign'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          description: '`billing-required` (with `reason`: `trial_ended`, `payment_overdue` or `cancelled`): where billing is on, a workspace whose trial ended without a plan, whose invoice is unpaid past the grace period, or whose subscription was cancelled can''t send new campaigns (#150). Scheduled and running campaigns go on.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '403':
           description: Missing the permission, or over the daily broadcast cap (`broadcast-daily-cap`, with `cap`, `used_today` and `audience_count`).
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/CampaignState'
         '422':
@@ -9416,10 +9314,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /campaigns/{campaign}/cancel:
     post:
       operationId: cancelCampaign
@@ -9456,6 +9350,1391 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /billing/plans:
+    get:
+      operationId: billingPlans
+      summary: The plan catalogue
+      tags:
+      - Billing
+      security: []
+      description: 'Public (no sign-in), 60 a minute per IP. Every plan with its monthly and annual price, bundle, overage price, people and numbers, plus the trial''s terms and whether VAT is charged. Money in piastres. #147, #148, #292.'
+      responses:
+        '200':
+          description: Plans, cheapest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingPlan'
+                  meta:
+                    type: object
+                    properties:
+                      currency:
+                        type: string
+                      trial:
+                        type: object
+                        properties:
+                          days:
+                            type: integer
+                          plan:
+                            type: string
+                          included_orders:
+                            type: integer
+                        required:
+                        - days
+                        - plan
+                        - included_orders
+                      vat:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                          rate_basis_points:
+                            type: integer
+                        required:
+                        - enabled
+                        - rate_basis_points
+                    required:
+                    - currency
+                    - trial
+                    - vat
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /billing/subscription:
+    get:
+      operationId: billingSubscription
+      summary: The workspace's subscription
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.view
+      description: 'Requires `billing.subscription.view` (owners and admins). Starts the trial (#150) if billing hasn''t started for the workspace yet. `access.state = limited` means: show the banner, new campaigns are refused. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: chooseBillingPlan
+      summary: Choose or change the plan
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: billing.subscription.manage
+      description: 'Requires `billing.subscription.manage` (owners only; never in custom roles). #151. During the trial the choice is recorded and the first invoice comes at the trial''s end (`start_now: true` pays now instead and ends the trial). After the trial ended or a cancellation: a `start` invoice and a `checkout`; the term starts when it is paid. An upgrade (a dearer plan, same interval) applies at once and charges the difference for the rest of the term: (new − old) × time left ÷ term, rounded down to the piastre, to the saved method (`charging: true`) or at a `checkout`; the new bundle counts for the whole month. A downgrade or a monthly/yearly switch waits for the end of the term (`pending_change`), without refund; choosing the current plan drops it. Choosing also resumes a subscription set to cancel. A `coupon` code (#292) takes a percent or an amount off the plan price. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - plan
+              properties:
+                plan:
+                  type: string
+                  description: A key from `GET /billing/plans`.
+                interval:
+                  type: string
+                  enum:
+                  - month
+                  - year
+                  default: month
+                coupon:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 40
+                start_now:
+                  type: boolean
+                  default: false
+                  description: 'During the trial: pay now and end the trial.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      subscription:
+                        $ref: '#/components/schemas/BillingSubscription'
+                      invoice:
+                        oneOf:
+                        - $ref: '#/components/schemas/BillingInvoice'
+                        - type: 'null'
+                      checkout:
+                        oneOf:
+                        - $ref: '#/components/schemas/BillingCheckout'
+                        - type: 'null'
+                      charging:
+                        type: boolean
+                        description: The invoice is being charged to the saved method (the outcome arrives by webhook; poll the subscription).
+                    required:
+                    - subscription
+                    - invoice
+                    - checkout
+                    - charging
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`billing-past-due`: pay the open invoice first.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: 'Invalid input (`validation-failed`), or `coupon-invalid` with `reason`: `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: '`gateway-unavailable`: the payment gateway can''t be reached or isn''t configured.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /billing/subscription/cancel:
+    post:
+      operationId: cancelBillingSubscription
+      summary: Cancel at the end of the term
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.manage
+      description: Requires `billing.subscription.manage` (owners). The workspace keeps everything until `term_ends_at` (the trial's end during a trial), then the subscription is `cancelled` and the workspace limited. Audited `billing.cancelled`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`subscription-not-running`: nothing to cancel (already cancelling, cancelled or expired).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /billing/subscription/resume:
+    post:
+      operationId: resumeBillingSubscription
+      summary: Undo a cancellation before the term ends
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.manage
+      description: Requires `billing.subscription.manage` (owners). Audited `billing.resumed`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`subscription-not-cancelling`: it is not set to cancel.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /billing/usage:
+    get:
+      operationId: billingUsage
+      summary: Processed orders this period, by day
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.view
+      description: 'Requires `billing.subscription.view`. The usage meter (#152): each order that entered Trik (any source) counted once by its id, in the period it entered; an order placed more than 7 days before it entered (a store''s history) is not counted. With the bundle, what is left, a forecast at the pace so far and the overage it means. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingUsage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/invoices:
+    get:
+      operationId: billingInvoices
+      summary: Invoices, newest first
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: billing.subscription.view
+      description: Requires `billing.subscription.view`. Money in piastres. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingInvoice'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/invoices/{invoice}:
+    get:
+      operationId: billingInvoice
+      summary: One invoice
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: invoice
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: billing.subscription.view
+      description: Requires `billing.subscription.view`. 404 for another workspace's invoice. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingInvoice'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/invoices/{invoice}/html:
+    get:
+      operationId: billingInvoiceHtml
+      summary: A printable invoice
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: invoice
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: billing.subscription.view
+      description: Requires `billing.subscription.view`. A self-contained HTML page in Arabic and English (no scripts, fonts or images; a CSP forbids them), ready for the browser's print or "Save as PDF". Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: The invoice
+          content:
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/invoices/{invoice}/pay:
+    post:
+      operationId: payBillingInvoice
+      summary: Pay an open invoice at a checkout
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: invoice
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: billing.subscription.manage
+      description: 'Requires `billing.subscription.manage` (owners). A checkout at the payment gateway (#149) for what is due; the payer may save the method for renewals. The outcome arrives by the gateway''s webhook: poll the subscription or the invoice. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingCheckout'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`invoice-not-open`: nothing to pay.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: '`gateway-unavailable`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /billing/payment-methods:
+    get:
+      operationId: billingPaymentMethods
+      summary: Saved payment methods
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.view
+      description: Requires `billing.subscription.view`. What can be shown of each (brand, last 4); the gateway's token never leaves the server. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingPaymentMethod'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/payment-methods/{method}:
+    delete:
+      operationId: removeBillingPaymentMethod
+      summary: Remove a saved method
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: method
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: billing.subscription.manage
+      description: Requires `billing.subscription.manage` (owners). Renewals then wait for a checkout. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/payments/{payment}/fake-complete:
+    post:
+      operationId: fakeCompleteBillingPayment
+      summary: Finish a fake checkout (local and demos)
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: payment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: billing.subscription.manage
+      description: 'Requires `billing.subscription.manage`. Only for payments through the fake gateway, which is refused in production (404 there): what the web app''s fake checkout page calls on "Pay" or "Fail", as if the gateway''s webhook arrived. A settled payment is not changed again. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - outcome
+              properties:
+                outcome:
+                  type: string
+                  enum:
+                  - paid
+                  - failed
+                save_method:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      payment_id:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                        - pending
+                        - paid
+                        - failed
+                      invoice_id:
+                        type: string
+                        format: uuid
+                    required:
+                    - payment_id
+                    - status
+                    - invoice_id
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /billing/exports:
+    get:
+      operationId: billingDataExports
+      summary: Data exports, newest first
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.exports.create
+      description: Requires `billing.exports.create` (owners only; never in custom roles). The latest 20. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingDataExport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestBillingDataExport
+      summary: Export all the workspace's data
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: billing.exports.create
+      description: 'Requires `billing.exports.create` (owners). #153. Queued: a zip of CSV files (orders, order items, contacts, conversations, message metadata without bodies, campaigns); the requester is emailed when it is ready, and downloads it here signed in. Kept 72 hours; 3 a day. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingDataExport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: '`export-limit`: at most 3 exports a day.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /billing/exports/{export}/download:
+    get:
+      operationId: downloadBillingDataExport
+      summary: Download a ready export
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: export
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: billing.exports.create
+      description: Requires `billing.exports.create` (owners). Returns 404 where billing is not rolled out yet (feature flag `billing`).
+      responses:
+        '200':
+          description: The zip
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: '`export-unavailable`: not ready yet, failed or expired.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /organization/billing:
+    get:
+      operationId: organizationBilling
+      summary: Every workspace's plan, usage and balance
+      tags:
+      - Organization
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.billing.manage
+      description: 'Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. Plans stay per workspace (ADR 0012). Lab workspaces are left out.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      workspaces:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/OrganizationBillingWorkspace'
+                      contact:
+                        oneOf:
+                        - $ref: '#/components/schemas/BillingContact'
+                        - type: 'null'
+                    required:
+                    - workspaces
+                    - contact
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /organization/billing/invoices:
+    get:
+      operationId: organizationBillingInvoices
+      summary: Invoices of all the organization's workspaces
+      tags:
+      - Organization
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: query
+        name: before
+        schema:
+          type: string
+          format: uuid
+        description: '`meta.next_before` of the previous page.'
+      - in: query
+        name: per_page
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      x-permission: organization.billing.manage
+      description: 'Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. Newest first, each with its workspace.'
+      responses:
+        '200':
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                      - $ref: '#/components/schemas/BillingInvoice'
+                      - type: object
+                        properties:
+                          workspace:
+                            type: object
+                            properties:
+                              id:
+                                type: string
+                                format: uuid
+                              name:
+                                type:
+                                - string
+                                - 'null'
+                            required:
+                            - id
+                            - name
+                        required:
+                        - workspace
+                  meta:
+                    type: object
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                    required:
+                    - next_before
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/billing/invoices/{invoice}/html:
+    get:
+      operationId: organizationBillingInvoiceHtml
+      summary: A printable invoice of one of the organization's workspaces
+      tags:
+      - Organization
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: invoice
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: organization.billing.manage
+      description: 'Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371.'
+      responses:
+        '200':
+          description: The invoice
+          content:
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /organization/billing/contact:
+    get:
+      operationId: organizationBillingContact
+      summary: The billing contact
+      tags:
+      - Organization
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.billing.manage
+      description: 'Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. null until set.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/BillingContact'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: updateOrganizationBillingContact
+      summary: Set the billing contact
+      tags:
+      - Organization
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.billing.manage
+      description: 'Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. Printed on invoices issued from now on (issued ones keep theirs); invoice and payment emails go to it too. Audited `billing.contact_changed` in the organization log.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                company_name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 160
+                tax_id:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 40
+                  pattern: ^[A-Za-z0-9\-/ ]+$
+                address:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingContact'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /admin/workspaces/{workspace}/billing:
+    get:
+      operationId: adminWorkspaceBilling
+      summary: A workspace's billing
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: Requires `platform.workspaces.view`. The subscription, this period's usage, the newest invoices and payments, and the credit ledger.
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBilling'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/workspaces/{workspace}/billing/trial:
+    post:
+      operationId: adminExtendTrial
+      summary: Extend or reopen a trial
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Adds days to a running trial, or reopens a trial that ended without a plan for that many days from now (409 `not-in-trial` otherwise). Audited `billing.trial_extended`.
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBilling'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: '`not-in-trial`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+              required:
+              - days
+              - reason
+  /admin/workspaces/{workspace}/billing/credits:
+    post:
+      operationId: adminGrantCredit
+      summary: Grant credit
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: 'Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Piastres of credit: open invoices are paid from it first (oldest first), the rest waits for the next invoices. Audited `billing.credit_granted`.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBilling'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000000
+                  description: Piastres.
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+              required:
+              - amount
+              - reason
+  /admin/workspaces/{workspace}/billing/coupon:
+    post:
+      operationId: adminApplyCoupon
+      summary: Apply a code to a workspace
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: 'Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Redeems the code for the workspace (its rules apply: 422 `coupon-invalid`), replacing any code it had. Audited `billing.coupon_applied`.'
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBilling'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: '`coupon-invalid` or `validation-failed`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  maxLength: 40
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+              required:
+              - code
+              - reason
+  /admin/billing/coupons:
+    get:
+      operationId: adminBillingCoupons
+      summary: Partner and promotion codes
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: 'Requires `platform.billing.manage`. The newest 500. #292.'
+      parameters: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingCoupon'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminCreateBillingCoupon
+      summary: Create a code
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: 'Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Codes are stored upper-case and unique. A percent (1–100) or a fixed amount (piastres) off the plan price, never the overage: `once` (the next plan invoice), `repeating` (`duration_months` plan invoices) or `forever`; optional plans, expiry, a cap on uses, a partner name. A workspace uses a code once. Audited `billing.coupon_created`.'
+      parameters: []
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingCoupon'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - kind
+              - value
+              - duration
+              - reason
+              properties:
+                code:
+                  type: string
+                  minLength: 3
+                  maxLength: 40
+                  pattern: ^[A-Za-z0-9_-]+$
+                kind:
+                  type: string
+                  enum:
+                  - percent
+                  - fixed
+                value:
+                  type: integer
+                  minimum: 1
+                duration:
+                  type: string
+                  enum:
+                  - once
+                  - repeating
+                  - forever
+                duration_months:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 36
+                plans:
+                  type:
+                  - array
+                  - 'null'
+                  items:
+                    type: string
+                partner:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+                expires_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                max_uses:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+  /admin/billing/coupons/{coupon}/deactivate:
+    post:
+      operationId: adminDeactivateBillingCoupon
+      summary: Stop a code
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.billing.manage
+      description: Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). New redemptions are refused; workspaces that took it keep its terms. Audited `billing.coupon_deactivated`.
+      parameters:
+      - in: path
+        name: coupon
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingCoupon'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+              required:
+              - reason
+  /workspace/features:
+    get:
+      operationId: workspaceFeatures
+      summary: The features turned on for this workspace (#32)
+      tags:
+      - Workspaces
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: 'For every member. Load it with GET /workspace/permissions when entering a workspace and hide what is off: those routes answer 404 (`feature:` gate). Same rules as the gate: an override set in Trik HQ wins, then System Lab workspaces have everything, then the server''s default. Cached on the server per workspace; a change in HQ shows at once.'
+      responses:
+        '200':
+          description: Features
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - features
+                    properties:
+                      features:
+                        type: object
+                        additionalProperties:
+                          type: boolean
+                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on.
+                        example:
+                          inbox: true
+                          orders: true
+                          commerce: false
+                          risk: false
+                          campaigns: false
+                          billing: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /workspace/audit/actions:
+    get:
+      operationId: workspaceAuditActions
+      summary: Every action the workspace audit log holds, with labels in Arabic and English
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.audit.view
+      description: 'Requires the `workspace.audit.view` permission in the workspace. For the audit screen: the filter and the label of each row (show the raw action for one not listed).'
+      responses:
+        '200':
+          description: Actions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditAction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /contacts:
+    get:
+      operationId: listContacts
+      summary: Contacts (customers), newest first, with a phone search (#91)
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: phone
+        schema:
+          type: string
+          maxLength: 40
+        description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422.'
+      x-permission: contacts.contacts.view
+      description: Requires the `contacts.contacts.view` permission in the workspace.
+      responses:
+        '200':
+          description: Contacts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactListItem'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /inbox/conversations/{conversation}/notes:
     get:
       operationId: listConversationNotes
@@ -17599,6 +18878,905 @@ components:
             - campaign-audience-empty
             - broadcast-daily-cap
           description: What "send now" would be refused for.
+    BillingPlan:
+      type: object
+      properties:
+        key:
+          type: string
+          examples:
+          - growth
+        name:
+          type: string
+        currency:
+          type: string
+          examples:
+          - EGP
+        monthly_price:
+          type: integer
+          description: Piastres a month (1 EGP = 100).
+        annual_price:
+          type: integer
+          description: 'Piastres for a year paid up front: twelve months less `annual_discount_percent`, rounded down.'
+        annual_discount_percent:
+          type: integer
+        included_orders:
+          type: integer
+          description: Processed orders included each month (ADR 0007).
+        overage_price:
+          type: integer
+          description: Piastres for each processed order past the bundle.
+        seats:
+          type: integer
+          description: People in the workspace.
+        numbers:
+          type: integer
+          description: WhatsApp numbers.
+      required:
+      - key
+      - name
+      - currency
+      - monthly_price
+      - annual_price
+      - annual_discount_percent
+      - included_orders
+      - overage_price
+      - seats
+      - numbers
+      description: A plan of the catalogue (config `billing.plans`). Prices are placeholders until Abdo sets them. Clients translate the plan by `key`.
+    BillingInvoiceLine:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - plan
+          - overage
+          - proration
+          - discount
+        description:
+          type: string
+          description: English; clients may build their own text from `type`.
+        quantity:
+          type: integer
+        unit_amount:
+          type: integer
+          description: Piastres (negative for a discount).
+        amount:
+          type: integer
+          description: Piastres (negative for a discount).
+      required:
+      - type
+      - description
+      - quantity
+      - unit_amount
+      - amount
+    BillingContact:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        company_name:
+          type:
+          - string
+          - 'null'
+        tax_id:
+          type:
+          - string
+          - 'null'
+        address:
+          type:
+          - string
+          - 'null'
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - email
+      - company_name
+      - tax_id
+      - address
+      description: The organization's billing contact (#371), printed on its workspaces' invoices.
+    BillingInvoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          examples:
+          - TRK-2026-000042
+        kind:
+          type: string
+          enum:
+          - subscription
+          - start
+          - proration
+          - overage
+          description: '`subscription`: a term''s price (in advance) with the past month''s overage (in arrears); `start`: the first term after the trial or after choosing a plan again (the term starts when paid); `proration`: an upgrade''s difference; `overage`: a month''s orders past the bundle on an annual plan.'
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+          - void
+          - uncollectible
+        currency:
+          type: string
+        plan:
+          type: string
+        interval:
+          type: string
+          enum:
+          - month
+          - year
+        period:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+          required:
+          - start
+          - end
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingInvoiceLine'
+        subtotal:
+          type: integer
+          description: Piastres before the discount.
+        discount:
+          type: integer
+          description: Piastres off the plan price (a code).
+        tax_rate_basis_points:
+          type: integer
+          description: VAT rate (1400 = 14%); 0 while VAT is off.
+        tax:
+          type: integer
+          description: Piastres.
+        total:
+          type: integer
+          description: Piastres.
+        credit_applied:
+          type: integer
+          description: Piastres paid from the workspace's credit.
+        amount_due:
+          type: integer
+          description: Piastres left to pay (0 unless open).
+        billing_contact:
+          oneOf:
+          - $ref: '#/components/schemas/BillingContact'
+          - type: 'null'
+          description: As it was when issued.
+        issued_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        voided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - number
+      - kind
+      - status
+      - currency
+      - plan
+      - interval
+      - period
+      - lines
+      - subtotal
+      - discount
+      - tax_rate_basis_points
+      - tax
+      - total
+      - credit_applied
+      - amount_due
+      - billing_contact
+      - issued_at
+      - due_at
+      - paid_at
+      - voided_at
+    BillingSubscription:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - trialing
+          - active
+          - past_due
+          - cancelled
+          - expired
+          description: '`expired`: the trial ended without a plan.'
+        plan:
+          $ref: '#/components/schemas/BillingPlan'
+        interval:
+          type: string
+          enum:
+          - month
+          - year
+        plan_chosen:
+          type: boolean
+          description: 'During the trial: a plan was chosen (its first invoice comes at the trial''s end).'
+        access:
+          type: object
+          properties:
+            state:
+              type: string
+              enum:
+              - full
+              - limited
+              description: '`limited`: show a banner; new campaigns are refused (402 `billing-required`); orders keep being confirmed.'
+            reason:
+              type:
+              - string
+              - 'null'
+              enum:
+              - trial_ended
+              - payment_overdue
+              - cancelled
+              - null
+            grace_ends_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+              description: 'While past_due: when the workspace becomes limited.'
+          required:
+          - state
+          - reason
+          - grace_ends_at
+        trial:
+          oneOf:
+          - type: object
+            properties:
+              ends_at:
+                type: string
+                format: date-time
+              included_orders:
+                type: integer
+              days_left:
+                type: integer
+            required:
+            - ends_at
+            - included_orders
+            - days_left
+          - type: 'null'
+        period:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+          required:
+          - start
+          - end
+          description: The current monthly usage period.
+        term_ends_at:
+          type: string
+          format: date-time
+          description: 'End of the paid term (a month, or a year): when a pending change or a cancellation takes effect.'
+        cancel_at_period_end:
+          type: boolean
+        cancelled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        past_due_since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        pending_change:
+          oneOf:
+          - type: object
+            properties:
+              plan:
+                type: string
+              interval:
+                type: string
+                enum:
+                - month
+                - year
+              at:
+                type: string
+                format: date-time
+            required:
+            - plan
+            - interval
+            - at
+          - type: 'null'
+          description: A downgrade or interval change waiting for the end of the term.
+        coupon:
+          oneOf:
+          - type: object
+            properties:
+              code:
+                type: string
+              kind:
+                type: string
+                enum:
+                - percent
+                - fixed
+              value:
+                type: integer
+              invoices_left:
+                type:
+                - integer
+                - 'null'
+                description: 'null: every invoice'
+            required:
+            - code
+            - kind
+            - value
+            - invoices_left
+          - type: 'null'
+        credit_balance:
+          type: integer
+          description: Piastres of credit left for the next invoices.
+        open_invoice:
+          oneOf:
+          - type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              number:
+                type: string
+              amount_due:
+                type: integer
+              due_at:
+                type: string
+                format: date-time
+            required:
+            - id
+            - number
+            - amount_due
+            - due_at
+          - type: 'null'
+        payment_method:
+          oneOf:
+          - type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              gateway:
+                type: string
+              brand:
+                type:
+                - string
+                - 'null'
+              last4:
+                type:
+                - string
+                - 'null'
+              expires:
+                type:
+                - string
+                - 'null'
+            required:
+            - id
+            - gateway
+            - brand
+            - last4
+            - expires
+          - type: 'null'
+      required:
+      - status
+      - plan
+      - interval
+      - plan_chosen
+      - access
+      - trial
+      - period
+      - term_ends_at
+      - cancel_at_period_end
+      - cancelled_at
+      - ended_at
+      - past_due_since
+      - pending_change
+      - coupon
+      - credit_balance
+      - open_invoice
+      - payment_method
+    BillingUsage:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+          required:
+          - start
+          - end
+        trial:
+          type: boolean
+          description: During the trial orders are free; `included` is the trial's bundle.
+        included:
+          type: integer
+        used:
+          type: integer
+          description: Processed orders this period, each counted once by order id.
+        remaining:
+          type: integer
+        forecast:
+          type: integer
+          description: Orders by the period's end at the pace so far.
+        overage_orders:
+          type: integer
+        overage_price:
+          type: integer
+          description: Piastres per order past the bundle.
+        overage_amount:
+          type: integer
+          description: Piastres so far.
+        forecast_overage_amount:
+          type: integer
+          description: Piastres at the forecast.
+        currency:
+          type: string
+        timezone:
+          type: string
+          description: The workspace's time zone, which `by_day` uses.
+        by_day:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              orders:
+                type: integer
+            required:
+            - date
+            - orders
+      required:
+      - period
+      - trial
+      - included
+      - used
+      - remaining
+      - forecast
+      - overage_orders
+      - overage_price
+      - overage_amount
+      - forecast_overage_amount
+      - currency
+      - timezone
+      - by_day
+    BillingCheckout:
+      type: object
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        gateway:
+          type: string
+          enum:
+          - fake
+          - paymob
+          - fawry
+          - instapay
+        url:
+          type: string
+          format: uri
+          description: 'The gateway''s payment page: open it. With the fake gateway, the web app''s `/settings/billing/fake-checkout?payment=`.'
+      required:
+      - payment_id
+      - gateway
+      - url
+    BillingPaymentMethod:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        gateway:
+          type: string
+        brand:
+          type:
+          - string
+          - 'null'
+        last4:
+          type:
+          - string
+          - 'null'
+        expires:
+          type:
+          - string
+          - 'null'
+        is_default:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - gateway
+      - brand
+      - last4
+      - expires
+      - is_default
+      - created_at
+    BillingDataExport:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - ready
+          - failed
+          - expired
+        size:
+          type:
+          - integer
+          - 'null'
+          description: Bytes of the zip.
+        counts:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: integer
+          description: Rows per file (orders, order_items, contacts, conversations, messages, campaigns).
+        error:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ready_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - status
+      - size
+      - counts
+      - error
+      - created_at
+      - ready_at
+      - expires_at
+    OrganizationBillingWorkspace:
+      type: object
+      properties:
+        workspace:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+          required:
+          - id
+          - name
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - trialing
+          - active
+          - past_due
+          - cancelled
+          - expired
+          - null
+          description: 'null: billing has not started for this workspace.'
+        plan:
+          type:
+          - string
+          - 'null'
+        interval:
+          type:
+          - string
+          - 'null'
+        access:
+          type: string
+          enum:
+          - full
+          - limited
+        period:
+          oneOf:
+          - type: object
+            properties:
+              start:
+                type: string
+                format: date-time
+              end:
+                type: string
+                format: date-time
+            required:
+            - start
+            - end
+          - type: 'null'
+        usage:
+          oneOf:
+          - type: object
+            properties:
+              used:
+                type: integer
+              included:
+                type: integer
+            required:
+            - used
+            - included
+          - type: 'null'
+        amount_due:
+          type: integer
+          description: Piastres open across the workspace's invoices.
+        currency:
+          type: string
+      required:
+      - workspace
+      - status
+      - plan
+      - interval
+      - access
+      - period
+      - usage
+      - amount_due
+      - currency
+    BillingCoupon:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        kind:
+          type: string
+          enum:
+          - percent
+          - fixed
+        value:
+          type: integer
+          description: Percent (1–100) or piastres.
+        duration:
+          type: string
+          enum:
+          - once
+          - repeating
+          - forever
+        duration_months:
+          type:
+          - integer
+          - 'null'
+          description: Plan invoices it applies to when `repeating`.
+        plans:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+        partner:
+          type:
+          - string
+          - 'null'
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        max_uses:
+          type:
+          - integer
+          - 'null'
+        used_count:
+          type: integer
+        active:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - code
+      - kind
+      - value
+      - duration
+      - duration_months
+      - plans
+      - partner
+      - expires_at
+      - max_uses
+      - used_count
+      - active
+      - created_at
+    AdminBilling:
+      type: object
+      properties:
+        subscription:
+          oneOf:
+          - $ref: '#/components/schemas/BillingSubscription'
+          - type: 'null'
+        usage:
+          oneOf:
+          - type: object
+            properties:
+              period:
+                type: object
+                properties:
+                  start:
+                    type: string
+                    format: date-time
+                  end:
+                    type: string
+                    format: date-time
+                required:
+                - start
+                - end
+              used:
+                type: integer
+              included:
+                type: integer
+            required:
+            - period
+            - used
+            - included
+          - type: 'null'
+        invoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingInvoice'
+          description: The newest 24.
+        payments:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              invoice_id:
+                type: string
+                format: uuid
+              gateway:
+                type: string
+              method:
+                type: string
+                enum:
+                - checkout
+                - saved
+              status:
+                type: string
+                enum:
+                - pending
+                - paid
+                - failed
+              amount:
+                type: integer
+              currency:
+                type: string
+              failure_code:
+                type:
+                - string
+                - 'null'
+              created_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              completed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - id
+            - invoice_id
+            - gateway
+            - method
+            - status
+            - amount
+            - currency
+            - failure_code
+            - created_at
+            - completed_at
+          description: The newest 20.
+        payment_methods:
+          type: integer
+          description: How many saved methods (never their tokens).
+        credit:
+          type: object
+          properties:
+            balance:
+              type: integer
+            entries:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  amount:
+                    type: integer
+                  reason:
+                    type: string
+                  invoice_id:
+                    type:
+                    - string
+                    - 'null'
+                  created_by:
+                    type:
+                    - string
+                    - 'null'
+                  created_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                required:
+                - id
+                - amount
+                - reason
+                - invoice_id
+                - created_by
+                - created_at
+          required:
+          - balance
+          - entries
+      required:
+      - subscription
+      - usage
+      - invoices
+      - payments
+      - payment_methods
+      - credit
     LocalizedText:
       type: object
       required:

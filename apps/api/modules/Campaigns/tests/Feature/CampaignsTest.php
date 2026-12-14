@@ -273,6 +273,22 @@ describe('sending', function (): void {
         expect(campaignSentTo())->toEqualCanonicalizing([$phones[1], '201299999999']);
     });
 
+    it('refuses new campaigns while the workspace\'s billing is limited, and keeps the draft', function (): void {
+        config(['trik.features.billing' => 'all']);
+        campaignOptIns($this->ws, 1);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        inboxAs($this->owner['headers'])->getJson('/v1/billing/subscription')->assertOk(); // the trial starts
+        $this->travel(15)->days();
+        config(['sanctum.expiration' => null]);
+
+        campaignSend($this->owner['headers'], $id)->assertStatus(402)->assertJsonPath('code', 'billing-required')->assertJsonPath('reason', 'trial_ended');
+        inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.status', 'draft');
+        expect(campaignSends($this->ws, $id))->toBe(0);
+
+        config(['trik.features.billing' => 'none']); // billing off: no gate
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+    });
+
     it('refuses a campaign over the daily cap and leaves it a draft', function (): void {
         config(['trik.limits.broadcast_daily_cap.default' => 2]);
         campaignOptIns($this->ws, 3);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
-import { featureFromProbe, shellNav, shellSection } from '../../app/utils/shell'
+import { featureEnabled, shellNav, shellSection } from '../../app/utils/shell'
 import { helpTopicForPath } from '../../app/utils/help'
 import { idempotencyKeeper } from '../../layers/inbox/utils/templates'
 import {
@@ -25,20 +25,17 @@ const NOW = Date.parse('2026-12-14T10:00:00Z')
 describe('campaign navigation', () => {
   const all = () => true
   it('shows Campaigns only with the permission and the feature on', () => {
-    expect(shellNav(all, () => true).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'campaigns', 'results'])
-    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['campaigns', 'results'])
-    expect(shellNav(all, () => false).rail.map((i) => i.id)).not.toContain('campaigns')
+    expect(shellNav(all, () => true).rail.map((i) => i.id)).toEqual(['home', 'inbox', 'confirmations', 'orders', 'contacts', 'campaigns', 'results'])
+    expect(shellNav(all, () => true).more.map((i) => i.id)).toEqual(['contacts', 'campaigns', 'results'])
+    expect(shellNav(all, (f) => f !== 'campaigns').rail.map((i) => i.id)).not.toContain('campaigns')
     expect(shellNav(all).rail.map((i) => i.id)).not.toContain('campaigns')
     expect(shellNav((p) => p !== 'campaigns.campaigns.view', () => true).rail.map((i) => i.id)).not.toContain('campaigns')
   })
 
-  it('reads the flag from a probe: 404 is off, a hiccup keeps the last answer', () => {
-    expect(featureFromProbe(200)).toBe(true)
-    expect(featureFromProbe(404)).toBe(false)
-    expect(featureFromProbe(403)).toBe(false)
-    expect(featureFromProbe(0)).toBe(false)
-    expect(featureFromProbe(503, true)).toBe(true)
-    expect(featureFromProbe(404, true)).toBe(false)
+  it('reads the flag from the workspace list, and stays hidden until the list is there', () => {
+    expect(featureEnabled({ campaigns: true }, 'campaigns')).toBe(true)
+    expect(featureEnabled({ campaigns: false }, 'campaigns')).toBe(false)
+    expect(featureEnabled(null, 'campaigns')).toBe(false)
   })
 
   it('knows its section and guide', () => {

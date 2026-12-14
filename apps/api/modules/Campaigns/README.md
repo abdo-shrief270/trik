@@ -33,7 +33,9 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 - **Send** (`idempotency:required`) checks what it can and refuses with problem+json, leaving the draft as it was:
   template (422 `template-not-approved` / `template-category-not-allowed`, 503 `templates-unavailable`), number
   (409 `number-disconnected`), audience (422 `campaign-audience-empty`), daily cap (403 `broadcast-daily-cap`: bigger
-  than the cap, or starting today and bigger than what is left today, UTC). Then `scheduled` at `schedule_at` (default
+  than the cap, or starting today and bigger than what is left today, UTC), billing (402 `billing-required` with a
+  `reason`: the trial ended without a plan, a payment overdue past its grace period, or a cancelled plan; Billing's
+  `App\Support\Billing\BillingGate`, only where the `billing` feature is on). Then `scheduled` at `schedule_at` (default
   now, at most 30 days ahead).
 - **Quiet hours (#126):** marketing never starts between 22:00 and 09:00 in the workspace's time zone (its settings, default
   Africa/Cairo), nor starts when it would run into

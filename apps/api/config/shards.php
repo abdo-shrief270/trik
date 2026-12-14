@@ -37,6 +37,8 @@ return [
         'support_tickets', 'support_ticket_events', 'support_access_grants', 'support_access_requests',
         // reference data, the same for every workspace (each database has a copy: the migration seeds every one)
         'addresses_districts',
+        // billing across workspaces: partner codes, the organization's billing contact (#292, #371)
+        'billing_coupons', 'billing_coupon_redemptions', 'billing_contacts',
     ],
 
     'shard_tables' => [
@@ -51,6 +53,8 @@ return [
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',
         'analytics_pilots', 'compliance_requests',
         'campaigns_campaigns',
+        'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',
+        'billing_credits', 'billing_data_exports',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

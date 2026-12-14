@@ -5,10 +5,12 @@
  *
  *   <UiSearchField v-model="q" :label="t('orders.search')" :placeholder="t('orders.searchHint')" :debounce="300" @search="load" />
  *
- * `search` fires on Enter, on clear, and (with `debounce` in ms) after typing pauses.
+ * `search` fires on Enter, on clear, and (with `debounce` in ms) after typing pauses. `hint` is a line under the
+ * box (what it searches, a minimum length), read with the field.
  */
-const props = withDefaults(defineProps<{ label: string; placeholder?: string; debounce?: number; showLabel?: boolean; disabled?: boolean }>(), {
+const props = withDefaults(defineProps<{ label: string; placeholder?: string; debounce?: number; showLabel?: boolean; disabled?: boolean; hint?: string }>(), {
   placeholder: undefined,
+  hint: undefined,
   debounce: 0,
   showLabel: false,
   disabled: false,
@@ -39,7 +41,7 @@ defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
-  <UiField v-slot="{ id }" :label="label" :hide-label="!showLabel">
+  <UiField v-slot="{ id, describedBy: ids }" :label="label" :hint="hint" :hide-label="!showLabel">
     <div class="relative" role="search">
       <UiIcon name="search" :size="18" class="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted" />
       <input
@@ -51,6 +53,7 @@ defineExpose({ focus: () => input.value?.focus() })
         autocomplete="off"
         :placeholder="placeholder"
         :disabled="disabled"
+        :aria-describedby="ids"
         class="h-11 w-full min-w-0 rounded-control border border-line-strong bg-surface ps-10 pe-11 text-body transition-[border-color,box-shadow] duration-fast outline-none placeholder:text-muted focus:border-indigo focus:shadow-focus disabled:cursor-not-allowed disabled:bg-paper [&::-webkit-search-cancel-button]:appearance-none"
         @keydown.enter.prevent="fire"
       >
