@@ -26,6 +26,7 @@ use Modules\Platform\Application\Alerts\SchedulerSource;
 use Modules\Platform\Application\Alerts\WebhookBacklogSource;
 use Modules\Platform\Application\FailedJobsWatch;
 use Modules\Platform\Application\PlatformAlerts;
+use Modules\Platform\Application\StaffDirectory;
 use Modules\Platform\Domain\AlertLevel;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\Notifications\PlatformAlertNotice;
@@ -694,6 +695,30 @@ describe('the watch', function (): void {
         $out = Artisan::output();
 
         expect($out)->toContain('platform:watch failed_jobs rate=ok')->toContain('webhooks.backlog=ok')->toContain('scheduler.overdue=ok');
+    });
+    it('emails owner staff only: not other staff or sellers', function (): void {
+        $support = paUser(PlatformRole::Support);
+        $engineer = paUser(PlatformRole::Engineer);
+        $seller = ownerWithWorkspace('Seller Co');
+        oaSources(app(SchedulerSource::class));
+        oaHook();
+        oaScheduled('whatsapp:sweep', 400);
+
+        oaWatch();
+
+        $recipients = app(StaffDirectory::class)->ownerEmails();
+        expect($recipients)->toContain($this->owner['user']->email)
+            ->not->toContain($support['user']->email)->not->toContain($engineer['user']->email)->not->toContain($seller['user']->email)
+            ->and(oaKinds())->toBe(['opened']);
+        Notification::assertSentOnDemand(PlatformAlertNotice::class, fn ($n, $channels, $notifiable): bool => $notifiable->routes['mail'] === $this->owner['user']->email);
+        Notification::assertSentOnDemandTimes(PlatformAlertNotice::class, 1);
+    });
+
+    it('keeps /admin/health from non-owner staff without the permission, and from sellers', function (): void {
+        $seller = ownerWithWorkspace('Seller Co');
+        $support = paSignIn(paUser(PlatformRole::Support));
+        paAs($support)->getJson('/v1/admin/health')->assertForbidden();
+        test()->flushHeaders()->withHeaders($seller['headers'])->getJson('/v1/admin/health')->assertStatus(403);
     });
 });
 
