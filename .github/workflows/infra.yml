@@ -31,6 +31,10 @@ jobs:
             CENTRIFUGO_API_KEY=x CENTRIFUGO_TOKEN_HMAC_SECRET=x BACKUP_CIPHER_PASS=x > .env
           touch app.env
           docker compose config --quiet
+          # TLS verification of the off-server bucket stays on: only test-backups.sh's throwaway override turns it off
+          if docker compose config | grep -i 'verify.tls' || grep -rIi 'verify.tls' ../ansible; then
+            echo "::error::compose.yml or Ansible turns off TLS verification"; exit 1
+          fi
           rm .env app.env
 
       - name: Ansible syntax
@@ -47,3 +51,8 @@ jobs:
 
       - name: Backups (build the image, back up, archive WAL, restore)
         run: infra/production/test-backups.sh
+
+      # repo2 against an S3 stand-in (Garage behind a self-signed TLS terminator): both repositories restore every
+      # row, and an unreachable repo2 fails `check` and its drill
+      - name: Backups with an off-server S3 repository
+        run: infra/production/test-backups.sh s3

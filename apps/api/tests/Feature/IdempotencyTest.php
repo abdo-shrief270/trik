@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Http\Idempotency;
 use App\Support\Http\Problem;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -43,6 +44,10 @@ beforeEach(function (): void {
 
         return response()->json(['call' => $this->calls, 'pad' => str_repeat('x', 2000)], 201);
     });
+    Route::middleware('api')->post('/v1/_limited', function () {
+        $this->calls++;
+        throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => '7']);
+    });
     $this->token = User::factory()->create()->createToken('t')->plainTextToken;
 });
 
@@ -81,6 +86,14 @@ it('scopes keys to the caller', function (): void {
 it('does not store server errors, so they can be retried', function (): void {
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-1')->postJson('/v1/_fails')->assertStatus(503);
     $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-1')->postJson('/v1/_fails')->assertStatus(503);
+
+    expect($this->calls)->toBe(2);
+});
+
+it('does not store a rate limit from inside the route, so the same key works once the limit has passed', function (): void {
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-1')->postJson('/v1/_limited')
+        ->assertStatus(429)->assertJsonPath('code', 'rate-limited')->assertHeader('Retry-After', '7');
+    $this->withToken($this->token)->withHeader(Idempotency::HEADER, 'k-1')->postJson('/v1/_limited')->assertStatus(429);
 
     expect($this->calls)->toBe(2);
 });

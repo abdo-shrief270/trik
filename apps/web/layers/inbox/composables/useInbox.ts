@@ -1,5 +1,6 @@
 import type { components } from '~/types/api'
 import { filterQuery, mergeConversations, type InboxFilter } from '../utils/inbox'
+import type { TemplatePayload } from '../utils/templates'
 
 export type Conversation = components['schemas']['Conversation']
 export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string } }
@@ -206,6 +207,42 @@ export function useConversation(id: Ref<string | null>) {
     }
   }
 
+  /**
+   * Sends an approved template (the only thing WhatsApp allows once the 24-hour window has closed). The caller keeps
+   * the Idempotency-Key across retries of the same template and values. Rate limits, network and gateway errors (and
+   * a send still in progress under the same key) are retried here first, with the same key.
+   */
+  async function sendTemplate(template: TemplatePayload, key: string): Promise<void> {
+    const cid = id.value
+    if (!cid) return
+    const res = await withRetry(async () => {
+      try {
+        return await call(useApi().POST('/inbox/conversations/{conversation}/messages', {
+          params: { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } },
+          body: { type: 'template', template },
+        }))
+      } catch (e) {
+        // the first attempt is still running on the server: wait and ask again, like a rate limit
+        if (e instanceof ApiError && e.code === 'idempotency-in-progress') throw new ApiError({ ...e.problem, status: 429 })
+        throw e
+      }
+    })
+    if (id.value === cid && res.data) {
+      const sent = res.data as Message
+      messages.value = [sent, ...messages.value.filter((m) => m.id !== sent.id)]
+    }
+  }
+
+  /**
+   * The server said the window has closed (409 window-closed) before our clock did: show it closed now, so the
+   * composer offers templates, and refresh to get the server's view.
+   */
+  function markWindowClosed() {
+    const c = conversation.value
+    if (c?.window) conversation.value = { ...c, window: { ...c.window, open: false } }
+    soon()
+  }
+
   function discard(localId: string) {
     messages.value = messages.value.filter((m) => m.id !== localId)
   }
@@ -260,6 +297,6 @@ export function useConversation(id: Ref<string | null>) {
   return {
     conversation, messages, loading, loadingOlder, error, orders, ordersHidden,
     hasOlder: computed(() => !!older.value),
-    loadOlder, refresh, send, discard, update, orderAction,
+    loadOlder, refresh, send, sendTemplate, markWindowClosed, discard, update, orderAction,
   }
 }

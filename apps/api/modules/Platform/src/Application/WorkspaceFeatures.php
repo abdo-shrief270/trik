@@ -55,10 +55,9 @@ final class WorkspaceFeatures
                     ['enabled', 'reason', 'updated_by', 'updated_at'],
                 );
             }
-            Features::forget($workspaceId);
-            // "after" below refills the cache inside this transaction: forget it again once committed, so a rollback
-            // can never leave a value in the cache that didn't happen
-            Catalog::afterCommit(fn () => Features::forget($workspaceId));
+            // a new cache generation now (Redis down: the change rolls back), and again once committed or rolled back:
+            // "after" below refills the cache inside this transaction, with a value that only exists if it commits
+            Features::invalidate($workspaceId);
             $this->audit->record('flags.changed', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason, [
                 'feature' => $feature,
                 'before' => $before,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Conversation, Message, Order } from '../composables/useInbox'
-import { formatMoney, groupByDay, orderTone } from '../utils/inbox'
+import { formatMoney, groupByDay, messageView, orderTone } from '../utils/inbox'
+import { customerLanguage, type TemplatePayload } from '../utils/templates'
 
 const props = defineProps<{
   conversation: Conversation
@@ -11,6 +12,9 @@ const props = defineProps<{
   members: { user_id?: string; name?: string }[]
   can: (p: string) => boolean
   busyOrder: { id: string; action: 'confirm' | 'cancel' } | null
+  /** A text send just got 409 window-closed: the composer says so above the templates. */
+  justClosed?: boolean
+  sendTemplate: (template: TemplatePayload, key: string) => Promise<void>
 }>()
 const emit = defineEmits<{
   send: [string]
@@ -29,6 +33,12 @@ const groups = computed(() => groupByDay(props.messages))
 const memberName = (id?: string | null) => (id ? (id === session.user?.id ? t('inbox.youName') : props.members.find((m) => m.user_id === id)?.name ?? t('inbox.teammate')) : null)
 const assignee = computed(() => memberName(props.conversation.assignee_id))
 const canReply = computed(() => props.can('inbox.conversations.reply'))
+// The customer's language (their last message, else their country): their templates come first.
+const language = computed(() => {
+  const last = props.messages.find((m) => m.direction === 'in')
+  const text = last ? messageView(last.type ?? '', last.content as Record<string, unknown> | null).text : null
+  return customerLanguage(text, props.conversation.contact?.phone, locale.value)
+})
 const canAssignOthers = computed(() => props.can('inbox.conversations.assign') && props.members.length > 0)
 const openOrder = computed(() => props.orders?.find((o) => ['new', 'confirming', 'awaiting_deposit'].includes(o.status)) ?? null)
 
@@ -158,6 +168,15 @@ defineExpose({ focusComposer: () => composer.value?.focus() })
       <UiEmptyState v-if="!messages.length" icon="inbox" :title="t('inbox.noMessages')" />
     </div>
 
-    <ChatComposer ref="composer" :conversation="conversation" :can-reply="canReply" @send="emit('send', $event)" />
+    <ChatComposer
+      ref="composer"
+      :conversation="conversation"
+      :can-reply="canReply"
+      :can-templates="can('whatsapp.templates.view')"
+      :language="language"
+      :just-closed="justClosed"
+      :send-template="sendTemplate"
+      @send="emit('send', $event)"
+    />
   </section>
 </template>

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Features;
 
+use App\Support\Cache\Generational;
 use App\Support\Sharding\Catalog;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Which features a workspace has (#422). In order:
@@ -13,12 +13,15 @@ use Illuminate\Support\Facades\Cache;
  *  2. System Lab (sandbox) workspaces get every feature (ADR 0014);
  *  3. the config default, `trik.features.*`: 'all', 'none', or a comma-separated list of workspace ids.
  *
- * A workspace's overrides and sandbox flag are cached in the shared cache (Redis) for 5 minutes and forgotten on every
- * change, so all Octane workers see a change at once. Reads `workspaces` and `workspace_features` directly: both are
- * registry tables (no row-level security), and this runs outside any one module.
+ * A workspace's overrides and sandbox flag are cached in the shared cache (Redis) for 5 minutes under a generation
+ * (Generational, #514) that every change bumps, so all Octane workers see a change at once and a read in flight during
+ * the change can't put the old state back. Cache down: read from the catalog directly. Reads `workspaces` and
+ * `workspace_features` directly: both are registry tables (no row-level security), and this runs outside any one module.
  */
 final class Features
 {
+    private const string NAME = 'features';
+
     private const int TTL = 300;
 
     /** @return list<string> the features Trik knows (the config keys) */
@@ -61,7 +64,7 @@ final class Features
     public static function state(string $workspaceId): array
     {
         /** @var array{sandbox: bool, overrides: array<string, bool>} */
-        return Cache::remember(self::key($workspaceId), self::TTL, function () use ($workspaceId): array {
+        return Generational::remember(self::NAME, $workspaceId, self::TTL, function () use ($workspaceId): array {
             $overrides = [];
             foreach (Catalog::table('workspace_features')->where('workspace_id', $workspaceId)->get(['feature', 'enabled']) as $row) {
                 $overrides[(string) $row->feature] = (bool) $row->enabled;
@@ -71,14 +74,15 @@ final class Features
         });
     }
 
-    /** Call after changing a workspace's overrides or sandbox flag. */
-    public static function forget(string $workspaceId): void
+    /** Call in the transaction that changes a workspace's overrides or sandbox flag (bumps again after commit). */
+    public static function invalidate(string $workspaceId): void
     {
-        Cache::forget(self::key($workspaceId));
+        Generational::invalidate(self::NAME, $workspaceId);
     }
 
-    private static function key(string $workspaceId): string
+    /** The name callers used before generations: the same as invalidate(). */
+    public static function forget(string $workspaceId): void
     {
-        return "features:{$workspaceId}";
+        self::invalidate($workspaceId);
     }
 }
