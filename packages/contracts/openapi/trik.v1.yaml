@@ -11275,6 +11275,11 @@ components:
                     - offsite
                   backups:
                     type: integer
+                  ok:
+                    type:
+                    - boolean
+                    - 'null'
+                    description: The repository's own check; null when the script does not report it yet.
                   last_full:
                     type:
                     - object
@@ -11333,6 +11338,7 @@ components:
                 - repo
                 - kind
                 - backups
+                - ok
                 - last_full
                 - last_diff
           required:

@@ -55,6 +55,7 @@ final class OperationsStatus
                 'repo' => (int) ($r['repo'] ?? 0),
                 'kind' => ($r['kind'] ?? '') === 'offsite' ? 'offsite' : 'local',
                 'backups' => (int) ($r['backups'] ?? 0),
+                'ok' => is_bool($r['ok'] ?? null) ? $r['ok'] : null,   // this repository's own check; null from an older script
                 'last_full' => self::backup($r['last_full'] ?? null),
                 'last_diff' => self::backup($r['last_diff'] ?? null),
             ], array_filter((array) ($b['repos'] ?? []), 'is_array'))),

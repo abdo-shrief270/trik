@@ -25,6 +25,7 @@ const took = (seconds: number | null) => {
   return d ? t(`ops.${d.key}`, { m: d.m, s: d.s }) : '–'
 }
 const outcomeTone = (o: string) => (o === 'live' ? 'success' : o === 'unknown' ? 'neutral' : 'danger')
+const drills = computed(() => (ops.value ? drillRows(ops.value) : []))
 const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.release.live && ops.value.release.running !== ops.value.release.live)
 </script>
 
@@ -56,7 +57,10 @@ const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.rele
           </p>
           <div class="mt-3 grid gap-3 md:grid-cols-2">
             <div v-for="r in ops.backups.repos" :key="r.repo" class="rounded-xl bg-paper p-4 text-sm">
-              <p class="font-semibold">{{ t(`ops.repo.${r.kind}`, { n: r.repo }) }} <span class="font-normal text-muted">· {{ t('ops.count', { n: r.backups }) }}</span></p>
+              <p class="flex flex-wrap items-center gap-2 font-semibold">
+                <span>{{ t(`ops.repo.${r.kind}`, { n: r.repo }) }} <span class="font-normal text-muted">· {{ t('ops.count', { n: r.backups }) }}</span></span>
+                <UiBadge v-if="repoHealth(r.ok)" :tone="repoHealth(r.ok)!.tone">{{ t(`ops.${repoHealth(r.ok)!.key}`) }}</UiBadge>
+              </p>
               <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                 <dt class="text-muted">{{ t('ops.full') }}</dt>
                 <dd :class="old(r.last_full?.at, 24 * 8) ? 'text-danger' : ''">{{ ago(r.last_full?.at) }}<template v-if="r.last_full"> · {{ bytes(r.last_full.stored_bytes) }} · {{ r.last_full.seconds }} s</template></dd>
@@ -74,7 +78,7 @@ const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.rele
       <section class="mt-4 rounded-2xl border border-line bg-white p-5">
         <h2 class="font-display text-lg font-bold">{{ t('ops.drills') }}</h2>
         <p class="mt-1 text-sm text-muted">{{ t('ops.drillsHint') }}</p>
-        <p v-if="!ops.drills.length" class="mt-3 text-sm text-muted">{{ t('ops.noDrills') }}</p>
+        <p v-if="!drills.length" class="mt-3 text-sm text-muted">{{ t('ops.noDrills') }}</p>
         <table v-else class="mt-3 w-full text-start text-sm">
           <thead class="text-muted">
             <tr>
@@ -85,7 +89,7 @@ const mismatch = computed(() => !!ops.value?.release.running && !!ops.value.rele
             </tr>
           </thead>
           <tbody class="divide-y divide-line border-t border-line">
-            <tr v-for="d in ops.drills" :key="d.repo">
+            <tr v-for="d in drills" :key="d.repo">
               <th scope="row" class="py-3 pe-4 text-start font-semibold">{{ t(`ops.repo.${d.kind}`, { n: d.repo }) }}</th>
               <td class="py-3 pe-4" :title="d.at ?? undefined">{{ d.at ? ago(d.at) : '–' }}</td>
               <td class="py-3 pe-4">{{ took(d.seconds) }}</td>

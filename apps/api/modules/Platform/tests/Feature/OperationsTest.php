@@ -28,7 +28,7 @@ describe('backups and releases (#426)', function (): void {
         writeStatus($this->dir, 'backups', [
             'checked_at' => $now - 60, 'ok' => true, 'problems' => [], 'wal_archive_lag_seconds' => 4, 'wal_archive_failing' => false,
             'repos' => [
-                ['repo' => 1, 'kind' => 'local', 'backups' => 8, 'last_full' => ['at' => $now - 86400 * 3, 'seconds' => 60, 'size_bytes' => 52000000, 'stored_bytes' => 9000000],
+                ['repo' => 1, 'kind' => 'local', 'backups' => 8, 'ok' => true, 'last_full' => ['at' => $now - 86400 * 3, 'seconds' => 60, 'size_bytes' => 52000000, 'stored_bytes' => 9000000],
                     'last_diff' => ['at' => $now - 3600, 'seconds' => 5, 'size_bytes' => 52100000, 'stored_bytes' => 400000]],
                 ['repo' => 2, 'kind' => 'offsite', 'backups' => 3, 'last_full' => null, 'last_diff' => null, 'bucket' => 'trik-secret-bucket', 'key' => 'AKIA-should-not-pass'],
             ],
@@ -44,8 +44,9 @@ describe('backups and releases (#426)', function (): void {
         $res = paAs($this->engineer)->getJson('/v1/admin/operations')->assertOk();
         $d = $res->json('data');
         expect($d['backups'])->toMatchArray(['ok' => true, 'stale' => false, 'wal_archive_lag_seconds' => 4])
+            ->and($d['backups']['repos'][0]['ok'])->toBeTrue()
             ->and($d['backups']['repos'][0]['last_diff']['stored_bytes'])->toBe(400000)
-            ->and($d['backups']['repos'][1])->toBe(['repo' => 2, 'kind' => 'offsite', 'backups' => 3, 'last_full' => null, 'last_diff' => null]);
+            ->and($d['backups']['repos'][1])->toBe(['repo' => 2, 'kind' => 'offsite', 'backups' => 3, 'ok' => null, 'last_full' => null, 'last_diff' => null]);
         expect($d['drill'])->toMatchArray(['ok' => true, 'seconds' => 41, 'due' => false]);
         expect($d['release'])->toMatchArray(['running' => 'v1.4.0', 'live' => 'v1.4.0', 'previous' => 'v1.3.0'])
             ->and($d['release']['history'][0]['migrations'])->toBe(['2026_11_30_000100_create_platform_workspace_deletions'])
@@ -80,6 +81,21 @@ function writeRepos(string $dir, array $repos): void
         'repo' => $n, 'kind' => $n === 1 ? 'local' : 'offsite', 'backups' => 2, 'last_full' => null, 'last_diff' => null,
     ], $repos)]);
 }
+
+describe('per-repository check result', function (): void {
+    it('passes ok through as true, false or null (missing or not a boolean)', function (): void {
+        writeStatus($this->dir, 'backups', ['checked_at' => now()->getTimestamp(), 'ok' => false, 'problems' => [], 'repos' => [
+            ['repo' => 1, 'kind' => 'local', 'backups' => 1, 'ok' => true],
+            ['repo' => 2, 'kind' => 'offsite', 'backups' => 0, 'ok' => false],
+            ['repo' => 3, 'kind' => 'offsite', 'backups' => 0],
+            ['repo' => 4, 'kind' => 'offsite', 'backups' => 0, 'ok' => 'yes'],
+        ]]);
+
+        $res = paAs($this->engineer)->getJson('/v1/admin/operations')->assertOk();
+
+        expect(array_column($res->json('data.backups.repos'), 'ok'))->toBe([true, false, null, null]);
+    });
+});
 
 describe('restore drills per repository (#352)', function (): void {
     beforeEach(fn () => $this->freezeTime());

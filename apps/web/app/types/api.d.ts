@@ -4196,6 +4196,8 @@ export interface components {
                     /** @enum {string} */
                     kind: "local" | "offsite";
                     backups: number;
+                    /** @description The repository's own check; null when the script does not report it yet. */
+                    ok: boolean | null;
                     last_full: {
                         /** Format: date-time */
                         at: string | null;

@@ -503,6 +503,8 @@
       "local": "Repository {n} · on the server",
       "offsite": "Repository {n} · off-site"
     },
+    "repoOk": "Repository healthy",
+    "repoFailing": "Repository failing",
     "count": "{n} backups",
     "full": "Last full",
     "diff": "Last differential",

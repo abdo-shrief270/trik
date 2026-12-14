@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, clockTime, drillDuration, drillResult, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { auditSummary, clockTime, drillDuration, drillResult, drillRows, repoHealth, failed24hCapped, failedJobsProblemKey, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -71,6 +71,25 @@ describe('restore drills (#352)', () => {
     expect(drillResult({ at: '2026-12-01T02:00:00+00:00', ok: false })).toEqual({ key: 'drillFailed', tone: 'danger' })
     expect(drillResult({ at: null, ok: null })).toEqual({ key: 'drillNever', tone: 'neutral' })
     for (const r of [drillResult({ at: null, ok: null }), drillResult({ at: 'x', ok: true })]) expect(en.ops[r.key]).toBeTruthy()
+  })
+
+  it('reads the old flat drill when the API predates `drills`, and never throws', () => {
+    const drill = { repo: 1, at: '2026-12-01T02:00:00+00:00', seconds: 41, ok: true, due: false }
+    expect(drillRows({ drill })).toEqual([{ ...drill, kind: 'local' }])
+    expect(drillRows({ drill: { ...drill, repo: 2 } })[0]?.kind).toBe('offsite')
+    expect(drillRows({ drill: null })).toEqual([])
+    expect(drillRows({})).toEqual([])
+    expect(drillRows({ drills: null, drill })).toHaveLength(1)
+    const rows = [{ ...drill, kind: 'local' as const }]
+    expect(drillRows({ drills: rows, drill: null })).toBe(rows)
+    expect(drillRows({ drills: [] , drill })).toEqual([])
+  })
+
+  it('marks which repository is unhealthy, and nothing when unknown', () => {
+    expect(repoHealth(true)).toEqual({ key: 'repoOk', tone: 'success' })
+    expect(repoHealth(false)).toEqual({ key: 'repoFailing', tone: 'danger' })
+    expect([repoHealth(null), repoHealth(undefined)]).toEqual([null, null])
+    for (const l of [en, ar]) expect([l.ops.repoOk, l.ops.repoFailing].every(Boolean)).toBe(true)
   })
 
   it('shows a short drill in seconds and a long one in minutes', () => {
