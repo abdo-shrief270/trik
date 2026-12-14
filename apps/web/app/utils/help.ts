@@ -3,8 +3,8 @@
  * https://trik.chat/en/help/<slug> (English). The guides live in docs/guides/<ar|en>/<slug>.md.
  *
  * Every in-app help link goes through `helpUrl(topic, locale)`, and every topic is listed here, so a guide that is
- * renamed or missing is caught in one place (tests/unit/shell.spec.ts checks the list against docs/guides once the
- * guides exist).
+ * renamed or missing is caught in one place (tests/unit/shell.spec.ts checks the list against docs/guides: each guide
+ * in both languages, its front matter, and the anchors topics point at). How to add a guide: docs/guides/README.md.
  */
 export const HELP_GUIDES = [
   'getting-started',
@@ -13,6 +13,7 @@ export const HELP_GUIDES = [
   'connect-store',
   'confirmation-rules',
   'confirmation-board',
+  'address-capture',
   'refusal-risk',
   'inbox',
   'orders',
@@ -33,6 +34,7 @@ export const HELP_TOPICS = {
   'connect-store': { guide: 'connect-store' },
   'confirmation-rules': { guide: 'confirmation-rules' },
   'confirmation-board': { guide: 'confirmation-board' },
+  'address-capture': { guide: 'address-capture' },
   'refusal-risk': { guide: 'refusal-risk' },
   inbox: { guide: 'inbox' },
   orders: { guide: 'orders' },

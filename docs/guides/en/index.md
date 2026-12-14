@@ -1,0 +1,43 @@
+---
+title: Trik guides
+description: Everything a seller and their team need to set up Trik and use it every day, step by step.
+order: 0
+updated: 2026-12-14
+---
+
+# Trik guides
+
+## What it's for
+
+These guides explain every screen of the Trik app (app.trik.chat), in the words the app uses. New to Trik? Start with
+[Getting started](./getting-started.md) and follow the steps in order.
+
+In the app, **Help** › **Guide to this page** opens the guide for the screen you are on.
+
+## Set up
+
+1. [Getting started with Trik](./getting-started.md): from a new account to your first confirmed order.
+2. [Connect your WhatsApp number](./connect-whatsapp.md): 360dialog or the Meta Cloud API.
+3. [Message templates and the 24-hour window](./message-templates.md): get your confirmation message approved.
+4. [Connect your store](./connect-store.md): Shopify and EasyOrders orders arrive by themselves.
+5. [Confirmation rules](./confirmation-rules.md): the message, the reminders, and when to call.
+6. [Team and roles](./team-and-roles.md): invite your team and choose what each person can do.
+
+## Every day
+
+- [The confirmation board](./confirmation-board.md): work the orders that need a person.
+- [Asking customers for their address](./address-capture.md): how Trik gets a deliverable address.
+- [The inbox](./inbox.md): answer customers as a team.
+- [Orders](./orders.md): find, add and fix orders.
+- [Refusal risk](./refusal-risk.md): which orders are likely to be refused, and why.
+- [Results](./results.md): before and after Trik.
+
+## Account and help
+
+- [Privacy requests](./privacy-requests.md): customer data and erasure requests from your store.
+- [Get support](./get-support.md): write to Trik support from the app.
+
+## Related guides
+
+- [Getting started](./getting-started.md)
+- [Get support](./get-support.md)
