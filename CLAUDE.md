@@ -213,15 +213,15 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**State at the v1.6.0 checkpoint** (v1.5.0 is the last published release; v1.6.0 is prepared in `docs/releases/v1.6.0.md`,
-nothing is live until it is published): `main` has the inbox tools (notes, quick replies, tags, snooze, saved views,
+**State after v1.6.0** (published 2026-12-14 from `d78c08a`, deployed; its checklist is `docs/releases/v1.6.0.md`, and
+the after-deploy owner steps are in it): production has the inbox tools API (notes, quick replies, tags, snooze, saved views,
 search), templates after the 24-hour window, address capture, orders from chat with change requests and shipping and
 review messages (fake courier only), campaigns and the consent ledger, the billing core and screens, four more built-in
 roles, audit and language screens, ops alerts, Redis queue and cache roles, the Help Center (`trik.chat/help`), `make demo`
 and the new UI kit across the seller app, HQ and landing. Behind flags (default `none`): `campaigns`, `billing` (no real
 gateway yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202),
 the APP_KEY rotation itself, the Redis cutover in production (a locked owner step), Meta templates for address requests,
-shipping and reviews. Next: publish v1.6.0 following its checklist, then the open items above.
+shipping and reviews. On `main` since v1.6.0 (in `CHANGELOG.md` [Unreleased]): the inbox tools screens (#548).
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
