@@ -126,6 +126,23 @@ Endpoints under `/v1/auth`: `register` (creates the user and their first workspa
 `sessions` (list devices) and `DELETE sessions/{token|browser}/{id}` (sign a device out).
 Five wrong passwords lock that email + IP for a minute.
 
+## Encryption keys (#362)
+
+`APP_KEY` encrypts the columns listed in `App\Support\Encryption\EncryptedColumns` (number credentials, store tokens,
+two-step secrets, privacy requests, lab environments). `APP_PREVIOUS_KEYS` (comma-separated) only decrypts: during a
+rotation old rows, cookies and verify-email links keep working. Then:
+
+```bash
+php artisan trik:keys:reencrypt --dry-run          # counts per database and table; writes nothing
+php artisan trik:keys:reencrypt [--shard=catalog|<id>] [--table=<name>] [--batch=500]
+```
+
+It rewrites, on the owner connections and in keyset batches (one transaction each), only the values APP_KEY alone can't
+decrypt; a second run changes nothing and a stopped run is finished by running it again. It prints counts and ids only.
+A value no key decrypts is listed (`<connection> <table>.<column> <id>`), left as it is, and the exit code is 1. Such a
+value read by the app throws `UnreadableSecret` (fails closed for that record: webhooks 401, jobs fail once, the API
+answers 409 `secret-unreadable`). The procedure is `docs/runbooks/app-key-rotation.md`.
+
 ## Modules
 
 See [`modules/README.md`](modules/README.md).

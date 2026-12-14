@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Infrastructure\Models;
 
+use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Sharding\OnCatalog;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -31,6 +32,7 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  */
 final class User extends Authenticatable implements MustVerifyEmail
 {
+    use EncryptedAtRest;
     use HasApiTokens;
 
     /** @use HasFactory<UserFactory> */

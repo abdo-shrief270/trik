@@ -9,7 +9,9 @@ use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Connection;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -186,4 +188,23 @@ function leaveSecondShard(): void
     DB::purge('shard_2');
     DB::purge('shard_2_owner');
     app(ShardDirectory::class)->forget();
+}
+
+/**
+ * Switches APP_KEY and APP_PREVIOUS_KEYS for the rest of the test (#362): the encrypter, the cookie middleware's and
+ * the encrypted casts' alike, is built again from them. Keys as in .env (`base64:…`).
+ *
+ * @param  list<string>  $previous
+ */
+function useAppKeys(string $key, array $previous = []): void
+{
+    config(['app.key' => $key, 'app.previous_keys' => $previous]);
+    app()->forgetInstance('encrypter');
+    Crypt::clearResolvedInstance('encrypter');
+}
+
+/** A new random APP_KEY, as `php artisan key:generate` writes it. */
+function newAppKey(): string
+{
+    return 'base64:'.base64_encode(Encrypter::generateKey((string) config('app.cipher')));
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Compliance\Infrastructure\Models;
 
+use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,7 @@ use Modules\Compliance\Domain\RequestKind;
 final class PrivacyRequest extends Model
 {
     use BelongsToWorkspace;
+    use EncryptedAtRest;
     use HasUuids;
 
     public const UPDATED_AT = null;

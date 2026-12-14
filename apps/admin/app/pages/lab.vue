@@ -198,10 +198,11 @@ const stepIcon = (state: string) => (state === 'done' ? '✓' : state === 'faile
       </div>
       <dl v-if="env" class="mt-5 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2" dir="ltr">
         <div><dt class="inline text-muted">{{ t('lab.customer') }}:</dt> <dd class="inline font-mono">{{ env.customer_phone }}</dd></div>
-        <div><dt class="inline text-muted">Shopify:</dt> <dd class="inline font-mono">{{ env.shopify_domain }}</dd></div>
+        <div><dt class="inline text-muted">Shopify:</dt> <dd class="inline font-mono">{{ env.shopify_domain ?? '—' }}</dd></div>
         <div><dt class="inline text-muted">{{ t('lab.workspace') }}:</dt> <dd class="inline font-mono">{{ env.workspace_id }}</dd></div>
-        <div><dt class="inline text-muted">EasyOrders:</dt> <dd class="inline font-mono">{{ env.easyorders_store_id }}</dd></div>
+        <div><dt class="inline text-muted">EasyOrders:</dt> <dd class="inline font-mono">{{ env.easyorders_store_id ?? '—' }}</dd></div>
       </dl>
+      <p v-if="env && !env.secrets_readable" role="alert" class="mt-3 text-sm text-danger">{{ t('lab.unreadable') }}</p>
       <p v-if="env" class="mt-3 text-sm text-muted">{{ t('lab.openHint') }}</p>
     </section>
 

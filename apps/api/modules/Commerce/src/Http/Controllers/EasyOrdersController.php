@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Http\Controllers;
 
+use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -63,8 +64,14 @@ final class EasyOrdersController
 
         return $context->run($route['workspace_id'], function () use ($request, $route, $payload, $body, $accept): JsonResponse {
             $store = Store::query()->find($route['store_id']);
+            try {
+                $secret = $store?->webhookSecret();
+            } catch (UnreadableSecret $e) {
+                report($e); // fails closed for this store only: refused, never a 500 retried forever
+                $secret = '';
+            }
             // a webhook set up by hand carries EasyOrders' `secret` header: check it when we know it
-            if ($store?->webhook_secret !== null && ! hash_equals((string) $store->webhook_secret, (string) $request->header('secret', ''))) {
+            if ($secret !== null && ($secret === '' || ! hash_equals($secret, (string) $request->header('secret', '')))) {
                 RateLimiter::hit($this->failureKey($request), 60);
 
                 throw Problem::make(401, 'invalid-signature', 'Invalid secret.');
