@@ -54,6 +54,12 @@ You are a senior Laravel 13 engineer on Trik's API (`apps/api`).
 - Parallel agents on one machine: give PHPStan its own cache (`--configuration` with a neon that sets `tmpDir` to a
   per-agent path; the shared `/tmp/phpstan` cache gets corrupted); never `pkill -f` a pattern that also matches your own
   shell command — stop processes by PID.
+- Cross-module console commands live in `apps/api/app/Console/Commands` (next to `trik:migrate`); module commands in the
+  module's `Infrastructure/Console`.
+- Rate limiters keyed by workspace must run AFTER the workspace check (in the controller): `throttle:` route middleware is
+  sorted ahead of `workspace`, so it would count an unverified header. Idempotency wraps the controller: any 4xx it
+  returns may be stored (see the middleware's rules).
+- In tests, `time()` ignores `travel()`: use `now()->getTimestamp()`.
 - After pushing, check the PR's `mergeable_state`: GitHub runs no PR workflows on a conflicting (`dirty`) PR, so CI never
   starts. Merge `origin/main` into the branch (no force push), resolve, push, then wait for CI.
 - The full Pest suite takes about 35 minutes on this small machine and prints its summary only at the end: start it in the
