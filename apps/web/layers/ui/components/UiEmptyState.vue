@@ -44,7 +44,7 @@ const tile = computed(() => ({ default: 'bg-indigo-soft text-indigo', 'first-run
       </li>
     </ol>
     <div v-if="$slots.default" class="mt-6 flex flex-wrap justify-center gap-2"><slot /></div>
-    <a v-if="learnMoreHref" :href="learnMoreHref" target="_blank" rel="noopener" class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-indigo hover:underline">
+    <a v-if="learnMoreHref" :href="learnMoreHref" target="_blank" rel="noopener" class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-indigo hover:underline max-md:min-h-11">
       <UiIcon name="book" :size="16" />{{ learnMoreLabel ?? t('ui.help.learnMore') }}<span class="sr-only">{{ t('ui.newTab') }}</span>
     </a>
   </div>

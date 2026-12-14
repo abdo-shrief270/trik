@@ -195,10 +195,7 @@ const categoryOptions = computed(() => [
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <h1 class="mb-6 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('nav.settings') }}</h1>
-    <SettingsNav />
-
+  <SettingsFrame>
     <section class="rounded-2xl border border-line bg-white" aria-labelledby="wa-numbers">
       <header class="flex flex-wrap items-start justify-between gap-4 px-6 pt-6">
         <div class="max-w-lg">
@@ -330,5 +327,5 @@ const categoryOptions = computed(() => [
         <UiButton type="submit" form="wa-template" :loading="saving">{{ t('whatsapp.templates.submit') }}</UiButton>
       </template>
     </UiModal>
-  </div>
+  </SettingsFrame>
 </template>

@@ -68,10 +68,7 @@ async function save() {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-8 py-10">
-    <h1 class="mb-6 font-display text-4xl font-bold tracking-[-0.03em]">{{ t('nav.settings') }}</h1>
-    <SettingsNav />
-
+  <SettingsFrame>
     <UiEmptyState v-if="unavailable" icon="alert" :title="t('risk.unavailable.title')" :body="t('risk.unavailable.body')" />
     <UiSkeleton v-else-if="status === 'pending'" class="h-64 w-full" />
 
@@ -131,5 +128,5 @@ async function save() {
       <div v-if="canManage" class="flex justify-end"><UiButton type="submit" :loading="saving" :disabled="!valid">{{ t('risk.save') }}</UiButton></div>
       <p v-else class="text-sm text-muted">{{ t('risk.readOnly') }}</p>
     </form>
-  </div>
+  </SettingsFrame>
 </template>

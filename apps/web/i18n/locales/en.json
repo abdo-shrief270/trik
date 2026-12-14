@@ -9,7 +9,17 @@
     "confirmations": "Confirmations",
     "orders": "Orders",
     "settings": "Settings",
-    "results": "Results"
+    "results": "Results",
+    "help": "Help",
+    "more": "More",
+    "account": "Account",
+    "short": {
+      "home": "Home",
+      "inbox": "Inbox",
+      "confirmations": "Confirm",
+      "orders": "Orders",
+      "results": "Results"
+    }
   },
   "shell": {
     "skip": "Skip to content",
@@ -18,7 +28,19 @@
     "workspaceLabel": "Workspace: {name}. Switch workspace",
     "unreadCount": "{n} unread",
     "account": "Your account",
-    "sharedWithYou": "Shared with you"
+    "sharedWithYou": "Shared with you",
+    "workspace": "Workspace",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu",
+    "notices": "Notices",
+    "noticesMore": "Show one more notice | Show {n} more notices",
+    "noticesLess": "Show less",
+    "noticeFull": "Show the full notice",
+    "help": {
+      "page": "Guide to this page",
+      "start": "Getting started",
+      "all": "All guides"
+    }
   },
   "roles": {
     "owner": "Owner",
@@ -684,7 +706,12 @@
     "risk": "Refusal risk",
     "privacy": "Privacy requests",
     "team": "Team",
-    "whatsapp": "WhatsApp"
+    "whatsapp": "WhatsApp",
+    "label": "Settings sections",
+    "groups": {
+      "workspace": "Workspace",
+      "orders": "Orders"
+    }
   },
   "stores": {
     "title": "Connected stores",
