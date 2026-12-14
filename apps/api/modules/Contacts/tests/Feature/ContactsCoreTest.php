@@ -146,9 +146,15 @@ it('edits the profile with custom attributes, on the timeline and in the audit l
         ->assertUnprocessable()->assertJsonValidationErrors(['email', 'language']);
 
     $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'contacts.contact_updated')->orderBy('created_at')->get());
+    // both edits may share a timestamp: compare as a set, not by position
+    $fields = $audit->map(fn (object $a): array => json_decode((string) $a->data, true)['fields'])->map(function (array $f): array {
+        sort($f);
+
+        return $f;
+    })->sortBy(fn (array $f): int => count($f))->values()->all();
     expect($audit)->toHaveCount(2)
-        ->and(json_decode((string) $audit[0]->data, true)['fields'])->toEqualCanonicalizing(['name', 'email', 'language', 'attributes'])
-        ->and((string) $audit[0]->data)->not->toContain('Mona@'); // field names, never values
+        ->and($fields)->toBe([['attributes'], ['attributes', 'email', 'language', 'name']])
+        ->and($audit->pluck('data')->implode(' '))->not->toContain('Mona@'); // field names, never values
 
     $types = array_column(inboxAs($this->h)->getJson("/v1/contacts/{$this->contact}/timeline")->json('data'), 'type');
     expect($types)->toContain('contact_updated', 'conversation_opened');

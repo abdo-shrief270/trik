@@ -155,7 +155,7 @@ describe('smart assignment (#58)', function (): void {
             routeWrites($this->number, "20100000000{$i}", "wamid.R{$i}");
         }
         $assigned = inWs($this->ws, fn () => Conversation::query()->pluck('assignee_id')->countBy()->all());
-        expect($assigned)->toBe([$this->a1['user']->id => 3, $this->a2['user']->id => 3]);
+        expect($assigned)->toEqual([$this->a1['user']->id => 3, $this->a2['user']->id => 3]); // keys in any order
 
         $c = routeConversation($this->ws, '201000000001');
         expect($c->assignment_source)->toBe('auto');
