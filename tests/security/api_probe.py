@@ -788,6 +788,26 @@ check("the owner can set a limit above its ceiling", r.status_code == 200, f"{r.
 audits = sql("select count(*) from platform_audit_events where action = 'limit.changed' and target_id = '" + C["ws"] + "'")
 check("every limit change is audited once", audits == "2", audits)
 
+# the failed-jobs search (#504): staff with platform.maintenance.manage only; a page answers in about 2 seconds, partial
+# rather than a 503; forged cursors are refused, never put into SQL
+FJ = "/v1/admin/failed-jobs?job=ProbeNoSuchJob&per_page=5"
+r = patient("GET", FJ, HQ_SUPPORT["admin"])
+check("support staff cannot search failed jobs", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+started = _t.time()
+r = patient("GET", FJ, HQ_ADMIN["admin"])
+meta = r.json().get("meta", {}) if r.status_code == 200 else {}
+check("the failed-jobs search answers with its window and whether it stopped early",
+      r.status_code == 200 and isinstance(meta.get("partial"), bool) and meta.get("searched_back_to") and (meta["partial"] or meta.get("next_cursor") is None),
+      f"{r.status_code} {r.text[:160]}")
+check("a failed-jobs search page holds the worker for at most a few seconds", _t.time() - started < 5, round(_t.time() - started, 2))
+b64 = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+for name, cur in (("garbage", "garbage"), ("SQL in failed_at", b64({"failed_at": "' or 1=1 --", "id": 1, "_pointsToNextItems": True})),
+                  ("a non-integer id", b64({"failed_at": "2026-12-01 00:00:00", "id": "1) or (1=1", "_pointsToNextItems": True})),
+                  ("a previous-page cursor", b64({"failed_at": "2026-12-01 00:00:00", "id": 1, "_pointsToNextItems": False}))):
+    r = patient("GET", f"{FJ}&cursor={cur}", HQ_ADMIN["admin"])
+    check(f"the failed-jobs search refuses a forged cursor ({name})", r.status_code == 400 and "invalid-cursor" in r.text, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", FJ + "&cursor=" + b64({"failed_at": "2026-12-01 00:00:00", "id": 1, "slice": "1; drop table failed_jobs", "_pointsToNextItems": True}), HQ_ADMIN["admin"])
+check("the failed-jobs search ignores a forged slice size in its cursor", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
 # HQ views for support (#515): the audit by target, and one user's security changes for support (platform.users.audit)
 r = patient("GET", f"/v1/admin/audit?target_type=user&target_id={C['id']}", HQ_SUPPORT["admin"])
 check("support staff cannot read the full audit log, even filtered to one user", r.status_code == 403, f"{r.status_code} {r.text[:120]}")

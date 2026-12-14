@@ -16,4 +16,6 @@ useHead({
     <NuxtPage />
   </NuxtLayout>
   <UiToaster />
+  <!-- answers useConfirm() anywhere in the app -->
+  <UiConfirmDialog />
 </template>

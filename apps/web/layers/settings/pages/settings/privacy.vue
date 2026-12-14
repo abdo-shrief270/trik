@@ -16,7 +16,7 @@ const { data: requests, status, error } = useAsyncData(
   { default: () => [] as PrivacyRequest[], watch: [() => session.workspaceId] },
 )
 
-const when = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '')
+const when = (iso?: string | null) => formatDateTime(iso, locale.value)
 const tone = (s: string) => (s === 'done' ? 'success' : s === 'failed' ? 'danger' : 'indigo')
 const counts = (r: PrivacyRequest) => Object.entries(r.result as Record<string, number>).filter(([, n]) => n > 0).map(([k, n]) => t(`privacy.count.${k}`, { n }, n))
 

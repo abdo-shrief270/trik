@@ -118,8 +118,8 @@ async function disconnect() {
 }
 
 const statusTone = (s: string) => (s === 'active' ? 'success' : s === 'uninstalled' ? 'warning' : 'neutral')
-const when = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '')
-const day = (iso?: string | null) => (iso ? new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium' }).format(new Date(iso)) : '')
+const when = (iso?: string | null) => formatDateTime(iso, locale.value)
+const day = (iso?: string | null) => formatDate(iso, locale.value)
 const settingsOf = (s: Store) => STORE_SETTINGS[s.platform as Platform] ?? []
 // Shopify stores have a name and a domain; an EasyOrders store may only have an id
 const nameOf = (s: Store) => s.name || (s.platform === 'shopify' ? s.shop_domain : t('stores.unnamed', { platform: platformName(s.platform) }))

@@ -9,7 +9,7 @@ export interface SampleOrder {
 
 export const SAMPLE_ORDERS: SampleOrder[] = [
   { id: 1048, name: { ar: 'منى عادل', en: 'Mona Adel' }, city: { ar: 'المعادي، القاهرة', en: 'Maadi, Cairo' }, amount: 1250, risk: 72 },
-  { id: 1045, name: { ar: 'نور طارق', en: 'Nour Tarek' }, city: { ar: '٦ أكتوبر، الجيزة', en: '6th of October, Giza' }, amount: 760, risk: 81 },
+  { id: 1045, name: { ar: 'نور طارق', en: 'Nour Tarek' }, city: { ar: '6 أكتوبر، الجيزة', en: '6th of October, Giza' }, amount: 760, risk: 81 },
   { id: 1051, name: { ar: 'هنا مصطفى', en: 'Hana Mostafa' }, city: { ar: 'الهرم، الجيزة', en: 'Haram, Giza' }, amount: 2140, risk: 64 },
   { id: 1049, name: { ar: 'مريم حسن', en: 'Mariam Hassan' }, city: { ar: 'المنصورة', en: 'Mansoura' }, amount: 1480, risk: 55 },
   { id: 1050, name: { ar: 'يوسف علي', en: 'Youssef Ali' }, city: { ar: 'سموحة، الإسكندرية', en: 'Smouha, Alexandria' }, amount: 640, risk: 41 },

@@ -139,6 +139,13 @@ Two Redis containers (`infra/production/compose.yml`), each with its own passwor
 | When full | `noeviction`: writes fail (dispatching a job fails), nothing is dropped | `allkeys-lru`: evicts, keeps working |
 | Memory | `maxmemory` 768 MB, container limit 1 GB | 384 MB, limit 512 MB |
 
+Idempotency entries on the queue instance are budgeted per account (#516, `trik.idempotency.budget`): by default 4 MiB per
+user and 16 MiB per workspace per hour (`IDEMPOTENCY_BUDGET_USER_BYTES`, `IDEMPOTENCY_BUDGET_WORKSPACE_BYTES`,
+`IDEMPOTENCY_BUDGET_WINDOW`; 0 = off). Over budget the response is returned normally with `Idempotency-Stored: false`, is
+not stored (a retry with that key runs again) and one warning per scope and window is logged ("Idempotency budget exhausted").
+Routes that require the key (WhatsApp and inbox sends, orders, bulk confirmation, invitations…) answer 429
+`idempotency-budget-exceeded` (with `Retry-After`) instead, before the write runs, so a retry never sends twice.
+
 Users (`templates/redis-users.conf.j2`, rendered by Ansible into `redis/<role>-users.conf`, hashes only; no password on a
 command line or in `docker inspect`): `default` is the app (no admin commands: CONFIG, DEBUG, ACL, SHUTDOWN, BGSAVE,
 CLIENT LIST…, none of the other dangerous ones the app never sends: FLUSHALL, KEYS, SWAPDB, MIGRATE, RESTORE, SORT; FLUSHDB

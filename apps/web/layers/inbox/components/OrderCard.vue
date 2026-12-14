@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Order } from '../composables/useInbox'
-import { formatMoney, orderTone, riskLevel } from '../utils/inbox'
+import { orderTone, riskLevel } from '../utils/inbox'
 
 const props = defineProps<{ order: Order; canConfirm: boolean; busy?: 'confirm' | 'cancel' | null; compact?: boolean }>()
 const emit = defineEmits<{ confirm: [Order]; cancel: [Order] }>()

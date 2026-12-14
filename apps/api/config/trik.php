@@ -11,6 +11,17 @@ return [
         // A larger response body is not kept: a retry with the same key and body gets 409 `idempotency-replay-unavailable`
         // (the write never runs twice), a different body still gets 422 `idempotency-key-reused`.
         'max_body_bytes' => (int) env('IDEMPOTENCY_MAX_BODY_BYTES', 64 * 1024),
+        // Budget for stored entries per account (#516), counted in bytes (body + 512 B overhead per entry) per fixed
+        // window, per user and per workspace; 0 = no limit. Over budget a response is still returned but not stored
+        // (`Idempotency-Stored: false`, one log line per scope and window): a retry runs again. On `idempotency:required`
+        // routes (sends, orders) an exhausted budget is a 429 `idempotency-budget-exceeded` before the write runs instead.
+        // The workspace counts only once its membership is verified. Defaults: ~4 MiB/h/user
+        // is about 7,000 small entries an hour, 16 MiB/h/workspace.
+        'budget' => [
+            'window_seconds' => (int) env('IDEMPOTENCY_BUDGET_WINDOW', 3600),
+            'user_bytes_per_window' => (int) env('IDEMPOTENCY_BUDGET_USER_BYTES', 4 * 1024 * 1024),
+            'workspace_bytes_per_window' => (int) env('IDEMPOTENCY_BUDGET_WORKSPACE_BYTES', 16 * 1024 * 1024),
+        ],
     ],
 
     // Largest accepted request body (also enforce at the edge). Media uploads will get their own
@@ -68,9 +79,14 @@ return [
             'step_up_minutes' => (int) env('PLATFORM_STEP_UP_MINUTES', 10),
         ],
         'audit_retention_months' => 24,
-        // HQ's failed-jobs list with a filter (?job=, ?queue=) gives up after this many ms (a 503): failed_jobs can hold
-        // millions of rows, and a filter that matches little reads them all
-        'failed_jobs_filter_timeout_ms' => 5000,
+        // HQ's failed-jobs list with a filter (?job=, ?queue=) searches the last 14 days in time slices, newest first
+        // (#504): failed_jobs can hold millions of rows, and a filter that matches little reads them all. A page stops
+        // after budget_ms (then `meta.partial`, and the cursor searches on); one slice may take at most slice_timeout_ms.
+        'failed_jobs_search' => [
+            'budget_ms' => (int) env('PLATFORM_FAILED_JOBS_SEARCH_BUDGET_MS', 2000),
+            'slice_timeout_ms' => (int) env('PLATFORM_FAILED_JOBS_SLICE_TIMEOUT_MS', 1000),
+            'slice_rows' => (int) env('PLATFORM_FAILED_JOBS_SLICE_ROWS', 10000),
+        ],
     ],
 
     // System Lab (ADR 0014): where synthetic webhooks are sent. Empty = APP_URL (through Cloudflare and the edge, like a

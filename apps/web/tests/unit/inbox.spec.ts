@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { filterQuery, formatMoney, groupByDay, mergeConversations, messageView, orderTone, riskLevel, windowLeft } from '../../layers/inbox/utils/inbox'
+import { formatMoney } from '../../layers/ui/utils/format'
+import { filterQuery, groupByDay, mergeConversations, messageView, orderTone, riskLevel, windowLeft } from '../../layers/inbox/utils/inbox'
 
 describe('filterQuery', () => {
   it('maps the inbox filters to the list endpoint', () => {
