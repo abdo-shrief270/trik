@@ -289,12 +289,21 @@ that the server's own scripts write into `infra/production/status/`, mounted rea
 | File | Written by | Holds |
 |---|---|---|
 | `backups.json` | `backup.sh check`, every 5 minutes | ok, problems, WAL archive lag and failures, and per repository the count plus the last full and differential backup (when, how long, sizes) |
-| `drill.json` | `backup.sh drill`, monthly | when it ran, which repository, how long, and whether it worked |
+| `drill.json` | `backup.sh drill N`, monthly per repository | the last drill of each repository: when, how long, and whether it worked |
 | `release.json` | `deploy.sh` | the live and previous tag, and the last 30 deploys: tag, from, outcome, duration, migrations run |
 
 Only known fields pass, typed and pattern-checked (tags, migration names): nothing else in those files reaches a
-response. Flags: `stale` when the last check is older than 15 minutes, and `due` when the last drill is older than
-35 days. `release.running` is the image tag the API container runs (`APP_RELEASE`), so a mismatch with `live` shows.
+response. Flags: `stale` when the last check is older than 15 minutes, and `due` when a repository has no drill within
+the cadence (`trik.ops.drill_every_days` + `drill_grace_days`, 30 + 5 days). `release.running` is the image tag the API
+container runs (`APP_RELEASE`), so a mismatch with `live` shows.
+
+Restore drills (#352) come one row per repository (`drills`): the repositories `backups.json` lists (before the first
+check, the ones drilled), each with its last drill. A repository never drilled (an off-site repo2 just configured) shows
+as due; a drill of a repository no longer configured is dropped. `drill.json` is read in both shapes, because the script
+and the API aren't deployed at the same instant: `{"drills": [{"repo": 1, "at": "<ISO 8601 UTC>", "seconds": 12.3,
+"ok": true}, …]}` and the older flat `{"at": <epoch>, "repo": 1, "seconds": 41, "ok": true}`. An entry without a
+repository or a readable time is skipped; a missing, malformed or oversized file reads as "never drilled", never an
+error. The flat `drill` field (the most recent drill of any repository) stays for older HQ builds; it is deprecated.
 
 ## Deleting a workspace (#427, ADR 0013 §5)
 

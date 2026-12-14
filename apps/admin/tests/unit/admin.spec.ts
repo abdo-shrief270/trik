@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { baseCompile } from '@intlify/message-compiler'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditSummary, clockTime, failed24hCapped, failedJobsProblemKey, failedJobsSearchState, searchedBackTo, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
+import { auditSummary, clockTime, drillDuration, drillResult, drillRows, repoHealth, failed24hCapped, failedJobsProblemKey, failedJobsSearchState, searchedBackTo, failureKind, formatCount, groupScenarios, hasPermission, intlLocale, labRunning, labTone, navActive, relativeTime, shortJob, timelineDetail, timelineTone, toProblem, ApiError, userActionProblemKey, watchAnnouncement, watchLines } from '../../app/utils/admin'
 import type { FailedJobsWatch } from '../../app/utils/admin'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -78,6 +78,42 @@ describe('accounts screens', () => {
     expect(relativeTime('2026-11-29T12:00:00Z', 'en', now)).toBe('this minute')
     expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).toContain('3') // Western digits in Arabic too (brand book)
     expect(relativeTime('2026-11-26T12:00:00Z', 'ar', now)).not.toMatch(/[\u0660-\u0669]/)
+  })
+})
+
+describe('restore drills (#352)', () => {
+  it('says whether each repository restored, failed or was never drilled', () => {
+    expect(drillResult({ at: '2026-12-01T02:00:00+00:00', ok: true })).toEqual({ key: 'drillPassed', tone: 'success' })
+    expect(drillResult({ at: '2026-12-01T02:00:00+00:00', ok: false })).toEqual({ key: 'drillFailed', tone: 'danger' })
+    expect(drillResult({ at: null, ok: null })).toEqual({ key: 'drillNever', tone: 'neutral' })
+    for (const r of [drillResult({ at: null, ok: null }), drillResult({ at: 'x', ok: true })]) expect(en.ops[r.key]).toBeTruthy()
+  })
+
+  it('reads the old flat drill when the API predates `drills`, and never throws', () => {
+    const drill = { repo: 1, at: '2026-12-01T02:00:00+00:00', seconds: 41, ok: true, due: false }
+    expect(drillRows({ drill })).toEqual([{ ...drill, kind: 'local' }])
+    expect(drillRows({ drill: { ...drill, repo: 2 } })[0]?.kind).toBe('offsite')
+    expect(drillRows({ drill: null })).toEqual([])
+    expect(drillRows({})).toEqual([])
+    expect(drillRows({ drills: null, drill })).toHaveLength(1)
+    const rows = [{ ...drill, kind: 'local' as const }]
+    expect(drillRows({ drills: rows, drill: null })).toBe(rows)
+    expect(drillRows({ drills: [] , drill })).toEqual([])
+  })
+
+  it('marks which repository is unhealthy, and nothing when unknown', () => {
+    expect(repoHealth(true)).toEqual({ key: 'repoOk', tone: 'success' })
+    expect(repoHealth(false)).toEqual({ key: 'repoFailing', tone: 'danger' })
+    expect([repoHealth(null), repoHealth(undefined)]).toEqual([null, null])
+    for (const l of [en, ar]) expect([l.ops.repoOk, l.ops.repoFailing].every(Boolean)).toBe(true)
+  })
+
+  it('shows a short drill in seconds and a long one in minutes', () => {
+    expect(drillDuration(12.34)).toEqual({ key: 'took', m: 0, s: 12.3 })
+    expect(drillDuration(119.96)).toEqual({ key: 'took', m: 0, s: 120 })
+    expect(drillDuration(301.1)).toEqual({ key: 'tookMin', m: 5, s: 1 })
+    expect(drillDuration(3600)).toEqual({ key: 'tookMin', m: 60, s: 0 })
+    expect([drillDuration(null), drillDuration(-1), drillDuration(Number.NaN)]).toEqual([null, null, null])
   })
 })
 

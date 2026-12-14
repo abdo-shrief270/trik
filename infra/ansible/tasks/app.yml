@@ -42,7 +42,27 @@
   register: live_env
   failed_when: false
 
+# The off-server bucket (repo2) is all or nothing: half a set of settings would silently leave backups on this server
+# only, or fail every backup. Only the names of the empty settings leave this task (no_log hides the values).
+- name: Find which off-server bucket settings are empty
+  ansible.builtin.set_fact:
+    backup_s3_empty: >-
+      {{ backup_s3_names | zip(query('ansible.builtin.vars', *backup_s3_names, default=''))
+         | rejectattr('1') | map(attribute='0') | list }}
+  vars:
+    backup_s3_names: [backup_s3_bucket, backup_s3_endpoint, backup_s3_region, backup_s3_key, backup_s3_key_secret]
+  no_log: true
+
+- name: Refuse a partial off-server bucket (set all five backup_s3_* values, or leave bucket, endpoint and keys empty)
+  ansible.builtin.assert:
+    that: >-
+      backup_s3_empty | length == 0
+      or backup_s3_empty | difference(['backup_s3_region']) | sort
+         == ['backup_s3_bucket', 'backup_s3_endpoint', 'backup_s3_key', 'backup_s3_key_secret']
+    fail_msg: "Off-server backups need all of backup_s3_* in the vault; empty: {{ backup_s3_empty | join(', ') }}"
+
 - name: Compose environment (.env), keeping the live image tag
+  diff: false   # it holds the secrets: never print it, even with --diff
   ansible.builtin.template:
     src: templates/env.j2
     dest: "{{ app_dir }}/infra/production/.env"
@@ -54,6 +74,7 @@
       {{ ((live_env.content | default('') | b64decode) | regex_search('(?m)^IMAGE_TAG=(\S+)$', '\1') | default(['latest'], true) | first) }}
 
 - name: Laravel environment (app.env)
+  diff: false   # it holds the secrets: never print it, even with --diff
   ansible.builtin.template:
     src: templates/app.env.j2
     dest: "{{ app_dir }}/infra/production/app.env"
