@@ -205,6 +205,8 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
     // the inbox's own settings (#64, #68): everyone who replies keeps quick replies; tags need their permission
     id: 'inbox',
     items: [
+      // working hours, teams, assignment, automatic messages, response targets and the team panel (#59, #84, #58, #132, #231, #86)
+      { id: 'teamHours', to: '/settings/team-hours', permission: 'workspace.teams.view', feature: 'inbox' },
       { id: 'quickReplies', to: '/settings/quick-replies', permission: 'inbox.conversations.reply', feature: 'inbox' },
       { id: 'tags', to: '/settings/tags', permission: 'inbox.tags.manage', feature: 'inbox' },
     ],

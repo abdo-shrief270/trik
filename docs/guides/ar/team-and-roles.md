@@ -129,3 +129,4 @@ updated: 2026-12-14
 - [إعدادات مساحة العمل](./workspace-settings.md)
 - [الرسايل](./inbox.md)
 - [التواصل مع الدعم](./get-support.md)
+- [الفريق ومواعيد الشغل](./team-and-hours.md)

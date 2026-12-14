@@ -12,7 +12,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
-const { can } = usePermissions()
+const { can, loaded: permsLoaded } = usePermissions()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.orders')} · ${t('brand.name')}` })
 
@@ -30,7 +30,9 @@ const phoneTyped = ref(phoneFromQuery(route.query.phone))
 const phoneState = computed(() => phoneSearch(phoneTyped.value))
 // What the box held when typing paused (or Enter): the list follows this, not every keystroke.
 const phoneSettled = ref(phoneTyped.value)
-const phone = computed(() => { const s = phoneSearch(phoneSettled.value); return s.state === 'ready' ? s.phone : '' })
+// People without `contacts.pii.view` see phones masked (#85) and can't search by number (403 `pii-required`).
+const seesPhones = computed(() => !permsLoaded.value || can('contacts.pii.view'))
+const phone = computed(() => { const s = phoneSearch(phoneSettled.value); return s.state === 'ready' && seesPhones.value ? s.phone : '' })
 watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
 // A link from the contacts list (or Back) changes the address, not the box: follow it.
 watch(() => route.query.phone, (q) => { if (phoneFromQuery(q) !== phone.value) phoneTyped.value = phoneSettled.value = phoneFromQuery(q) })
@@ -122,7 +124,7 @@ const summary = (o: Order) => itemsSummary(o.items)
         <UiFilterChips v-if="!desktop" v-model="statusChip" :label="t('orders.status')" :chips="statusChips" />
       </AppListHeader>
 
-      <div class="mb-3 max-w-sm">
+      <div v-if="seesPhones" class="mb-3 max-w-sm">
         <UiSearchField v-model="phoneTyped" :label="t('orders.phoneSearch')" :placeholder="t('orders.phoneSearch')" :debounce="350" :hint="phoneState.state === 'short' ? t('contacts.searchShort') : undefined" @search="phoneSettled = $event" />
       </div>
 

@@ -253,3 +253,4 @@ again, call the customer.
 - [The confirmation board](./confirmation-board.md)
 - [Orders](./orders.md)
 - [Team and roles](./team-and-roles.md)
+- [Team and working hours](./team-and-hours.md)
