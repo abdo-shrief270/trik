@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Sharding\Catalog;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Application\Districts;
 
@@ -87,4 +88,16 @@ it('normalises thousands of addresses a second', function (): void {
     fwrite(STDERR, sprintf("\n  address normaliser: %d addresses, %.0f per second\n", $n, $perSecond));
 
     expect($perSecond)->toBeGreaterThan(1000); // a loose floor for slow CI machines (about 10,000/s on one core)
+});
+
+it('counts the picker and the paste box on their own throttle keys, not the user\'s shared one', function (): void {
+    $userId = (string) $this->owner['user']->id;
+    for ($i = 0; $i < 11; $i++) {
+        inboxAs($this->owner['headers'])->getJson('/v1/addresses/districts?q=maadi')->assertOk();
+    }
+    inboxAs($this->owner['headers'])->postJson('/v1/addresses/parse', ['text' => '12 ش التحرير الدقي'])->assertOk();
+
+    // a plain throttle:N,M keys on the user alone: the 10-a-minute store install limit would be spent by now
+    expect(RateLimiter::attempts(sha1($userId)))->toBe(0)
+        ->and(RateLimiter::attempts('addresses-districts'.sha1($userId)))->toBe(11);
 });
