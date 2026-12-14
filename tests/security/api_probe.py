@@ -202,6 +202,62 @@ for label, tpl in [
 r = call("GET", "/v1/inbox/conversations?cursor=eyJsYXN0X21lc3NhZ2VfYXQiOiInIG9yIDE9MSAtLSIsImlkIjoieCIsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0", A["token"], A["ws"])
 check("crafted inbox cursor answers 400", r.status_code == 400, r.status_code)
 
+# inbox productivity (#57, #62–#64, #67–#69, #71): another workspace sees none of it, forged fields are ignored
+r = call("POST", f"/v1/inbox/conversations/{CON}/notes", agent["token"], A["ws"], {"body": "probe note", "author_id": B["id"], "workspace_id": B["ws"], "mentions": [admin["id"]]}, IDEM())
+check("an agent writes a note; forged author and workspace are ignored", r.status_code == 201 and r.json()["data"]["author_id"] == agent["id"], f"{r.status_code} {r.text[:160]}")
+NOTE = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", f"/v1/inbox/conversations/{CON}/notes", agent["token"], A["ws"], {"body": "x", "mentions": [B["id"]]}, IDEM())
+check("a note cannot mention someone outside the team", r.status_code == 422 and r.json().get("code") == "mention-not-member", f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/inbox/notes/{NOTE}", admin["token"], A["ws"], {"body": "rewritten"})
+check("only a note's author can change it", r.status_code == 403 and r.json().get("code") == "not-note-author", f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/inbox/tags", A["token"], A["ws"], {"name": f"probe-{uuid.uuid4().hex[:4]}", "color": "blue"})
+TAG = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", "/v1/inbox/quick-replies", A["token"], A["ws"], {"title": "probe", "shortcut": f"p{uuid.uuid4().hex[:6]}", "body_ar": "{{customer_name}}", "shared": True})
+QR = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", "/v1/inbox/views", A["token"], A["ws"], {"name": f"probe-{uuid.uuid4().hex[:4]}", "filters": {"assignee": "me"}})
+VIEW = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+for method, path, body in [
+    ("GET", f"/v1/inbox/conversations/{CON}/notes", None),
+    ("POST", f"/v1/inbox/conversations/{CON}/notes", {"body": "x"}),
+    ("PATCH", f"/v1/inbox/notes/{NOTE}", {"body": "x"}),
+    ("DELETE", f"/v1/inbox/notes/{NOTE}", None),
+    ("GET", f"/v1/inbox/conversations/{CON}/presence", None),
+    ("POST", f"/v1/inbox/conversations/{CON}/presence", {"state": "viewing"}),
+    ("POST", f"/v1/inbox/conversations/{CON}/snooze", {"preset": "tomorrow"}),
+    ("DELETE", f"/v1/inbox/conversations/{CON}/snooze", None),
+    ("POST", f"/v1/inbox/conversations/{CON}/quick-replies/{QR}/render", None),
+    ("PATCH", f"/v1/inbox/quick-replies/{QR}", {"title": "x"}),
+    ("DELETE", f"/v1/inbox/quick-replies/{QR}", None),
+    ("PATCH", f"/v1/inbox/tags/{TAG}", {"name": "x"}),
+    ("DELETE", f"/v1/inbox/tags/{TAG}", None),
+    ("PATCH", f"/v1/inbox/views/{VIEW}", {"name": "x"}),
+    ("DELETE", f"/v1/inbox/views/{VIEW}", None),
+]:
+    r = call(method, path, B["token"], B["ws"], body, IDEM())
+    check(f"IDOR {method} {path.replace(CON, '{A-conversation}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/inbox/conversations/bulk", B["token"], B["ws"], {"action": "close", "conversation_ids": [CON]}, IDEM())
+check("bulk actions never reach another workspace's conversations", r.status_code == 200 and r.json()["data"][0]["result"] == "not_found", f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"tag_ids": [str(uuid.uuid4())]})
+check("unknown tags are refused", r.status_code == 422 and r.json().get("code") == "unknown-tag", f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/inbox/mentions", B["token"], B["ws"])
+check("another workspace's mentions feed is empty", r.status_code == 200 and r.json()["data"] == [], r.text[:160])
+for label, path in [("tags", "/v1/inbox/tags"), ("quick replies", "/v1/inbox/quick-replies"), ("views", "/v1/inbox/views")]:
+    r = call("GET", path, B["token"], B["ws"])
+    check(f"another workspace's {label} are not listed", r.status_code == 200 and r.json()["data"] == [], r.text[:160])
+r = call("POST", "/v1/inbox/quick-replies", agent["token"], A["ws"], {"title": "x", "shortcut": "x", "body_ar": "x", "shared": True})
+check("an agent cannot share a quick reply with the team", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/inbox/tags", agent["token"], A["ws"], {"name": "x", "color": "red"})
+check("an agent cannot change the tag list", r.status_code == 403, r.status_code)
+r = call("POST", "/v1/inbox/conversations/bulk", agent["token"], A["ws"], {"action": "assign", "conversation_ids": [CON], "assignee_id": admin["id"]}, IDEM())
+check("bulk assign keeps the one-at-a-time rules", r.status_code == 200 and r.json()["data"][0].get("code") == "cannot-assign", f"{r.status_code} {r.text[:160]}")
+r = call("POST", "/v1/inbox/views", A["token"], A["ws"], {"name": "inject", "filters": {"status": "open' or 1=1 --"}})
+check("saved view filters are validated", r.status_code == 422, r.status_code)
+for q in ["' or 1=1 --", "%", "_%_", "\\'); drop table contacts_contacts; --"]:
+    r = call("GET", "/v1/inbox/conversations?q=" + requests.utils.quote(q), B["token"], B["ws"])
+    check(f"search input stays data ({q[:10]})", r.status_code in (200, 422) and (r.status_code == 422 or r.json()["data"] == []), f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{OLD}/quick-replies/{QR}/render", A["token"], A["ws"])
+check("quick replies are not filled in outside the 24-hour window", r.status_code == 409 and r.json().get("code") == "window-closed", f"{r.status_code} {r.text[:120]}")
+
 # ---------------- orders
 r = call("POST", "/v1/orders", A["token"], A["ws"], {"customer_phone": "01000000001", "items": [{"title": "probe", "quantity": 1, "unit_price": 1000}],
          "address": {"raw": "x"}, "workspace_id": B["ws"], "status": "delivered", "total": 1, "contact_id": None}, {"Idempotency-Key": str(uuid.uuid4())})
