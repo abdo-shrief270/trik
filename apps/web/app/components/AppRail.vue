@@ -32,9 +32,12 @@ function toggle() {
     class="on-dark flex h-full w-[84px] shrink-0 flex-col gap-1 bg-ink px-2 py-3 text-white"
     :class="wide ? 'lg:w-60 lg:px-3' : ''"
   >
-    <NuxtLink to="/" class="mb-1 flex h-11 items-center justify-center gap-2.5 rounded-control" :class="wide ? 'lg:justify-start lg:px-3' : ''" :aria-label="t('brand.name')">
-      <BrandMark tone="ink" :size="30" />
-      <span class="hidden font-display text-h2 font-bold tracking-tight" :class="wide ? 'lg:inline' : ''" lang="en" dir="ltr" aria-hidden="true">trik</span>
+    <!-- `custom`: the mark is not a navigation entry, so it must not claim aria-current beside "Home" -->
+    <NuxtLink v-slot="{ href, navigate }" to="/" custom>
+      <a :href="href ?? '/'" class="mb-1 flex h-11 items-center justify-center gap-2.5 rounded-control" :class="wide ? 'lg:justify-start lg:px-3' : ''" :aria-label="t('brand.name')" @click="navigate">
+        <BrandMark tone="ink" :size="30" />
+        <span class="hidden font-display text-h2 font-bold tracking-tight" :class="wide ? 'lg:inline' : ''" lang="en" dir="ltr" aria-hidden="true">trik</span>
+      </a>
     </NuxtLink>
     <WorkspaceSwitcher :wide="wide" />
     <span class="mx-2 my-1 h-px bg-white/10" aria-hidden="true" />

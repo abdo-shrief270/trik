@@ -14,7 +14,7 @@ const { can } = usePermissions()
 const governorates = useGovernorates()
 const id = computed(() => String(route.params.id))
 
-const { data: order, status, error } = useAsyncData(
+const { data: order, status, error, refresh } = useAsyncData(
   () => `order:${id.value}`,
   async () => (await call(useApi().GET('/orders/{order}', { params: { ...inWorkspace(), path: { order: id.value } } }))).data ?? null,
   { watch: [id, () => session.workspaceId] },
@@ -37,6 +37,10 @@ const { data: members } = useAsyncData(
 const loadError = computed(() => {
   const e: unknown = error.value?.cause ?? error.value
   return e instanceof ApiError && e.problem.status !== 404 ? t(problemMessageKey(e.problem)) : ''
+})
+const loadRequestId = computed(() => {
+  const e: unknown = error.value?.cause ?? error.value
+  return e instanceof ApiError ? e.problem.requestId : undefined
 })
 // "22:43" today, "Tue · 22:43" before (shortTime is already the time for today).
 const placedAt = computed(() => {
@@ -151,48 +155,59 @@ async function act(action: 'confirm' | 'cancel') {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-6xl px-8 py-8">
-    <NuxtLink to="/orders" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo"><UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('nav.orders') }}</NuxtLink>
+  <UiPage width="wide">
+    <NuxtLink to="/orders" class="relative inline-flex items-center gap-1.5 text-sm font-semibold text-indigo hit-44 hover:underline"><UiIcon name="arrowStart" :size="16" />{{ t('nav.orders') }}</NuxtLink>
 
-    <UiSkeleton v-if="status === 'pending' && !order" class="mt-6 h-64 w-full" />
-    <UiEmptyState v-else-if="error || !order" icon="orders" :title="t('orders.notFound')" :body="loadError">
+    <!-- Loading: the header, then the two columns of cards -->
+    <div v-if="status === 'pending' && !order" class="mt-4" aria-busy="true">
+      <h1 class="sr-only">{{ t('orders.loadingOne') }}</h1>
+      <div class="flex flex-wrap items-center gap-3"><UiSkeleton class="h-9 w-32" /><UiSkeleton class="h-6 w-20 !rounded-chip" /><span class="flex-1" /><UiSkeleton class="h-11 w-28" /></div>
+      <div class="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+        <div class="space-y-6"><UiSkeleton class="h-64 w-full !rounded-card" /><UiSkeleton class="h-40 w-full !rounded-card" /></div>
+        <div class="space-y-6"><UiSkeleton class="h-32 w-full !rounded-card" /><UiSkeleton class="h-48 w-full !rounded-card" /></div>
+      </div>
+    </div>
+    <UiErrorState v-else-if="loadError" :message="loadError" :request-id="loadRequestId" @retry="refresh()" />
+    <UiEmptyState v-else-if="error || !order" icon="orders" :title="t('orders.notFound')" :body="t('orders.notFoundBody')">
       <UiButton to="/orders" variant="secondary" size="sm">{{ t('orders.back') }}</UiButton>
     </UiEmptyState>
 
     <template v-else>
       <!-- Header -->
-      <header class="mt-4 flex flex-wrap items-center gap-3">
-        <h1 class="font-display text-4xl font-bold tracking-[-0.03em]" dir="ltr">#{{ orderNo(order.number) }}</h1>
+      <header class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 class="font-display text-h1 font-bold tracking-[-0.02em] lg:text-h1-lg" dir="ltr">#{{ orderNo(order.number) }}</h1>
         <UiBadge :tone="orderTone(order.status)"><BrandMark v-if="order.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${order.status}`) }}</UiBadge>
         <span class="text-muted">{{ t(`board.source.${order.source ?? 'chat'}`) }} · {{ placedAt }}</span>
         <span class="flex-1" />
-        <template v-if="canConfirm && isOpen">
+        <div v-if="canConfirm && isOpen" class="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
           <UiButton :loading="busy === 'confirm'" :disabled="!!busy" @click="act('confirm')"><UiIcon name="check" :size="18" />{{ t('order.confirm') }}</UiButton>
           <UiButton variant="secondary" class="!text-danger" :disabled="!!busy" @click="cancelOpen = true">{{ t('order.cancel') }}</UiButton>
-        </template>
+        </div>
       </header>
 
-      <p v-if="order.address?.needs_fix" class="mt-5 flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-[15px] text-warning">
+      <p v-if="order.address?.needs_fix" class="mt-5 flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
         <UiIcon name="alert" :size="18" class="mt-0.5" />{{ t('orders.fixBanner') }}
       </p>
 
       <div class="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <div class="space-y-6">
           <!-- Items -->
-          <section class="rounded-2xl border border-line bg-white" :aria-label="t('orders.items')">
-            <h2 class="px-6 pt-5 text-lg font-bold">{{ t('orders.items') }}</h2>
-            <table class="mt-3 w-full text-[15px]">
-              <thead><tr class="border-y border-line text-[13px] text-muted"><th scope="col" class="px-6 py-2.5 text-start font-medium">{{ t('orders.item') }}</th><th scope="col" class="px-3 py-2.5 text-end font-medium">{{ t('orders.qty') }}</th><th scope="col" class="px-3 py-2.5 text-end font-medium">{{ t('orders.price') }}</th><th scope="col" class="px-6 py-2.5 text-end font-medium">{{ t('order.total') }}</th></tr></thead>
+          <section class="rounded-card border border-line bg-surface" :aria-label="t('orders.items')">
+            <h2 class="px-4 sm:px-6 pt-5 text-lg font-bold">{{ t('orders.items') }}</h2>
+            <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-body">
+              <thead><tr class="border-y border-line text-caption text-muted"><th scope="col" class="px-4 sm:px-6 py-2.5 text-start font-medium">{{ t('orders.item') }}</th><th scope="col" class="px-3 py-2.5 text-end font-medium">{{ t('orders.qty') }}</th><th scope="col" class="px-3 py-2.5 text-end font-medium">{{ t('orders.price') }}</th><th scope="col" class="px-4 sm:px-6 py-2.5 text-end font-medium">{{ t('order.total') }}</th></tr></thead>
               <tbody>
                 <tr v-for="(i, n) in order.items" :key="n" class="border-b border-line">
-                  <td class="px-6 py-3"><div class="font-medium"><bdi>{{ i.title }}</bdi></div><div v-if="i.variant || i.sku" class="text-[13px] text-muted"><bdi>{{ [i.variant, i.sku].filter(Boolean).join(' · ') }}</bdi></div></td>
+                  <td class="px-4 sm:px-6 py-3"><div class="font-medium"><bdi>{{ i.title }}</bdi></div><div v-if="i.variant || i.sku" class="text-caption text-muted"><bdi>{{ [i.variant, i.sku].filter(Boolean).join(' · ') }}</bdi></div></td>
                   <td class="px-3 py-3 text-end tabular-nums">{{ i.quantity }}</td>
                   <td class="px-3 py-3 text-end tabular-nums" dir="ltr">{{ money(i.unit_price) }}</td>
-                  <td class="px-6 py-3 text-end font-medium tabular-nums" dir="ltr">{{ money(i.total) }}</td>
+                  <td class="px-4 sm:px-6 py-3 text-end font-medium tabular-nums" dir="ltr">{{ money(i.total) }}</td>
                 </tr>
               </tbody>
             </table>
-            <dl class="space-y-1.5 px-6 py-4 text-[15px]">
+            </div>
+            <dl class="space-y-1.5 px-4 sm:px-6 py-4 text-body">
               <div class="flex justify-between"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.subtotal) }}</dd></div>
               <div class="flex justify-between"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd class="tabular-nums" dir="ltr">{{ money(order.shipping) }}</dd></div>
               <div v-if="order.discount?.amount" class="flex justify-between"><dt class="text-muted">{{ t('orders.discount') }}</dt><dd class="tabular-nums" dir="ltr">−{{ money(order.discount) }}</dd></div>
@@ -202,10 +217,10 @@ async function act(action: 'confirm' | 'cancel') {
           </section>
 
           <!-- Note -->
-          <section class="rounded-2xl border border-line bg-white p-6">
+          <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
             <label for="order-note" class="text-lg font-bold">{{ t('orders.note') }}</label>
             <p class="mt-1 text-sm text-muted">{{ t('orders.noteHint') }}</p>
-            <textarea id="order-note" v-model="note" rows="3" maxlength="2000" dir="auto" :disabled="!canUpdate" class="mt-3 w-full rounded-lg border border-line px-3.5 py-2.5 text-[15px] outline-none focus:border-indigo disabled:bg-paper" />
+            <textarea id="order-note" v-model="note" rows="3" maxlength="2000" dir="auto" :disabled="!canUpdate" class="mt-3 w-full rounded-lg border border-line px-3.5 py-2.5 text-body outline-none focus:border-indigo disabled:bg-paper" />
             <div v-if="canUpdate" class="mt-3 flex justify-end">
               <UiButton size="sm" variant="secondary" :loading="savingNote" :disabled="note === (order.note ?? '')" @click="saveNote">{{ t('orders.saveNote') }}</UiButton>
             </div>
@@ -214,7 +229,7 @@ async function act(action: 'confirm' | 'cancel') {
 
         <div class="space-y-6">
           <!-- Customer -->
-          <section class="rounded-2xl border border-line bg-white p-6" :aria-label="t('inbox.customer')">
+          <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('inbox.customer')">
             <div class="flex items-center gap-3">
               <UiAvatar :id="order.contact_id" :name="order.customer?.name || '?'" size="lg" />
               <div class="min-w-0">
@@ -226,7 +241,7 @@ async function act(action: 'confirm' | 'cancel') {
           </section>
 
           <!-- Address -->
-          <section class="rounded-2xl border border-line bg-white p-6" :aria-label="t('order.address')">
+          <section class="rounded-card border border-line bg-surface p-4 sm:p-6" :aria-label="t('order.address')">
             <div class="flex items-center justify-between gap-3">
               <h2 class="text-lg font-bold">{{ t('order.address') }}</h2>
               <UiBadge v-if="order.address?.needs_fix" tone="warning">{{ t('orders.fixAddress') }}</UiBadge>
@@ -253,7 +268,7 @@ async function act(action: 'confirm' | 'cancel') {
               </div>
             </form>
             <template v-else>
-              <div v-if="addressLines.length" class="mt-3 space-y-0.5 text-[15px]">
+              <div v-if="addressLines.length" class="mt-3 space-y-0.5 text-body">
                 <p v-for="(l, i) in addressLines" :key="i" :class="i ? 'text-muted' : ''"><bdi>{{ l }}</bdi></p>
               </div>
               <p v-else class="mt-3 text-muted">{{ t('orders.noAddress') }}</p>
@@ -266,7 +281,7 @@ async function act(action: 'confirm' | 'cancel') {
             </template>
           </section>
 
-          <section class="rounded-2xl border border-line bg-white p-6">
+          <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
             <OrderRisk :order-id="order.id" :refresh-key="activityKey" class="mb-6 border-b border-line pb-6" />
             <OrderActivity :order-id="order.id" :refresh-key="activityKey" />
           </section>
@@ -274,7 +289,7 @@ async function act(action: 'confirm' | 'cancel') {
       </div>
 
       <UiModal v-model="cancelOpen" size="sm" :title="t('order.cancelTitle', { n: orderNo(order.number) })">
-        <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
+        <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
         <div class="mt-4"><CancelReasonSelect v-model="reasonCode" /></div>
         <div class="mt-3"><UiInput v-model="reason" :label="t('board.reason')" :hint="t('board.reasonHint')" /></div>
         <template #footer>
@@ -283,5 +298,5 @@ async function act(action: 'confirm' | 'cancel') {
         </template>
       </UiModal>
     </template>
-  </div>
+  </UiPage>
 </template>

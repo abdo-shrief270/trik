@@ -18,6 +18,8 @@ const props = defineProps<{
   canTemplates: boolean
   /** The window closed while the page was open (a text send got 409 window-closed). */
   justClosed?: boolean
+  /** Inside a sheet (phones): the list isn't height-limited, the sheet scrolls. */
+  sheet?: boolean
   send: (template: TemplatePayload, key: string) => Promise<void>
 }>()
 const { t } = useI18n()
@@ -136,7 +138,7 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
 
 <template>
   <div class="space-y-3">
-    <p v-if="justClosed" role="alert" class="flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-[15px] text-warning">
+    <p v-if="justClosed" role="alert" class="flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
       <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />{{ t('inbox.templates.justClosed') }}
     </p>
     <p v-else class="flex items-start gap-2 text-sm text-muted">
@@ -144,19 +146,19 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
     </p>
 
     <!-- states before a list -->
-    <p v-if="state === 'forbidden'" class="rounded-xl bg-paper px-4 py-3 text-[15px] text-muted">{{ t('inbox.templates.noPermission') }}</p>
-    <p v-else-if="state === 'no-number'" class="rounded-xl bg-paper px-4 py-3 text-[15px] text-muted">{{ t('inbox.errors.no-number') }}</p>
+    <p v-if="state === 'forbidden'" class="rounded-xl bg-paper px-4 py-3 text-body text-muted">{{ t('inbox.templates.noPermission') }}</p>
+    <p v-else-if="state === 'no-number'" class="rounded-xl bg-paper px-4 py-3 text-body text-muted">{{ t('inbox.errors.no-number') }}</p>
     <div v-else-if="state === 'loading'" class="space-y-2" aria-busy="true" :aria-label="t('inbox.templates.loading')">
       <UiSkeleton v-for="i in 3" :key="i" class="h-14 w-full" />
     </div>
-    <div v-else-if="state === 'error'" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-danger-bg px-4 py-3 text-[15px] text-danger">
+    <div v-else-if="state === 'error'" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-danger-bg px-4 py-3 text-body text-danger">
       <span>{{ t('inbox.templates.loadFailed') }} <span class="text-muted">{{ loadError ? explain(loadError) : '' }}</span></span>
       <UiButton variant="secondary" size="sm" @click="load(true)">{{ t('inbox.tryAgain') }}</UiButton>
     </div>
 
     <!-- the list -->
     <template v-else-if="!chosen">
-      <p v-if="notice" role="alert" class="flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-[15px] text-warning">
+      <p v-if="notice" role="alert" class="flex items-start gap-2 rounded-xl bg-warning-bg px-4 py-3 text-body text-warning">
         <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />{{ notice }}
       </p>
       <div v-if="!items.length" class="rounded-xl border border-dashed border-line px-4 py-5 text-center">
@@ -169,7 +171,7 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
           <h3 id="tpl-list" class="text-sm font-semibold">{{ t('inbox.templates.pick') }}</h3>
           <button type="button" class="text-sm font-semibold text-indigo hover:underline" @click="load(true)">{{ t('inbox.templates.refresh') }}</button>
         </div>
-        <ul class="max-h-[38vh] space-y-2 overflow-y-auto" aria-labelledby="tpl-list">
+        <ul class="space-y-2" :class="sheet ? '' : 'max-h-[38vh] overflow-y-auto'" aria-labelledby="tpl-list">
           <li v-for="item in sendable" :key="`${item.template.name}:${item.template.language}`">
             <button
               type="button"
@@ -200,7 +202,7 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
     <form v-else class="space-y-3" :aria-label="t('inbox.templates.formLabel')" @submit.prevent="submit">
       <div class="flex items-center gap-2">
         <UiButton variant="ghost" size="sm" :aria-label="t('inbox.templates.back')" @click="back">
-          <UiIcon name="chevronRight" :size="16" class="rotate-180" />{{ t('inbox.templates.back') }}
+          <UiIcon name="arrowStart" :size="16" />{{ t('inbox.templates.back') }}
         </UiButton>
         <span class="truncate font-semibold" dir="ltr">{{ chosen.template.name }}</span>
         <UiBadge tone="neutral"><span dir="ltr">{{ langLabel(chosen.template.language) }}</span></UiBadge>
@@ -222,7 +224,7 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
 
         <div>
           <p class="mb-1.5 text-sm font-semibold">{{ t('inbox.templates.preview') }}</p>
-          <div class="rounded-2xl rounded-ee-md bg-indigo-soft px-4 py-2.5 text-[15px] leading-relaxed" aria-live="polite">
+          <div class="rounded-2xl rounded-ee-md bg-indigo-soft px-4 py-2.5 text-body leading-relaxed" aria-live="polite">
             <p v-if="chosen.support.header" class="mb-1 font-bold" dir="auto">{{ chosen.support.header }}</p>
             <p class="break-words whitespace-pre-wrap" dir="auto">{{ preview }}</p>
             <p v-if="chosen.support.footer" class="mt-1 text-xs text-muted" dir="auto">{{ chosen.support.footer }}</p>
@@ -233,7 +235,7 @@ const varLabel = (i: number) => t('inbox.templates.value', { v: `{{${i}}}` })
         </div>
       </div>
 
-      <p v-if="sendError" role="alert" class="flex items-start gap-2 rounded-xl bg-danger-bg px-4 py-3 text-[15px] text-danger">
+      <p v-if="sendError" role="alert" class="flex items-start gap-2 rounded-xl bg-danger-bg px-4 py-3 text-body text-danger">
         <UiIcon name="alert" :size="18" class="mt-0.5 shrink-0" />{{ sendError }}
       </p>
       <div class="flex items-center justify-end gap-3">

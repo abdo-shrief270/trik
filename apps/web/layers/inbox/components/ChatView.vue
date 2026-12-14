@@ -15,6 +15,8 @@ const props = defineProps<{
   /** A text send just got 409 window-closed: the composer says so above the templates. */
   justClosed?: boolean
   sendTemplate: (template: TemplatePayload, key: string) => Promise<void>
+  /** `h1` when the chat is the whole screen (a phone), else `h2`. */
+  headingTag?: 'h1' | 'h2'
 }>()
 const emit = defineEmits<{
   send: [string]
@@ -24,6 +26,10 @@ const emit = defineEmits<{
   assign: [string | null]
   status: ['open' | 'closed']
   orderAction: [Order, 'confirm' | 'cancel']
+  /** Phone: back to the list. */
+  back: []
+  /** Below `2xl`: show the customer and their orders. */
+  customer: []
 }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
@@ -71,19 +77,29 @@ watch(() => props.conversation.id, async () => {
 }, { immediate: true })
 
 const composer = ref<{ focus: () => void } | null>(null)
-defineExpose({ focusComposer: () => composer.value?.focus() })
+function toBottom() {
+  if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
+}
+defineExpose({ focusComposer: () => composer.value?.focus(), toBottom })
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-1 flex-col bg-paper" :aria-label="t('inbox.chatWith', { name })">
+  <section class="flex min-w-0 flex-1 flex-col" :aria-label="t('inbox.chatWith', { name })">
     <!-- Header -->
-    <header class="flex flex-wrap items-center gap-3 border-b border-line bg-white px-5 py-3">
-      <UiAvatar :id="conversation.contact?.id" :name="name" />
-      <div class="min-w-0 flex-1">
-        <h2 class="truncate font-bold" dir="auto">{{ name }}</h2>
-        <p class="truncate text-sm text-muted" dir="ltr">{{ formatPhone(conversation.contact?.phone) }}</p>
+    <header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2.5 md:px-5 md:py-3">
+      <div class="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
+        <UiButton class="md:hidden" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="emit('back')" />
+        <UiAvatar :id="conversation.contact?.id" :name="name" />
+        <div class="min-w-0 flex-1">
+          <component :is="headingTag ?? 'h2'" class="truncate font-bold" dir="auto">{{ name }}</component>
+          <p class="truncate text-sm text-muted" dir="ltr">{{ formatPhone(conversation.contact?.phone) }}</p>
+        </div>
+        <UiButton class="2xl:hidden" variant="ghost" size="sm" :aria-label="t('inbox.customerInfo')" @click="emit('customer')">
+          <UiIcon name="user" :size="16" /><span class="max-sm:sr-only">{{ t('inbox.customer') }}</span>
+        </UiButton>
       </div>
 
+      <div class="flex flex-wrap items-center gap-2 max-md:w-full max-md:[&>*]:flex-1">
       <UiMenu v-if="canAssignOthers" :label="t('inbox.assign')" placement="end" width="w-64">
         <template #trigger="{ toggle, attrs }">
           <UiButton variant="secondary" size="sm" v-bind="attrs" @click="toggle">
@@ -128,11 +144,12 @@ defineExpose({ focusComposer: () => composer.value?.focus() })
         <UiIcon name="check" :size="16" />{{ t('inbox.close') }}
       </UiButton>
       <UiButton v-else-if="canReply" variant="secondary" size="sm" @click="emit('status', 'open')">{{ t('inbox.reopen') }}</UiButton>
+      </div>
     </header>
 
     <!-- The open order, with its next step -->
-    <div v-if="openOrder" class="flex flex-wrap items-center gap-3 border-b border-indigo/15 bg-indigo-soft/60 px-5 py-3">
-      <BrandMark :size="30" />
+    <div v-if="openOrder" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-indigo/15 bg-indigo-soft/60 px-3 py-2.5 md:px-5 md:py-3">
+      <BrandMark :size="30" class="max-sm:hidden" />
       <div class="min-w-0 flex-1">
         <p class="font-semibold"><span dir="ltr">#{{ orderNo(openOrder.number) }}</span> · <span dir="ltr">{{ formatMoney(openOrder.total, locale) }}</span></p>
         <p class="text-sm" :class="openOrder.next_action === 'fix_address' ? 'text-warning' : 'text-muted'">
@@ -151,13 +168,13 @@ defineExpose({ focusComposer: () => composer.value?.focus() })
     </div>
 
     <!-- Messages -->
-    <div ref="scroller" class="flex-1 overflow-y-auto px-5 py-4" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
+    <div ref="scroller" class="flex-1 overflow-y-auto px-3 py-4 md:px-5" role="log" aria-live="polite" :aria-label="t('inbox.messages')" @scroll.passive="onScroll">
       <div v-if="hasOlder" class="flex justify-center py-2">
         <UiButton variant="ghost" size="sm" :loading="loadingOlder" @click="emit('older')">{{ t('inbox.older') }}</UiButton>
       </div>
       <template v-for="g in groups" :key="g.day">
         <p class="my-4 text-center text-sm font-medium text-muted">
-          <span class="rounded-full bg-white px-3 py-1 shadow-sm">{{ dayLabel(g.day, locale, { today: t('inbox.today'), yesterday: t('inbox.yesterday') }) }}</span>
+          <span class="rounded-chip bg-surface px-3 py-1 shadow-1">{{ dayLabel(g.day, locale, { today: t('inbox.today'), yesterday: t('inbox.yesterday') }) }}</span>
         </p>
         <ul class="space-y-3">
           <li v-for="m in g.items" :key="m.id">

@@ -40,6 +40,12 @@
       "page": "Guide to this page",
       "start": "Getting started",
       "all": "All guides"
+    },
+    "filters": {
+      "title": "Filters",
+      "button": "Filters",
+      "done": "Show results",
+      "on": "Filters on: {n}"
     }
   },
   "roles": {
@@ -301,7 +307,11 @@
     "empty": {
       "open": {
         "title": "No open conversations",
-        "body": "When customers message your WhatsApp number, their chats show here."
+        "body": "When customers message your WhatsApp number, their chats show here.",
+        "step1": "Connect your WhatsApp number.",
+        "step2": "Customers write to it as usual, and their chats land here for your team.",
+        "guide": "How the inbox works",
+        "connect": "Connect WhatsApp"
       },
       "mine": {
         "title": "Nothing assigned to you",
@@ -318,7 +328,7 @@
     },
     "pick": {
       "title": "Pick a conversation",
-      "body": "Choose a chat on the left to read it and reply."
+      "body": "Choose a chat from the list to read it and reply."
     },
     "more": "Load more",
     "tryAgain": "Try again",
@@ -432,8 +442,20 @@
         "in-progress": "This template is still being sent. Check the chat in a moment before sending it again.",
         "rate-limited": "Your team sent a lot of templates in the last minute. Wait a minute and try again.",
         "rate-limited-wait": "Your team sent a lot of templates in the last minute. Try again in {s} seconds."
-      }
-    }
+      },
+      "open": "Choose a template",
+      "sheetTitle": "Send a template"
+    },
+    "unreadOnlyLong": "Unread only",
+    "emptyUnread": {
+      "title": "No unread conversations",
+      "body": "You have read everything in this list.",
+      "showAll": "Show all conversations"
+    },
+    "customerInfo": "Customer and orders",
+    "backToChat": "Back to the chat",
+    "windowClosedBrief": "More than 24 hours since the customer last wrote: WhatsApp only allows an approved template now.",
+    "loadingChat": "Loading the conversation"
   },
   "board": {
     "queue": "Queue",
@@ -531,7 +553,8 @@
       },
       "skipped": "{n} skipped (already there)",
       "failed": "{n} not done: {reason}",
-      "gone": "{n} no longer here"
+      "gone": "{n} no longer here",
+      "all": "Select all {n}"
     },
     "reason": "Reason (optional)",
     "reasonHint": "Kept on the order for your team.",
@@ -583,7 +606,20 @@
       "store_updated": "Updated in {store}",
       "store_update_failed": "{store} didn't take the update",
       "risk_flagged": "Flagged: refusal risk {score}"
-    }
+    },
+    "rowLabel": "order #{n}",
+    "openOrder": "Open order #{n}",
+    "emptyFilteredBody": "Clear the filters to see every order in this stage.",
+    "firstRun": {
+      "title": "No orders to confirm yet",
+      "body": "Every new cash-on-delivery order lands here. Trik asks the customer on WhatsApp, and you only step in when someone needs a call.",
+      "step1": "Connect your store, or add an order by hand.",
+      "step2": "Trik sends the confirmation message and a reminder.",
+      "step3": "Orders with no answer move to \"Needs a call\" for your team.",
+      "guide": "How the confirmation board works",
+      "connect": "Connect a store"
+    },
+    "fixOne": "Fix address of order #{n}"
   },
   "rules": {
     "title": "Confirmation rules",
@@ -633,7 +669,12 @@
     "empty": {
       "title": "No orders yet",
       "body": "Orders from your store, chats and calls show here.",
-      "filtered": "No orders match this filter."
+      "filtered": "No orders match this filter",
+      "filteredBody": "Try another status, or clear the filters to see all orders.",
+      "step1": "Connect Shopify or EasyOrders and new orders arrive by themselves.",
+      "step2": "Or add an order you took by chat or phone.",
+      "guide": "How orders work",
+      "connect": "Connect a store"
     },
     "errors": {
       "owner-cannot-view": "That teammate can't see orders, so they can't own this one.",
@@ -673,7 +714,10 @@
     "flagged": "Address flagged to fix.",
     "unflag": "Clear the flag",
     "unflagged": "Address flag cleared.",
-    "addressNeeds": "The address needs the governorate, the area and the street."
+    "addressNeeds": "The address needs the governorate, the area and the street.",
+    "needsFixHint": "Orders that can't be confirmed until the address is fixed.",
+    "notFoundBody": "It may belong to another workspace, or the link is wrong.",
+    "loadingOne": "Loading the order"
   },
   "create": {
     "title": "New order",
@@ -932,7 +976,12 @@
     "saved": "Saved. The results use the new dates.",
     "empty": {
       "title": "No results yet",
-      "body": "Once Trik confirms orders for you, this page compares them with the orders from before."
+      "body": "Once Trik confirms orders for you, this page compares them with the orders from before.",
+      "step1": "Turn on order confirmation.",
+      "step2": "Trik confirms your new orders on WhatsApp.",
+      "step3": "As orders are delivered or refused, this page compares them with the orders from before.",
+      "guide": "How results are measured",
+      "action": "Set up confirmation"
     },
     "promise": "Before and after",
     "metric": {
@@ -972,7 +1021,9 @@
     "note": "Numbers follow the statuses your store reports. Delivered and refused orders show up as your courier updates the store; recent orders are still on their way.",
     "cardTitle": "Your results with Trik",
     "cardSub": "Compared with your orders before Trik.",
-    "see": "See the results"
+    "see": "See the results",
+    "setLive": "Set the date",
+    "wasRate": "was {v} before Trik"
   },
   "team": {
     "title": "Team",
@@ -1264,7 +1315,9 @@
       "confirmed": "Confirmed",
       "cancelled": "Cancelled",
       "open": "Still open"
-    }
+    },
+    "period": "Period",
+    "emptyBody": "Pick a longer period, or come back once new orders arrive."
   },
   "support": {
     "contact": "Contact support",

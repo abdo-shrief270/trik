@@ -5,7 +5,7 @@ import { isInboxFilter, type InboxFilter } from '../../utils/inbox'
 import type { TemplatePayload } from '../../utils/templates'
 
 // The shared inbox: filters · conversations · chat · customer and orders. State lives in the URL (?f=, ?c=).
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
@@ -15,7 +15,7 @@ useHead({ title: () => `${t('nav.inbox')} · ${t('brand.name')}` })
 
 const filter = computed<InboxFilter>({
   get: () => (isInboxFilter(route.query.f) ? route.query.f : 'open'),
-  set: (f) => router.replace({ query: { ...route.query, f, c: undefined } }),
+  set: (f) => router.replace({ query: { ...route.query, f, c: undefined, p: undefined } }),
 })
 const unreadOnly = ref(false)
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
@@ -130,62 +130,106 @@ async function orderAction(order: Order, action: 'confirm' | 'cancel') {
 
 // Keyboard: Esc closes the chat on narrow screens (the list comes back).
 function close() {
-  router.replace({ query: { ...route.query, c: undefined } })
+  router.replace({ query: { ...route.query, c: undefined, p: undefined } })
 }
+
+// Narrow screens show one thing at a time: the list, then the chat (?c=), then the customer and their orders
+// (?p=customer). From `md` the list stays beside the chat; from `2xl` the customer panel does too (below that it
+// takes the chat's place, so the chat is never squeezed between two columns).
+const md = useBreakpoint('md')
+const view = computed<'list' | 'chat' | 'customer'>(() => (!selected.value ? 'list' : route.query.p === 'customer' ? 'customer' : 'chat'))
+function openCustomer() {
+  router.push({ query: { ...route.query, p: 'customer' } })
+}
+function closeCustomer() {
+  router.replace({ query: { ...route.query, p: undefined } })
+}
+const chatView = ref<{ toBottom: () => void } | null>(null)
+watch(view, (v, was) => v === 'chat' && was === 'customer' && nextTick(() => chatView.value?.toBottom()))
+
+// One h1 per view: the list's title, or on a phone whatever fills the screen.
+const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2'))
+const filterChip = chipModel(filter)
+const unreadChip = computed({ get: () => (unreadOnly.value ? ['unread'] : []), set: (v: string | string[] | undefined) => (unreadOnly.value = Array.isArray(v) && v.includes('unread')) })
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1">
-    <AppFilterPanel v-model="filter" :title="t('nav.inbox')" :groups="groups" class="hidden lg:flex">
-      <template #action>
-        <label class="flex items-center gap-2 text-sm text-muted">
-          <input v-model="unreadOnly" type="checkbox" class="size-4 accent-indigo">{{ t('inbox.unreadOnly') }}
-        </label>
-      </template>
-    </AppFilterPanel>
-
     <!-- Conversations -->
     <section
-      class="flex w-full shrink-0 flex-col border-e border-line bg-white md:w-[340px]"
-      :class="selected ? 'hidden md:flex' : 'flex'"
+      class="flex w-full shrink-0 flex-col border-e border-line bg-surface md:w-[340px]"
+      :class="selected ? 'max-md:hidden' : ''"
       :aria-label="t('inbox.conversations')"
     >
-      <header class="flex h-16 items-center justify-between gap-2 border-b border-line px-4">
-        <h2 class="font-bold">{{ t(`inbox.filters.${filter}`) }}</h2>
-        <UiSelect v-model="filter" class="w-40 lg:hidden" :label="t('inbox.filter')" :options="(['open', 'mine', 'unassigned', 'closed'] as const).map((f) => ({ value: f, label: t(`inbox.filters.${f}`) }))" />
+      <header class="border-b border-line px-4 py-3">
+        <div class="flex min-h-10 items-center justify-between gap-2">
+          <component :is="listTag" class="font-display text-h2 font-bold tracking-[-0.02em]">{{ t('nav.inbox') }}</component>
+          <UiFilterChips v-model="unreadChip" multiple :label="t('inbox.unreadOnlyLong')" :chips="[{ id: 'unread', label: t('inbox.unreadOnly') }]" />
+        </div>
+        <UiFilterChips v-model="filterChip" class="mt-2" :label="t('inbox.queue')" :chips="groups[0]!.items" />
       </header>
 
       <div class="flex-1 overflow-y-auto">
-        <template v-if="list.loading.value && !list.items.value.length">
-          <div v-for="i in 6" :key="i" class="flex gap-3 border-b border-line px-4 py-4"><UiSkeleton class="size-10 !rounded-full" /><div class="flex-1 space-y-2"><UiSkeleton class="h-4 w-1/2" /><UiSkeleton class="h-3 w-3/4" /></div></div>
-        </template>
-        <div v-else-if="list.error.value" class="p-6 text-center">
-          <p class="text-danger">{{ explain(list.error.value) }}</p>
-          <UiButton variant="secondary" size="sm" class="mt-4" @click="list.reload()">{{ t('inbox.tryAgain') }}</UiButton>
+        <div v-if="list.loading.value && !list.items.value.length" aria-busy="true">
+          <div v-for="i in 7" :key="i" class="flex gap-3 border-b border-line px-4 py-3.5">
+            <UiSkeleton class="size-10 shrink-0 !rounded-chip" />
+            <div class="flex-1 space-y-2 pt-0.5"><div class="flex justify-between gap-6"><UiSkeleton class="h-4 w-1/2" /><UiSkeleton class="h-3 w-10" /></div><UiSkeleton class="h-3 w-3/4" /></div>
+          </div>
         </div>
-        <UiEmptyState v-else-if="!list.items.value.length" icon="inbox" :title="t(`inbox.empty.${filter}.title`)" :body="t(`inbox.empty.${filter}.body`)" />
+        <UiErrorState v-else-if="list.error.value" compact :message="explain(list.error.value)" :request-id="list.error.value.problem.requestId" :retrying="list.loading.value" @retry="list.reload()" />
+        <template v-else-if="!list.items.value.length">
+          <UiEmptyState v-if="unreadOnly" variant="filtered" :title="t('inbox.emptyUnread.title')" :body="t('inbox.emptyUnread.body')">
+            <UiButton variant="secondary" size="sm" @click="unreadOnly = false">{{ t('inbox.emptyUnread.showAll') }}</UiButton>
+          </UiEmptyState>
+          <UiEmptyState
+            v-else-if="filter === 'open'"
+            variant="first-run"
+            icon="inbox"
+            :title="t('inbox.empty.open.title')"
+            :body="t('inbox.empty.open.body')"
+            :steps="[t('inbox.empty.open.step1'), t('inbox.empty.open.step2')]"
+            :learn-more-href="helpUrl('inbox', locale)"
+            :learn-more-label="t('inbox.empty.open.guide')"
+          >
+            <UiButton v-if="can('whatsapp.numbers.manage')" to="/settings/whatsapp" size="sm">{{ t('inbox.empty.open.connect') }}</UiButton>
+          </UiEmptyState>
+          <UiEmptyState v-else :variant="filter === 'closed' ? 'default' : 'done'" :title="t(`inbox.empty.${filter}.title`)" :body="t(`inbox.empty.${filter}.body`)" />
+        </template>
         <ul v-else>
           <li v-for="c in list.items.value" :key="c.id">
             <ConversationItem :conversation="c" :active="c.id === selected" :assignee-name="nameOf(c.assignee_id)" />
           </li>
         </ul>
-        <div v-if="list.hasMore.value" class="p-4 text-center">
-          <UiButton variant="ghost" size="sm" :loading="list.loading.value" @click="list.loadMore()">{{ t('inbox.more') }}</UiButton>
+        <div v-if="list.items.value.length" class="px-4 py-3">
+          <UiPagination :loaded="list.items.value.length" :has-more="list.hasMore.value" :loading="list.loading.value" @load-more="list.loadMore()" />
         </div>
       </div>
     </section>
 
     <!-- Chat -->
     <template v-if="selected">
-      <div v-if="chat.loading.value && !chat.conversation.value" class="flex flex-1 items-center justify-center bg-paper"><UiSpinner class="text-indigo" /></div>
-      <div v-else-if="chat.error.value" class="flex flex-1 items-center justify-center bg-paper p-8 text-center">
-        <div>
-          <p class="text-danger">{{ explain(chat.error.value) }}</p>
-          <UiButton variant="secondary" size="sm" class="mt-4" @click="close">{{ t('inbox.backToList') }}</UiButton>
+      <!-- Loading: a chat's outline (header, a few bubbles, the reply box) -->
+      <div v-if="chat.loading.value && !chat.conversation.value" class="flex min-w-0 flex-1 flex-col" aria-busy="true">
+        <div class="flex items-center gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
+          <UiButton class="md:hidden" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" size="sm" @click="close" />
+          <component :is="md ? 'h2' : 'h1'" class="sr-only">{{ t('inbox.loadingChat') }}</component>
+          <UiSkeleton class="size-10 !rounded-chip" /><div class="space-y-2"><UiSkeleton class="h-4 w-32" /><UiSkeleton class="h-3 w-24" /></div>
         </div>
+        <div class="flex-1 space-y-3 px-3 py-4 md:px-5">
+          <UiSkeleton class="h-12 w-3/5 !rounded-card" /><UiSkeleton class="ms-auto h-10 w-2/5 !rounded-card" /><UiSkeleton class="h-16 w-1/2 !rounded-card" /><UiSkeleton class="ms-auto h-10 w-1/3 !rounded-card" />
+        </div>
+        <div class="border-t border-line bg-surface px-3 py-3 md:px-5"><UiSkeleton class="h-20 w-full !rounded-card" /></div>
+      </div>
+      <div v-else-if="chat.error.value" class="flex min-w-0 flex-1 items-center justify-center">
+        <UiErrorState :message="explain(chat.error.value)" :request-id="chat.error.value.problem.requestId" no-retry>
+          <UiButton variant="secondary" @click="close"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToList') }}</UiButton>
+        </UiErrorState>
       </div>
       <template v-else-if="chat.conversation.value && permsLoaded">
         <ChatView
+          ref="chatView"
+          :class="view === 'customer' ? 'max-2xl:hidden' : ''"
+          :heading-tag="!md && view === 'chat' ? 'h1' : 'h2'"
           :conversation="chat.conversation.value"
           :messages="chat.messages.value"
           :has-older="chat.hasOlder.value"
@@ -197,6 +241,8 @@ function close() {
           :just-closed="justClosed === selected"
           :send-template="sendTemplate"
           @keydown.esc="close"
+          @back="close"
+          @customer="openCustomer"
           @send="send"
           @retry="retry"
           @discard="chat.discard($event.id!)"
@@ -206,21 +252,24 @@ function close() {
           @order-action="orderAction"
         />
         <CustomerPanel
+          :class="view === 'customer' ? 'max-2xl:min-w-0 max-2xl:flex-1' : 'max-2xl:hidden'"
+          :heading-tag="!md && view === 'customer' ? 'h1' : 'h2'"
           :conversation="chat.conversation.value"
           :orders="chat.orders.value"
           :orders-hidden="chat.ordersHidden.value"
           :can-confirm="can('orders.orders.confirm')"
           :busy-order="busyOrder"
+          @back="closeCustomer"
           @order-action="orderAction"
         />
       </template>
     </template>
-    <section v-else class="hidden flex-1 items-center justify-center bg-paper md:flex">
+    <section v-else class="flex-1 items-center justify-center max-md:hidden md:flex">
       <UiEmptyState icon="inbox" :title="t('inbox.pick.title')" :body="t('inbox.pick.body')" />
     </section>
 
     <UiModal v-model="cancelOpen" :title="t('order.cancelTitle', { n: orderNo(cancelling?.number) })" size="sm">
-      <p class="text-[15px] leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
+      <p class="text-body leading-relaxed text-muted">{{ t('order.cancelBody') }}</p>
       <template #footer>
         <UiButton variant="secondary" @click="cancelling = null">{{ t('order.keep') }}</UiButton>
         <UiButton variant="danger" @click="cancelling && orderAction(cancelling, 'cancel')">{{ t('order.cancelYes') }}</UiButton>

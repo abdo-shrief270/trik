@@ -17,8 +17,8 @@ const when = computed(() => shortTime(props.conversation.last_message?.at, local
 
 <template>
   <NuxtLink
-    :to="{ query: { ...$route.query, c: conversation.id } }"
-    class="relative flex gap-3 border-b border-line px-4 py-3.5 transition-colors"
+    :to="{ query: { ...$route.query, c: conversation.id, p: undefined } }"
+    class="relative flex gap-3 border-b border-line px-4 py-3.5 transition-colors duration-fast"
     :class="active ? 'bg-indigo-soft/70' : 'hover:bg-paper'"
     :aria-current="active ? 'true' : undefined"
   >
@@ -27,7 +27,7 @@ const when = computed(() => shortTime(props.conversation.last_message?.at, local
     <span class="min-w-0 flex-1">
       <span class="flex items-baseline justify-between gap-2">
         <span class="flex min-w-0 items-center gap-1.5">
-          <span v-if="unread" class="size-2 shrink-0 rounded-full bg-indigo" aria-hidden="true" />
+          <span v-if="unread" class="size-2 shrink-0 rounded-chip bg-indigo" aria-hidden="true" />
           <span class="truncate" :class="unread ? 'font-bold' : 'font-semibold'" :dir="conversation.contact?.name ? 'auto' : 'ltr'">{{ name }}</span>
         </span>
         <time class="shrink-0 text-xs text-muted" :datetime="conversation.last_message?.at">{{ when }}</time>
