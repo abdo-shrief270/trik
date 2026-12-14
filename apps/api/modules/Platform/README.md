@@ -88,14 +88,38 @@ itself is made by the owning module's Application class (`WorkspaceSuspensions`,
 | `workspaces/{ws}/suspend`, `/reactivate` | `platform.accounts.suspend` | `workspaces.suspended_at`: workspace routes answer 423 `workspace-suspended` (the web app shows a banner), the provider fence refuses sends (non-retryable `workspace-suspended`), the confirmation tick skips it; inbound is still stored |
 | `users/{u}/suspend`, `/reactivate` | `platform.accounts.suspend` | `users.suspended_at`, all tokens and sessions revoked; sign-in answers 403 `account-suspended` after a correct password only; staff sign-in refused too |
 | `users/{u}/revoke-sessions` | `platform.accounts.manage` | deletes every Sanctum token and web session |
-| `users/{u}/resend-verification` | `platform.accounts.manage` | queued; `sent: false` when already verified |
-| `users/{u}/reset-two-factor` | `platform.accounts.manage` | only with `identity_checks.email_code` and `.whatsapp_code` both true (runbook); clears 2FA, signs out, emails a notice |
+| `users/{u}/resend-verification` | `platform.accounts.manage` | queued; `sent: false` when already verified. Not your own account, staff only as the owner; 3 per target account per hour, whoever asks (429 `resend-throttled`, `Retry-After`) |
+| `users/{u}/reset-two-factor` | `platform.accounts.manage` | only with `identity_checks.email_code` and `.whatsapp_code` both true ([runbook](../../../../docs/runbooks/two-factor-reset.md)); clears 2FA, signs out, emails a notice |
 | `users/{u}/change-email` | `platform.accounts.manage` | new address unverified + verification link; the old address gets a notice; 422 if taken |
 | `workspaces/{ws}/numbers/{id}/disconnect`, `/stores/{id}/disconnect` | `platform.accounts.manage` | the seller's disconnect, run inside the workspace (so another workspace's id is a 404) |
 
 Guard rails: staff never act on their own account (409 `own-account`). Only the owner acts on another staff member's
 account (403 `staff-account`). Suspension state is cached for 60 s in `App\Support\Workspaces\WorkspaceStatus`
 and forgotten on change, and again after commit.
+
+**Limit overrides (#424, [note](../../../../docs/architecture/notes/2026-12-limit-overrides.md)).** Per-account limits
+over config `trik.limits.*`, one row per workspace or organization and key in `platform_limit_overrides` (catalog, no
+row-level security, not mirrored on shards).
+
+| Route | Permission | Effect |
+|---|---|---|
+| `GET workspaces/{ws}/limits`, `GET organizations/{org}/limits` | `platform.workspaces.view` | every key of the scope: effective value, default, ceiling, `source` (`override` or `default`), who set it, why, when |
+| `PUT workspaces/{ws}/limits/{key}`, `PUT organizations/{org}/limits/{key}` | `platform.accounts.manage` + step-up | `{value: 0..1000000 \| null, reason}`; `null` clears the override. Audited as `limit.changed` (key, before, after, override before and after, ceiling, above_ceiling). No email to the seller |
+
+| Key | Scope | Default / ceiling (env) | Enforced in |
+|---|---|---|---|
+| `max_workspaces_per_organization` | organization | 10 / 50 (`MAX_WORKSPACES_PER_ORGANIZATION`, `LIMIT_CEILING_WORKSPACES_PER_ORGANIZATION`) | `Workspaces\CreateWorkspace` (403 `workspace-limit`) |
+| `max_open_invitations` | workspace | 100 / 500 (`MAX_OPEN_INVITATIONS`, `LIMIT_CEILING_OPEN_INVITATIONS`) | `Workspaces\Invitations` (403 `invitation-limit`) |
+| `broadcast_daily_cap` | workspace | 10,000 / 100,000 (`BROADCAST_DAILY_CAP`, `LIMIT_CEILING_BROADCAST_DAILY_CAP`) | `WhatsApp\SendBroadcast`: sends since midnight UTC + the broadcast's unique recipients; over the cap, the whole broadcast is refused (403 `broadcast-daily-cap`), under a per-workspace advisory lock |
+
+- **Rules:** 0 turns the thing off. Lowering is always allowed, and lowering below what the account uses removes
+  nothing. A value above the ceiling (and above the current one) also needs `platform.limits.above_ceiling`, which only
+  the owner has (403 `limit-above-ceiling`). An unknown key, or a key of the other scope, is 404 `unknown-limit-key`.
+- **Reading (`App\Support\Limits\AccountLimits`, bound to `PlatformAccountLimits`):** the subject's overrides are
+  cached in Redis for 5 minutes under a generation (`limits:{scope}:{id}:{gen}`); every write bumps
+  `limits:gen:{scope}:{id}` in its transaction and after commit, so every worker sees a change at once and a read that
+  started before the commit can't put the old value back. Redis down: reported, and the catalog is read directly (never the config default).
+  A write with Redis down fails (5xx) and changes nothing.
 
 ## System health (#425, ADR 0013 §8)
 
@@ -265,12 +289,21 @@ that the server's own scripts write into `infra/production/status/`, mounted rea
 | File | Written by | Holds |
 |---|---|---|
 | `backups.json` | `backup.sh check`, every 5 minutes | ok, problems, WAL archive lag and failures, and per repository the count plus the last full and differential backup (when, how long, sizes) |
-| `drill.json` | `backup.sh drill`, monthly | when it ran, which repository, how long, and whether it worked |
+| `drill.json` | `backup.sh drill N`, monthly per repository | the last drill of each repository: when, how long, and whether it worked |
 | `release.json` | `deploy.sh` | the live and previous tag, and the last 30 deploys: tag, from, outcome, duration, migrations run |
 
 Only known fields pass, typed and pattern-checked (tags, migration names): nothing else in those files reaches a
-response. Flags: `stale` when the last check is older than 15 minutes, and `due` when the last drill is older than
-35 days. `release.running` is the image tag the API container runs (`APP_RELEASE`), so a mismatch with `live` shows.
+response. Flags: `stale` when the last check is older than 15 minutes, and `due` when a repository has no drill within
+the cadence (`trik.ops.drill_every_days` + `drill_grace_days`, 30 + 5 days). `release.running` is the image tag the API
+container runs (`APP_RELEASE`), so a mismatch with `live` shows.
+
+Restore drills (#352) come one row per repository (`drills`): the repositories `backups.json` lists (before the first
+check, the ones drilled), each with its last drill. A repository never drilled (an off-site repo2 just configured) shows
+as due; a drill of a repository no longer configured is dropped. `drill.json` is read in both shapes, because the script
+and the API aren't deployed at the same instant: `{"drills": [{"repo": 1, "at": "<ISO 8601 UTC>", "seconds": 12.3,
+"ok": true}, …]}` and the older flat `{"at": <epoch>, "repo": 1, "seconds": 41, "ok": true}`. An entry without a
+repository or a readable time is skipped; a missing, malformed or oversized file reads as "never drilled", never an
+error. The flat `drill` field (the most recent drill of any repository) stays for older HQ builds; it is deprecated.
 
 ## Deleting a workspace (#427, ADR 0013 §5)
 

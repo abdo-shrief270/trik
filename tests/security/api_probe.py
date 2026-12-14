@@ -21,6 +21,7 @@ ap.add_argument("base")
 ap.add_argument("--db", required=True, help="libpq connection string for seeding members")
 ap.add_argument("--shard-db", help="the probe workspaces' shard, for their data (ADR 0015; default: --db)")
 ap.add_argument("--shopify-secret", default="probe-shopify-secret", help="SHOPIFY_CLIENT_SECRET of the app under test")
+ap.add_argument("--redis", help="host:port of the app's cache (Redis), to expire a staff session's step-up; those probes are skipped without it")
 args = ap.parse_args()
 BASE = args.base.rstrip("/")
 results = []
@@ -597,6 +598,135 @@ r = patient("POST", "/v1/admin/session", body={"email": A["email"], "password": 
 check("a seller's real password at admin sign-in gets the same 422 as anything else", r.status_code == 422 and "invalid-credentials" in r.text, f"{r.status_code} {r.text[:120]}")
 r = patient("POST", "/v1/admin/session", body={"email": "nobody@probe.test", "password": "x", "code": "123456"})
 check("admin sign-in doesn't reveal whether an account exists", r.status_code == 422 and "invalid-credentials" in r.text, r.status_code)
+
+# ---------------- Trik HQ as staff: account actions and limit overrides (#423, #424)
+# Staff are made the way the trik:staff command does it (a platform_admins row) on accounts with two-step sign-in on.
+def staff(role):
+    u = signup(f"staff-{role}")
+    r = call("POST", "/v1/auth/two-factor/setup", u["token"], body={"password": "Probe-pass-123"})
+    u["secret"] = r.json()["data"]["secret"]
+    r = call("POST", "/v1/auth/two-factor/confirm", u["token"], body={"code": totp(u["secret"])})
+    assert r.status_code == 200, r.text
+    sql(f"insert into platform_admins (id, user_id, role, granted_by, granted_at, created_at, updated_at) "
+        f"values (gen_random_uuid(), '{u['id']}', '{role}', 'api_probe', now(), now(), now())")
+    return u
+
+
+def staff_session(u):
+    r = patient("POST", "/v1/admin/session", body={"email": u["email"], "password": "Probe-pass-123", "code": totp(u["secret"])})
+    assert r.status_code == 201, r.text
+    u["admin"] = r.json()["data"]["token"]
+    return u
+
+
+def redis_del_step_up(token):
+    """Expires a staff session's step-up (the app keeps it in its cache): a tiny RESP client, no extra package."""
+    import socket
+    host, port = args.redis.split(":")
+    token_id = token.split("|")[0]
+
+    def cmd(sock, *parts):
+        sock.sendall(("*%d\r\n" % len(parts) + "".join("$%d\r\n%s\r\n" % (len(p.encode()), p) for p in parts)).encode())
+        return sock.recv(65536).decode(errors="replace")
+
+    removed = 0
+    with socket.create_connection((host, int(port)), timeout=5) as sock:
+        for db in range(16):  # the cache's database (REDIS_CACHE_DB, 1 by default) and its prefixes vary: look in each
+            if not cmd(sock, "SELECT", str(db)).startswith("+OK"):
+                break
+            keys = [line for line in cmd(sock, "KEYS", f"*platform:step-up:{token_id}").split("\r\n") if "platform:step-up:" in line]
+            for key in keys:
+                cmd(sock, "DEL", key)
+            removed += len(keys)
+    return removed
+
+
+HQ_ADMIN, HQ_SUPPORT, HQ_OWNER = staff("admin"), staff("support"), staff("owner")
+_t.sleep(max(0, 30 - _t.time() % 30) + 1)  # the confirm codes used this step: sign in with the next one
+for u in (HQ_ADMIN, HQ_SUPPORT, HQ_OWNER):
+    staff_session(u)
+C = signup("carol")  # the account the actions are tried on (not A or B: their tokens are still needed below)
+r = call("POST", "/v1/whatsapp/numbers", C["token"], C["ws"], {"provider": "fake", "external_id": f"pn-{uuid.uuid4().hex[:6]}", "credentials": {"api_key": "k"}})
+NC = r.json()["data"]["id"]
+C_ORG = sql(f"select organization_id from workspaces where id = '{C['ws']}'")
+REASON = {"reason": "api probe"}
+
+# the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
+ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),
+           ("POST", f"/v1/admin/users/{C['id']}/resend-verification", REASON),
+           ("POST", f"/v1/admin/users/{C['id']}/reset-two-factor", {**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True}}),
+           ("POST", f"/v1/admin/users/{C['id']}/change-email", {**REASON, "email": f"carol-{uuid.uuid4().hex[:6]}@probe.test"}),
+           ("POST", f"/v1/admin/workspaces/{C['ws']}/numbers/{NC}/disconnect", REASON),
+           ("POST", f"/v1/admin/workspaces/{C['ws']}/stores/{uuid.uuid4()}/disconnect", REASON),
+           ("PUT", f"/v1/admin/workspaces/{C['ws']}/limits/max_open_invitations", {**REASON, "value": 5}),
+           ("PUT", f"/v1/admin/organizations/{C_ORG}/limits/max_workspaces_per_organization", {**REASON, "value": 5})]
+statuses = {f"{m} {path}": patient(m, path, HQ_SUPPORT["admin"], body=body).status_code for m, path, body in ACTIONS}
+check("support staff cannot run account actions or change limits", set(statuses.values()) == {403}, statuses)
+for path in (f"/v1/admin/workspaces/{C['ws']}/limits", f"/v1/admin/organizations/{C_ORG}/limits"):
+    r = patient("GET", path, HQ_SUPPORT["admin"])
+    check(f"support staff can read {path.split('/')[3]} limits", r.status_code == 200 and len(r.json()["data"]) >= 1, f"{r.status_code} {r.text[:120]}")
+for who in ("a seller", "signed out"):
+    token = C["token"] if who == "a seller" else None
+    statuses = {path: patient("GET", path, token).status_code for path in (f"/v1/admin/workspaces/{C['ws']}/limits", f"/v1/admin/organizations/{C_ORG}/limits")}
+    check(f"limit pages answer 404 to {who}", set(statuses.values()) == {404}, statuses)
+
+for action in ("revoke-sessions", "resend-verification", "change-email"):
+    body = {**REASON, "email": f"x-{uuid.uuid4().hex[:6]}@probe.test"} if action == "change-email" else REASON
+    r = patient("POST", f"/v1/admin/users/{HQ_SUPPORT['id']}/{action}", HQ_ADMIN["admin"], body=body)
+    check(f"an admin cannot {action} on another staff member's account", r.status_code == 403 and "staff-account" in r.text, f"{r.status_code} {r.text[:120]}")
+    r = patient("POST", f"/v1/admin/users/{HQ_ADMIN['id']}/{action}", HQ_ADMIN["admin"], body=body)
+    check(f"an admin cannot {action} on their own account", r.status_code in (403, 409), f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/admin/users/{HQ_SUPPORT['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True}})
+check("an admin cannot reset another staff member's two-step sign-in", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+# resend-verification: a few per target account per hour, whoever asks (no mail-bombing through HQ)
+codes = []
+for _ in range(8):
+    r = call("POST", f"/v1/admin/users/{C['id']}/resend-verification", HQ_ADMIN["admin"], body=REASON)
+    if r.status_code == 429 and "resend-throttled" not in r.text:  # the global per-IP limiter: wait it out
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+        continue
+    codes.append(r.status_code)
+    if r.status_code == 429:
+        break
+check("resend-verification is throttled per target account", codes[-1:] == [429] and codes.count(200) <= 3 and "Retry-After" in r.headers, codes)
+
+# forged fields and other workspaces' ids
+r = patient("POST", f"/v1/admin/users/{C['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True, "whatsapp_code": True, "skip": True}})
+check("reset-two-factor refuses unknown identity checks", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/admin/users/{C['id']}/reset-two-factor", HQ_ADMIN["admin"], body={**REASON, "identity_checks": {"email_code": True}})
+check("reset-two-factor needs both identity checks answered", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/admin/users/{C['id']}/change-email", HQ_ADMIN["admin"], body={**REASON, "email": A["email"]})
+check("change-email cannot take another account's address", r.status_code in (409, 422), f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/admin/workspaces/{B['ws']}/numbers/{NA}/disconnect", HQ_ADMIN["admin"], body=REASON)
+check("force-disconnect refuses a number of another workspace (path mismatch)", r.status_code == 404 and data_sql(f"select status from whatsapp_numbers where id = '{NA}'") == "active", f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/admin/workspaces/{B['ws']}/stores/{uuid.uuid4()}/disconnect", HQ_ADMIN["admin"], body=REASON)
+check("force-disconnect refuses an unknown store", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
+LIM = f"/v1/admin/workspaces/{C['ws']}/limits/max_open_invitations"
+r = patient("PUT", LIM, HQ_ADMIN["admin"], body={**REASON, "value": 3, "workspace_id": B["ws"], "key": "broadcast_daily_cap", "updated_by": HQ_OWNER["id"], "scope": "organization"})
+row = sql(f"select coalesce(workspace_id::text, '-') || ' ' || key || ' ' || coalesce(updated_by::text, '-') from platform_limit_overrides where workspace_id in ('{C['ws']}', '{B['ws']}')")
+check("a limit override ignores forged fields (subject, key, author)", r.status_code == 200 and row == f"{C['ws']} max_open_invitations {HQ_ADMIN['id']}", f"{r.status_code} {row}")
+for bad in ({"reason": "api probe", "value": "12"}, {"reason": "api probe", "value": True}, {"reason": "api probe", "value": -1},
+            {"reason": "api probe", "value": 1000001}, {"value": 5}, {"reason": "api probe"}):
+    r = patient("PUT", LIM, HQ_ADMIN["admin"], body=bad)
+    check(f"a limit override refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", f"/v1/admin/workspaces/{C['ws']}/limits/max_workspaces_per_organization", HQ_ADMIN["admin"], body={**REASON, "value": 5})
+check("a workspace has no organization-scope limit keys", r.status_code == 404 and "unknown-limit-key" in r.text, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", f"/v1/admin/organizations/{C['ws']}/limits/max_workspaces_per_organization", HQ_ADMIN["admin"], body={**REASON, "value": 5})
+check("a workspace id is not an organization", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", LIM, HQ_ADMIN["admin"], body={**REASON, "value": 501})
+check("an admin cannot set a limit above its ceiling", r.status_code == 403 and "limit-above-ceiling" in r.text, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", LIM, HQ_OWNER["admin"], body={**REASON, "value": 501})
+check("the owner can set a limit above its ceiling", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+audits = sql("select count(*) from platform_audit_events where action = 'limit.changed' and target_id = '" + C["ws"] + "'")
+check("every limit change is audited once", audits == "2", audits)
+
+if args.redis:
+    removed = redis_del_step_up(HQ_ADMIN["admin"])
+    statuses = {f"{m} {path}": patient(m, path, HQ_ADMIN["admin"], body=body).status_code for m, path, body in ACTIONS}
+    check("account actions and limit changes need a fresh step-up code", removed == 1 and set(statuses.values()) == {401}, (removed, statuses))
+else:
+    print("SKIP the step-up probes (no --redis)")
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})

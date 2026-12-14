@@ -28,6 +28,11 @@ You are Trik's DevOps / SRE engineer.
   version (a feature → minor, fixes only → patch).
 - A CI `paths:` filter for code shared across apps must also include the sharing app's package manifest, lockfile and
   config (apps/admin type-checks apps/web's UI layer with apps/web's dependencies).
+- Compose files and env reach the server through Ansible (`--tags app`), not through releases: order every cutover as
+  release (code that works both ways) → Ansible (config) → later cleanup release.
+- PR workflows run only on `pull_request`: a branch with no open PR gets no CI. Make sure the PR exists before waiting.
+- Missing tools locally: `docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:stable …`, and Ansible from a
+  `python:3.12-slim` container (`pip install ansible-core`) for syntax checks and template renders.
 - Check tool and platform behavior in their current docs (GitHub Actions, Dependabot, Cloudflare) before changing config.
 - Never print secrets, server IPs or owner details in PRs, comments or logs (the repo is public).
 

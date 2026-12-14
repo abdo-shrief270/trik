@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\Notification;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
+use Modules\Identity\Infrastructure\Models\User;
 use Modules\Identity\Infrastructure\Notifications\AccountNotice;
 use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
+use Modules\Platform\Application\AccountActions;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
@@ -301,6 +303,37 @@ describe('control (#423, #424)', function (): void {
         Notification::assertSentOnDemand(AccountNotice::class, fn (AccountNotice $n, array $channels, object $notifiable) => $notifiable->routes['mail'] === $old);
         expect(json_decode((string) Catalog::table('platform_audit_events')->where('action', 'user.email_changed')->value('data'), true))
             ->toMatchArray(['from' => $old, 'to' => 'laila.store@example.com']);
+    });
+
+    it('resend-verification: not your own account, staff only as owner, throttled', function (): void {
+        Notification::fake();
+        $admin = $this->staff;
+        $support = paUser(PlatformRole::Support);
+        $support['user']->forceFill(['email_verified_at' => null])->save();
+        $seller = User::factory()->unverified()->create();
+
+        paAs($this->admin)->postJson("/v1/admin/users/{$admin['user']->id}/resend-verification", ['reason' => 'own'])->assertStatus(409)->assertJsonPath('code', 'own-account');
+        paAs($this->admin)->postJson("/v1/admin/users/{$support['user']->id}/resend-verification", ['reason' => 'staff'])->assertForbidden()->assertJsonPath('code', 'staff-account');
+
+        $statuses = [];
+        foreach (range(1, 10) as $i) {
+            $r = paAs($this->admin)->postJson("/v1/admin/users/{$seller->id}/resend-verification", ['reason' => "ticket {$i}"]);
+            $statuses[] = $r->status();
+        }
+        expect($statuses)->toBe([...array_fill(0, AccountActions::RESEND_PER_HOUR, 200), ...array_fill(0, 10 - AccountActions::RESEND_PER_HOUR, 429)]);
+        $r->assertJsonPath('code', 'resend-throttled')->assertHeader('Retry-After');
+        Notification::assertSentToTimes($seller, QueuedVerifyEmail::class, AccountActions::RESEND_PER_HOUR);
+        expect(Catalog::table('platform_audit_events')->where('action', 'user.verification_resent')->count())->toBe(AccountActions::RESEND_PER_HOUR);
+
+        // per target, whoever asks: another staff member hits the same wall; another account has its own
+        $other = paSignIn(paUser(PlatformRole::Admin));
+        paAs($other)->postJson("/v1/admin/users/{$seller->id}/resend-verification", ['reason' => 'again'])->assertStatus(429);
+        $next = User::factory()->unverified()->create();
+        paAs($other)->postJson("/v1/admin/users/{$next->id}/resend-verification", ['reason' => 'first'])->assertOk();
+
+        // the owner may act on another staff member's account
+        $owner = paSignIn(paUser(PlatformRole::Owner));
+        paAs($owner)->postJson("/v1/admin/users/{$support['user']->id}/resend-verification", ['reason' => 'staff member asked'])->assertOk()->assertJsonPath('result.sent', true);
     });
 
     it('force-disconnects a number or a store through the seller\'s own code paths', function (): void {

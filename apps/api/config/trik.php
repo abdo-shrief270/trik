@@ -13,8 +13,26 @@ return [
         'webhooks' => (int) env('MAX_BODY_BYTES_WEBHOOKS', 1024 * 1024),
     ],
 
-    // An organization holds at most this many workspaces (stops abuse; raise per customer).
-    'max_workspaces_per_organization' => (int) env('MAX_WORKSPACES_PER_ORGANIZATION', 10),
+    // Per-account limits (#424): `default` applies unless staff set an override in Trik HQ (platform_limit_overrides);
+    // staff with platform.accounts.manage can set up to `ceiling`, only platform.limits.above_ceiling (the owner) more.
+    // 0 turns the thing off. App\Support\Limits\Limit reads these; AccountLimits gives the effective value.
+    'limits' => [
+        // workspaces in one organization (stops abuse; raise per customer)
+        'max_workspaces_per_organization' => [
+            'default' => (int) env('MAX_WORKSPACES_PER_ORGANIZATION', 10),
+            'ceiling' => (int) env('LIMIT_CEILING_WORKSPACES_PER_ORGANIZATION', 50),
+        ],
+        // open (pending, unexpired) team invitations in one workspace
+        'max_open_invitations' => [
+            'default' => (int) env('MAX_OPEN_INVITATIONS', 100),
+            'ceiling' => (int) env('LIMIT_CEILING_OPEN_INVITATIONS', 500),
+        ],
+        // broadcast sends queued by one workspace per UTC day (a broadcast that would pass it is refused whole)
+        'broadcast_daily_cap' => [
+            'default' => (int) env('BROADCAST_DAILY_CAP', 10000),
+            'ceiling' => (int) env('LIMIT_CEILING_BROADCAST_DAILY_CAP', 100000),
+        ],
+    ],
 
     // Features still being rolled out: 'all', 'none', or a comma-separated list of workspace ids
     // (pilot sellers first). Checked by the "feature:<name>" middleware.
@@ -54,6 +72,9 @@ return [
     'ops' => [
         'release' => env('APP_RELEASE'),
         'status_dir' => env('OPS_STATUS_DIR', '/var/trik/status'),
+        // restore drills run monthly per repository (backup.sh drill N); one is due when the last is older than both
+        'drill_every_days' => (int) env('OPS_DRILL_EVERY_DAYS', 30),
+        'drill_grace_days' => (int) env('OPS_DRILL_GRACE_DAYS', 5),
     ],
 
     // Operational alerts (platform:watch, every minute, synchronously from the scheduler: never the queue).
