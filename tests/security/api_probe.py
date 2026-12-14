@@ -358,6 +358,44 @@ check("quotes in a phone search are dropped, not run", r.status_code == 200 and 
 r = call("GET", "/v1/contacts", editor["token"], A["ws"])
 check("a custom role without contacts.contacts.view cannot list contacts", r.status_code == 403, r.status_code)
 
+# ---------------- teams, working hours, assignment, response targets, data masking (#84 #86 #59 #58 #132 #231 #85)
+forged = str(uuid.uuid4())
+r = call("POST", "/v1/team/teams", A["token"], A["ws"], {"name": "Probe team", "member_ids": [agent["id"]], "workspace_id": B["ws"], "id": forged})
+TEAM = r.json().get("data", {}).get("id") if r.status_code == 201 else None
+check("an owner creates a team; a forged workspace and id are ignored",
+      TEAM is not None and TEAM != forged and data_sql(f"select workspace_id from team_teams where id = '{TEAM}'") == A["ws"], f"{r.status_code} {r.text[:160]}")
+BT = call("POST", "/v1/team/teams", B["token"], B["ws"], {"name": "Bob team"}).json()["data"]["id"]
+for method, path, body in [("PATCH", f"/v1/team/teams/{TEAM}", {"name": "stolen"}), ("DELETE", f"/v1/team/teams/{TEAM}", None),
+                           ("GET", f"/v1/inbox/conversations/{CON}/assignments", None), ("PATCH", f"/v1/team/agents/{agent['id']}", {"capacity": 1})]:
+    r = call(method, path, B["token"], B["ws"], body)
+    check(f"IDOR {method} {path.replace(str(TEAM), '{A-team}').replace(CON, '{A-conversation}').replace(agent['id'], '{A-agent}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"team_id": BT})
+check("a conversation cannot join another workspace's team", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/team/teams", B["token"], B["ws"])
+check("another workspace's teams stay hidden", r.status_code == 200 and [t["id"] for t in r.json()["data"]] == [BT], r.text[:160])
+for method, path, body in [("GET", "/v1/team/rules", None), ("PATCH", "/v1/team/rules", {"assignment": {"strategy": "round_robin"}}),
+                           ("POST", "/v1/team/teams", {"name": "sneak"}), ("PATCH", f"/v1/team/agents/{agent['id']}", {"capacity": 999, "status": "online"})]:
+    r = call(method, path, agent["token"], A["ws"], body)
+    check(f"an agent cannot {method} {path.replace(agent['id'], '{self}')}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/team/agents/me/status", agent["token"], A["ws"], {"status": "online", "user_id": A["id"]})
+check("an agent sets only their own status (a forged user is ignored)", r.status_code == 200 and r.json()["data"]["user_id"] == agent["id"]
+      and data_sql(f"select count(*) from team_agents where user_id = '{A['id']}'") == "0", f"{r.status_code} {r.text[:120]}")
+for body in [{"hours": {"enabled": True, "days": {"mon": [{"from": "09:00' or 1=1 --", "to": "17:00"}]}}},
+             {"hours": {"days": {"funday": []}}}, {"messages": {"welcome": {"enabled": True, "text": {"ar": "x" * 1001}}}},
+             {"response_targets": {"first_response_minutes": -5}}, {"assignment": {"strategy": "everyone"}}]:
+    r = call("PATCH", "/v1/team/rules", A["token"], A["ws"], body)
+    check(f"bad inbox rules are refused: {json.dumps(body)[:60]}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", "/v1/team/rules", A["token"], A["ws"], {"workspace_id": B["ws"], "auto_away_minutes": 15})
+check("inbox rules stay in their workspace (a forged workspace is ignored)", r.status_code == 200
+      and data_sql(f"select count(*) from team_settings where workspace_id = '{B['ws']}'") == "0", f"{r.status_code} {r.text[:120]}")
+set_role("read_only")
+masked = [call("GET", "/v1/inbox/conversations", agent["token"], A["ws"]).json()["data"][0]["contact"]["phone"],
+          call("GET", "/v1/contacts", agent["token"], A["ws"]).json()["data"][0]["phone"]]
+check("read-only sees customers' phones masked (#85)", all("•" in p and "201000000001" not in p for p in masked), masked)
+set_role("agent")
+r = call("GET", "/v1/inbox/conversations", agent["token"], A["ws"])
+check("an agent sees customers' phones in full", any(c["contact"]["phone"] == "201000000001" for c in r.json()["data"]), r.text[:160])
+
 # ---------------- authentication
 r = call("POST", "/v1/auth/login", body={"email": "' OR 1=1 --", "password": "x", "device_name": "p"})
 check("SQL-ish email rejected by validation", r.status_code == 422, r.status_code)

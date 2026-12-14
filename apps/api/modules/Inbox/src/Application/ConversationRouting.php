@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Inbox\Application;
+
+use App\Support\Realtime\Realtime;
+use DateTimeInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Modules\Inbox\Domain\ConversationStatus;
+use Modules\Inbox\Infrastructure\Models\Conversation;
+
+/**
+ * What Team needs from conversations (active workspace only): the automatic assignment (#58), the response clock
+ * (#231) and the open load per agent (#86). Writes go through ManageConversation, so the badges, the real-time update
+ * and the assignment timeline follow.
+ */
+final class ConversationRouting
+{
+    public function __construct(private readonly ManageConversation $manage, private readonly Realtime $realtime) {}
+
+    /** @return array{id: string, contact_id: string, status: string, assignee_id: string|null, team_id: string|null, assignment_source: string|null, awaiting_since: Carbon|null, first_reply_at: Carbon|null, response_due_at: Carbon|null}|null */
+    public function find(string $conversationId): ?array
+    {
+        $c = Conversation::query()->find($conversationId);
+
+        return $c === null ? null : [
+            'id' => $c->id,
+            'contact_id' => $c->contact_id,
+            'status' => $c->status->value,
+            'assignee_id' => $c->assignee_id,
+            'team_id' => $c->team_id,
+            'assignment_source' => $c->assignment_source,
+            'awaiting_since' => $c->awaiting_since,
+            'first_reply_at' => $c->first_reply_at,
+            'response_due_at' => $c->response_due_at,
+        ];
+    }
+
+    /**
+     * Give an open, unassigned conversation to an agent. Call inside the caller's transaction (it holds the
+     * workspace's assignment lock). False when someone got there first (a person took it, it closed).
+     */
+    public function assign(string $conversationId, string $userId, string $reason): bool
+    {
+        $c = Conversation::query()->whereKey($conversationId)->lockForUpdate()->first();
+        if ($c === null || $c->status !== ConversationStatus::Open || $c->assignee_id !== null) {
+            return false;
+        }
+        $this->manage->save($c, ['assignee_id' => $userId, 'assignment_source' => 'auto'], null, 'auto', $reason);
+
+        return true;
+    }
+
+    /**
+     * Take an agent's open conversations back to the queue (they went offline). A person's choice stays unless
+     * `$includeManual`. Returns the conversations released.
+     *
+     * @return list<string>
+     */
+    public function release(string $userId, bool $includeManual, int $limit = 200): array
+    {
+        $released = [];
+        $conversations = Conversation::query()
+            ->where('assignee_id', $userId)
+            ->where('status', ConversationStatus::Open->value)
+            ->when(! $includeManual, fn ($q) => $q->where('assignment_source', 'auto'))
+            ->orderBy('last_message_at')
+            ->limit($limit)
+            ->get();
+        foreach ($conversations as $c) {
+            $this->manage->save($c, ['assignee_id' => null, 'assignment_source' => null], null, 'auto', 'agent_offline');
+            $released[] = $c->id;
+        }
+
+        return $released;
+    }
+
+    /**
+     * Open conversations assigned to each person (the badge counters: one index lookup).
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, int>
+     */
+    public function openLoad(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $out = array_fill_keys($userIds, 0);
+        foreach (DB::table('inbox_badge_counts')->whereIn('user_id', $userIds)->get(['user_id', 'assigned']) as $row) {
+            $out[(string) $row->user_id] = (int) $row->assigned;
+        }
+
+        return $out;
+    }
+
+    /** The due time of the current wait, unless the wait changed meanwhile (a person answered, the customer wrote). */
+    public function setResponseDue(string $conversationId, DateTimeInterface $awaitingSince, DateTimeInterface $dueAt): bool
+    {
+        // in UTC: the query builder writes dates without their offset
+        $updated = Conversation::query()
+            ->whereKey($conversationId)
+            ->where('awaiting_since', Carbon::instance($awaitingSince)->utc())
+            ->whereNull('response_due_at')
+            ->update(['response_due_at' => Carbon::instance($dueAt)->utc(), 'updated_at' => now()]);
+
+        return $updated > 0;
+    }
+
+    /**
+     * Mark the waits whose target passed (the scheduler, inside the workspace) and tell the inbox.
+     *
+     * @param  list<string>  $conversationIds
+     * @return list<array{id: string, due_at: string}> the waits marked now
+     */
+    public function markOverdue(array $conversationIds, string $workspaceId): array
+    {
+        if ($conversationIds === []) {
+            return [];
+        }
+        $rows = DB::select(<<<'SQL'
+            update inbox_conversations set response_breached_at = ?::timestamptz
+            where id = any(?::uuid[]) and status = 'open' and awaiting_since is not null
+              and response_due_at <= ?::timestamptz and response_breached_at is null
+            returning id, assignee_id, team_id, response_due_at
+            SQL, [$now = now()->toIso8601String(), '{'.implode(',', $conversationIds).'}', $now]);
+
+        $messages = [];
+        $marked = [];
+        foreach ($rows as $row) {
+            /** @var array{id: string, assignee_id: string|null, team_id: string|null, response_due_at: string} $r */
+            $r = (array) $row;
+            $messages[] = [
+                'channel' => Channels::inbox($workspaceId),
+                'data' => [
+                    'type' => 'conversation.response_overdue',
+                    'id' => $r['id'],
+                    'assignee_id' => $r['assignee_id'],
+                    'team_id' => $r['team_id'],
+                    'due_at' => Carbon::parse($r['response_due_at'])->utc()->toIso8601String(),
+                ],
+            ];
+            $marked[] = ['id' => $r['id'], 'due_at' => $messages[array_key_last($messages)]['data']['due_at']];
+        }
+        if ($messages !== []) {
+            DB::afterCommit(fn () => $this->realtime->publish($messages));
+        }
+
+        return $marked;
+    }
+
+    /**
+     * Response times for reports (#231): open conversations overdue now, and the average first response (from the
+     * conversation's start to a person's first reply) of conversations started in the period.
+     *
+     * @return array{overdue_now: int, first_response: array{count: int, average_seconds: int|null}}
+     */
+    public function responseStats(DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        $overdue = Conversation::query()->where('status', 'open')->whereNotNull('awaiting_since')->where('response_due_at', '<=', now())->count();
+        $first = Conversation::query()
+            ->whereBetween('created_at', [$from, $to])
+            ->whereNotNull('first_reply_at')
+            ->selectRaw('count(*) as n, avg(extract(epoch from first_reply_at - created_at)) as avg_s')
+            ->first();
+        $n = (int) ($first?->getAttribute('n') ?? 0);
+        $avg = $first?->getAttribute('avg_s');
+
+        return [
+            'overdue_now' => $overdue,
+            'first_response' => ['count' => $n, 'average_seconds' => $n > 0 && is_numeric($avg) ? (int) round((float) $avg) : null],
+        ];
+    }
+}

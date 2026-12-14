@@ -1947,6 +1947,16 @@ paths:
         schema:
           type: boolean
         description: Only conversations with unread customer messages
+      - in: query
+        name: team
+        schema:
+          type: string
+        description: A team id, or `none` (no team) (#84)
+      - in: query
+        name: overdue
+        schema:
+          type: boolean
+        description: Only conversations a person still has to answer, past their response target (#231)
       x-permission: inbox.conversations.view
       description: Requires the `inbox.conversations.view` permission in the workspace. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
@@ -2010,7 +2020,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     patch:
       operationId: updateConversation
-      summary: Close or reopen; assign or unassign
+      summary: Close or reopen; assign or unassign; move to a team
       tags:
       - Inbox
       parameters:
@@ -2038,8 +2048,14 @@ paths:
                   - string
                   - 'null'
                   format: uuid
+                team_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'Move to a team''s queue (null: no team). Unassigned, it goes through that team''s assignment.'
       x-permission: inbox.conversations.reply
-      description: Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.reply` permission in the workspace. Taking an unassigned conversation or letting go of your own needs only this; assigning anyone else also needs `inbox.conversations.assign` (403 `cannot-assign`). The assignee must be on the team and able to see conversations (422 `assignee-cannot-view`). Moving someone else's conversation to another team is assigning too (403 `cannot-assign`); an unknown team is 422. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: The conversation
@@ -5091,7 +5107,7 @@ paths:
       - Realtime
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
-      description: A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated`, `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
+      description: 'A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at; #86), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.'
       responses:
         '200':
           description: The token
@@ -8515,7 +8531,7 @@ paths:
           type: string
           format: uuid
       x-permission: orders.orders.create
-      description: 'Requires the `orders.orders.create` permission in the workspace. The customer''s name and phone from the contact, and their last address worth reusing: one captured in chat or fixed by a person, else one the normaliser was confident in. Returns 404 where orders are not rolled out yet (feature flag).'
+      description: 'Requires the `orders.orders.create` permission in the workspace. The customer''s name and phone from the contact, and their last address worth reusing: one captured in chat or fixed by a person, else one the normaliser was confident in. Returns 404 where orders are not rolled out yet (feature flag). The phone is masked without `contacts.pii.view` (#85); creating the order uses the real one.'
       responses:
         '200':
           description: The draft
@@ -10671,6 +10687,462 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/assignments:
+    get:
+      operationId: listConversationAssignments
+      summary: A conversation's assignment timeline, newest first (#58)
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Every change of assignee or team, by a person or the automatic assignment, with the reason (`new`, `reopened`, `team`, `agent_offline`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AssignmentEvent'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/rules:
+    get:
+      operationId: getInboxRules
+      summary: Working hours, assignment, auto-away, welcome and away messages, response targets
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.teams.view
+      description: Requires the `workspace.teams.view` permission in the workspace. Owners, admins, supervisors and read-only. `open_now` says whether the workspace is within its working hours. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxRules'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateInboxRules
+      summary: Change the inbox rules (send only what changes)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxRulesUpdate'
+      x-permission: workspace.teams.manage
+      description: Requires the `workspace.teams.manage` permission in the workspace. Owners and admins. Hours and closures are validated (ranges in order, no overlaps; turning hours on needs at least one range); a welcome or away message needs a text in Arabic or English to be turned on. Welcome goes to a new or reopened conversation, the away message outside working hours (it wins over welcome); both free-form (the customer just wrote), in the language the customer wrote in, never to a contact who opted out, at most once per contact and kind per `cooldown_hours`, and they don't mark the conversation read. Audited (`team.settings_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxRules'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/teams:
+    get:
+      operationId: listTeams
+      summary: Teams (#84)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.teams.view
+      description: Requires the `workspace.teams.view` permission in the workspace. By name. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Teams
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createTeam
+      summary: Create a team
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+      x-permission: workspace.teams.manage
+      description: Requires the `workspace.teams.manage` permission in the workspace. Members must be on this workspace's team; names are unique (case-insensitive); up to 50 teams (422 `too-many-teams`). Audited (`team.created`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/teams/{team}:
+    patch:
+      operationId: updateTeam
+      summary: Rename a team, change its members or its assignment rule
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: team
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+      x-permission: workspace.teams.manage
+      description: Requires the `workspace.teams.manage` permission in the workspace. Audited (`team.updated`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Team
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Team'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteTeam
+      summary: Delete a team
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: team
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: workspace.teams.manage
+      description: Requires the `workspace.teams.manage` permission in the workspace. Its conversations stay, without a team. Audited (`team.deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/agents:
+    get:
+      operationId: listAgents
+      summary: 'The team panel: agents'' status, load and capacity (#86)'
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.members.view
+      description: Requires the `workspace.members.view` permission in the workspace. Every member who can answer conversations. Updates arrive as `agent.status_changed` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Agent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/agents/me/status:
+    put:
+      operationId: setMyAgentStatus
+      summary: 'Set one''s own status: online, away or offline'
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - online
+                  - away
+                  - offline
+      x-permission: inbox.conversations.reply
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Everyone starts offline: only online agents get conversations automatically. Going offline can send one''s conversations back through assignment (`assignment.reassign_offline`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: Agent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/agents/me/heartbeat:
+    post:
+      operationId: agentHeartbeat
+      summary: The app is open (about once a minute)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace. Keeps an online agent online; an agent who went away automatically comes back online. Never brings back someone offline or away by choice. 20 per minute. Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - status
+                    - status_source
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - online
+                        - away
+                        - offline
+                      status_source:
+                        type: string
+                        enum:
+                        - manual
+                        - auto
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /team/agents/{user}:
+    patch:
+      operationId: updateAgent
+      summary: An agent's capacity, shift or status (owners and admins)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - online
+                  - away
+                  - offline
+                capacity:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 1000
+                shift:
+                  oneOf:
+                  - $ref: '#/components/schemas/WeeklyHours'
+                  - type: 'null'
+      x-permission: workspace.teams.manage
+      description: Requires the `workspace.teams.manage` permission in the workspace. 404 for someone not on this workspace's team. Audited (`team.agent_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Agent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/response-times:
+    get:
+      operationId: getResponseTimes
+      summary: Response times for reports (#231)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+      x-permission: analytics.reports.view
+      description: 'Requires the `analytics.reports.view` permission in the workspace. Default: the last 7 days; at most 92. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: Stats
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ResponseTimes'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -11111,6 +11583,7 @@ components:
               - 'null'
             phone:
               type: string
+              description: Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
         payment_method:
           type: string
           enum:
@@ -11276,6 +11749,7 @@ components:
           - 'null'
         contact_phone:
           type: string
+          description: Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
         type:
           type: string
         status:
@@ -11548,7 +12022,7 @@ components:
           type:
           - string
           - 'null'
-          description: Digits, international (wa_id format)
+          description: Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
     Conversation:
       title: Conversation
       type: object
@@ -11569,6 +12043,21 @@ components:
           - string
           - 'null'
           format: uuid
+        assignment_source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - person
+          - auto
+          - null
+          description: Who chose the assignee (#58). The automatic reassignment leaves a person's choice alone unless configured.
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The team (queue) it belongs to (#84).
         number_id:
           type:
           - string
@@ -11595,6 +12084,9 @@ components:
               type:
               - string
               - 'null'
+            automatic:
+              type: boolean
+              description: Sent by Trik on its own (welcome, away message); it doesn't mark the conversation read.
         last_inbound_at:
           type:
           - string
@@ -11602,6 +12094,28 @@ components:
           format: date-time
         window:
           $ref: '#/components/schemas/MessagingWindow'
+        response:
+          type: object
+          description: 'The response-time target of the current wait (#231): set while a customer waits for a person (automatic messages don''t count).'
+          properties:
+            awaiting_since:
+              type:
+              - string
+              - 'null'
+              format: date-time
+              description: The oldest customer message no person has answered.
+            due_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            overdue:
+              type: boolean
+            breached_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
         closed_at:
           type:
           - string
@@ -18576,9 +19090,507 @@ components:
           - 'null'
         phone:
           type: string
-          description: Digits, international (wa_id format)
+          description: Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
         created_at:
           type:
           - string
           - 'null'
           format: date-time
+    WeeklyHours:
+      title: WeeklyHours
+      type: object
+      description: Opening ranges per weekday (mon…sun) in the workspace's time zone, `HH:MM`, end excluded (`24:00` = midnight), at most 4 a day, no overlaps. A missing or empty day is closed. Responses list every day.
+      properties:
+        mon:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        tue:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        wed:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        thu:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        fri:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        sat:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        sun:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/TimeRange'
+    TimeRange:
+      title: TimeRange
+      type: object
+      required:
+      - from
+      - to
+      properties:
+        from:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          examples:
+          - 09:00
+        to:
+          type: string
+          pattern: ^([01][0-9]|2[0-4]):[0-5][0-9]$
+          examples:
+          - '17:00'
+    Closure:
+      title: Closure
+      type: object
+      required:
+      - from
+      description: Whole local days closed (holidays), `from` to `to` inclusive.
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+          description: Defaults to `from`.
+        name:
+          type:
+          - string
+          - 'null'
+          maxLength: 80
+    InboxRules:
+      title: InboxRules
+      type: object
+      description: Working hours (#59), assignment (#58), auto-away (#86), welcome and away messages (#132) and response-time targets (#231). Everything automatic is off by default.
+      required:
+      - timezone
+      - open_now
+      - hours
+      - assignment
+      - auto_away_minutes
+      - messages
+      - response_targets
+      properties:
+        timezone:
+          type: string
+          description: The workspace's (Settings → local formats).
+        open_now:
+          type: boolean
+        hours:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+              description: 'Off: always open (closures ignored).'
+            days:
+              $ref: '#/components/schemas/WeeklyHours'
+            closures:
+              type: array
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/Closure'
+        assignment:
+          type: object
+          properties:
+            strategy:
+              type: string
+              enum:
+              - 'off'
+              - round_robin
+              - least_busy
+            reassign_offline:
+              type: boolean
+              description: When an agent goes offline, their open conversations go back through assignment.
+            reassign_manual:
+              type: boolean
+              description: 'Include conversations a person assigned (off: those stay).'
+        auto_away_minutes:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 240
+          description: 'An online agent with no heartbeat for this long becomes away (null: never); an hour more makes them offline.'
+        messages:
+          type: object
+          properties:
+            welcome:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                text:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+            away:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                text:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+            cooldown_hours:
+              type: integer
+              minimum: 1
+              maximum: 168
+              description: At most one message of each kind per customer in this period.
+        response_targets:
+          type: object
+          properties:
+            first_response_minutes:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 10080
+            next_response_minutes:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 10080
+            business_hours:
+              type: boolean
+              description: Count only opening time (when working hours are on).
+    InboxRulesUpdate:
+      title: InboxRulesUpdate
+      type: object
+      description: Send only what changes; nested objects are merged.
+      properties:
+        hours:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+              description: 'Off: always open (closures ignored).'
+            days:
+              $ref: '#/components/schemas/WeeklyHours'
+            closures:
+              type: array
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/Closure'
+        assignment:
+          type: object
+          properties:
+            strategy:
+              type: string
+              enum:
+              - 'off'
+              - round_robin
+              - least_busy
+            reassign_offline:
+              type: boolean
+              description: When an agent goes offline, their open conversations go back through assignment.
+            reassign_manual:
+              type: boolean
+              description: 'Include conversations a person assigned (off: those stay).'
+        auto_away_minutes:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 240
+          description: 'An online agent with no heartbeat for this long becomes away (null: never); an hour more makes them offline.'
+        messages:
+          type: object
+          properties:
+            welcome:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                text:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+            away:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                text:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+            cooldown_hours:
+              type: integer
+              minimum: 1
+              maximum: 168
+              description: At most one message of each kind per customer in this period.
+        response_targets:
+          type: object
+          properties:
+            first_response_minutes:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 10080
+            next_response_minutes:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 10080
+            business_hours:
+              type: boolean
+              description: Count only opening time (when working hours are on).
+    Team:
+      title: Team
+      type: object
+      required:
+      - id
+      - name
+      - assignment_strategy
+      - member_ids
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        assignment_strategy:
+          type:
+          - string
+          - 'null'
+          enum:
+          - 'off'
+          - round_robin
+          - least_busy
+          - null
+          description: 'null: the workspace''s rule'
+        member_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TeamInput:
+      title: TeamInput
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        member_ids:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+          description: Replaces the members; people on this workspace's team only.
+        assignment_strategy:
+          type:
+          - string
+          - 'null'
+          enum:
+          - 'off'
+          - round_robin
+          - least_busy
+          - null
+    Agent:
+      title: Agent
+      type: object
+      description: A member who can answer conversations, for the team panel (#86).
+      required:
+      - user_id
+      - status
+      - open_conversations
+      - on_shift
+      - team_ids
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        role:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - online
+          - away
+          - offline
+        status_source:
+          type: string
+          enum:
+          - manual
+          - auto
+        status_changed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_seen_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        capacity:
+          type:
+          - integer
+          - 'null'
+          description: 'Most open conversations the assignment gives them (null: no limit).'
+        open_conversations:
+          type: integer
+        shift:
+          oneOf:
+          - $ref: '#/components/schemas/WeeklyHours'
+          - type: 'null'
+          description: 'Their own hours (null: the workspace''s).'
+        on_shift:
+          type: boolean
+        team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    AssignmentEvent:
+      title: AssignmentEvent
+      type: object
+      required:
+      - id
+      - source
+      - at
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        previous_assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        previous_team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        source:
+          type: string
+          enum:
+          - person
+          - auto
+        reason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - new
+          - reopened
+          - team
+          - agent_offline
+          - null
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        at:
+          type: string
+          format: date-time
+    ResponseTimes:
+      title: ResponseTimes
+      type: object
+      required:
+      - from
+      - to
+      - overdue_now
+      - breached
+      - first_response
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        overdue_now:
+          type: integer
+          description: Open conversations past their target now.
+        breached:
+          type: integer
+          description: Waits that passed their target in the period.
+        first_response:
+          type: object
+          properties:
+            count:
+              type: integer
+            average_seconds:
+              type:
+              - integer
+              - 'null'
+              description: From a conversation's start to a person's first reply, for conversations started in the period.

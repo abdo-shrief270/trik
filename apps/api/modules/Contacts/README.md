@@ -59,6 +59,13 @@ logs the messages: no query for a batch without a stop word, one statement for a
 | `ContactConsents::audience(purpose, chunk = 1000)` | generator of chunks `list<array{contact_id, phone}>` allowed by `ConsentRules`: one query per chunk, flat memory (tested with 100,000 contacts); iterate it inside the workspace |
 | `ContactConsents::audienceCount(purpose)` | its size, one query |
 
+## Data masking (#85)
+
+`contacts.pii.view` (registered here) shows customers' phone numbers in full. Without it, every API response that carries
+one masks it through `App\Support\Privacy\PersonalDataMask` (`+2010••••5678`; email `m•••@example.com`): contacts,
+consent, conversations and messages, orders and the board, the order draft, the message log. Only signed-in people are
+masked: jobs, webhooks and connectors work with the real number. `DataMaskingTest` checks every endpoint.
+
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id`, feature flag `campaigns`)
 
 | Method | Path | Permission | |

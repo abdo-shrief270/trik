@@ -22,5 +22,7 @@ final readonly class LoggedMessage
         /** The customer came from a Click-to-WhatsApp ad or a Facebook Page button (Meta's free entry point). */
         public bool $fromAd = false,
         public ?string $sentBy = null,
+        /** Sent by Trik on its own (welcome and away messages, #132): it doesn't mark the conversation read, nor answer it. */
+        public bool $automatic = false,
     ) {}
 }
