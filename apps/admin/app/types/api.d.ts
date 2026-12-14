@@ -2250,7 +2250,7 @@ export interface paths {
         };
         /**
          * System health
-         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, and the failed-jobs watch's last reading. #425.
+         * @description Queues, the scheduler, webhook backlog, Postgres, Redis, disk and Centrifugo, the failed-jobs watch's last reading and the other operational alerts (alerts). #425.
          */
         get: operations["adminHealth"];
         put?: never;
@@ -4289,6 +4289,8 @@ export interface components {
             failed_jobs_watch: components["schemas"]["AdminFailedJobsWatch"] | null;
             /** @description The two Redis roles (#361), the queue instance first, then the cache instance. Always both, even when one cannot be read. */
             redis_instances: components["schemas"]["AdminRedisInstance"][];
+            /** @description The other operational signals platform:watch keeps (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory), as last stored: loudest first (alert, unknown, warn, ok). Failed jobs are not here (failed_jobs_watch). A key appears after the watch's first run; empty when none is kept or they can't be read. Runbook docs/runbooks/ops-alerts.md */
+            alerts: components["schemas"]["AdminOpsAlert"][];
         };
         /** @description One Redis role (#361). Sizes and counters only. */
         AdminRedisInstance: {
@@ -4882,6 +4884,107 @@ export interface components {
              * @description While total_held: the earliest time the rows-kept alert may close. Null when not held
              */
             total_closes_after: string | null;
+        };
+        /** @description One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL. */
+        AdminOpsAlert: {
+            /** @description platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue */
+            key: string;
+            /** @enum {string} */
+            family: "queue_lag" | "webhooks_backlog" | "scheduler_overdue" | "backups_stale" | "redis_memory";
+            /** @description The queue's name (queue_lag) or the Redis role, queue or cache (redis_memory); null for the others */
+            subject: string | null;
+            /**
+             * @description unknown: the last run couldn't read the source (see reason); nothing was decided or sent. An open alert stays alert while unreadable (readable false)
+             * @enum {string}
+             */
+            state: "ok" | "warn" | "alert" | "unknown";
+            /** @description The last run could read the source */
+            readable: boolean;
+            /** @description Why it couldn't be read, when known (maxmemory is not set, backups.json is missing or unreadable); null otherwise */
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description When the state last changed
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When the watch last ran
+             */
+            checked_at: string;
+            /** @description The watch has not run for 3 minutes: the scheduler or the watch stopped */
+            stale: boolean;
+            /**
+             * Format: date-time
+             * @description When staff were last told about the open alert
+             */
+            notified_at: string | null;
+            /** @description The alert is open only because of its hold (an hour after its last notice): the reading is already back under the recovery line */
+            held: boolean;
+            /**
+             * Format: date-time
+             * @description While held: the earliest time the alert may close. Null otherwise
+             */
+            closes_after: string | null;
+            /** @description The last reading, its fields depending on family; null while unreadable */
+            reading: components["schemas"]["AdminOpsAlertReading"] | null;
+        };
+        /** @description queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at. */
+        AdminOpsAlertReading: {
+            queue?: string;
+            /** @description Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog) */
+            pending?: number;
+            /** @description How long the oldest job or delivery has waited; null when none waits */
+            oldest_seconds?: number | null;
+            /** @description pending reached the count limit: there are at least that many */
+            capped?: boolean;
+            by_source?: {
+                /** @enum {string} */
+                source: "whatsapp" | "commerce";
+                pending: number;
+                oldest_seconds: number | null;
+            }[];
+            /** @description Databases read */
+            shards?: number;
+            /** @description How late the latest critical task is (0: none) */
+            overdue_seconds?: number;
+            /** @description Late critical tasks, latest first */
+            tasks?: {
+                task: string;
+                overdue_seconds: number;
+            }[];
+            /** @description Critical tasks the scheduler has not run yet (no record) */
+            unseen?: string[];
+            /**
+             * Format: date-time
+             * @description When backup.sh check last ran
+             */
+            checked_at?: string | null;
+            check_age_seconds?: number | null;
+            /** @description What backup.sh check found */
+            ok?: boolean;
+            /** @description How many problems the check listed (their text: HQ Operations) */
+            problems?: number;
+            /**
+             * Format: date-time
+             * @description The newest backup of any kind, any repository
+             */
+            last_backup_at?: string | null;
+            last_backup_age_seconds?: number | null;
+            /** Format: date-time */
+            last_full_at?: string | null;
+            last_full_age_seconds?: number | null;
+            /** @description Why the backups alert is open (empty: it is not) */
+            reasons?: ("check_stale" | "not_ok" | "no_recent_backup" | "no_recent_full")[];
+            /** @enum {string} */
+            role?: "queue" | "cache";
+            used_bytes?: number;
+            /** @description maxmemory */
+            max_bytes?: number;
+            /** @description used_bytes / max_bytes */
+            ratio?: number;
+            /** @description maxmemory-policy */
+            policy?: string | null;
         };
     };
     responses: {

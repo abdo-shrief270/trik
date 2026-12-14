@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Sharding\Catalog;
+use Modules\Platform\Application\Alerts\AlertSource;
 use Modules\Platform\Domain\AlertLevel;
 use Modules\Platform\Domain\FailedJobsReading;
 use Modules\Workspaces\Application\SandboxWorkspaces;
@@ -27,10 +28,14 @@ use stdClass;
  * Every read is bounded: failed_jobs is on the catalog and can hold millions of rows, so nothing here counts or scans
  * the whole table. The window is bound from PHP in UTC (failed_at is `timestamp without time zone`, written in UTC),
  * never the database's now().
+ *
+ * One of `platform:watch`'s sources (OpsWatch, Alerts\AlertSource); run() is the same two checks on their own.
  */
-final class FailedJobsWatch
+final class FailedJobsWatch implements AlertSource
 {
     public const int WINDOW_MINUTES = 5;
+
+    public const string FAMILY = 'failed_jobs';
 
     public function __construct(
         private readonly PlatformAlerts $alerts,
@@ -39,13 +44,18 @@ final class FailedJobsWatch
         private readonly SandboxWorkspaces $sandboxes,
     ) {}
 
-    /** @return array{rate: AlertLevel, total: AlertLevel, reading: FailedJobsReading} */
+    /**
+     * The two failed-jobs checks on their own, pinging the alert URL when neither is in alert. `platform:watch` runs
+     * every source together instead (OpsWatch): its ping also waits for the other sources.
+     *
+     * @return array{rate: AlertLevel, total: AlertLevel, reading: FailedJobsReading}
+     */
     public function run(): array
     {
         $reading = $this->measure();
         $data = $reading->toArray();
-        $latest = fn (): ?string => $this->latestError();
-        $hold = self::holdSeconds();
+        $latest = fn (): ?string => $this->newestError();
+        $hold = self::hold();
 
         $rate = $this->alerts->check(PlatformAlerts::RATE, fn (AlertLevel $now): AlertLevel => self::next(PlatformAlerts::RATE, $now, $data),
             $data, $hold, $hold, $latest);
@@ -57,6 +67,55 @@ final class FailedJobsWatch
         }
 
         return ['rate' => $rate, 'total' => $total, 'reading' => $reading];
+    }
+
+    public function family(): string
+    {
+        return self::FAMILY;
+    }
+
+    /** @return list<string> */
+    public function keys(): array
+    {
+        return [PlatformAlerts::RATE, PlatformAlerts::TOTAL];
+    }
+
+    /** @return array<string, array<string, mixed>> the same reading for both keys */
+    public function read(): array
+    {
+        $data = $this->measure()->toArray();
+
+        return [PlatformAlerts::RATE => $data, PlatformAlerts::TOTAL => $data];
+    }
+
+    /** @param array<string, mixed> $reading */
+    public function rule(string $key, AlertLevel $current, array $reading): AlertLevel
+    {
+        return self::next($key, $current, $reading);
+    }
+
+    public function holdSeconds(string $key): int
+    {
+        return self::hold();
+    }
+
+    public function remindSeconds(string $key): int
+    {
+        return $key === PlatformAlerts::TOTAL ? (int) config('trik.alerts.failed_jobs.total_reminder_hours', 24) * 3600 : self::hold();
+    }
+
+    public function latestError(string $key): ?string
+    {
+        return $this->newestError();
+    }
+
+    /**
+     * @param  array<string, mixed>  $reading
+     * @return array<string, mixed>
+     */
+    public function present(array $reading): array
+    {
+        return $reading; // HQ reads failed jobs through failedJobsSnapshot()
     }
 
     /**
@@ -75,7 +134,7 @@ final class FailedJobsWatch
     }
 
     /** How long a notified alert (either one) stays open after its last notice: the rate's reminder interval. */
-    public static function holdSeconds(): int
+    public static function hold(): int
     {
         return (int) config('trik.alerts.failed_jobs.reminder_minutes', 60) * 60;
     }
@@ -116,7 +175,7 @@ final class FailedJobsWatch
      * The newest failure's exception class, for the email only: never its message, which can quote what a seller or
      * their customer typed, and the email leaves Trik HQ (HQ's failed-jobs list shows the masked first line).
      */
-    private function latestError(): ?string
+    private function newestError(): ?string
     {
         $from = now()->utc()->subDay()->format('Y-m-d H:i:s');
         $row = Catalog::selectOne('select left(exception, 300) as e from failed_jobs where failed_at >= ? order by failed_at desc limit 1', [$from]);
