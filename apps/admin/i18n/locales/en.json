@@ -147,7 +147,8 @@
       "support": "Support",
       "platform": "Platform",
       "governance": "Governance"
-    }
+    },
+    "coupons": "Codes"
   },
   "roles": {
     "owner": "Owner",
@@ -407,7 +408,8 @@
     "tabs": {
       "summary": "Summary",
       "timeline": "Timeline",
-      "diagnostics": "Diagnostics"
+      "diagnostics": "Diagnostics",
+      "billing": "Billing"
     },
     "connected": "Connected",
     "notConnected": "–"
@@ -1216,6 +1218,197 @@
       "email": "Email",
       "role": "Role",
       "granted": "Access granted"
+    }
+  },
+  "billing": {
+    "subscription": "Subscription",
+    "none": "Billing has not started for this workspace",
+    "noneBody": "It starts with the workspace's first billing read, where the billing feature is on.",
+    "failed": "We couldn't load this workspace's billing.",
+    "status": {
+      "trialing": "Trial",
+      "active": "Active",
+      "past_due": "Past due",
+      "cancelled": "Cancelled",
+      "expired": "Trial ended"
+    },
+    "limited": "Limited",
+    "full": "Full access",
+    "plan": "Plan",
+    "notChosen": "trial, no plan chosen",
+    "interval": {
+      "month": "Monthly",
+      "year": "Annual"
+    },
+    "period": "Usage period",
+    "trialEnds": "Trial ends",
+    "daysLeft": "days left: {n}",
+    "termEnds": "Term ends",
+    "cancelAtEnd": "cancels then",
+    "access": "Access",
+    "reason": {
+      "trial_ended": "Limited: the trial ended",
+      "payment_overdue": "Limited: payment overdue",
+      "cancelled": "Limited: cancelled"
+    },
+    "graceEnds": "grace until {date}",
+    "pendingChange": "Change waiting",
+    "coupon": "Code",
+    "everyInvoice": "every invoice",
+    "invoicesLeft": "invoices left: {n}",
+    "openInvoice": "Open invoice",
+    "dueOn": "due {date}",
+    "methods": "Saved payment methods",
+    "usage": "Orders this period",
+    "usagePeriod": "{from} to {to}",
+    "noUsage": "No usage period yet.",
+    "creditBalance": "Credit balance",
+    "creditHint": "Pays open invoices first, then the next ones.",
+    "creditHistory": "Credit history",
+    "noCredit": "No credit granted or used yet",
+    "invoices": "Invoices",
+    "noInvoices": "No invoices yet",
+    "invoice": {
+      "number": "Number",
+      "status": "Status",
+      "kindLabel": "For",
+      "issued": "Issued",
+      "total": "Total",
+      "due": "Amount due",
+      "fromCredit": "{amount} from credit"
+    },
+    "invoiceStatus": {
+      "open": "Open",
+      "paid": "Paid",
+      "void": "Void",
+      "uncollectible": "Not collected"
+    },
+    "invoiceKind": {
+      "subscription": "Renewal",
+      "start": "First term",
+      "proration": "Upgrade",
+      "overage": "Extra orders"
+    },
+    "payments": "Payments",
+    "noPayments": "No payments yet",
+    "payment": {
+      "when": "When",
+      "status": "Status",
+      "method": "How",
+      "amount": "Amount"
+    },
+    "paymentStatus": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed"
+    },
+    "paymentMethod": {
+      "checkout": "Checkout",
+      "saved": "Saved method"
+    },
+    "entry": {
+      "when": "When",
+      "amount": "Amount",
+      "reason": "Reason",
+      "by": "By"
+    },
+    "noManage": "Extending a trial, granting credit and applying a code need the billing permission (Finance and Owner).",
+    "actions": {
+      "extendTrial": "Extend trial",
+      "extendTrialHint": "Adds days to the running trial. The seller is not charged for them.",
+      "reopenTrialHint": "The trial ended without a plan: this reopens it for that many days from now, with full access.",
+      "days": "Days",
+      "daysHint": "1 to 90.",
+      "daysInvalid": "Enter whole days, from 1 to 90.",
+      "grantCredit": "Grant credit",
+      "grantCreditHint": "Credit pays this workspace's open invoices first (oldest first); the rest waits for the next invoices. It cannot be taken back here.",
+      "amount": "Amount",
+      "amountHint": "In EGP, up to 100,000. Piastres after a dot: 250.50",
+      "amountInvalid": "Enter an amount in EGP above zero, up to 100,000, with at most two decimals.",
+      "applyCoupon": "Apply code",
+      "applyCouponHint": "Redeems the code for this workspace by its own rules, and replaces the code it had.",
+      "code": "Code",
+      "codeHint": "As listed on the Codes page.",
+      "codeInvalid": "3 to 40 letters, digits, - or _.",
+      "done": {
+        "trial": "Trial extended: {n} days.",
+        "credit": "{amount} of credit granted.",
+        "coupon": "{code} applied."
+      }
+    },
+    "errors": {
+      "not-in-trial": "This workspace is not in a trial and its trial did not end without a plan, so there is nothing to extend.",
+      "code-taken": "This code is not valid, or it already exists.",
+      "step-up": "This needs a fresh code from your authenticator app. Try again and enter it.",
+      "forbidden": "Your role cannot do this. Billing actions are for Finance and Owner.",
+      "coupon": {
+        "unknown": "There is no such code, or it was stopped.",
+        "expired": "This code has expired.",
+        "used_up": "This code has been used as many times as it allows.",
+        "not_for_plan": "This code does not work with this workspace's plan.",
+        "already_used": "This workspace has already used this code."
+      }
+    },
+    "coupons": {
+      "sub": "Partner and promotion codes. They come off the plan price only, never the orders over the bundle, and work once per workspace.",
+      "new": "New code",
+      "empty": "No codes yet",
+      "emptyBody": "Create one for a partner or a promotion, then give it to the seller or apply it from the workspace's Billing tab.",
+      "code": "Code",
+      "stateLabel": "State",
+      "value": "Discount",
+      "uses": "Used",
+      "usesOf": "{used} of {max}",
+      "expires": "Expires",
+      "never": "Never",
+      "allPlans": "Every plan",
+      "durations": {
+        "once": "One invoice",
+        "repeating": "Several invoices",
+        "forever": "Every invoice"
+      },
+      "repeatingN": "{n} invoices",
+      "state": {
+        "active": "Active",
+        "stopped": "Stopped",
+        "expired": "Expired",
+        "usedUp": "Used up"
+      },
+      "stop": "Stop code",
+      "stopHint": "Nobody can redeem {code} any more. Workspaces that already took it keep its terms.",
+      "stopped": "{code} stopped.",
+      "created": "{code} created.",
+      "form": {
+        "title": "New code",
+        "codeHint": "3 to 40 letters, digits, - or _. Stored in capitals.",
+        "partner": "Partner (optional)",
+        "partnerHint": "Who the code is for. Staff only.",
+        "kind": "Kind",
+        "kinds": {
+          "percent": "Percent off",
+          "fixed": "Fixed amount off"
+        },
+        "valuePercent": "Percent",
+        "valueFixed": "Amount",
+        "duration": "Applies to",
+        "months": "How many invoices",
+        "monthsHint": "1 to 36 plan invoices.",
+        "maxUses": "Maximum uses (optional)",
+        "maxUsesHint": "How many workspaces can take it. Empty: no limit.",
+        "expires": "Expires (optional)",
+        "expiresHint": "Your local time. Empty: never.",
+        "plans": "Plans",
+        "plansHint": "Tick none for every plan.",
+        "create": "Create code"
+      },
+      "invalid": {
+        "code": "3 to 40 letters, digits, - or _.",
+        "value": "A whole percent from 1 to 100, or an amount in EGP above zero.",
+        "months": "Whole invoices, from 1 to 36.",
+        "maxUses": "A whole number above zero.",
+        "expires": "Pick a time in the future.",
+        "reason": "Say why, in 3 to 500 characters."
+      }
     }
   }
 }

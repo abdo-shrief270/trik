@@ -24,6 +24,7 @@ export const HELP_GUIDES = [
   'workspace-settings',
   'results',
   'campaigns',
+  'billing',
   'privacy-requests',
   'get-support',
 ] as const
@@ -64,6 +65,11 @@ export const HELP_TOPICS = {
   'results-measured': { guide: 'results', anchor: 'measured' },
   campaigns: { guide: 'campaigns' },
   'campaign-consent': { guide: 'campaigns', anchor: 'consent' },
+  billing: { guide: 'billing' },
+  'billing-trial': { guide: 'billing', anchor: 'trial' },
+  'billing-usage': { guide: 'billing', anchor: 'usage' },
+  'billing-plans': { guide: 'billing', anchor: 'change-plan' },
+  'billing-export': { guide: 'billing', anchor: 'export' },
   'privacy-requests': { guide: 'privacy-requests' },
   'get-support': { guide: 'get-support' },
 } as const satisfies Record<string, { guide: HelpGuide | null; anchor?: string }>
@@ -93,6 +99,7 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/team')) return 'team-and-roles'
   if (under('/settings/audit')) return 'audit-log'
   if (under('/settings/workspace')) return 'workspace-settings'
+  if (under('/settings/billing') || under('/settings/organisation/billing')) return 'billing'
   if (under('/settings/organisation')) return 'organisation'
   if (under('/settings/whatsapp')) return 'connect-whatsapp'
   if (under('/settings/stores')) return 'connect-store'

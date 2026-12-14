@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Everything Trik has to tell the user above the page, in one region: a suspended workspace (#423), maintenance and
- * announcements (#434), an unverified email. Suspension, maintenance and incidents always show; otherwise the most
+ * announcements (#434), billing (#149, #150), an unverified email. Suspension, maintenance, incidents and the
+ * billing notice always show; otherwise the most
  * urgent notice shows on one row. The others wait behind "+N".
  * On a phone a notice is cut at two lines until it is opened. To add a kind of notice, add it to `banners` (and to
  * BANNER_STYLE / the order in app/utils/shell.ts): don't put another bar in the layout.
@@ -13,10 +14,19 @@ const toast = useToast()
 const whatsapp = useRuntimeConfig().public.supportWhatsapp as string | undefined
 const pick = (ar?: string | null, en?: string | null) => (locale.value === 'ar' ? ar || en : en || ar) ?? ''
 
-interface Banner extends ShellBanner { text: string; dismissible?: boolean }
+// Billing (#150, #149): a limited workspace, or a failed payment in its grace days. Owners get the way out.
+const { notice: billing, canManage: managesBilling } = useBilling()
+
+interface Banner extends ShellBanner { text: string; dismissible?: boolean; action?: { label: string; to: string } }
 const banners = computed<Banner[]>(() => [
   ...(session.suspended ? [{ id: 'suspended', kind: 'suspended' as const, text: t('suspended.banner') }] : []),
   ...(notices.maintenance ? [{ id: 'maintenance', kind: 'maintenance' as const, text: pick(notices.maintenance.message_ar, notices.maintenance.message_en) || t('notices.maintenance') }] : []),
+  ...(billing.value && !session.suspended ? [{
+    id: 'billing',
+    kind: 'billing' as const,
+    text: t(`billing.banner.${billing.value.key}${managesBilling.value ? '' : 'Member'}`, { date: formatDate(billing.value.date, locale.value, 'long') }),
+    action: billing.value.action ? { label: t(`billing.banner.action.${billing.value.action.key}`), to: billing.value.action.to } : undefined,
+  }] : []),
   ...notices.visible.map((a) => ({ id: `a:${a.id}`, kind: a.tone, text: pick(a.body_ar, a.body_en), dismissible: a.tone !== 'incident' })),
   ...(session.user && !session.user.email_verified ? [{ id: 'verify', kind: 'verify' as const, text: t('verify.banner', { email: session.user.email }) }] : []),
 ])
@@ -63,6 +73,7 @@ onBeforeUnmount(() => clearInterval(timer))
       <p class="min-w-0 flex-1" :class="expanded ? '' : 'max-md:line-clamp-2'">{{ b.text }}</p>
       <UiButton v-if="b.kind === 'suspended' && whatsapp" size="sm" variant="secondary" :to="`https://wa.me/${whatsapp}`" target="_blank" rel="noopener">{{ t('suspended.contact') }}</UiButton>
       <UiButton v-if="b.kind === 'verify'" size="sm" variant="secondary" :loading="sending" :disabled="sent" @click="resend">{{ sent ? t('verify.sentShort') : t('verify.resend') }}</UiButton>
+      <UiButton v-if="b.action" size="sm" variant="secondary" :to="b.action.to">{{ b.action.label }}</UiButton>
       <button v-if="b.dismissible" type="button" class="relative grid size-8 shrink-0 place-items-center rounded-control hit-44 hover:bg-ink/5" :aria-label="t('notices.dismiss')" @click="notices.dismiss(b.id.slice(2))">
         <UiIcon name="x" :size="16" />
       </button>

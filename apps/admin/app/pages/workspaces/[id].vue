@@ -18,8 +18,9 @@ const editing = ref<{ flag: Flag; to: boolean | null } | null>(null)
 const reason = ref('')
 const saving = ref(false)
 const notice = ref<string | null>(null)
-type Tab = 'summary' | 'timeline' | 'diagnostics'
-const tab = ref<string>('summary')
+type Tab = 'summary' | 'billing' | 'timeline' | 'diagnostics'
+// `?tab=billing` opens a tab directly (links from the Codes page and from support notes)
+const tab = ref<string>(['billing', 'timeline'].includes(String(route.query.tab)) ? String(route.query.tab) : 'summary')
 type Dialog = { title: string; description: string; danger?: boolean; fields?: { confirmText?: string; email?: boolean; identityChecks?: boolean }; run: (input: { reason: string; email?: string; identity_checks?: { email_code: boolean; whatsapp_code: boolean } }) => Promise<void> }
 const dialog = ref<Dialog | null>(null)
 
@@ -97,7 +98,7 @@ function disconnect(kind: 'numbers' | 'stores', target: string, label: string) {
     },
   }
 }
-const tabs = computed(() => ((session.can('platform.diagnostics.view') ? ['summary', 'timeline', 'diagnostics'] : ['summary', 'timeline']) as Tab[]).map((k) => ({ id: k, label: t(`workspace.tabs.${k}`) })))
+const tabs = computed(() => ((session.can('platform.diagnostics.view') ? ['summary', 'billing', 'timeline', 'diagnostics'] : ['summary', 'billing', 'timeline']) as Tab[]).map((k) => ({ id: k, label: t(`workspace.tabs.${k}`) })))
 
 async function load() {
   loading.value = true
@@ -194,6 +195,7 @@ const storeColumns = computed<HqColumn[]>(() => [
 
       <UiTabs id="workspace" v-model="tab" :label="t('states.labels.workspaceTabs')" :tabs="tabs" class="mb-6" />
       <div :id="tabPanelId('workspace', tab)" role="tabpanel" :aria-labelledby="tabDomId('workspace', tab)">
+        <WorkspaceBilling v-if="tab === 'billing'" :workspace-id="ws.id" />
         <WorkspaceTimeline v-if="tab === 'timeline'" :workspace-id="ws.id" />
         <WorkspaceDiagnostics v-if="tab === 'diagnostics'" :workspace-id="ws.id" />
 

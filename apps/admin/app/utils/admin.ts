@@ -7,6 +7,8 @@ export interface ApiProblem {
   code: string
   detail?: string
   errors?: Record<string, string[]>
+  /** Why, where one code has several causes (`coupon-invalid`). */
+  reason?: string
 }
 
 export class ApiError extends Error {
@@ -30,12 +32,13 @@ export class ApiError extends Error {
 /** Any failed response body as a problem (problem+json from the API, anything else from a proxy). */
 export function toProblem(status: number, body: unknown): ApiProblem {
   if (body && typeof body === 'object' && typeof (body as { code?: unknown }).code === 'string') {
-    const b = body as { code: string; detail?: unknown; errors?: unknown }
+    const b = body as { code: string; detail?: unknown; errors?: unknown; reason?: unknown }
     return {
       status,
       code: b.code,
       detail: typeof b.detail === 'string' ? b.detail : undefined,
       errors: b.errors && typeof b.errors === 'object' ? (b.errors as Record<string, string[]>) : undefined,
+      reason: typeof b.reason === 'string' ? b.reason : undefined,
     }
   }
   return { status, code: status === 0 ? 'network' : status === 404 ? 'not-found' : status >= 500 ? 'server-error' : 'generic' }

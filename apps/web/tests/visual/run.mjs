@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { audit, failures } from './audit.mjs'
-import { mockApi, WORKSPACES } from './mock.mjs'
+import { FIRST_ID, mockApi, WORKSPACES } from './mock.mjs'
 import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -102,6 +102,10 @@ async function act(page, job) {
     await click('main section ul li button')
     await click('dialog[open] li:nth-child(3) button[aria-expanded]')
   }
+  // billing: the plan confirmation, and HQ's "Grant credit" and "New code" dialogs
+  if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
+  if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
+  if (job.name === 'coupons-new') await click('main header button')
   if (job.name === 'settings-workspace-search') {
     const search = page.locator('main input[type=search]').first()
     if (await search.count()) await search.fill('+3')
@@ -148,7 +152,7 @@ async function shoot(browser, base, job) {
   page.on('pageerror', (e) => errors.push(`page error: ${String(e).slice(0, 160)}`))
   if (app !== 'landing') {
     await mockApi(page, app, state, locale)
-    await page.addInitScript(([workspace, lang, isAdmin, signedIn]) => {
+    await page.addInitScript(([workspace, lang, isAdmin, signedIn, fake]) => {
       if (isAdmin) {
         if (signedIn) sessionStorage.setItem('trik.admin.token', 'demo-token')
         document.cookie = `trik_admin_locale=${lang}; path=/`
@@ -156,7 +160,9 @@ async function shoot(browser, base, job) {
         localStorage.setItem('trik.workspace', workspace)
         document.cookie = `trik_locale=${lang}; path=/`
       }
-    }, [WORKSPACES[0], locale, app === 'admin', state !== 'signedout'])
+      // the fake checkout page shows only for a payment the API said went through its fake gateway (this tab)
+      if (fake) sessionStorage.setItem('trik.billing.checkout', JSON.stringify({ payment_id: fake, gateway: 'fake' }))
+    }, [WORKSPACES[0], locale, app === 'admin', state !== 'signedout', job.name === 'billing-fake-checkout' ? FIRST_ID : null])
   }
   let result
   try {
