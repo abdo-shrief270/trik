@@ -12,6 +12,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Modules\Platform\Application\AccountActions;
 use Modules\Platform\Application\Announcements;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Application\WorkspaceFeatures;
@@ -116,8 +117,19 @@ describe('a workspace suspension', function (): void {
         $ws = $this->seller['workspace'];
         Cache::shouldReceive('add')->andThrow(new RedisException('Connection refused'));
 
-        expect(fn () => Catalog::transaction(fn () => app(WorkspaceSuspensions::class)->suspend($ws, 'fraud')))->toThrow(RedisException::class);
+        expect(fn () => app(WorkspaceSuspensions::class)->suspend($ws, 'fraud'))->toThrow(RedisException::class);
         expect(Catalog::table('workspaces')->where('id', $ws)->value('suspended_at'))->toBeNull();
+    });
+
+    it('refuses the HQ suspend call as a whole when the cache can\'t be bumped: no suspension, no audit row', function (): void {
+        $ws = $this->seller['workspace'];
+        actAsStaff($this->staff);
+        Cache::shouldReceive('add')->andThrow(new RedisException('Connection refused'));
+
+        expect(fn () => app(AccountActions::class)->suspendWorkspace($ws, 'Meta spam complaints #2291'))->toThrow(RedisException::class);
+
+        expect(Catalog::table('workspaces')->where('id', $ws)->value('suspended_at'))->toBeNull()
+            ->and(Catalog::table('platform_audit_events')->where('action', 'workspace.suspended')->exists())->toBeFalse();
     });
 });
 
@@ -147,6 +159,16 @@ describe('a suspension on a second shard', function (): void {
             ->and($fired())->toBeTrue()
             ->and(WorkspaceStatus::suspended($ws))->toBeTrue();
         cachedStateSeller($this->seller2)->getJson('/v1/inbox/conversations')->assertStatus(423)->assertJsonPath('code', 'workspace-suspended');
+    });
+
+    it('a reactivation refused for a cache that can\'t be bumped leaves the shard\'s copy suspended too', function (): void {
+        $ws = $this->seller2['workspace'];
+        app(WorkspaceSuspensions::class)->suspend($ws, 'shard two spam');
+        Cache::shouldReceive('add')->andThrow(new RedisException('Connection refused'));
+
+        expect(fn () => app(WorkspaceSuspensions::class)->reactivate($ws))->toThrow(RedisException::class);
+        expect(Catalog::table('workspaces')->where('id', $ws)->value('suspended_at'))->not->toBeNull()
+            ->and(shardOf($ws)->table('workspaces')->where('id', $ws)->value('suspended_at'))->not->toBeNull();
     });
 });
 
