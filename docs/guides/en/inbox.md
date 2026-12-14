@@ -1,6 +1,6 @@
 ---
 title: The inbox
-description: Answer your customers' WhatsApp chats as a team, assign and close conversations, send templates, and confirm orders from the chat.
+description: Answer your customers' WhatsApp chats as a team, with search, notes and mentions, quick replies, tags, snooze, bulk actions, templates and orders from the chat.
 order: 9
 updated: 2026-12-14
 ---
@@ -21,13 +21,35 @@ The list on the left (on a phone, the first screen) shows the newest activity fi
 - **All open**: every open conversation;
 - **Assigned to me**: the ones you own (the number shows how many);
 - **Unassigned**: nobody owns them yet. Check this one often;
+- **Mentions**: conversations where a teammate mentioned you in a note (the number shows the unread ones);
+- **Snoozed**: conversations put aside until a time;
 - **Closed**: finished conversations.
 
-Choose **Unread** to show only conversations with messages nobody has read yet. **Load more** shows older
-conversations. The search box narrows the conversations already loaded, by name or phone number.
+**Load more** shows older conversations.
+
+### Search
+
+Type in **Search conversations**: a name, a phone number (Arabic digits work too) or words from a message. While you
+type, the loaded conversations are narrowed at once; when you pause, Trik searches every conversation: "Searching
+names, phone numbers and messages from the last 180 days." Two letters search names only; type three or more to
+search messages too, and at least 4 digits for a phone number. The match is marked in the result. A search from
+**All open** also finds closed and snoozed conversations.
+
+### Filters and saved views
+
+Choose **Filters** to narrow the queue: **Unread only**, **Priority** and **Tags**. The filters that are on show as
+chips under the search box; choose a chip to take it off, or **Clear filters**.
+
+A queue with its filters and search can be kept as a view, yours alone (up to 20):
+
+1. Set the queue, the filters and the search you want.
+2. Choose **Filters**, type a name under **Save the current view as**, then **Save view**.
+3. Next time, choose **Filters** and pick the view under **Saved views**. The two buttons next to a view rename and
+   delete it.
 
 On a computer: **J** and **K** move through the list, **Enter** opens a conversation, **R** goes to the reply box,
-**/** to the search box, and **?** lists every shortcut.
+**M** to a note, **E** closes the conversation, **S** snoozes it, **T** opens its tags, **P** its priority, **X**
+ticks it for bulk actions, **/** goes to the search box, and **?** lists every shortcut.
 
 ## Reply to a customer
 
@@ -38,6 +60,76 @@ Under the reply box, Trik shows how long the 24-hour window stays open, for exam
 only allows free text while the window is open. See [The 24-hour window](./message-templates.md#24-hour-window).
 
 Each of your messages shows its status: **Queued**, **Sending**, **Sent**, **Delivered**, **Read** or **Not sent**.
+
+To answer with a saved text, type **/** in the reply box and pick a quick reply: see
+[Quick replies](./quick-replies.md).
+
+<a id="collision"></a>
+
+## When a teammate is in the same conversation
+
+Above the reply box Trik tells you who else has the conversation open: "Sara is viewing this conversation", or
+"Sara is typing a reply…". Wait a moment before you answer the same customer.
+
+If a teammate (or an automatic message) answered while you were writing, your reply is not sent. Trik shows
+"Sara replied while you were writing" with their message, and your text stays in the box:
+
+- **Review first**: read the newer reply, then change or send your text;
+- **Send anyway**: send your reply as it is.
+
+<a id="notes"></a>
+
+## Notes and mentions
+
+A note is for your team only. It is never sent to the customer.
+
+1. Above the reply box, choose **Note** (or press **M**). The box turns amber and says **Only your team sees this**.
+2. Write the note. To ask a teammate, type **@** and pick their name (arrow keys and Enter work).
+3. Choose **Save note**. The note appears in the chat where it was written, marked **Internal note**.
+
+You can **Edit** or **Delete** your own notes. Notes work even when the 24-hour window is closed.
+
+A mentioned teammate gets "A teammate mentioned you in a note." with **Open**, and the bell (**Mentions**) shows how
+many they haven't read. Choose the bell to see every mention; opening one goes to its conversation and marks it read,
+and **Mark all read** clears the count.
+
+<a id="tags"></a>
+
+## Tags and priority
+
+Under the chat's header:
+
+- **Priority**: choose **Urgent**, **High**, **Low** or **No priority**. Urgent and high conversations carry an
+  icon in the list.
+- **Add tag** (or **T**): tick up to 10 tags, then **Save tags**. Owners and admins can create a tag in the same
+  window, and manage the whole list in **Settings** › **Tags** (name and colour; deleting a tag takes it off every
+  conversation).
+
+Filter the list by tag or priority under **Filters**.
+
+<a id="snooze"></a>
+
+## Snooze a conversation
+
+Snooze hides a conversation from the open list until you need it again.
+
+1. Choose **Snooze** (or **S**), then **Later today**, **Tomorrow** (9:00), **Next week** (9:00) or
+   **Pick a date and time…**. Times are in the workspace's time zone, shown under the time field.
+2. The conversation moves to **Snoozed** and shows **Snoozed until** with the time.
+
+It comes back by itself at that time, or sooner if the customer writes; whoever snoozed it sees "A conversation you
+snoozed is back." **Wake now** brings it back at once. A closed conversation can't be snoozed.
+
+## Act on many conversations
+
+1. Choose **Select** above the list (or press **X** on a conversation), then tick the conversations. Shift+click
+   ticks everything in between; **Select the … shown** ticks the loaded ones (up to 100).
+2. Choose what to do: **Assign**, **Close** (or **Reopen**), **Tags** (**Add tags…** / **Remove tags…**), **Snooze**
+   or **Priority**.
+3. Trik reports what happened, for example "18 done, 2 unchanged". A conversation your role may not change is
+   counted separately with the reason.
+
+**Done** leaves the selection.
 
 ## Write after 24 hours: send a template
 
@@ -101,6 +193,9 @@ with "Bad" gets **Unhappy review** on their conversation, so you can reply first
 | **Unread** | The customer wrote and nobody opened the chat yet. |
 | **Assigned to me** / **Unassigned** | Who owns the conversation. |
 | **Closed** | Finished. Reopens by itself when the customer writes. |
+| **Snoozed until** | Hidden from the open list until that time, or until the customer writes. |
+| **Internal note** | Written for the team. The customer never sees it. |
+| **Urgent** / **High** / **Low** | The conversation's priority. |
 | **24h window closed** | Only approved templates can be sent now. |
 | **Free (ad)** | The customer came from a WhatsApp ad: messages are free for a while. The window is not longer. |
 | **Queued** / **Sending** / **Sent** / **Delivered** / **Read** | Where your message is. |
@@ -133,6 +228,19 @@ The teammate's role has no access to the Inbox. Change their role first.
 
 Trik limits how many templates a team sends per minute. Wait a minute (or the seconds Trik shows) and try again.
 
+### "Someone you mentioned can't see the inbox, so they can't be mentioned."
+
+Only teammates whose role can see the Inbox can be mentioned. Remove the mention, or ask an admin to change their
+role.
+
+### "A closed conversation can't be snoozed. Reopen it first."
+
+Choose **Reopen**, then snooze it.
+
+### A conversation I snoozed is back early
+
+The customer wrote. A new message always brings a snoozed conversation back.
+
 ### A message shows "Not sent"
 
 The customer's number may not be on WhatsApp, or the number was disconnected. Choose **Try again** once; if it fails
@@ -141,6 +249,7 @@ again, call the customer.
 ## Related guides
 
 - [Message templates and the 24-hour window](./message-templates.md)
+- [Quick replies](./quick-replies.md)
 - [The confirmation board](./confirmation-board.md)
 - [Orders](./orders.md)
 - [Team and roles](./team-and-roles.md)

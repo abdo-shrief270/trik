@@ -213,12 +213,22 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
+**State after v1.6.0** (published 2026-12-14 from `d78c08a`, deployed; its checklist is `docs/releases/v1.6.0.md`, and
+the after-deploy owner steps are in it): production has the inbox tools API (notes, quick replies, tags, snooze, saved views,
+search), templates after the 24-hour window, address capture, orders from chat with change requests and shipping and
+review messages (fake courier only), campaigns and the consent ledger, the billing core and screens, four more built-in
+roles, audit and language screens, ops alerts, Redis queue and cache roles, the Help Center (`trik.chat/help`), `make demo`
+and the new UI kit across the seller app, HQ and landing. Behind flags (default `none`): `campaigns`, `billing` (no real
+gateway yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202),
+the APP_KEY rotation itself, the Redis cutover in production (a locked owner step), Meta templates for address requests,
+shipping and reviews. On `main` since v1.6.0 (in `CHANGELOG.md` [Unreleased]): the inbox tools screens (#548).
+
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
 `apps/landing/i18n/locales/{ar,en}.json` in step, and keep the brand rules (lime only for "confirmed", never on light).
 
-Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback). Feature flags `commerce` and `risk`
-default to `none`: turn them on per pilot workspace.
+Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback). Feature flags `commerce`, `risk`, `campaigns` and `billing`
+default to `none`: turn them on per pilot workspace in HQ.
 
 **Trik HQ** (trikhq.cloud, behind Cloudflare Access; ADR 0013, epic #414) is on `main`:
 - **Accounts:** viewing and diagnostics; suspend and reactivate; account actions; workspace deletion (two staff, 24 h).
@@ -227,8 +237,8 @@ default to `none`: turn them on per pilot workspace.
   the repo); announcements and read-only maintenance mode.
 - **Observability today:** HQ Health and Overview *show* queue depth, overdue scheduled tasks and failed-job counts
   (`Platform\Application\SystemHealth`, `Overview`, `FailedJobs`); `/v1/status` derives public component states from queue
-  lag and recent failures (`StatusPage`). Nothing *alerts* staff yet except backup failures (`BACKUP_ALERT_URL`) and
-  deletion notices.
+  lag and recent failures (`StatusPage`). Staff are alerted by `platform:watch` (failed jobs, v1.5.0; queue lag, webhook backlog, a late scheduler, stale
+  backups and Redis memory, #521: `docs/runbooks/ops-alerts.md`), by backup failures (`BACKUP_ALERT_URL`) and by deletion notices.
 - **Support:** support access grants (the seller's consent, A3); internal notes; the help desk (`Support` module:
   in-app tickets, the desk queue and the seller panel).
 - **Testing:** the System Lab (ADR 0014): synthetic webhooks into sandbox workspaces (`workspaces.sandbox`). Lab numbers

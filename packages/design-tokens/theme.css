@@ -37,6 +37,11 @@
   --color-clay-bg: var(--trik-color-clay-bg);
   --color-haze: var(--trik-color-haze);
   --color-haze-bg: var(--trik-color-haze-bg);
+  /* Inbox tag colours the other tokens don't cover (apps/web/layers/inbox/utils/tools.ts: TAG_DOT) */
+  --color-tag-teal: var(--trik-color-tag-teal);
+  --color-tag-blue: var(--trik-color-tag-blue);
+  --color-tag-purple: var(--trik-color-tag-purple);
+  --color-tag-pink: var(--trik-color-tag-pink);
 
   /* Semantic surfaces (the slots a dark theme will fill): bg-surface, bg-surface-page, border-line-strong… */
   --color-surface: var(--trik-surface-card);

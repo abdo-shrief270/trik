@@ -17,6 +17,7 @@ export const HELP_GUIDES = [
   'address-capture',
   'refusal-risk',
   'inbox',
+  'quick-replies',
   'orders',
   'shipping-updates',
   'team-and-roles',
@@ -49,6 +50,11 @@ export const HELP_TOPICS = {
   'refusal-risk': { guide: 'refusal-risk' },
   inbox: { guide: 'inbox' },
   'order-from-chat': { guide: 'inbox', anchor: 'create-order' },
+  'inbox-notes': { guide: 'inbox', anchor: 'notes' },
+  'inbox-tags': { guide: 'inbox', anchor: 'tags' },
+  'inbox-snooze': { guide: 'inbox', anchor: 'snooze' },
+  'inbox-collision': { guide: 'inbox', anchor: 'collision' },
+  'quick-replies': { guide: 'quick-replies' },
   orders: { guide: 'orders' },
   'change-requests': { guide: 'orders', anchor: 'change-requests' },
   'order-shipping': { guide: 'orders', anchor: 'shipping' },
@@ -106,6 +112,8 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/risk')) return 'refusal-risk'
   if (under('/settings/shipping')) return 'shipping-updates'
   if (under('/settings/privacy')) return 'privacy-requests'
+  if (under('/settings/quick-replies')) return 'quick-replies'
+  if (under('/settings/tags')) return 'inbox-tags'
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmation-board'
   if (under('/orders')) return 'orders'
