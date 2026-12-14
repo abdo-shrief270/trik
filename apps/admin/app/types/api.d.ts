@@ -3182,6 +3182,502 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The plan catalogue
+         * @description Public (no sign-in), 60 a minute per IP. Every plan with its monthly and annual price, bundle, overage price, people and numbers, plus the trial's terms and whether VAT is charged. Money in piastres. #147, #148, #292.
+         */
+        get: operations["billingPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's subscription
+         * @description Requires `billing.subscription.view` (owners and admins). Starts the trial (#150) if billing hasn't started for the workspace yet. `access.state = limited` means: show the banner, new campaigns are refused. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingSubscription"];
+        put?: never;
+        /**
+         * Choose or change the plan
+         * @description Requires `billing.subscription.manage` (owners only; never in custom roles). #151. During the trial the choice is recorded and the first invoice comes at the trial's end (`start_now: true` pays now instead and ends the trial). After the trial ended or a cancellation: a `start` invoice and a `checkout`; the term starts when it is paid. An upgrade (a dearer plan, same interval) applies at once and charges the difference for the rest of the term: (new − old) × time left ÷ term, rounded down to the piastre, to the saved method (`charging: true`) or at a `checkout`; the new bundle counts for the whole month. A downgrade or a monthly/yearly switch waits for the end of the term (`pending_change`), without refund; choosing the current plan drops it. Choosing also resumes a subscription set to cancel. A `coupon` code (#292) takes a percent or an amount off the plan price. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        post: operations["chooseBillingPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscription/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel at the end of the term
+         * @description Requires `billing.subscription.manage` (owners). The workspace keeps everything until `term_ends_at` (the trial's end during a trial), then the subscription is `cancelled` and the workspace limited. Audited `billing.cancelled`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        post: operations["cancelBillingSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscription/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a cancellation before the term ends
+         * @description Requires `billing.subscription.manage` (owners). Audited `billing.resumed`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        post: operations["resumeBillingSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Processed orders this period, by day
+         * @description Requires `billing.subscription.view`. The usage meter (#152): each order that entered Trik (any source) counted once by its id, in the period it entered; an order placed more than 7 days before it entered (a store's history) is not counted. With the bundle, what is left, a forecast at the pace so far and the overage it means. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices, newest first
+         * @description Requires `billing.subscription.view`. Money in piastres. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/invoices/{invoice}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One invoice
+         * @description Requires `billing.subscription.view`. 404 for another workspace's invoice. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/invoices/{invoice}/html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A printable invoice
+         * @description Requires `billing.subscription.view`. A self-contained HTML page in Arabic and English (no scripts, fonts or images; a CSP forbids them), ready for the browser's print or "Save as PDF". Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingInvoiceHtml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/invoices/{invoice}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay an open invoice at a checkout
+         * @description Requires `billing.subscription.manage` (owners). A checkout at the payment gateway (#149) for what is due; the payer may save the method for renewals. The outcome arrives by the gateway's webhook: poll the subscription or the invoice. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        post: operations["payBillingInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved payment methods
+         * @description Requires `billing.subscription.view`. What can be shown of each (brand, last 4); the gateway's token never leaves the server. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingPaymentMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/payment-methods/{method}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a saved method
+         * @description Requires `billing.subscription.manage` (owners). Renewals then wait for a checkout. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        delete: operations["removeBillingPaymentMethod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/payments/{payment}/fake-complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a fake checkout (local and demos)
+         * @description Requires `billing.subscription.manage`. Only for payments through the fake gateway, which is refused in production (404 there): what the web app's fake checkout page calls on "Pay" or "Fail", as if the gateway's webhook arrived. A settled payment is not changed again. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        post: operations["fakeCompleteBillingPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Data exports, newest first
+         * @description Requires `billing.exports.create` (owners only; never in custom roles). The latest 20. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingDataExports"];
+        put?: never;
+        /**
+         * Export all the workspace's data
+         * @description Requires `billing.exports.create` (owners). #153. Queued: a zip of CSV files (orders, order items, contacts, conversations, message metadata without bodies, campaigns); the requester is emailed when it is ready, and downloads it here signed in. Kept 72 hours; 3 a day. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        post: operations["requestBillingDataExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/exports/{export}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a ready export
+         * @description Requires `billing.exports.create` (owners). Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["downloadBillingDataExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every workspace's plan, usage and balance
+         * @description Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. Plans stay per workspace (ADR 0012). Lab workspaces are left out.
+         */
+        get: operations["organizationBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices of all the organization's workspaces
+         * @description Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. Newest first, each with its workspace.
+         */
+        get: operations["organizationBillingInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/billing/invoices/{invoice}/html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A printable invoice of one of the organization's workspaces
+         * @description Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371.
+         */
+        get: operations["organizationBillingInvoiceHtml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization/billing/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The billing contact
+         * @description Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. null until set.
+         */
+        get: operations["organizationBillingContact"];
+        /**
+         * Set the billing contact
+         * @description Requires the `organization.billing.manage` organization permission (owners and the `billing` role, who need not be in any workspace: they see billing, never customer data). #371. Printed on invoices issued from now on (issued ones keep theirs); invoice and payment emails go to it too. Audited `billing.contact_changed` in the organization log.
+         */
+        put: operations["updateOrganizationBillingContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace's billing
+         * @description Requires `platform.workspaces.view`. The subscription, this period's usage, the newest invoices and payments, and the credit ledger.
+         */
+        get: operations["adminWorkspaceBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/billing/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extend or reopen a trial
+         * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Adds days to a running trial, or reopens a trial that ended without a plan for that many days from now (409 `not-in-trial` otherwise). Audited `billing.trial_extended`.
+         */
+        post: operations["adminExtendTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/billing/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant credit
+         * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Piastres of credit: open invoices are paid from it first (oldest first), the rest waits for the next invoices. Audited `billing.credit_granted`.
+         */
+        post: operations["adminGrantCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/billing/coupon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a code to a workspace
+         * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Redeems the code for the workspace (its rules apply: 422 `coupon-invalid`), replacing any code it had. Audited `billing.coupon_applied`.
+         */
+        post: operations["adminApplyCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/billing/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Partner and promotion codes
+         * @description Requires `platform.billing.manage`. The newest 500. #292.
+         */
+        get: operations["adminBillingCoupons"];
+        put?: never;
+        /**
+         * Create a code
+         * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). Codes are stored upper-case and unique. A percent (1–100) or a fixed amount (piastres) off the plan price, never the overage: `once` (the next plan invoice), `repeating` (`duration_months` plan invoices) or `forever`; optional plans, expiry, a cap on uses, a partner name. A workspace uses a code once. Audited `billing.coupon_created`.
+         */
+        post: operations["adminCreateBillingCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/billing/coupons/{coupon}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a code
+         * @description Requires `platform.billing.manage`. Needs a reason and a fresh authenticator code (`step-up-required`). New redemptions are refused; workspaces that took it keep its terms. Audited `billing.coupon_deactivated`.
+         */
+        post: operations["adminDeactivateBillingCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5948,6 +6444,353 @@ export interface components {
             deferred_for_quiet_hours: boolean;
             /** @description What "send now" would be refused for. */
             problems: ("campaign-audience-empty" | "broadcast-daily-cap")[];
+        };
+        /** @description A plan of the catalogue (config `billing.plans`). Prices are placeholders until Abdo sets them. Clients translate the plan by `key`. */
+        BillingPlan: {
+            /** @example growth */
+            key: string;
+            name: string;
+            /** @example EGP */
+            currency: string;
+            /** @description Piastres a month (1 EGP = 100). */
+            monthly_price: number;
+            /** @description Piastres for a year paid up front: twelve months less `annual_discount_percent`, rounded down. */
+            annual_price: number;
+            annual_discount_percent: number;
+            /** @description Processed orders included each month (ADR 0007). */
+            included_orders: number;
+            /** @description Piastres for each processed order past the bundle. */
+            overage_price: number;
+            /** @description People in the workspace. */
+            seats: number;
+            /** @description WhatsApp numbers. */
+            numbers: number;
+        };
+        BillingInvoiceLine: {
+            /** @enum {string} */
+            type: "plan" | "overage" | "proration" | "discount";
+            /** @description English; clients may build their own text from `type`. */
+            description: string;
+            quantity: number;
+            /** @description Piastres (negative for a discount). */
+            unit_amount: number;
+            /** @description Piastres (negative for a discount). */
+            amount: number;
+        };
+        /** @description The organization's billing contact (#371), printed on its workspaces' invoices. */
+        BillingContact: {
+            /** Format: email */
+            email: string;
+            company_name: string | null;
+            tax_id: string | null;
+            address: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        BillingInvoice: {
+            /** Format: uuid */
+            id: string;
+            /** @example TRK-2026-000042 */
+            number: string;
+            /**
+             * @description `subscription`: a term's price (in advance) with the past month's overage (in arrears); `start`: the first term after the trial or after choosing a plan again (the term starts when paid); `proration`: an upgrade's difference; `overage`: a month's orders past the bundle on an annual plan.
+             * @enum {string}
+             */
+            kind: "subscription" | "start" | "proration" | "overage";
+            /** @enum {string} */
+            status: "open" | "paid" | "void" | "uncollectible";
+            currency: string;
+            plan: string;
+            /** @enum {string} */
+            interval: "month" | "year";
+            period: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            };
+            lines: components["schemas"]["BillingInvoiceLine"][];
+            /** @description Piastres before the discount. */
+            subtotal: number;
+            /** @description Piastres off the plan price (a code). */
+            discount: number;
+            /** @description VAT rate (1400 = 14%); 0 while VAT is off. */
+            tax_rate_basis_points: number;
+            /** @description Piastres. */
+            tax: number;
+            /** @description Piastres. */
+            total: number;
+            /** @description Piastres paid from the workspace's credit. */
+            credit_applied: number;
+            /** @description Piastres left to pay (0 unless open). */
+            amount_due: number;
+            /** @description As it was when issued. */
+            billing_contact: components["schemas"]["BillingContact"] | null;
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            due_at: string;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** Format: date-time */
+            voided_at: string | null;
+        };
+        BillingSubscription: {
+            /**
+             * @description `expired`: the trial ended without a plan.
+             * @enum {string}
+             */
+            status: "trialing" | "active" | "past_due" | "cancelled" | "expired";
+            plan: components["schemas"]["BillingPlan"];
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @description During the trial: a plan was chosen (its first invoice comes at the trial's end). */
+            plan_chosen: boolean;
+            access: {
+                /**
+                 * @description `limited`: show a banner; new campaigns are refused (402 `billing-required`); orders keep being confirmed.
+                 * @enum {string}
+                 */
+                state: "full" | "limited";
+                /** @enum {string|null} */
+                reason: "trial_ended" | "payment_overdue" | "cancelled" | null;
+                /**
+                 * Format: date-time
+                 * @description While past_due: when the workspace becomes limited.
+                 */
+                grace_ends_at: string | null;
+            };
+            trial: {
+                /** Format: date-time */
+                ends_at: string;
+                included_orders: number;
+                days_left: number;
+            } | null;
+            /** @description The current monthly usage period. */
+            period: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            };
+            /**
+             * Format: date-time
+             * @description End of the paid term (a month, or a year): when a pending change or a cancellation takes effect.
+             */
+            term_ends_at: string;
+            cancel_at_period_end: boolean;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            /** Format: date-time */
+            ended_at: string | null;
+            /** Format: date-time */
+            past_due_since: string | null;
+            /** @description A downgrade or interval change waiting for the end of the term. */
+            pending_change: {
+                plan: string;
+                /** @enum {string} */
+                interval: "month" | "year";
+                /** Format: date-time */
+                at: string;
+            } | null;
+            coupon: {
+                code: string;
+                /** @enum {string} */
+                kind: "percent" | "fixed";
+                value: number;
+                /** @description null: every invoice */
+                invoices_left: number | null;
+            } | null;
+            /** @description Piastres of credit left for the next invoices. */
+            credit_balance: number;
+            open_invoice: {
+                /** Format: uuid */
+                id: string;
+                number: string;
+                amount_due: number;
+                /** Format: date-time */
+                due_at: string;
+            } | null;
+            payment_method: {
+                /** Format: uuid */
+                id: string;
+                gateway: string;
+                brand: string | null;
+                last4: string | null;
+                expires: string | null;
+            } | null;
+        };
+        BillingUsage: {
+            period: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            };
+            /** @description During the trial orders are free; `included` is the trial's bundle. */
+            trial: boolean;
+            included: number;
+            /** @description Processed orders this period, each counted once by order id. */
+            used: number;
+            remaining: number;
+            /** @description Orders by the period's end at the pace so far. */
+            forecast: number;
+            overage_orders: number;
+            /** @description Piastres per order past the bundle. */
+            overage_price: number;
+            /** @description Piastres so far. */
+            overage_amount: number;
+            /** @description Piastres at the forecast. */
+            forecast_overage_amount: number;
+            currency: string;
+            /** @description The workspace's time zone, which `by_day` uses. */
+            timezone: string;
+            by_day: {
+                /** Format: date */
+                date: string;
+                orders: number;
+            }[];
+        };
+        BillingCheckout: {
+            /** Format: uuid */
+            payment_id: string;
+            /** @enum {string} */
+            gateway: "fake" | "paymob" | "fawry" | "instapay";
+            /**
+             * Format: uri
+             * @description The gateway's payment page: open it. With the fake gateway, the web app's `/settings/billing/fake-checkout?payment=`.
+             */
+            url: string;
+        };
+        BillingPaymentMethod: {
+            /** Format: uuid */
+            id: string;
+            gateway: string;
+            brand: string | null;
+            last4: string | null;
+            expires: string | null;
+            is_default: boolean;
+            /** Format: date-time */
+            created_at: string | null;
+        };
+        BillingDataExport: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "ready" | "failed" | "expired";
+            /** @description Bytes of the zip. */
+            size: number | null;
+            /** @description Rows per file (orders, order_items, contacts, conversations, messages, campaigns). */
+            counts: {
+                [key: string]: number;
+            } | null;
+            error: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            ready_at: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+        };
+        OrganizationBillingWorkspace: {
+            workspace: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            };
+            /**
+             * @description null: billing has not started for this workspace.
+             * @enum {string|null}
+             */
+            status: "trialing" | "active" | "past_due" | "cancelled" | "expired" | null;
+            plan: string | null;
+            interval: string | null;
+            /** @enum {string} */
+            access: "full" | "limited";
+            period: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            } | null;
+            usage: {
+                used: number;
+                included: number;
+            } | null;
+            /** @description Piastres open across the workspace's invoices. */
+            amount_due: number;
+            currency: string;
+        };
+        BillingCoupon: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            /** @enum {string} */
+            kind: "percent" | "fixed";
+            /** @description Percent (1–100) or piastres. */
+            value: number;
+            /** @enum {string} */
+            duration: "once" | "repeating" | "forever";
+            /** @description Plan invoices it applies to when `repeating`. */
+            duration_months: number | null;
+            plans: string[] | null;
+            partner: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            max_uses: number | null;
+            used_count: number;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string | null;
+        };
+        AdminBilling: {
+            subscription: components["schemas"]["BillingSubscription"] | null;
+            usage: {
+                period: {
+                    /** Format: date-time */
+                    start: string;
+                    /** Format: date-time */
+                    end: string;
+                };
+                used: number;
+                included: number;
+            } | null;
+            /** @description The newest 24. */
+            invoices: components["schemas"]["BillingInvoice"][];
+            /** @description The newest 20. */
+            payments: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                invoice_id: string;
+                gateway: string;
+                /** @enum {string} */
+                method: "checkout" | "saved";
+                /** @enum {string} */
+                status: "pending" | "paid" | "failed";
+                amount: number;
+                currency: string;
+                failure_code: string | null;
+                /** Format: date-time */
+                created_at: string | null;
+                /** Format: date-time */
+                completed_at: string | null;
+            }[];
+            /** @description How many saved methods (never their tokens). */
+            payment_methods: number;
+            credit: {
+                balance: number;
+                entries: {
+                    /** Format: uuid */
+                    id: string;
+                    amount: number;
+                    reason: string;
+                    invoice_id: string | null;
+                    created_by: string | null;
+                    /** Format: date-time */
+                    created_at: string | null;
+                }[];
+            };
         };
     };
     responses: {
@@ -14101,6 +14944,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            /** @description `billing-required` (with `reason`: `trial_ended`, `payment_overdue` or `cancelled`): where billing is on, a workspace whose trial ended without a plan, whose invoice is unpaid past the grace period, or whose subscription was cancelled can't send new campaigns (#150). Scheduled and running campaigns go on. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Missing the permission, or over the daily broadcast cap (`broadcast-daily-cap`, with `cap`, `used_today` and `audience_count`). */
             403: {
                 headers: {
@@ -14162,6 +15014,1106 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["CampaignState"];
+        };
+    };
+    billingPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plans, cheapest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingPlan"][];
+                        meta: {
+                            currency: string;
+                            trial: {
+                                days: number;
+                                plan: string;
+                                included_orders: number;
+                            };
+                            vat: {
+                                enabled: boolean;
+                                rate_basis_points: number;
+                            };
+                        };
+                    };
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    billingSubscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingSubscription"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    chooseBillingPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A key from `GET /billing/plans`. */
+                    plan: string;
+                    /**
+                     * @default month
+                     * @enum {string}
+                     */
+                    interval?: "month" | "year";
+                    coupon?: string | null;
+                    /**
+                     * @description During the trial: pay now and end the trial.
+                     * @default false
+                     */
+                    start_now?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            subscription: components["schemas"]["BillingSubscription"];
+                            invoice: components["schemas"]["BillingInvoice"] | null;
+                            checkout: components["schemas"]["BillingCheckout"] | null;
+                            /** @description The invoice is being charged to the saved method (the outcome arrives by webhook; poll the subscription). */
+                            charging: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `billing-past-due`: pay the open invoice first. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input (`validation-failed`), or `coupon-invalid` with `reason`: `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `gateway-unavailable`: the payment gateway can't be reached or isn't configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelBillingSubscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingSubscription"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `subscription-not-running`: nothing to cancel (already cancelling, cancelled or expired). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resumeBillingSubscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingSubscription"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `subscription-not-cancelling`: it is not set to cancel. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    billingUsage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingUsage"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    billingInvoices: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invoices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingInvoice"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    billingInvoice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                invoice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingInvoice"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    billingInvoiceHtml: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                invoice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    payBillingInvoice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                invoice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingCheckout"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `invoice-not-open`: nothing to pay. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `gateway-unavailable`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    billingPaymentMethods: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingPaymentMethod"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeBillingPaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                method: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    fakeCompleteBillingPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                payment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    outcome: "paid" | "failed";
+                    /** @default false */
+                    save_method?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            payment_id: string;
+                            /** @enum {string} */
+                            status: "pending" | "paid" | "failed";
+                            /** Format: uuid */
+                            invoice_id: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    billingDataExports: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingDataExport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    requestBillingDataExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingDataExport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `export-limit`: at most 3 exports a day. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadBillingDataExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The zip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `export-unavailable`: not ready yet, failed or expired. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    organizationBilling: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            workspaces: components["schemas"]["OrganizationBillingWorkspace"][];
+                            contact: components["schemas"]["BillingContact"] | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    organizationBillingInvoices: {
+        parameters: {
+            query?: {
+                /** @description `meta.next_before` of the previous page. */
+                before?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invoices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: (components["schemas"]["BillingInvoice"] & {
+                            workspace: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            };
+                        })[];
+                        meta: {
+                            next_before: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    organizationBillingInvoiceHtml: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path: {
+                invoice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    organizationBillingContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingContact"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateOrganizationBillingContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization to act in. The caller must be in its people list. */
+                "X-Organization-Id": components["parameters"]["OrganizationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    company_name?: string | null;
+                    tax_id?: string | null;
+                    address?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingContact"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminWorkspaceBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBilling"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminExtendTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    days: number;
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBilling"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not-in-trial`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminGrantCredit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Piastres. */
+                    amount: number;
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBilling"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminApplyCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminBilling"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `coupon-invalid` or `validation-failed`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBillingCoupons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingCoupon"][];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminCreateBillingCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** @enum {string} */
+                    kind: "percent" | "fixed";
+                    value: number;
+                    /** @enum {string} */
+                    duration: "once" | "repeating" | "forever";
+                    duration_months?: number | null;
+                    plans?: string[] | null;
+                    partner?: string | null;
+                    /** Format: date-time */
+                    expires_at?: string | null;
+                    max_uses?: number | null;
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingCoupon"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminDeactivateBillingCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                coupon: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Kept in the platform audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingCoupon"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

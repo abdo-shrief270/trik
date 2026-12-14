@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Campaigns\Application;
 
+use App\Support\Billing\BillingGate;
 use App\Support\Http\Problem;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -26,10 +27,12 @@ final class SendCampaign
         private readonly CampaignClock $clock,
         private readonly ContactConsents $consents,
         private readonly BroadcastStats $stats,
+        private readonly BillingGate $billing,
     ) {}
 
     /**
-     * @throws Problem 409 campaign-state (not a draft) / number-disconnected; 422 template-not-approved,
+     * @throws Problem 402 billing-required (the trial ended without a plan, an invoice is unpaid past the grace period,
+     *                 or the subscription was cancelled: #150, #149); 409 campaign-state (not a draft) / number-disconnected; 422 template-not-approved,
      *                 template-category-not-allowed, campaign-audience-empty; 403 broadcast-daily-cap;
      *                 503 templates-unavailable
      */
@@ -38,6 +41,11 @@ final class SendCampaign
         $campaign = Campaign::query()->findOrFail($campaignId);
         if ($campaign->status !== CampaignStatus::Draft) {
             throw CampaignLifecycle::wrongState($campaign);
+        }
+        // billing's limit (#150): new campaigns wait; scheduled and running ones go on, and orders keep being confirmed
+        $restriction = $this->billing->restriction($campaign->workspace_id);
+        if ($restriction !== null) {
+            throw Problem::make(402, 'billing-required', 'Choose a plan or pay the open invoice to send new campaigns.', ['reason' => $restriction]);
         }
 
         $category = $this->templates->check($campaign->number_id, CampaignTemplates::message($campaign));

@@ -20,7 +20,7 @@ enum WorkspaceRole: string
     {
         return match ($this) {
             self::Owner => ['*'],
-            self::Admin => ['*', '!workspace.workspace.delete', '!billing.*'],
+            self::Admin => ['*', '!workspace.workspace.delete', '!billing.subscription.manage', '!billing.exports.create'],
             self::Agent => [
                 'workspace.members.view',
                 'whatsapp.numbers.view',

@@ -543,6 +543,71 @@ check("an owner cancels a draft campaign", r.status_code == 200 and r.json()["da
 r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
 check("a cancelled campaign can't be cancelled again", r.status_code == 409 and r.json().get("code") == "campaign-state", f"{r.status_code} {r.text[:120]}")
 
+# ---------------- billing (#147–#153, #371): owners manage, admins view, nobody reaches another workspace's money
+r = call("GET", "/v1/billing/plans")
+check("the plan catalogue is public and in whole piastres", r.status_code == 200 and all(isinstance(p["monthly_price"], int) for p in r.json()["data"]), f"{r.status_code} {r.text[:120]}")
+STARTER = next((p["monthly_price"] for p in r.json()["data"] if p["key"] == "starter"), 0) if r.status_code == 200 else 0
+r = call("GET", "/v1/billing/subscription", A["token"], A["ws"])
+check("a new workspace is on its trial", r.status_code == 200 and r.json()["data"]["status"] == "trialing", f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/billing/subscription", A["token"], A["ws"], {"plan": "starter", "start_now": True, "status": "active", "workspace_id": B["ws"],
+         "trial_ends_at": "2099-01-01", "monthly_price": 1, "amount_due": 0}, IDEM())
+BILL = r.json()["data"] if r.status_code == 200 else {}
+# start_now: the trial goes on until the first invoice is paid, which then starts the plan chosen
+row = data_sql(f"select s.status || '/' || s.workspace_id || '/' || i.plan || '/' || i.total from billing_subscriptions s "
+               f"join billing_invoices i on i.workspace_id = s.workspace_id where s.workspace_id = '{A['ws']}'")
+check("choosing a plan ignores forged status, workspace and prices", r.status_code == 200 and STARTER > 1 and row == f"trialing/{A['ws']}/starter/{STARTER}", f"{r.status_code} {row} {r.text[:160]}")
+INVOICE = (BILL.get("invoice") or {}).get("id") or str(uuid.uuid4())
+PAYMENT = (BILL.get("checkout") or {}).get("payment_id") or str(uuid.uuid4())
+call("GET", "/v1/billing/subscription", B["token"], B["ws"])
+for method, path, body in [
+    ("GET", f"/v1/billing/invoices/{INVOICE}", None),
+    ("GET", f"/v1/billing/invoices/{INVOICE}/html", None),
+    ("POST", f"/v1/billing/invoices/{INVOICE}/pay", {}),
+    ("POST", f"/v1/billing/payments/{PAYMENT}/fake-complete", {"outcome": "paid"}),
+]:
+    r = call(method, path, B["token"], B["ws"], body, IDEM())
+    check(f"IDOR {method} {path.replace(INVOICE, '{A-invoice}').replace(PAYMENT, '{A-payment}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+status = data_sql(f"select status from billing_invoices where id = '{INVOICE}'")
+check("another workspace's fake checkout leaves the invoice open", status == "open", status)
+r = call("GET", "/v1/billing/invoices", B["token"], A["ws"])
+check("a non-member cannot list a workspace's invoices", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/billing/subscription", AGENT["token"], A["ws"])
+check("an agent cannot see billing", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/billing/subscription", admin["token"], A["ws"])
+check("an admin can see billing", r.status_code == 200, r.status_code)
+statuses = {f"{m} {path}": call(m, path, admin["token"], A["ws"], body, IDEM()).status_code for m, path, body in [
+    ("POST", "/v1/billing/subscription", {"plan": "pro"}), ("POST", "/v1/billing/subscription/cancel", {}),
+    ("POST", f"/v1/billing/invoices/{INVOICE}/pay", {}), ("POST", "/v1/billing/exports", {}), ("GET", "/v1/billing/exports", None)]}
+check("an admin cannot change the plan, pay, cancel or export the workspace", set(statuses.values()) == {403}, statuses)
+r = requests.post(BASE + "/webhooks/billing/fake", data=json.dumps({"payment_id": PAYMENT, "status": "paid"}),
+                  headers={"Content-Type": "application/json", "X-Fake-Signature": "0" * 64}, timeout=30)
+status = data_sql(f"select status from billing_invoices where id = '{INVOICE}'")
+check("a gateway webhook with a bad signature is refused and pays nothing", r.status_code == 401 and status == "open", f"{r.status_code} {status}")
+r = requests.post(BASE + "/webhooks/billing/stripe", data="{}", headers={"Content-Type": "application/json"}, timeout=30)
+check("an unknown gateway's webhook is 404", r.status_code == 404, r.status_code)
+r = call("POST", f"/v1/billing/payments/{PAYMENT}/fake-complete", A["token"], A["ws"], {"outcome": "paid", "save_method": True})
+row = data_sql(f"select s.status || '/' || i.status from billing_subscriptions s join billing_invoices i on i.workspace_id = s.workspace_id where i.id = '{INVOICE}'")
+check("the owner's (fake) checkout pays the invoice and starts the plan", r.status_code == 200 and row == "active/paid", f"{r.status_code} {row} {r.text[:120]}")
+token = data_sql(f"select token from billing_payment_methods where workspace_id = '{A['ws']}' limit 1")
+check("a saved payment token is encrypted at rest", token != "" and "fake_" not in token, token[:40])
+METHOD = data_sql(f"select id from billing_payment_methods where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+r = call("DELETE", f"/v1/billing/payment-methods/{METHOD}", B["token"], B["ws"])
+check("IDOR DELETE a payment method from another workspace", r.status_code == 404, r.status_code)
+r = call("POST", "/v1/billing/exports", A["token"], A["ws"], {}, IDEM())
+EXPORT = r.json()["data"]["id"] if r.status_code == 202 else str(uuid.uuid4())
+check("an owner can ask for a data export", r.status_code == 202, f"{r.status_code} {r.text[:120]}")
+r = call("GET", f"/v1/billing/exports/{EXPORT}/download", B["token"], B["ws"])
+check("IDOR GET an export's download from another workspace", r.status_code == 404, r.status_code)
+r = call("GET", f"/v1/billing/exports/{EXPORT}/download", admin["token"], A["ws"])
+check("an admin cannot download the workspace's export", r.status_code == 403, r.status_code)
+for who, token in (("another person", B["token"]), ("a workspace agent", AGENT["token"])):
+    r = requests.get(BASE + "/v1/organization/billing", headers={"Accept": "application/json", "Authorization": f"Bearer {token}", "X-Organization-Id": org_a}, timeout=30)
+    check(f"{who} cannot open the organization's billing", r.status_code == 403, r.status_code)
+r = requests.put(BASE + "/v1/organization/billing/contact", json={"email": "x@probe.test"}, headers={"Accept": "application/json", "Authorization": f"Bearer {admin['token']}", "X-Organization-Id": org_a}, timeout=30)
+check("a workspace admin cannot change the organization's billing contact", r.status_code == 403, r.status_code)
+r = requests.get(BASE + "/v1/organization/billing", headers={"Accept": "application/json", "Authorization": f"Bearer {A['token']}", "X-Organization-Id": org_a}, timeout=30)
+check("the organization owner sees every workspace's billing", r.status_code == 200 and any(w["workspace"]["id"] == A["ws"] for w in r.json()["data"]["workspaces"]), f"{r.status_code} {r.text[:120]}")
+
 # ---------------- pilot results
 r = call("GET", "/v1/analytics/pilot", AGENT["token"], A["ws"])
 check("an agent cannot see the pilot results", r.status_code == 403, r.status_code)
@@ -817,6 +882,26 @@ r = call("POST", "/v1/whatsapp/numbers", C["token"], C["ws"], {"provider": "fake
 NC = r.json()["data"]["id"]
 C_ORG = sql(f"select organization_id from workspaces where id = '{C['ws']}'")
 REASON = {"reason": "api probe"}
+
+# HQ billing (#151, #149): staff with the billing permission, a fresh step-up, audited; the workspace from the path
+BILL_ACTIONS = [("POST", f"/v1/admin/workspaces/{C['ws']}/billing/trial", {**REASON, "days": 3}),
+                ("POST", f"/v1/admin/workspaces/{C['ws']}/billing/credits", {**REASON, "amount": 100}),
+                ("POST", f"/v1/admin/workspaces/{C['ws']}/billing/coupon", {**REASON, "code": "NOPE"}),
+                ("POST", "/v1/admin/billing/coupons", {**REASON, "code": "PROBE", "kind": "percent", "value": 10, "duration": "once"})]
+statuses = {f"{m} {path}": patient(m, path, HQ_SUPPORT["admin"], body=body).status_code for m, path, body in BILL_ACTIONS}
+check("support staff cannot extend trials, grant credit or make codes", set(statuses.values()) == {403}, statuses)
+r = patient("GET", f"/v1/admin/workspaces/{C['ws']}/billing", HQ_SUPPORT["admin"])
+check("support staff can view a workspace's billing", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/admin/workspaces/{C['ws']}/billing", C["token"])
+check("HQ billing answers 404 to a seller", r.status_code == 404, r.status_code)
+r = patient("POST", f"/v1/admin/workspaces/{C['ws']}/billing/credits", HQ_OWNER["admin"], body={**REASON, "amount": 2500, "workspace_id": B["ws"], "created_by": HQ_SUPPORT["id"]})
+row = data_sql(f"select workspace_id || ' ' || amount || ' ' || coalesce(created_by::text, '-') from billing_credits where workspace_id in ('{C['ws']}', '{B['ws']}')")
+check("a credit goes to the workspace in the path, by the signed-in staff member", r.status_code == 200 and row == f"{C['ws']} 2500 {HQ_OWNER['id']}", f"{r.status_code} {row} {r.text[:120]}")
+for bad in ({"reason": "api probe", "amount": "100"}, {"reason": "api probe", "amount": -5}, {"reason": "api probe", "amount": 0}, {"amount": 100}):
+    r = patient("POST", f"/v1/admin/workspaces/{C['ws']}/billing/credits", HQ_OWNER["admin"], body=bad)
+    check(f"a credit refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+audit = sql(f"select count(*) from platform_audit_events where action = 'billing.credit_granted' and workspace_id = '{C['ws']}'")
+check("a credit is in the HQ audit log", audit == "1", audit)
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),

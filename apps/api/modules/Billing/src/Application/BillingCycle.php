@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Billing\Application;
+
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Modules\Billing\Application\Jobs\ChargeInvoice;
+use Modules\Billing\Domain\Interval;
+use Modules\Billing\Domain\InvoiceKind;
+use Modules\Billing\Domain\InvoiceStatus;
+use Modules\Billing\Domain\Money;
+use Modules\Billing\Domain\SubscriptionStatus;
+use Modules\Billing\Infrastructure\Models\Invoice;
+use Modules\Billing\Infrastructure\Models\PaymentMethod;
+use Modules\Billing\Infrastructure\Models\Subscription;
+
+/**
+ * The billing cycle for one workspace (CycleCommand runs it hourly inside each workspace where `billing` is on).
+ * Safe to run any number of times: every step is keyed by the period it closes (invoice idempotency keys, the
+ * subscription's own dates), under the subscription's row lock.
+ *
+ * 1. **Trial:** reminder emails `billing.trial.reminder_days` before the end; at the end, a chosen plan starts its
+ *    first term (an invoice charged to a saved method, else due at a checkout: past_due from then); no plan: `expired`
+ *    (limited: a banner and no new campaigns, orders keep being confirmed). Orders during the trial are free.
+ * 2. **Each month** (period end): the meter is reconciled, orders past the bundle are billed (in arrears); at a term's
+ *    end the next term's price is billed (in advance) with them and a pending downgrade applies, or a cancellation
+ *    ends the subscription (`cancelled`). Months the cycle missed are caught up, one invoice each.
+ * 3. **Dunning:** past_due retries the saved method after `billing.dunning.retry_days`; after `grace_days` the workspace
+ *    is limited; after `cancel_after_days` the subscription is cancelled.
+ * Charges run in ChargeInvoice jobs (never inside the lock); emails are queued after commit.
+ */
+final class BillingCycle
+{
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly Subscriptions $subscriptions,
+        private readonly Invoices $invoices,
+        private readonly UsageMeter $meter,
+        private readonly Plans $plans,
+        private readonly BillingNotifier $notifier,
+        private readonly DataExports $exports,
+    ) {}
+
+    /** @return array{invoices: int, charges: int, notices: int} */
+    public function run(?CarbonImmutable $now = null): array
+    {
+        $now ??= CarbonImmutable::now();
+        $this->subscriptions->ensure();
+        $notices = [];
+        $charges = [];
+        $issued = 0;
+
+        DB::transaction(function () use ($now, &$notices, &$charges, &$issued): void {
+            $sub = $this->subscriptions->lock();
+            $hasMethod = PaymentMethod::query()->exists();
+            $collect = function (?Invoice $invoice) use ($sub, $hasMethod, $now, &$notices, &$charges, &$issued): void {
+                if ($invoice === null || ! $invoice->wasRecentlyCreated) {
+                    return;
+                }
+                $issued++;
+                if ($invoice->status !== InvoiceStatus::Open) {
+                    return;
+                }
+                if ($hasMethod) {
+                    $charges[] = $invoice->id;
+                } else {
+                    $notices[] = ['invoice_due', ['number' => $invoice->number, 'amount' => Money::format($invoice->amount_due, $invoice->currency)]];
+                    if ($sub->status === SubscriptionStatus::Active) {
+                        $this->subscriptions->pastDue($sub, $now);
+                    }
+                }
+            };
+
+            if ($sub->status === SubscriptionStatus::Trialing) {
+                $this->trial($sub, $now, $notices, $collect);
+            }
+            for ($i = 0; $i < 36 && in_array($sub->status, [SubscriptionStatus::Active, SubscriptionStatus::PastDue], true) && CarbonImmutable::parse($sub->period_end)->lessThanOrEqualTo($now); $i++) {
+                $this->closePeriod($sub, $collect);
+            }
+            if ($sub->status === SubscriptionStatus::PastDue) {
+                $this->dunning($sub, $now, $hasMethod, $charges);
+            }
+            $this->subscriptions->save($sub);
+        });
+
+        foreach (array_unique($charges) as $invoiceId) {
+            ChargeInvoice::dispatch($invoiceId);
+        }
+        $workspaceId = $this->tenant->require();
+        foreach ($notices as [$kind, $data]) {
+            $this->notifier->tell($workspaceId, $kind, $data);
+        }
+        $this->exports->expire();
+
+        return ['invoices' => $issued, 'charges' => count(array_unique($charges)), 'notices' => count($notices)];
+    }
+
+    /**
+     * @param  list<array{0: 'trial_ending'|'trial_ended'|'invoice_due', 1: array<string, string|int>}>  $notices
+     * @param  callable(?Invoice): void  $collect
+     */
+    private function trial(Subscription $sub, CarbonImmutable $now, array &$notices, callable $collect): void
+    {
+        $ends = CarbonImmutable::parse($sub->trial_ends_at ?? $sub->period_end);
+        if ($ends->greaterThan($now)) {
+            $days = array_values(array_unique(array_map('intval', (array) config('billing.trial.reminder_days', []))));
+            rsort($days);
+            for ($idx = count($days) - 1; $idx >= $sub->trial_reminders_sent; $idx--) {
+                if ($now->greaterThanOrEqualTo($ends->subDays($days[$idx]))) {
+                    $sub->trial_reminders_sent = $idx + 1;
+                    $notices[] = ['trial_ending', ['days' => max(1, (int) ceil($now->diffInSeconds($ends, true) / 86400))]];
+                    break;
+                }
+            }
+
+            return;
+        }
+
+        if ($sub->cancel_at_period_end) {
+            $sub->forceFill(['status' => SubscriptionStatus::Cancelled, 'ended_at' => $ends, 'cancel_at_period_end' => false]);
+            $notices[] = ['trial_ended', []];
+
+            return;
+        }
+        if ($sub->plan_chosen_at === null) {
+            $sub->forceFill(['status' => SubscriptionStatus::Expired, 'ended_at' => $ends]);
+            $notices[] = ['trial_ended', []];
+
+            return;
+        }
+
+        // the chosen plan's first term starts where the trial ended; an unpaid "pay now" invoice is replaced by it
+        $this->invoices->voidOpen(InvoiceKind::Start);
+        $interval = $sub->pending_interval ?? $sub->interval;
+        $termEnd = $ends->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
+        $sub->forceFill([
+            'status' => SubscriptionStatus::Active, 'interval' => $interval, 'plan' => $sub->pending_plan ?? $sub->plan, 'pending_plan' => null, 'pending_interval' => null,
+            'anchor_at' => $ends, 'cycle' => 0, 'period_start' => $ends, 'period_end' => $ends->addMonthNoOverflow(), 'term_ends_at' => $termEnd,
+        ]);
+        $collect($this->invoices->issue($sub, $sub->plan, $interval, InvoiceKind::Subscription,
+            [$this->invoices->planLine($sub->plan, $interval, $ends, $termEnd)], $ends, $termEnd, 'term:'.$ends->format('Uu')));
+    }
+
+    /** @param callable(?Invoice): void $collect */
+    private function closePeriod(Subscription $sub, callable $collect): void
+    {
+        $from = CarbonImmutable::parse($sub->period_start);
+        $to = CarbonImmutable::parse($sub->period_end);
+        $this->meter->reconcile($from, $to);
+        $plan = $this->plans->get($sub->plan);
+        $overage = $this->invoices->overageLine($sub->plan, $this->meter->count($from, $to), $plan->includedOrders, $from, $to);
+        $next = $sub->cycle + 1;
+
+        if ($to->greaterThanOrEqualTo(CarbonImmutable::parse($sub->term_ends_at))) {
+            if ($sub->cancel_at_period_end) {
+                $sub->forceFill(['status' => SubscriptionStatus::Cancelled, 'ended_at' => $to, 'cancel_at_period_end' => false]);
+                if ($overage !== null) {
+                    $collect($this->invoices->issue($sub, $sub->plan, $sub->interval, InvoiceKind::Overage, [$overage], $from, $to, 'overage:'.$to->format('Uu')));
+                }
+
+                return;
+            }
+            $interval = $sub->pending_interval ?? $sub->interval;
+            $planKey = $sub->pending_plan ?? $sub->plan;
+            $termEnd = CarbonImmutable::parse($sub->anchor_at)->addMonthsNoOverflow($next + ($interval === Interval::Year ? 12 : 1));
+            $sub->forceFill(['plan' => $planKey, 'interval' => $interval, 'pending_plan' => null, 'pending_interval' => null, 'term_ends_at' => $termEnd]);
+            $lines = [$this->invoices->planLine($planKey, $interval, $to, $termEnd)];
+            if ($overage !== null) {
+                $lines[] = $overage;
+            }
+            $invoice = $this->invoices->issue($sub, $planKey, $interval, InvoiceKind::Subscription, $lines, $from, $termEnd, 'term:'.$to->format('Uu'));
+        } else {
+            $invoice = $overage !== null ? $this->invoices->issue($sub, $sub->plan, $sub->interval, InvoiceKind::Overage, [$overage], $from, $to, 'overage:'.$to->format('Uu')) : null;
+        }
+
+        $sub->forceFill(['cycle' => $next, 'period_start' => $to, 'period_end' => Subscriptions::periodEnd($sub, $next)]);
+        $collect($invoice);
+    }
+
+    /** @param list<string> $charges */
+    private function dunning(Subscription $sub, CarbonImmutable $now, bool $hasMethod, array &$charges): void
+    {
+        $since = CarbonImmutable::parse($sub->past_due_since ?? $now);
+        if ($since->addDays(max(1, (int) config('billing.dunning.cancel_after_days', 30)))->lessThanOrEqualTo($now)) {
+            $sub->forceFill(['status' => SubscriptionStatus::Cancelled, 'ended_at' => $now, 'next_retry_at' => null, 'cancel_at_period_end' => false]);
+
+            return;
+        }
+        if ($sub->next_retry_at === null || CarbonImmutable::parse($sub->next_retry_at)->greaterThan($now)) {
+            return;
+        }
+        $open = $this->invoices->oldestOpen();
+        if ($hasMethod && $open !== null) {
+            $charges[] = $open->id;
+        }
+        $retries = array_values(array_map('intval', (array) config('billing.dunning.retry_days', [])));
+        $done = $sub->retries + 1;
+        $sub->forceFill(['retries' => $done, 'next_retry_at' => isset($retries[$done]) ? $since->addDays($retries[$done]) : null]);
+    }
+}
