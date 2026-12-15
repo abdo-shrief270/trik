@@ -213,7 +213,7 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**State after v1.7.0** (to be published from main after #<PR>; its checklist is `docs/releases/v1.7.0.md`; v1.6.0 was
+**State after v1.7.0** (to be published from main after #565; its checklist is `docs/releases/v1.7.0.md`; v1.6.0 was
 published 2026-12-14 from `d78c08a`): production gains the inbox tools screens (notes, mentions, quick replies, tags,
 snooze, saved views, bulk actions), teams, working hours and smart assignment with agent status and response targets,
 masked phones for roles without `contacts.pii.view`, customers (profile, value and tier, risk flags, block list,
