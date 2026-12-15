@@ -9,7 +9,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
-- **Message costs and reports API** ([#PRNUM](https://github.com/abdo-shrief270/trik/pull/PRNUM), behind the `reports` flag; the counters always run): every
+- **Message costs and reports API** ([#560](https://github.com/abdo-shrief270/trik/pull/560), behind the `reports` flag; the counters always run): every
   delivered message is priced from Meta's `pricing` (category, recipient market, free or not) into per-day counters, one
   statement per webhook batch; a live cost meter (today and month to date, by category, number and source, USD micros
   with an EGP estimate), the free service allowance per number, a monthly budget with per-category caps, alerts at
