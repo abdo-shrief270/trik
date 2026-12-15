@@ -126,7 +126,7 @@ export function stepBefore(step: WizardStep): WizardStep | null {
 }
 
 export type SendMode = 'now' | 'later'
-export type SendBlocker = 'campaign-audience-empty' | 'broadcast-daily-cap'
+export type SendBlocker = 'campaign-audience-empty' | 'broadcast-daily-cap' | 'message-budget-reached'
 
 /**
  * What stops "Send" on the review step. Nobody to send to stops both modes. The daily limit stops it only when it is
@@ -137,6 +137,8 @@ export function sendBlockers(preview: Pick<CampaignPreview, 'audience_count' | '
   const out: SendBlocker[] = []
   if (preview.audience_count <= 0 || preview.problems.includes('campaign-audience-empty')) out.push('campaign-audience-empty')
   if (preview.problems.includes('broadcast-daily-cap')) out.push('broadcast-daily-cap')
+  // the message budget stops marketing at 100% and this campaign would pass it (#136): said before the send, not after
+  if (preview.problems.includes('message-budget-reached')) out.push('message-budget-reached')
   return out
 }
 
@@ -271,7 +273,7 @@ export const isFinalPollError = (status: number) => status === 403 || status ===
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Why a campaign that was due to start did not (`failure.code`): i18n `campaigns.failure.<code>`. */
-export const FAILURE_CODES = ['broadcast-daily-cap', 'template-not-approved', 'template-category-not-allowed', 'number-disconnected', 'campaign-audience-empty'] as const
+export const FAILURE_CODES = ['broadcast-daily-cap', 'template-not-approved', 'template-category-not-allowed', 'number-disconnected', 'campaign-audience-empty', 'message-budget-reached'] as const
 export function failureKey(code: string | null | undefined): string {
   return (FAILURE_CODES as readonly string[]).includes(code ?? '') ? `campaigns.failure.${code}` : 'campaigns.failure.other'
 }
@@ -279,7 +281,7 @@ export function failureKey(code: string | null | undefined): string {
 /** Problem codes of the Campaigns and consent endpoints this app has its own copy for (`campaigns.errors.<code>`). */
 export const CAMPAIGN_ERROR_CODES = [
   'template-not-approved', 'template-category-not-allowed', 'templates-unavailable', 'broadcast-daily-cap', 'campaign-audience-empty', 'campaign-no-remaining-parts',
-  'campaign-state', 'number-disconnected', 'import-too-large', 'missing-permission',
+  'campaign-state', 'number-disconnected', 'import-too-large', 'missing-permission', 'message-budget-reached',
   'idempotency-in-progress', 'idempotency-key-reused', 'idempotency-replay-unavailable', 'idempotency-budget-exceeded',
 ] as const
 
@@ -289,9 +291,10 @@ export interface CampaignError {
   /**
    * What the screen should do besides showing the message: fetch the templates again (ours are stale), ask for the
    * preview again (the audience or the cap moved), load the campaign again (its state changed elsewhere), or offer
-   * the way to the billing page (402 `billing-required`: the plan has to be sorted out first).
+   * the way to the billing page (402 `billing-required`: the plan has to be sorted out first), or ask for the preview
+   * again and offer the way to the budget (403 `message-budget-reached`: the budget stops marketing, #136).
    */
-  effect: 'templates' | 'preview' | 'campaign' | 'billing' | null
+  effect: 'templates' | 'preview' | 'campaign' | 'billing' | 'budget' | null
 }
 
 /**
@@ -309,6 +312,7 @@ export function campaignError(p: ApiProblem): CampaignError {
     case 'campaign-state': return own(p.code, 'campaign')
     case 'campaign-no-remaining-parts': return own(p.code, 'campaign')
     case 'number-disconnected': return own(p.code, 'campaign')
+    case 'message-budget-reached': return own(p.code, 'budget')
     case 'billing-required': return own(`billing-required-${billingRequiredReason(p.reason)}`, 'billing')
     case 'import-too-large':
     case 'missing-permission':

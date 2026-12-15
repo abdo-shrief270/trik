@@ -7,9 +7,9 @@ import type { GuideSearchEntry } from '~~/modules/help/types'
 export const HELP_CATEGORIES = [
   { id: 'start', guides: ['getting-started'] },
   { id: 'daily', guides: ['inbox', 'quick-replies', 'confirmation-board', 'orders', 'customers', 'shipping-updates', 'address-capture'] },
-  { id: 'confirmation', guides: ['confirmation-rules', 'refusal-risk', 'results'] },
+  { id: 'confirmation', guides: ['confirmation-rules', 'refusal-risk', 'results', 'reports'] },
   { id: 'campaigns', guides: ['campaigns', 'chat-links'] },
-  { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates'] },
+  { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates', 'costs-and-budget'] },
   { id: 'store', guides: ['connect-store'] },
   { id: 'team', guides: ['team-and-roles', 'team-and-hours', 'workspace-settings', 'billing', 'audit-log'] },
   { id: 'privacy', guides: ['privacy-requests', 'get-support'] },

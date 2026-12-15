@@ -196,6 +196,25 @@ async function act(page, job) {
   }
   if (job.name === 'contact-block') await click('main [data-block]')
   if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
+  // reports: the custom dates of a report, the schedule dialog, and a campaign walked to its review step (the cost estimate)
+  if (job.name === 'reports-costs-custom') {
+    const select = page.locator('main select').first()
+    if (await select.isVisible().catch(() => false)) {
+      await select.selectOption('custom')
+      await page.waitForTimeout(500)
+    }
+  }
+  if (job.name === 'settings-report-emails-new') await click('main [data-add-schedule]')
+  if (job.name === 'campaign-review') {
+    await click('main form li button[aria-pressed], main form li button[role=radio], main form ul li button')
+    await click('main form button[type=submit]')
+    await page.waitForTimeout(800)
+    await click('main [data-wizard-next]')
+    await page.waitForTimeout(800)
+    // the estimate sits just above the send button: bring it into the picture
+    await page.locator('main [data-campaign-cost]').first().evaluate((el) => el.scrollIntoView({ block: 'start' })).catch(() => {})
+    await page.waitForTimeout(300)
+  }
   if (job.name === 'contacts-import-check') {
     const file = page.locator('main input[type=file]').first()
     if (await file.count()) {

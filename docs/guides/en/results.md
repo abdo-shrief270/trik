@@ -2,7 +2,7 @@
 title: Results
 description: See how Trik changed your refusals, confirmations and cancellations compared with before, and read the confirmation report.
 order: 12
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Results
@@ -14,6 +14,9 @@ the question that matters: are fewer orders refused at the door?
 
 Owners and admins see **Results** (custom roles need the reports permission). **Home** also shows a short card,
 **Your results with Trik**, with **See the results**.
+
+Where **Reports** is turned on, the menu shows **Reports** instead of **Results**: open **Reports**, then choose
+**Results** under **More reports**. The other reports are explained in [Reports](./reports.md).
 
 <a id="measured"></a>
 
@@ -99,3 +102,4 @@ Your team cancelled without picking a reason. Ask them to choose one in **Why is
 - [The confirmation board](./confirmation-board.md)
 - [Confirmation rules](./confirmation-rules.md)
 - [Refusal risk](./refusal-risk.md)
+- [Reports](./reports.md)

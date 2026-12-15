@@ -26,6 +26,9 @@ const loadError = computed(() => {
 const canManage = computed(() => can('analytics.reports.manage'))
 const { enabled } = useFeatures()
 const inboxOn = computed(() => enabled('inbox'))
+// Where the reports area is on (#140), this page is one of its reports: a way back to the dashboard.
+const { loaded: featuresLoaded } = useFeatures()
+const reportsOn = computed(() => featuresLoaded.value && enabled('reports'))
 const dateFmt = (iso?: string | null, withTime = false) => (withTime ? formatDateTime(iso, locale.value) : formatDate(iso, locale.value))
 const dayFmt = (iso?: string) => (iso ? formatDate(`${iso}T12:00:00`, locale.value, 'short') : '')
 const num = (n?: number | null) => formatNumber(n, locale.value)
@@ -128,7 +131,7 @@ async function downloadWeekly() {
 
 <template>
   <UiPage>
-    <UiPageHeader :title="t('results.title')" :subtitle="t('results.sub')" :help-href="helpUrl('results', locale)">
+    <UiPageHeader :title="t('results.title')" :subtitle="t('results.sub')" :back-to="reportsOn ? '/reports' : undefined" :back-label="reportsOn ? t('reports.title') : undefined" :help-href="helpUrl('results', locale)">
       <template #actions>
         <UiButton variant="ghost" to="/reports/confirmation">{{ t('confirmationReport.title') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
         <UiButton variant="secondary" :loading="downloading" @click="downloadWeekly"><UiIcon name="arrowDown" :size="16" />{{ t('results.download') }}</UiButton>

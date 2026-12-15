@@ -14,6 +14,7 @@ const route = useRoute()
 const toast = useToast()
 const confirm = useConfirm()
 const { can } = usePermissions()
+const { enabled } = useFeatures()
 
 const id = computed(() => String(route.params.id))
 const { campaign, loading, error, stalled, load, set } = useCampaign(id)
@@ -126,6 +127,8 @@ const timeline = computed(() => {
           <UiBadge v-if="parts" tone="neutral" class="ms-1.5">{{ t('campaigns.parts.badge', { current: num(parts.current), total: num(parts.total) }) }}</UiBadge>
         </template>
         <template #actions>
+          <!-- what it brought back and what it cost (#144), where reports are on -->
+          <UiButton v-if="campaign.status !== 'draft' && enabled('reports') && can('analytics.reports.view')" variant="ghost" size="sm" :to="`/reports/campaigns/${campaign.id}`">{{ t('campaigns.detail.results') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
           <UiButton v-if="campaign.status === 'draft' && can('campaigns.campaigns.create')" :to="{ path: '/campaigns/new', query: { id: campaign.id } }" size="sm">{{ t('campaigns.detail.continue') }}</UiButton>
           <UiButton v-if="canCancelRemaining(campaign) && can('campaigns.campaigns.cancel')" variant="secondary" size="sm" :loading="cancellingRest" @click="cancelRemaining">{{ t('campaigns.parts.cancelAction') }}</UiButton>
           <UiButton v-if="canCancel(campaign.status) && can('campaigns.campaigns.cancel')" variant="danger" size="sm" :loading="cancelling" @click="cancel">{{ t('campaigns.cancel.action') }}</UiButton>
@@ -140,6 +143,9 @@ const timeline = computed(() => {
         </template>
         <template v-else-if="campaign.failure?.code === 'campaign-audience-empty' && can('contacts.consent.manage')" #action>
           <UiButton to="/campaigns/consent" variant="secondary" size="sm">{{ t('consent.import.cta') }}</UiButton>
+        </template>
+        <template v-else-if="campaign.failure?.code === 'message-budget-reached' && can('message_costs.budget.manage')" #action>
+          <UiButton to="/settings/message-costs" variant="secondary" size="sm">{{ t('campaigns.cost.changeBudget') }}</UiButton>
         </template>
       </UiAlert>
       <UiAlert v-else-if="campaign.status === 'scheduled'" :tone="campaign.deferred_for_quiet_hours || campaign.deferred_for_daily_limit ? 'warning' : 'info'" icon="clock" :title="t('campaigns.detail.startsAt', { at: formatDateTime(campaign.schedule_at, locale) })" class="mb-4">

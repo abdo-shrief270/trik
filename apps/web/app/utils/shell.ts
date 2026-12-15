@@ -11,7 +11,7 @@ export type ShellSection = 'home' | 'inbox' | 'confirmations' | 'orders' | 'cont
  * Features the API turns on per workspace (GET /workspace/features, #32). Where one is off its routes answer 404,
  * so the app hides its destinations and pages.
  */
-export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'billing'
+export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns' | 'billing' | 'reports'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
@@ -76,6 +76,9 @@ export function featureForPath(path: string): ShellFeature | null {
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations') || under('/orders')) return 'orders'
   if (under('/campaigns')) return 'campaigns'
+  // the reports area (#140–#145); the confirmation report is older and comes with orders
+  if (under('/reports/confirmation')) return 'orders'
+  if (under('/reports')) return 'reports'
   return null
 }
 
@@ -89,6 +92,23 @@ export interface ShellNavItem {
   feature?: ShellFeature
   /** On the phone tab bar; the rest sit in the "More" sheet. */
   tab?: boolean
+  /** The i18n name under `nav.` and `nav.short.` when it is not the id (Results becomes Reports where reports are on). */
+  label?: string
+}
+
+/** The i18n name of a destination: `t(\`nav.${navLabel(item)}\`)`. */
+export const navLabel = (item: Pick<ShellNavItem, 'id' | 'label'>): string => item.label ?? item.id
+
+/** Who may open the reports area: everything with `analytics.reports.view`; their own numbers with `analytics.performance.view`. */
+export const REPORTS_PERMISSIONS = ['analytics.reports.view', 'analytics.performance.view'] as const
+
+/**
+ * Where "Reports" leads for this member, or null when they may see none: the dashboard, or straight to agent
+ * performance for someone who only sees their own numbers.
+ */
+export function reportsHome(can: (permission: string) => boolean): string | null {
+  if (can('analytics.reports.view')) return '/reports'
+  return can('analytics.performance.view') ? '/reports/agents' : null
 }
 
 /** The work destinations, in order. Settings, Help and the account are separate (bottom of the rail, "More" sheet). */
@@ -110,7 +130,11 @@ export function shellNav(
   can: (permission: string) => boolean,
   enabled: (feature: ShellFeature) => boolean = (f) => CORE_FEATURES.includes(f),
 ): { rail: ShellNavItem[]; tabs: ShellNavItem[]; more: ShellNavItem[] } {
-  const rail = SHELL_NAV.filter((i) => (!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature)))
+  // Where the reports area is on (#140), Results becomes Reports: the dashboard, with the before-and-after page inside it.
+  const reports = enabled('reports') ? reportsHome(can) : null
+  const rail = SHELL_NAV
+    .filter((i) => (i.id === 'results' && reports) || ((!i.permission || can(i.permission)) && (!i.feature || enabled(i.feature))))
+    .map((i) => (i.id === 'results' && reports ? { ...i, to: reports, label: 'reports' } : i))
   return { rail, tabs: rail.filter((i) => i.tab), more: rail.filter((i) => !i.tab) }
 }
 
@@ -209,6 +233,9 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'chatLinks', to: '/settings/chat-links', permission: 'channels.links.view' },
       { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
       { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
+      // what WhatsApp costs, the monthly budget and its alerts (#133, #136); the digest and scheduled reports (#226, #227)
+      { id: 'messageCosts', to: '/settings/message-costs', permission: 'analytics.reports.view', feature: 'reports' },
+      { id: 'reportEmails', to: '/settings/report-emails', permission: 'analytics.reports.view', feature: 'reports' },
       // the workspace's own fields on a customer's profile (#73)
       { id: 'customFields', to: '/settings/custom-fields', permission: 'contacts.attributes.manage' },
     ],
