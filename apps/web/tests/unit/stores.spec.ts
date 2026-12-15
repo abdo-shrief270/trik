@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STORE_SETTINGS, backfillView, platformName, returnNotice } from '../../layers/settings/utils/stores'
+import { STORE_SETTINGS, backfillView, defaultSheetColumns, deliveryError, deliveryTone, healthKey, platformName, returnNotice, sheetColumnsProblem, spreadsheetId } from '../../layers/settings/utils/stores'
 import { eventView } from '../../layers/confirmations/utils/board'
 
 describe('backfillView', () => {
@@ -24,6 +24,38 @@ describe('returnNotice', () => {
     expect(returnNotice({ connect: 'shopify', shop: 'evil.com' })).toBeNull()
     expect(returnNotice({})).toBeNull()
   })
+
+  it('reads what WooCommerce and Google send back', () => {
+    expect(returnNotice({ woocommerce: 'connected' })).toEqual({ kind: 'success', key: 'stores.connected.woocommerce' })
+    expect(returnNotice({ sheets: 'connected', store: '0193c5a2-7c1e-7d3a-9b1f-2a3b4c5d6e7f' })).toEqual({ kind: 'sheet', store: '0193c5a2-7c1e-7d3a-9b1f-2a3b4c5d6e7f' })
+    expect(returnNotice({ sheets: 'connected', store: '../evil' })).toBeNull()
+    expect(returnNotice({ sheets_error: 'denied' })).toEqual({ kind: 'error', key: 'stores.sheetsErrors.denied' })
+    expect(returnNotice({ sheets_error: '<img>' })).toEqual({ kind: 'error', key: 'stores.sheetsErrors.google-error' })
+  })
+})
+
+describe('connectors', () => {
+  it('names the store problem in plain words, never a raw code', () => {
+    expect(healthKey({ last_error: null })).toBeNull()
+    expect(healthKey({ last_error: 'credentials-rejected' })).toBe('stores.health.credentials-rejected')
+    expect(healthKey({ last_error: 'something-new' })).toBe('stores.health.store-error')
+  })
+
+  it('checks a sheet set-up before sending it', () => {
+    expect(spreadsheetId('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0')).toBe('1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789')
+    expect(spreadsheetId('hello')).toBeNull()
+    expect(sheetColumnsProblem(defaultSheetColumns())).toBeNull()
+    expect(sheetColumnsProblem({ order_number: 'A' })).toBe('needsNumberAndStatus')
+    expect(sheetColumnsProblem({ order_number: 'A', status: 'A' })).toBe('sameColumn')
+  })
+
+  it('explains webhook deliveries', () => {
+    expect(deliveryTone('delivered')).toBe('success')
+    expect(deliveryTone('pending')).toBe('info')
+    expect(deliveryError('http-503')).toEqual({ key: 'stores.dev.error.http', params: { status: '503' } })
+    expect(deliveryError('redirect-not-followed')?.key).toBe('stores.dev.error.redirect-not-followed')
+    expect(deliveryError(null)).toBeNull()
+  })
 })
 
 describe('stores', () => {
@@ -31,6 +63,10 @@ describe('stores', () => {
     expect(platformName('easyorders')).toBe('EasyOrders')
     expect(STORE_SETTINGS.shopify).toContain('cancel_in_store')
     expect(STORE_SETTINGS.easyorders).not.toContain('cancel_in_store')
+    expect(STORE_SETTINGS.shopify).toContain('write_fulfillment')
+    expect(platformName('woocommerce')).toBe('WooCommerce')
+    expect(platformName('sheets')).toBe('Google Sheets')
+    expect(STORE_SETTINGS.custom).toEqual([])
   })
 
   it('labels the new timeline entries', () => {

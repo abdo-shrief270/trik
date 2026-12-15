@@ -30,7 +30,9 @@ use Modules\Orders\Domain\OrderStatus;
  * runs, so a burst of changes collapses into one write of the latest state:
  *  - status:  confirmed → tag trik-confirmed; cancelled → tag trik-cancelled, and (if the seller opted in)
  *             cancel the order in Shopify, restocking it, without a refund or an email to the customer;
- *  - address: a fixed address replaces the shipping address, keeping the name, phone and postcode Shopify has.
+ *  - address: a fixed address replaces the shipping address, keeping the name, phone and postcode Shopify has;
+ *  - fulfillment (#116, opt-in `write_fulfillment`): the order shipped in Trik with a tracking number → its open
+ *             fulfilment orders are fulfilled in Shopify with that tracking, without emailing the customer.
  * Each write lands on the order timeline (store_updated / store_update_failed). Shopify's resulting
  * orders/updated webhook comes back as a store change, which never triggers a write (no loop).
  */
@@ -48,7 +50,7 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
 
     public int $uniqueFor = 300;
 
-    /** @param 'status'|'address' $what */
+    /** @param 'status'|'address'|'fulfillment' $what */
     public function __construct(
         public readonly string $workspaceId,
         public readonly string $orderId,
@@ -87,9 +89,11 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             $gid = 'gid://shopify/Order/'.$order->externalId;
 
             try {
-                $done = $this->what === 'address'
-                    ? $this->address($client, $shop, $store, $gid, $order)
-                    : $this->status($client, $shop, $store, $gid, $order);
+                $done = match ($this->what) {
+                    'address' => $this->address($client, $shop, $store, $gid, $order),
+                    'fulfillment' => $this->fulfillment($client, $shop, $store, $gid, $order),
+                    default => $this->status($client, $shop, $store, $gid, $order),
+                };
             } catch (ShopifyCallFailed $e) {
                 if ($e->retryAfter === null && ! $e->unauthorized) {
                     // Shopify refused it (bad input, missing scope): retrying won't help. Shown on the order, reported.
@@ -178,6 +182,31 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
         $this->userErrors($client->graphql($shop, $token, ShopifyQueries::ORDER_UPDATE, ['input' => ['id' => $gid, 'shippingAddress' => $input]], 10), 'orderUpdate');
 
         return ['address'];
+    }
+
+    /** @return list<string> */
+    private function fulfillment(ShopifyAdminClient $client, ShopDomain $shop, Store $store, string $gid, OrderSnapshot $order): array
+    {
+        if (! $store->setting('write_fulfillment') || $order->status !== OrderStatus::Shipped || $order->trackingNumber === null) {
+            return [];
+        }
+
+        $token = (string) $store->access_token;
+        $open = array_values(array_filter(
+            (array) data_get($client->graphql($shop, $token, ShopifyQueries::FULFILLMENT_ORDERS, ['id' => $gid], 10), 'order.fulfillmentOrders.nodes', []),
+            fn (mixed $fo): bool => in_array(data_get($fo, 'status'), ['OPEN', 'IN_PROGRESS', 'SCHEDULED'], true),
+        ));
+        if ($open === []) {
+            return []; // fulfilled in Shopify already (or nothing to ship)
+        }
+
+        $this->userErrors($client->graphql($shop, $token, ShopifyQueries::FULFILLMENT_CREATE, ['fulfillment' => [
+            'lineItemsByFulfillmentOrder' => array_map(fn (mixed $fo): array => ['fulfillmentOrderId' => (string) data_get($fo, 'id')], $open),
+            'trackingInfo' => array_filter(['number' => $order->trackingNumber, 'url' => $order->trackingUrl, 'company' => $order->courier], fn (?string $v): bool => $v !== null && $v !== ''),
+            'notifyCustomer' => false,
+        ]], 10), 'fulfillmentCreate');
+
+        return ['fulfillment'];
     }
 
     /** @param array<string, mixed> $data */

@@ -945,7 +945,9 @@
     "source": {
       "chat": "Chat",
       "shopify": "Shopify",
-      "easyorders": "EasyOrders"
+      "easyorders": "EasyOrders",
+      "woocommerce": "WooCommerce",
+      "custom": "Custom store"
     },
     "risk": {
       "high": "High",
@@ -1350,7 +1352,7 @@
     "sub": "Orders from your stores arrive in Trik by themselves, and Trik tells the store what happened.",
     "unavailable": {
       "title": "Store connections are coming",
-      "body": "Connecting Shopify and EasyOrders is being rolled out to sellers in stages."
+      "body": "Connecting stores is being rolled out to sellers in stages."
     },
     "empty": {
       "title": "No store connected yet",
@@ -1372,7 +1374,7 @@
       "done": "{n} orders imported since {since}",
       "doneSkipped": "{n} orders imported since {since}; {skipped} without a phone number skipped",
       "failed": "The import didn't finish.",
-      "unsupported": "EasyOrders can’t share past orders; new orders arrive from now on."
+      "unsupported": "This store can't share past orders; new orders arrive from now on."
     },
     "writeBack": "What Trik tells the store",
     "settings": {
@@ -1388,6 +1390,10 @@
         "cancel_in_store": {
           "label": "Cancel in Shopify too",
           "hint": "Cancels the order there and puts the items back in stock. No refund, no email to the customer."
+        },
+        "write_fulfillment": {
+          "label": "Mark shipped orders as fulfilled",
+          "hint": "When an order ships with a tracking number, Trik fulfils it in Shopify with the number. Shopify doesn't email the customer."
         }
       },
       "easyorders": {
@@ -1398,6 +1404,26 @@
         "write_address": {
           "label": "Add fixed addresses as a note",
           "hint": "EasyOrders can't edit addresses, so Trik adds a private note."
+        }
+      },
+      "woocommerce": {
+        "write_status": {
+          "label": "Update the order status",
+          "hint": "Sets confirmed orders to Processing and cancelled ones to Cancelled, with a private note."
+        },
+        "write_address": {
+          "label": "Add fixed addresses as a note",
+          "hint": "Adds the fixed address as a private order note."
+        }
+      },
+      "sheets": {
+        "write_orders": {
+          "label": "Add new orders to the sheet",
+          "hint": "Every new order gets a row, from the moment you set up the sheet."
+        },
+        "read_status": {
+          "label": "Follow status changes made in the sheet",
+          "hint": "When someone changes a status cell, Trik moves the order too."
         }
       }
     },
@@ -1427,7 +1453,9 @@
     },
     "connected": {
       "shopify": "Shopify connected. Your recent orders are being imported.",
-      "easyorders": "EasyOrders connected. New orders will arrive as they are placed."
+      "easyorders": "EasyOrders connected. New orders will arrive as they are placed.",
+      "woocommerce": "WooCommerce connected. Your last 90 days of orders are being imported.",
+      "sheets": "Google connected. Now choose the spreadsheet."
     },
     "errors": {
       "invalid-signature": "Shopify's answer couldn't be verified. Try connecting again.",
@@ -1441,9 +1469,217 @@
       "shopify-not-configured": "Shopify isn't set up on this server yet.",
       "backfill-running": "The orders are already being imported.",
       "backfill-unsupported": "This store can't share past orders.",
-      "store-not-connected": "Connect the store again first."
+      "store-not-connected": "Connect the store again first.",
+      "sheets-not-configured": "Google Sheets isn't set up on this server yet.",
+      "sheets-unavailable": "Google didn't answer. Try again in a minute.",
+      "store-limit": "This workspace has the most custom stores it can have.",
+      "not-a-sheet-store": "Only Google Sheets stores have a spreadsheet.",
+      "sheet-not-set-up": "Choose the spreadsheet first.",
+      "unsafe-url": "That address isn't allowed: it must be a public https address."
     },
-    "unnamed": "{platform} store"
+    "unnamed": "{platform} store",
+    "lastSync": "Last sync",
+    "syncNow": "Sync now",
+    "syncStarted": "Syncing the sheet now.",
+    "cancel": "Cancel",
+    "counts": {
+      "title": "From the store",
+      "line": "{products} products · {customers} customers · {carts} open carts"
+    },
+    "health": {
+      "credentials-rejected": "The store refused Trik's access. Connect it again.",
+      "rate-limited": "The store asked Trik to slow down. Trik retries by itself.",
+      "store-unreachable": "Trik couldn't reach the store. Is the site up?",
+      "store-redirected": "The store's address redirects somewhere else. Check the address you entered.",
+      "permission-missing": "The key can read but not write. Create a key with Read/Write permissions.",
+      "store-error": "The store answered with an error. Trik will try again.",
+      "unsafe-url": "That address isn't allowed: it must be a public https address.",
+      "webhooks-not-registered": "Trik couldn't set up the store's webhooks, so new orders may not arrive. Connect it again.",
+      "sheet-not-found": "Trik can't find that spreadsheet or tab. Check the link and the tab name.",
+      "sheet-access-denied": "The Google account you connected can't open that spreadsheet.",
+      "sheet-invalid-status": "Some status cells have a status Trik doesn't know, or a change that isn't allowed.",
+      "sheet-columns-invalid": "The column set-up is incomplete. Choose the columns again.",
+      "secret-unreadable": "Trik can't read this store's saved credentials. Connect it again.",
+      "rows": "Orders: {rows}"
+    },
+    "sheetsErrors": {
+      "expired": "The connection took too long. Try again.",
+      "denied": "Google wasn't connected: the approval was cancelled.",
+      "forbidden": "Your role can't connect stores.",
+      "google-error": "Google didn't finish the connection. Try again in a minute."
+    },
+    "woo": {
+      "hint": "Approve Trik in your WordPress admin, or paste REST API keys. Your last 90 days of orders are imported.",
+      "url": "Store address",
+      "urlHint": "Your site's address, e.g. https://laila-shop.com",
+      "urlRequired": "Enter your store's address.",
+      "withKeys": "I have REST API keys",
+      "key": "Consumer key",
+      "secret": "Consumer secret",
+      "connect": "Connect WooCommerce",
+      "keysInvalid": "Those keys don't look right. Copy both from WooCommerce › Settings › Advanced › REST API.",
+      "unsafe": {
+        "invalid": "That isn't a valid address.",
+        "scheme": "The address must start with https://.",
+        "credentials": "Remove the user name and password from the address.",
+        "port": "Use the standard https address, without a port number.",
+        "host": "Use your site's public name, not an IP address.",
+        "unresolvable": "That address doesn't exist. Check the spelling.",
+        "private-address": "That address points to a private network."
+      }
+    },
+    "sheetsHint": "Connect a Google account, choose a spreadsheet, and Trik adds new orders and follows status changes.",
+    "connectSheets": "Connect Google Sheets",
+    "sheet": {
+      "title": "Choose the spreadsheet",
+      "intro": "Trik writes each new order on a new row and keeps the status column up to date. Changes people make in the status column come back to Trik every few minutes.",
+      "link": "Spreadsheet link",
+      "linkHint": "Copy it from the browser's address bar: docs.google.com/spreadsheets/d/…",
+      "linkInvalid": "Paste the spreadsheet's link.",
+      "tab": "Tab name",
+      "tabHint": "The tab at the bottom of the sheet, e.g. Orders",
+      "tabRequired": "Enter the tab's name.",
+      "language": "Sheet language",
+      "languageHint": "The header row and the status words Trik writes.",
+      "languageAr": "Arabic",
+      "languageEn": "English",
+      "columns": "Columns",
+      "columnsHint": "Which column holds what. Order number and status are required.",
+      "notUsed": "Not used",
+      "needsNumberAndStatus": "Choose a column for the order number and one for the status.",
+      "sameColumn": "Two fields can't share a column.",
+      "rule": "If Trik and a person change the same order between two syncs, the person's change wins when it is allowed; otherwise Trik keeps its status and tells you here.",
+      "save": "Save and sync",
+      "saved": "Saved. The sheet syncs now.",
+      "open": "Open the spreadsheet",
+      "notSetUp": "Choose the spreadsheet to start syncing.",
+      "setUp": "Choose the spreadsheet",
+      "change": "Change the spreadsheet",
+      "field": {
+        "order_number": "Order number",
+        "status": "Status",
+        "placed_at": "Date",
+        "customer_name": "Customer",
+        "phone": "Phone",
+        "address": "Address",
+        "governorate": "Governorate",
+        "items": "Items",
+        "total": "Total",
+        "payment": "Payment",
+        "tracking": "Tracking number"
+      }
+    },
+    "custom": {
+      "platform": "Custom store",
+      "title": "Your own store",
+      "hint": "Built your own site? Send orders, products and carts to Trik with an API key, and get webhooks when orders change.",
+      "guide": "Developer guide",
+      "name": "Store name",
+      "create": "Create"
+    },
+    "dev": {
+      "title": "API keys and webhooks",
+      "keys": "API keys",
+      "keysHint": "Your store sends orders, products, customers and carts with a key.",
+      "keysHintWoo": "The Trik plugin for WooCommerce sends abandoned carts with a key (carts:write).",
+      "newKey": "New key",
+      "keyName": "Name",
+      "keyNameHint": "Where the key is used, e.g. Checkout server",
+      "scopes": "What the key can do",
+      "scope": {
+        "orders_write": "Send new and updated orders",
+        "orders_read": "Read an order's status in Trik",
+        "products_write": "Send products",
+        "customers_write": "Send customers",
+        "carts_write": "Send abandoned carts"
+      },
+      "create": "Create",
+      "keyCreated": "Your new key",
+      "keyRotated": "Your replacement key",
+      "keyOnce": "Copy it now: Trik keeps only a fingerprint and can't show it again.",
+      "rotateHint": "The old key keeps working for 24 hours, so you can deploy this one without downtime. Copy it now: it won't be shown again.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "copyFailed": "Couldn't copy. Select the text and copy it.",
+      "savedIt": "I saved it",
+      "lastUsed": "last used {when}",
+      "neverUsed": "never used",
+      "expires": "stops working {when}",
+      "keyState": {
+        "expiring": "Being replaced",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "rotate": "Replace",
+      "revoke": "Revoke",
+      "revoked": "The key no longer works.",
+      "revokeTitle": "Revoke {name}?",
+      "revokeBody": "It stops working at once. Anything still using it gets refused.",
+      "noKeys": "No keys yet.",
+      "webhooks": "Webhooks",
+      "webhooksHint": "Trik sends a signed message to your address when an order changes in Trik.",
+      "newHook": "Add an endpoint",
+      "url": "Endpoint address",
+      "urlHint": "A public https address on your server.",
+      "httpsOnly": "The address must start with https://.",
+      "unsafe": {
+        "invalid": "That isn't a valid address.",
+        "scheme": "The address must start with https://.",
+        "credentials": "Remove the user name and password from the address.",
+        "port": "Use the standard https port.",
+        "host": "Use a public host name, not an IP address.",
+        "unresolvable": "That address doesn't exist.",
+        "private-address": "That address points to a private network."
+      },
+      "events": "Events",
+      "event": {
+        "order_created": "An order arrived in Trik",
+        "order_status_changed": "Trik confirmed, cancelled or moved an order",
+        "order_address_fixed": "The address was fixed in Trik",
+        "order_delivery_changed": "Where the parcel is"
+      },
+      "hookCreated": "Your signing secret",
+      "secretRotated": "Your new signing secret",
+      "secretOnce": "Use it to check the Trik-Signature header. Copy it now: it won't be shown again.",
+      "active": "On",
+      "failing": "The last {n} deliveries failed.",
+      "showLog": "Delivery log",
+      "hideLog": "Hide the log",
+      "test": "Send a test",
+      "testSent": "Test sent. See the delivery log.",
+      "rotateSecret": "New secret",
+      "remove": "Remove",
+      "removeTitle": "Remove this endpoint?",
+      "removeBody": "Trik stops sending to it, and its waiting deliveries are dropped.",
+      "noHooks": "No endpoints yet.",
+      "noDeliveries": "Nothing sent yet.",
+      "delivery": {
+        "pending": "Retrying",
+        "delivered": "Delivered",
+        "failed": "Failed"
+      },
+      "nextTry": "next try {when}",
+      "replay": "Send again",
+      "replayed": "Sent again.",
+      "more": "Show more",
+      "error": {
+        "http": "Your server answered HTTP {status}.",
+        "timeout": "Your server didn't answer within 10 seconds.",
+        "connection-failed": "Trik couldn't connect to your server.",
+        "redirect-not-followed": "Your server answered with a redirect; Trik doesn't follow redirects.",
+        "unsafe-url": "The address now points to a private network.",
+        "endpoint-disabled": "The endpoint was turned off.",
+        "secret-unreadable": "Trik can't read the signing secret. Create a new one."
+      },
+      "problem": {
+        "key-limit": "This store has the most keys it can have. Revoke one first.",
+        "endpoint-limit": "This store has the most endpoints it can have.",
+        "endpoint-disabled": "Turn the endpoint on first.",
+        "delivery-pending": "This delivery is still being retried.",
+        "key-revoked": "This key was revoked.",
+        "store-not-connected": "Connect the store again first."
+      }
+    }
   },
   "risk": {
     "title": "Refusal risk",
@@ -1698,7 +1934,8 @@
       "orders": "Orders",
       "campaign": "Campaigns",
       "compliance": "Privacy",
-      "support_access": "Support access"
+      "support_access": "Support access",
+      "commerce": "Stores"
     },
     "roleChange": "{from} → {to}",
     "bulk": "{done} of {total} orders",
@@ -4976,7 +5213,9 @@
       "manual": "Added by hand",
       "chat": "From a chat",
       "inbox": "From a chat",
-      "api": "API"
+      "api": "API",
+      "woocommerce": "WooCommerce",
+      "custom": "Custom store"
     },
     "range": {
       "label": "Period",

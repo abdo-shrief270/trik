@@ -1,0 +1,57 @@
+{
+  "id": 727,
+  "parent_id": 0,
+  "number": "727",
+  "order_key": "wc_order_58d2d042d1d",
+  "created_via": "checkout",
+  "status": "processing",
+  "currency": "EGP",
+  "date_created": "2026-12-15T12:00:00",
+  "date_created_gmt": "2026-12-15T10:00:00",
+  "date_modified": "2026-12-15T12:00:00",
+  "date_modified_gmt": "2026-12-15T10:00:00",
+  "discount_total": "0.00",
+  "shipping_total": "60.00",
+  "total": "1010.00",
+  "customer_id": 26,
+  "customer_note": "اتصل قبل ما تيجي",
+  "billing": {
+    "first_name": "Mona",
+    "last_name": "Adel",
+    "address_1": "",
+    "city": "",
+    "state": "",
+    "country": "EG",
+    "email": "mona@example.com",
+    "phone": "01012345678"
+  },
+  "shipping": {
+    "first_name": "Mona",
+    "last_name": "Adel",
+    "address_1": "12 شارع التحرير، الدقي",
+    "address_2": "الدور 3",
+    "city": "الجيزة",
+    "state": "EGGZ",
+    "postcode": "",
+    "country": "EG",
+    "phone": ""
+  },
+  "payment_method": "cod",
+  "payment_method_title": "Cash on delivery",
+  "date_paid": null,
+  "date_paid_gmt": null,
+  "line_items": [
+    {
+      "id": 315,
+      "name": "Linen dress",
+      "product_id": 93,
+      "variation_id": 0,
+      "quantity": 2,
+      "subtotal": "950.00",
+      "total": "950.00",
+      "sku": "LD-01",
+      "price": 475,
+      "meta_data": [{"id": 1, "key": "pa_size", "value": "m", "display_key": "Size", "display_value": "M"}]
+    }
+  ]
+}

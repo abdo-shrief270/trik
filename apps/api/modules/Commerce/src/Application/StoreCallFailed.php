@@ -19,12 +19,14 @@ class StoreCallFailed extends RuntimeException
         string $message,
         public readonly ?int $retryAfter = null,
         public readonly bool $unauthorized = false,
+        // a StoreHealth code for the settings screen (store-unreachable, store-redirected, unsafe-url…)
+        public readonly ?string $reason = null,
     ) {
         parent::__construct($message);
     }
 
     public static function throttled(int $seconds): static
     {
-        return new static("Store API limit reached; retry in {$seconds}s.", max(1, $seconds));
+        return new static("Store API limit reached; retry in {$seconds}s.", max(1, $seconds), false, 'rate-limited');
     }
 }

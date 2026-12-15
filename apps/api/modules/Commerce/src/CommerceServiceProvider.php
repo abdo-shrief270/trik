@@ -9,11 +9,17 @@ use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Commerce\Application\CommercePersonalData;
+use Modules\Commerce\Application\Outbound\OutboundWebhookListener;
+use Modules\Commerce\Application\Sheets\SheetsClient;
 use Modules\Commerce\Application\WriteBackListener;
+use Modules\Commerce\Infrastructure\Console\SheetsSyncCommand;
 use Modules\Commerce\Infrastructure\Console\SweepCommand;
+use Modules\Commerce\Infrastructure\Sheets\FakeSheetsClient;
+use Modules\Commerce\Infrastructure\Sheets\GoogleSheetsClient;
 use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Orders\Application\Events\OrderDeliveryChanged;
 
-/** Store connectors: Shopify (#332), then EasyOrders (#117). */
+/** Store connectors: Shopify (#332, #116), EasyOrders (#117), WooCommerce (#118), Google Sheets (#120), custom stores (#121). */
 final class CommerceServiceProvider extends ModuleServiceProvider
 {
     protected function permissions(): array
@@ -28,13 +34,22 @@ final class CommerceServiceProvider extends ModuleServiceProvider
     {
         app(PersonalDataRegistry::class)->register(CommercePersonalData::class);
         Event::listen(OrderChanged::class, [WriteBackListener::class, 'orderChanged']);
+        Event::listen(OrderChanged::class, [OutboundWebhookListener::class, 'orderChanged']);
+        Event::listen(OrderDeliveryChanged::class, [OutboundWebhookListener::class, 'deliveryChanged']);
+
+        // Google Sheets (#120): Google, or sheets kept by Trik (tests, local); resolved per use. Production always talks to
+        // Google whatever GOOGLE_SHEETS_DRIVER says (the fake would let anyone "connect" a sheet that isn't theirs); the
+        // System Lab's sandbox workspaces still get the fake inside GoogleSheetsClient.
+        $this->app->bind(SheetsClient::class, fn (): SheetsClient => config('commerce.sheets.driver') === 'google' || $this->app->isProduction()
+            ? app(GoogleSheetsClient::class) : app(FakeSheetsClient::class));
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SweepCommand::class]);
+            $this->commands([SweepCommand::class, SheetsSyncCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('commerce:sweep')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('commerce:sheets-sync')->everyMinute()->onOneServer()->withoutOverlapping();
         });
     }
 }

@@ -10,6 +10,22 @@ Nothing here is live until the next release is published.
 
 ### Since v1.7.0 (ed34aca)
 
+#### Added
+- **Store connectors: WooCommerce, Google Sheets, a custom store API and outbound webhooks; Shopify completed**
+  (#116, #118, #120, #121; each new connector behind its own flag, off in production). A shared connector layer
+  (capabilities, mapping, versioning, backfill, per-store call budgets, health with plain-language errors).
+  **WooCommerce:** connect through WooCommerce's approval page or REST keys (encrypted), signed webhooks for orders,
+  customers and products, a 90-day import, status and note write-back, and a WordPress plugin skeleton for abandoned
+  carts. **Google Sheets:** Google sign-in, a column map, new orders written as rows and status edits read back every
+  5 minutes (a person's valid edit wins; invalid ones are reported). **Custom store:** scoped API keys (hashed, shown
+  once, rotatable with a 24-hour overlap) to push orders (with an idempotency key), products, customers and carts;
+  signed webhooks (`Trik-Signature`, retries with backoff, delivery log and replay). **Shopify:** products, customers,
+  abandoned checkouts and fulfilment both ways (`write_fulfillment`, off by default; needs the seller to approve the
+  new scopes). Every user-supplied URL is https-only and refused when it resolves to a private, link-local or metadata
+  address, also after DNS and on every call; redirects are never followed. Settings › Stores shows the new cards,
+  connection health, last sync, counts, the spreadsheet set-up and, for custom and WooCommerce stores, keys, webhook
+  endpoints and the delivery log. Guides: Connect your store (new sections) and The store API for developers (Arabic
+  and English).
 - **Confirmation power-ups** (WP19: #188, #190, #191, #192, #193, #194, #198; API and screens; each behind its own flag,
   `none` in production: `risk_actions`, `deposits`, `deposit_links`, `call_queue`, `confirmation_ladder`,
   `order_checks`, `upsell`). Risk actions: deposit, call or hold lines on the refusal-risk score, with a hold banner and

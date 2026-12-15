@@ -1145,7 +1145,7 @@ export interface paths {
         put?: never;
         /**
          * Import the store's recent orders again
-         * @description Requires `commerce.stores.manage`. Runs after a failure, or once Shopify grants `read_all_orders` (90 days instead of 60). Safe to repeat: imports are idempotent and never overwrite a newer version of an order. Imported orders placed more than 48 hours ago are never sent a confirmation message. 409 `store-not-connected`, `backfill-running`, `backfill-unsupported` (EasyOrders: no way to list past orders). Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).
+         * @description Requires `commerce.stores.manage`. Runs after a failure, or once Shopify grants `read_all_orders` (90 days instead of 60). Safe to repeat: imports are idempotent and never overwrite a newer version of an order. Imported orders placed more than 48 hours ago are never sent a confirmation message. 409 `store-not-connected`, `backfill-running`, `backfill-unsupported` (EasyOrders and custom stores: no way to list past orders). WooCommerce: the last 90 days of orders, then its products. Google Sheets: a sync now (409 `sheet-not-set-up` before a spreadsheet is chosen). Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).
          */
         post: operations["backfillStore"];
         delete?: never;
@@ -5233,6 +5233,418 @@ export interface paths {
         patch: operations["analyticsScheduleUpdate"];
         trace?: never;
     };
+    "/commerce/woocommerce/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect a WooCommerce store with REST API keys
+         * @description Requires `commerce.stores.manage`. Takes the site address and a REST API key pair the seller created in WooCommerce › Settings › Advanced › REST API (Read/Write). The address must be https on port 443 and resolve only to public addresses (private, loopback, link-local and cloud metadata addresses are refused, also after DNS and redirects): 422 `unsafe-url`. The keys are stored encrypted and never returned. Answers at once (202) with the store; a job then checks the keys, registers Trik's webhooks (orders, customers, products; signed with a secret Trik generates, `X-WC-Webhook-Signature`), imports the last 90 days of orders and the products. Problems show on the store as `health.last_error`. 409 `store-connected-elsewhere` when another workspace has this store. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_woocommerce`).
+         */
+        post: operations["connectWooCommerce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/woocommerce/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect a WooCommerce store by approving Trik there
+         * @description Requires `commerce.stores.manage`. Returns WooCommerce's own approval page (`/wc-auth/v1/authorize`) to send the browser to. When the seller approves, WooCommerce creates a Read/Write key and POSTs it to `POST /webhooks/woocommerce/keys/{token}` (single use, 30 minutes, tied to the workspace, the member and the site; the member's permission is checked again), then sends the browser to `{web}/settings/stores?woocommerce=connected` (or `woocommerce_error=denied`). Then as for `connectWooCommerce`. The address must be https on port 443 and resolve only to public addresses (private, loopback, link-local and cloud metadata addresses are refused, also after DNS and redirects): 422 `unsafe-url`. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_woocommerce`).
+         */
+        post: operations["authorizeWooCommerce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/sheets/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting Google Sheets (Google sign-in)
+         * @description Requires `commerce.stores.manage`. Returns Google's consent page (scope `spreadsheets`, offline access) to send the browser to. Google redirects to `GET /webhooks/google/oauth/callback`, which checks the single-use state (10 minutes, tied to the workspace and the member, whose permission is checked again), stores the refresh token encrypted, and sends the browser to `{web}/settings/stores?sheets=connected&store=<id>` (or `?sheets_error=<code>`: `expired`, `denied`, `forbidden`, `google-error`). Then choose the spreadsheet with `PUT /commerce/stores/{store}/sheet`. 503 `sheets-not-configured` until Trik's Google OAuth client is set. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_sheets`).
+         */
+        post: operations["connectGoogleSheets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the spreadsheet, tab and columns
+         * @description Requires `commerce.stores.manage`. Google Sheets stores only (409 `not-a-sheet-store`). Checks Trik can open the spreadsheet and the tab (422 `sheet-not-found`, `sheet-access-denied`), writes the column titles in row 1 when the tab is empty, and starts syncing every 5 minutes: new orders are added as rows; a status typed in the status column (Arabic or English names, or the codes) is applied in Trik. **Conflicts:** a status cell that differs from what Trik last wrote was changed by a person, and wins (if the move is allowed; otherwise it is ignored and shown as `sheet-invalid-status`); otherwise Trik writes its own status. Rows are found by the order number, so sorting and filtering the sheet is safe. 409 `store-connected-elsewhere` when another workspace syncs this spreadsheet. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_sheets`).
+         */
+        put: operations["setUpGoogleSheet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/custom/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a custom store (your own API)
+         * @description Requires `commerce.stores.manage`. Creates a store that pushes orders, products, customers and carts through the store API (`/store-api/*`, with a store API key) and receives signed webhooks when its orders change. At most 10 custom stores per workspace (409 `store-limit`). 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_custom`).
+         */
+        post: operations["createCustomStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The store's API keys
+         * @description Requires `commerce.stores.manage`. Newest first, revoked ones included (at most 50). Never the keys themselves. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        get: operations["listStoreApiKeys"];
+        put?: never;
+        /**
+         * Create an API key for the store
+         * @description Requires `commerce.stores.manage`. The full key is in the answer once; Trik keeps only its SHA-256. At most 10 active keys per store (409 `key-limit`). Any store can have keys (the WooCommerce plugin uses one for carts). Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        post: operations["createStoreApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/api-keys/{key}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate an API key
+         * @description Requires `commerce.stores.manage`. Creates a new key with the same name and scopes (shown once) and lets the old one work for 24 more hours, so you can deploy the new one without downtime. 409 `key-revoked`. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        post: operations["rotateStoreApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/api-keys/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an API key
+         * @description Requires `commerce.stores.manage`. Stops it at once (401 `invalid-api-key` from then on). Idempotent. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        delete: operations["revokeStoreApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The store's webhook endpoints
+         * @description Requires `commerce.stores.manage`. At most 5 per store. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        get: operations["listStoreWebhooks"];
+        put?: never;
+        /**
+         * Add a webhook endpoint
+         * @description Requires `commerce.stores.manage`. Trik POSTs a signed `StoreWebhookEvent` there when one of this store's orders changes in Trik (see the schema for headers, signature, retries). The signing secret is in the answer once. 409 `endpoint-limit` (5). Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        post: operations["createStoreWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/webhooks/{endpoint}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a webhook endpoint
+         * @description Requires `commerce.stores.manage`. Its pending deliveries are dropped. Audited. An unknown or already removed endpoint, or one of another store, is a 404 `endpoint-not-found`. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        delete: operations["deleteStoreWebhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a webhook endpoint
+         * @description Requires `commerce.stores.manage`. Only the fields given change. Turning it back on resets `consecutive_failures`. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        patch: operations["updateStoreWebhook"];
+        trace?: never;
+    };
+    "/commerce/stores/{store}/webhooks/{endpoint}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the signing secret
+         * @description Requires `commerce.stores.manage`. A new secret (shown once) signs every delivery from now on, retries included. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        post: operations["rotateStoreWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/webhooks/{endpoint}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test event
+         * @description Requires `commerce.stores.manage`. Queues a `ping` event to the endpoint; follow it in the delivery log. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        post: operations["testStoreWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/webhooks/{endpoint}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The delivery log
+         * @description Requires `commerce.stores.manage`. Newest first, cursor-paginated; kept 30 days. `status` filters. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        get: operations["listStoreWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/stores/{store}/webhooks/{endpoint}/deliveries/{delivery}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a delivery again
+         * @description Requires `commerce.stores.manage`. Queues a new delivery of the same event (same `event_id`, signed again now). 409 `delivery-pending` while the original is still being retried. 30 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         */
+        post: operations["replayStoreWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-api/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a key
+         * @description Any valid key. Which store and scopes the key has. 401 `invalid-api-key` (missing, unknown, revoked or expired key; repeated failures from one address are refused with 429), 403 `insufficient-scope`. Limits: 300 requests a minute per key and 600 per workspace (429 with `Retry-After`).
+         */
+        get: operations["storeApiPing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-api/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an order (create or update)
+         * @description Needs a key with `orders:write`. Creates the order in Trik (it joins confirmation like a Shopify order), or updates it when the same `external_id` arrives with a newer `updated_at`. Answers 201 when created, 200 when updated or `stale` (nothing changed). 422 `invalid-order` for an order Trik cannot confirm (`no-phone`). 401 `invalid-api-key` (missing, unknown, revoked or expired key; repeated failures from one address are refused with 429), 403 `insufficient-scope`. Limits: 300 requests a minute per key and 600 per workspace (429 with `Retry-After`).
+         */
+        post: operations["storeApiPushOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-api/orders/{external_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An order's status in Trik
+         * @description Needs a key with `orders:read`. By your order id. 404 `order-not-found`. 401 `invalid-api-key` (missing, unknown, revoked or expired key; repeated failures from one address are refused with 429), 403 `insufficient-scope`. Limits: 300 requests a minute per key and 600 per workspace (429 with `Retry-After`).
+         */
+        get: operations["storeApiGetOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-api/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send products (upsert, up to 100)
+         * @description Needs a key with `products:write`. Products (for order editing and upsell suggestions), created or updated by `external_id`; a version older than (or the same as) what Trik has is ignored (`updated_at`, defaults to now). Safe to retry. 401 `invalid-api-key` (missing, unknown, revoked or expired key; repeated failures from one address are refused with 429), 403 `insufficient-scope`. Limits: 300 requests a minute per key and 600 per workspace (429 with `Retry-After`).
+         */
+        post: operations["storeApiPushProducts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-api/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send customers (upsert, up to 100)
+         * @description Needs a key with `customers:write`. Customers, created or updated by `external_id`; a version older than (or the same as) what Trik has is ignored (`updated_at`, defaults to now). Safe to retry. 401 `invalid-api-key` (missing, unknown, revoked or expired key; repeated failures from one address are refused with 429), 403 `insufficient-scope`. Limits: 300 requests a minute per key and 600 per workspace (429 with `Retry-After`).
+         */
+        post: operations["storeApiPushCustomers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store-api/carts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send carts (upsert, up to 100)
+         * @description Needs a key with `carts:write`. Carts and checkouts (abandoned when not `completed`), created or updated by `external_id`; a version older than (or the same as) what Trik has is ignored (`updated_at`, defaults to now). Safe to retry. 401 `invalid-api-key` (missing, unknown, revoked or expired key; repeated failures from one address are refused with 429), 403 `insufficient-scope`. Limits: 300 requests a minute per key and 600 per workspace (429 with `Retry-After`).
+         */
+        post: operations["storeApiPushCarts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{order}/attempts": {
         parameters: {
             query?: never;
@@ -5502,7 +5914,28 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    storeOrderChanged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An order of the store changed in Trik
+         * @description What Trik POSTs to a store's webhook endpoint. Headers: `Trik-Webhook-Id` (the event id), `Trik-Webhook-Timestamp` (Unix seconds) and `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the endpoint secret>`. Check the signature with a constant-time comparison and refuse timestamps older than 5 minutes (replays). Answer 2xx within 10 seconds; anything else is retried after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then marked failed (replay it from the delivery log). Redirects are not followed.
+         */
+        post: operations["storeOrderChanged"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
     schemas: {
         /** @description RFC 9457 problem details. Switch on `code`. */
@@ -5645,7 +6078,7 @@ export interface components {
             /** @example 1048 */
             number: string;
             /** @enum {string} */
-            source?: "chat" | "shopify" | "easyorders";
+            source?: "chat" | "shopify" | "easyorders" | "woocommerce" | "custom";
             /** @enum {string} */
             status: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
             /**
@@ -6195,9 +6628,9 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            platform: "shopify" | "easyorders";
+            platform: "shopify" | "easyorders" | "woocommerce" | "sheets" | "custom";
             /**
-             * @description Shopify: the myshopify.com domain. EasyOrders: the store id
+             * @description Shopify: the myshopify.com domain. EasyOrders: the store id. WooCommerce: the site address without https:// (host and path). Google Sheets: the spreadsheet id (`sheet:<id>` until one is chosen). Custom: `custom-<id>`.
              * @example laila-fashion.myshopify.com
              */
             shop_domain: string;
@@ -6219,7 +6652,10 @@ export interface components {
              */
             last_webhook_at?: string | null;
             backfill: {
-                /** @enum {string} */
+                /**
+                 * @description `unsupported`: the platform cannot list past orders (EasyOrders, custom stores). Google Sheets: the state of the last sync.
+                 * @enum {string}
+                 */
                 status: "none" | "queued" | "running" | "importing" | "done" | "failed" | "unsupported";
                 /**
                  * Format: date-time
@@ -6239,13 +6675,47 @@ export interface components {
             settings: {
                 /** @description Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on) */
                 tag_orders?: boolean;
-                /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders: add it as a private order note (its API cannot edit addresses). Default on */
+                /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on */
                 write_address?: boolean;
                 /** @description Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off) */
                 cancel_in_store?: boolean;
-                /** @description EasyOrders: set the order status to `confirmed` / `canceled` (default on) */
+                /** @description EasyOrders: set the order status to `confirmed` / `canceled`. WooCommerce: set it to `processing` / `cancelled`. Default on */
                 write_status?: boolean;
+                /** @description Shopify: when the order ships in Trik with a tracking number, create the fulfilment there (customer not emailed). Default off */
+                write_fulfillment?: boolean;
+                /** @description Google Sheets: add each new order as a row (default on) */
+                write_orders?: boolean;
+                /** @description Google Sheets: apply status changes typed in the sheet (default on) */
+                read_status?: boolean;
             };
+            /** @description What this connector does: orders arrive (`orders_in`), Trik tells the store (`status_out`), past orders import (`backfill`), products / customers / carts sync, Trik creates fulfilments (`fulfillment_out`, Shopify), orders are written out and statuses read back (`orders_out`, `status_in`, Google Sheets), API keys and signed outbound webhooks (`api_keys`, `webhooks_out`). */
+            capabilities: ("orders_in" | "status_out" | "backfill" | "products" | "customers" | "carts" | "fulfillment_out" | "orders_out" | "status_in" | "api_keys" | "webhooks_out")[];
+            /**
+             * Format: uri
+             * @description WooCommerce: the site address. Google Sheets: the spreadsheet link once chosen.
+             */
+            url?: string | null;
+            health: {
+                /**
+                 * Format: date-time
+                 * @description The last successful call to the store, sync or import page
+                 */
+                last_sync_at: string | null;
+                /** @description A stable code the app explains in plain language: `credentials-rejected`, `store-unreachable`, `store-redirected`, `unsafe-url`, `permission-missing`, `rate-limited`, `sheet-not-found`, `sheet-access-denied`, `sheet-columns-invalid`, `sheet-invalid-status`, `webhooks-not-registered`, `store-error`. Cleared by the next success. */
+                last_error: string | null;
+                /** @description What the store said, shortened; never a credential */
+                last_error_detail?: string | null;
+                /** Format: date-time */
+                last_error_at: string | null;
+            };
+            counts: {
+                products: number;
+                customers: number;
+                /** @description Carts or checkouts started and not completed */
+                open_carts: number;
+            };
+            /** @description Google Sheets only: the chosen spreadsheet, tab and columns (null until set up) */
+            sheet?: null | components["schemas"]["SheetSettings"];
         };
         /** PrivacyRequest */
         PrivacyRequest: {
@@ -10218,6 +10688,298 @@ export interface components {
                 hard_stop: boolean;
             };
         };
+        /** SheetSettings */
+        SheetSettings: {
+            spreadsheet_id: string;
+            /** @description The spreadsheet's title, as Google says */
+            title?: string | null;
+            /** @description The tab orders go to */
+            sheet: string;
+            /** @description Which column holds what. `order_number` and `status` are required (Trik finds its rows by the order number, so sorting or filtering the sheet is safe). */
+            columns: {
+                /** @description A column letter */
+                order_number: string;
+                /** @description A column letter */
+                placed_at?: string;
+                /** @description A column letter */
+                customer_name?: string;
+                /** @description A column letter */
+                phone?: string;
+                /** @description A column letter */
+                address?: string;
+                /** @description A column letter */
+                governorate?: string;
+                /** @description A column letter */
+                items?: string;
+                /** @description A column letter */
+                total?: string;
+                /** @description A column letter */
+                payment?: string;
+                /** @description A column letter */
+                status: string;
+                /** @description A column letter */
+                tracking?: string;
+            };
+            /**
+             * @description Language of the header row and the status words Trik writes (both languages are read back). Default ar.
+             * @enum {string}
+             */
+            language?: "ar" | "en";
+        };
+        /** StoreApiKey */
+        StoreApiKey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description The start of the key (`trk_live_abcd1234`), to tell keys apart. The full key is shown once.
+             * @example trk_live_3f9a1c2e
+             */
+            prefix: string;
+            scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write")[];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Updated at most once a minute
+             */
+            last_used_at?: string | null;
+            /**
+             * Format: date-time
+             * @description Set on the old key when it is rotated (24 hours of overlap)
+             */
+            expires_at?: string | null;
+            /** Format: date-time */
+            revoked_at?: string | null;
+        };
+        /** NewStoreApiKey */
+        NewStoreApiKey: components["schemas"]["StoreApiKey"] & {
+            /** @description The full key. Shown once, never again: Trik keeps only its SHA-256. */
+            key: string;
+        };
+        /** StoreWebhookEndpoint */
+        StoreWebhookEndpoint: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url: string;
+            events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+            active: boolean;
+            /** @description Deliveries in a row that failed for good; reset by a success */
+            consecutive_failures: number;
+            /** Format: date-time */
+            last_delivery_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** NewStoreWebhookEndpoint */
+        NewStoreWebhookEndpoint: components["schemas"]["StoreWebhookEndpoint"] & {
+            /** @description The signing secret (`whsec_…`). Shown once; stored encrypted. */
+            secret: string;
+        };
+        /** StoreWebhookDelivery */
+        StoreWebhookDelivery: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            event: "order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "ping";
+            /**
+             * Format: uuid
+             * @description The same on a replay: receivers de-duplicate on it
+             */
+            event_id: string;
+            /** @enum {string} */
+            status: "pending" | "delivered" | "failed";
+            attempts: number;
+            /** Format: date-time */
+            next_attempt_at?: string | null;
+            response_status?: number | null;
+            /** @description The first 300 characters the endpoint answered */
+            response_excerpt?: string | null;
+            /** @description `timeout`, `connection-failed`, `unsafe-url`, `redirect-not-followed`, `http-<status>` */
+            error?: string | null;
+            duration_ms?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            delivered_at?: string | null;
+        };
+        /**
+         * StoreWebhookEvent
+         * @description What Trik POSTs to a store's webhook endpoint. Headers: `Trik-Webhook-Id` (the event id), `Trik-Webhook-Timestamp` (Unix seconds) and `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the endpoint secret>`. Check the signature with a constant-time comparison and refuse timestamps older than 5 minutes (replays). Answer 2xx within 10 seconds; anything else is retried after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then marked failed (replay it from the delivery log). Redirects are not followed.
+         */
+        StoreWebhookEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "ping";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            store_id: string;
+            data: {
+                order?: components["schemas"]["StoreApiOrder"];
+                previous_status?: string | null;
+            };
+        };
+        /** StoreApiOrder */
+        StoreApiOrder: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @description Your order id, as you sent it */
+            external_id: string;
+            /** @enum {string} */
+            status: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
+            delivery_status?: string | null;
+            courier?: string | null;
+            tracking_number?: string | null;
+            tracking_url?: string | null;
+            /** @description The structured address as Trik has it (after a fix) */
+            address?: Record<string, never>;
+            /** @description Minor units (piastres) */
+            total?: number;
+            currency?: string;
+        };
+        /** StoreApiOrderInput */
+        StoreApiOrderInput: {
+            /** @description Your order id. Sending the same id again updates the order (only if `updated_at` is newer). */
+            external_id: string;
+            /** @description What your team calls the order (#1048); defaults to the id */
+            number?: string;
+            /** Format: date-time */
+            placed_at?: string;
+            /**
+             * Format: date-time
+             * @description Your version of the order; older or equal versions are ignored (`result: stale`). Defaults to now.
+             */
+            updated_at?: string;
+            customer: {
+                /** @description Any common format (+20 10…, 010…) */
+                phone: string;
+                name?: string;
+            };
+            address?: {
+                /** @description The full address as typed */
+                line?: string;
+                /** @description A name (القاهرة, Cairo) or an ISO 3166-2:EG code (C) */
+                governorate?: string;
+                area?: string;
+                street?: string;
+            };
+            items: {
+                title: string;
+                quantity: number;
+                /** @description Minor units (piastres): 450.00 EGP is 45000 */
+                unit_price: number;
+                sku?: string;
+                variant?: string;
+                product_id?: string;
+            }[];
+            /** @description Minor units (piastres): 450.00 EGP is 45000 */
+            shipping?: number;
+            /** @description Minor units (piastres): 450.00 EGP is 45000 */
+            discount?: number;
+            /** @description Minor units (piastres): 450.00 EGP is 45000 */
+            total?: number;
+            /** @default EGP */
+            currency: string;
+            /**
+             * @default cod
+             * @enum {string}
+             */
+            payment_method: "cod" | "prepaid";
+            /**
+             * @description Only what the store decides; confirmation is Trik's job
+             * @enum {string}
+             */
+            status?: "cancelled" | "shipped" | "delivered" | "returned";
+            note?: string;
+            tracking?: {
+                courier?: string;
+                number?: string;
+                /** Format: uri */
+                url?: string;
+            };
+        };
+        /** StoreApiProductInput */
+        StoreApiProductInput: {
+            external_id: string;
+            title: string;
+            sku?: string;
+            /** @description Minor units (piastres): 450.00 EGP is 45000 */
+            price?: number;
+            currency?: string;
+            /** @description null: not tracked */
+            stock?: number | null;
+            /**
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "draft" | "archived" | "deleted";
+            /** Format: uri */
+            image_url?: string;
+            /** Format: uri */
+            url?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            variants?: {
+                external_id: string;
+                title: string;
+                sku?: string;
+                /** @description Minor units (piastres): 450.00 EGP is 45000 */
+                price?: number;
+                stock?: number | null;
+            }[];
+        };
+        /** StoreApiCustomerInput */
+        StoreApiCustomerInput: {
+            external_id: string;
+            phone?: string;
+            name?: string;
+            /** Format: email */
+            email?: string;
+            orders_count?: number;
+            /** @description Minor units (piastres): 450.00 EGP is 45000 */
+            total_spent?: number;
+            /** @description Recorded only; WhatsApp marketing consent is kept separately (Campaigns) */
+            accepts_marketing?: boolean;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /** StoreApiCartInput */
+        StoreApiCartInput: {
+            /** @description Your cart or checkout id */
+            external_id: string;
+            phone?: string;
+            name?: string;
+            /** Format: email */
+            email?: string;
+            currency?: string;
+            /** @description Minor units (piastres): 450.00 EGP is 45000 */
+            total?: number;
+            items?: {
+                title: string;
+                quantity: number;
+                /** @description Minor units (piastres): 450.00 EGP is 45000 */
+                unit_price?: number;
+                sku?: string;
+                product_id?: string;
+            }[];
+            /** Format: uri */
+            recovery_url?: string;
+            /** @description The cart became an order */
+            completed?: boolean;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /** StoreApiBatchResult */
+        StoreApiBatchResult: {
+            received: number;
+            applied: number;
+            /** @description Older than (or the same as) what Trik has, ignored */
+            stale: number;
+        };
         /** UpsellOffer */
         UpsellOffer: {
             title: string;
@@ -13256,12 +14018,18 @@ export interface operations {
                     settings: {
                         /** @description Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on) */
                         tag_orders?: boolean;
-                        /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders: add it as a private order note (its API cannot edit addresses). Default on */
+                        /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on */
                         write_address?: boolean;
                         /** @description Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off) */
                         cancel_in_store?: boolean;
-                        /** @description EasyOrders: set the order status to `confirmed` / `canceled` (default on) */
+                        /** @description EasyOrders: set the order status to `confirmed` / `canceled`. WooCommerce: set it to `processing` / `cancelled`. Default on */
                         write_status?: boolean;
+                        /** @description Shopify: when the order ships in Trik with a tracking number, create the fulfilment there (customer not emailed). Default off */
+                        write_fulfillment?: boolean;
+                        /** @description Google Sheets: add each new order as a row (default on) */
+                        write_orders?: boolean;
+                        /** @description Google Sheets: apply status changes typed in the sheet (default on) */
+                        read_status?: boolean;
                     };
                 };
             };
@@ -23689,6 +24457,856 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
         };
     };
+    connectWooCommerce: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example https://laila-fashion.com */
+                    url: string;
+                    consumer_key: string;
+                    consumer_secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connecting */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Store"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    authorizeWooCommerce: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Where to send the browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uri */
+                            authorize_url: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    connectGoogleSheets: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uri */
+                            authorize_url: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Conflict"];
+        };
+    };
+    setUpGoogleSheet: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The spreadsheet's link or id */
+                    spreadsheet: string;
+                    sheet: string;
+                    /** @description Which column holds what. `order_number` and `status` are required (Trik finds its rows by the order number, so sorting or filtering the sheet is safe). */
+                    columns: {
+                        /** @description A column letter */
+                        order_number: string;
+                        /** @description A column letter */
+                        placed_at?: string;
+                        /** @description A column letter */
+                        customer_name?: string;
+                        /** @description A column letter */
+                        phone?: string;
+                        /** @description A column letter */
+                        address?: string;
+                        /** @description A column letter */
+                        governorate?: string;
+                        /** @description A column letter */
+                        items?: string;
+                        /** @description A column letter */
+                        total?: string;
+                        /** @description A column letter */
+                        payment?: string;
+                        /** @description A column letter */
+                        status: string;
+                        /** @description A column letter */
+                        tracking?: string;
+                    };
+                    /**
+                     * @description Language of the header row and the status words Trik writes (both languages are read back). Default ar.
+                     * @enum {string}
+                     */
+                    language?: "ar" | "en";
+                };
+            };
+        };
+        responses: {
+            /** @description The store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Store"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createCustomStore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Store"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listStoreApiKeys: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiKey"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createStoreApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NewStoreApiKey"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rotateStoreApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new key */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NewStoreApiKey"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeStoreApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listStoreWebhooks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Endpoints */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreWebhookEndpoint"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createStoreWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description https only, public addresses only (422 `unsafe-url`)
+                     */
+                    url: string;
+                    events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NewStoreWebhookEndpoint"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteStoreWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+                endpoint: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStoreWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+                endpoint: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description https only, public addresses only (422 `unsafe-url`)
+                     */
+                    url?: string;
+                    events?: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The endpoint */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreWebhookEndpoint"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rotateStoreWebhookSecret: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+                endpoint: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The endpoint and its new secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NewStoreWebhookEndpoint"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    testStoreWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                store: string;
+                endpoint: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreWebhookDelivery"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listStoreWebhookDeliveries: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                status?: "pending" | "delivered" | "failed";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                store: string;
+                endpoint: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deliveries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreWebhookDelivery"][];
+                        meta: {
+                            next_cursor?: string | null;
+                            prev_cursor?: string | null;
+                            per_page?: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    replayStoreWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                store: string;
+                endpoint: string;
+                delivery: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreWebhookDelivery"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeApiPing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key's store */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            store: {
+                                /** Format: uuid */
+                                id?: string;
+                                name?: string | null;
+                                platform?: string;
+                            };
+                            scopes: ("orders:write" | "orders:read" | "products:write" | "customers:write" | "carts:write")[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeApiPushOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A new value per order push, reused on retries: a retry gets the first answer again (24 hours, `Idempotent-Replayed: true`); the same key with another body is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`. The kept answers count against the workspace's hourly idempotency budget: with it spent, a push is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreApiOrderInput"];
+            };
+        };
+        responses: {
+            /** @description Updated, or stale */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiOrder"] & {
+                            /** @enum {string} */
+                            result?: "recorded" | "stale";
+                        };
+                    };
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiOrder"] & {
+                            /** @enum {string} */
+                            result?: "recorded" | "stale";
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeApiGetOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiOrder"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeApiPushProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    products: components["schemas"]["StoreApiProductInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiBatchResult"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeApiPushCustomers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    customers: components["schemas"]["StoreApiCustomerInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiBatchResult"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeApiPushCarts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    carts: components["schemas"]["StoreApiCartInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StoreApiBatchResult"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     listOrderAttempts: {
         parameters: {
             query?: never;
@@ -24216,6 +25834,28 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    storeOrderChanged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreWebhookEvent"];
+            };
+        };
+        responses: {
+            /** @description Any 2xx acknowledges the delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

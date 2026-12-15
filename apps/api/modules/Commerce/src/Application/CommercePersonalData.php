@@ -33,25 +33,43 @@ final class CommercePersonalData implements PersonalDataSource
         return $subject->withOrderIds(array_values($ids));
     }
 
-    /** Raw deliveries are Shopify's own copies of the order; the orders export already covers them. */
+    /**
+     * Raw deliveries are the store's own copies of the order (the orders export already covers them); the customer
+     * records and carts the stores sent (#116, #118, #121) are listed.
+     */
     public function export(DataSubject $subject): array
     {
-        return [];
+        if ($subject->phones === []) {
+            return [];
+        }
+
+        return array_filter([
+            'store_customers' => DB::table('commerce_customers')->whereIn('phone', $subject->phones)
+                ->get(['name', 'phone', 'email', 'orders_count', 'total_spent', 'accepts_marketing', 'source_updated_at'])->map(fn (object $r): array => (array) $r)->all(),
+            'store_carts' => DB::table('commerce_carts')->whereIn('phone', $subject->phones)
+                ->get(['name', 'phone', 'email', 'items', 'total', 'currency', 'status', 'source_updated_at'])->map(fn (object $r): array => (array) $r)->all(),
+        ]);
     }
 
     public function redact(DataSubject $subject): int
     {
+        // store customers and carts with the subject's phone, from every store of the workspace
+        $count = 0;
+        if ($subject->phones !== []) {
+            $count += DB::table('commerce_customers')->whereIn('phone', $subject->phones)->delete();
+            $count += DB::table('commerce_carts')->whereIn('phone', $subject->phones)->delete();
+        }
         if ($subject->storeId === null) {
-            return 0;
+            return $count;
         }
 
         if ($subject->wholeStore) {
             $events = DB::table('commerce_webhook_events')->where('store_id', $subject->storeId)->count();
 
-            return $events + DB::table('commerce_stores')->where('id', $subject->storeId)->delete();
+            // the store's products, customers, carts, keys and webhooks go with it (foreign keys cascade)
+            return $count + $events + DB::table('commerce_stores')->where('id', $subject->storeId)->delete();
         }
 
-        $count = 0;
         foreach (array_chunk($subject->orderIds, 500) as $ids) {
             $count += DB::table('commerce_webhook_events')->where('store_id', $subject->storeId)
                 ->where(fn ($q) => $q->whereIn(DB::raw("payload->>'id'"), $ids)->orWhereIn(DB::raw("payload->>'order_id'"), $ids))

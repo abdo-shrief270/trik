@@ -11,9 +11,10 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Modules\Commerce\Application\Connectors\BackfillUnsupported;
+use Modules\Commerce\Application\Connectors\Connectors;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Application\EasyOrders\EasyOrdersInstall;
-use Modules\Commerce\Application\Jobs\BackfillShopifyOrders;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
 use Modules\Commerce\Application\StorePresenter;
 use Modules\Commerce\Domain\Platform;
@@ -29,8 +30,9 @@ final class StoreController
     public function index(): JsonResponse
     {
         $stores = Store::query()->orderByDesc('created_at')->limit(50)->get();
+        $counts = $this->presenter->counts(array_values($stores->pluck('id')->map(fn (mixed $id): string => (string) $id)->all()));
 
-        return response()->json(['data' => $stores->map(fn (Store $s): array => $this->presenter->present($s))->values()]);
+        return response()->json(['data' => $stores->map(fn (Store $s): array => $this->presenter->present($s, $counts[$s->id]))->values()]);
     }
 
     /** Step 1 of connecting Shopify: where to send the browser. */
@@ -82,12 +84,16 @@ final class StoreController
         return response()->noContent();
     }
 
-    /** Runs the order backfill again (after a failure, or once read_all_orders is granted). */
-    public function backfill(string $store): JsonResponse
+    /**
+     * Runs the import again (after a failure, or once Shopify grants read_all_orders); for Google Sheets, a sync now.
+     * The store's connector does the work (Connectors).
+     */
+    public function backfill(string $store, Connectors $connectors): JsonResponse
     {
         $model = $this->find($store);
+        $connector = $connectors->for($model->platform);
 
-        if ($model->platform !== Platform::Shopify) {
+        if (! in_array('backfill', $connector->capabilities(), true) && $model->platform !== Platform::Sheets) {
             throw Problem::conflict('backfill-unsupported', 'This platform has no way to list past orders; new orders arrive as they are placed.');
         }
         if ($model->status !== StoreStatus::Active) {
@@ -97,8 +103,11 @@ final class StoreController
             throw Problem::conflict('backfill-running', 'The orders are already being imported.');
         }
 
-        $model->update(['backfill' => ['status' => 'queued']]);
-        BackfillShopifyOrders::dispatch($model->workspace_id, $model->id);
+        try {
+            $connector->backfill($model);
+        } catch (BackfillUnsupported $e) {
+            throw Problem::conflict($e->reason, $e->getMessage());
+        }
 
         return response()->json(['data' => $this->presenter->present($model)], 202);
     }

@@ -80,7 +80,7 @@ it('cancels in Shopify only when the seller opted in, and never twice', function
 
     // opted in, on another order; Shopify already cancelled a third one
     inboxAs($this->owner['headers'])->patchJson("/v1/commerce/stores/{$this->store->id}", ['settings' => ['cancel_in_store' => true]])
-        ->assertOk()->assertJsonPath('data.settings', ['tag_orders' => true, 'write_address' => true, 'cancel_in_store' => true]);
+        ->assertOk()->assertJsonPath('data.settings', ['tag_orders' => true, 'write_address' => true, 'cancel_in_store' => true, 'write_fulfillment' => false]);
     shopifyHook('orders/create', webhookOrder(['id' => 5820117940001, 'name' => '#1050']))->assertOk();
     $second = inWs($this->ws, fn () => Order::query()->where('number', '#1050')->value('id'));
     $this->gql = [];
@@ -165,5 +165,5 @@ it('lets only store managers change what is written back, in their own workspace
     inboxAs($this->owner['headers'])->patchJson("/v1/commerce/stores/{$this->store->id}", ['settings' => ['refund' => true]])->assertUnprocessable();
     inboxAs($this->owner['headers'])->patchJson("/v1/commerce/stores/{$this->store->id}", ['settings' => ['cancel_in_store' => 'yes please']])->assertUnprocessable();
 
-    expect(inWs($this->ws, fn () => Store::query()->sole())->effectiveSettings())->toBe(['tag_orders' => true, 'write_address' => true, 'cancel_in_store' => false]);
+    expect(inWs($this->ws, fn () => Store::query()->sole())->effectiveSettings())->toBe(['tag_orders' => true, 'write_address' => true, 'cancel_in_store' => false, 'write_fulfillment' => false]);
 });

@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Http\HostResolver;
+use App\Support\Http\StaticHostResolver;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Modules\Commerce\Application\Jobs\DeliverStoreWebhooks;
+use Modules\Commerce\Application\Outbound\OutboundWebhooks;
+use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Domain\OrderStatus;
+use Modules\Orders\Infrastructure\Models\Order;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Domain\WorkspaceRole;
+
+require_once dirname(__DIR__).'/StoreApiHelpers.php';
+
+const HOOK_URL = 'https://hooks.seller.example/trik?token=abc';
+
+function drainWebhooks(string $ws): void
+{
+    app(TenantContext::class)->run($ws, function () use ($ws): void {
+        DeliverStoreWebhooks::dispatch($ws);
+    });
+}
+
+beforeEach(function (): void {
+    config(['trik.features.commerce' => 'all', 'trik.features.commerce_custom' => 'all']);
+    app()->instance(HostResolver::class, new StaticHostResolver(['*' => ['93.184.216.34'], 'internal.seller.example' => ['192.168.1.10'], 'v6.seller.example' => ['::ffff:127.0.0.1']]));
+    Queue::fake([SendOutgoingMessage::class]);
+    RateLimiter::clear('store-api-failures:127.0.0.1');
+    $this->owner = ownerWithWorkspace('Laila Fashion');
+    $this->ws = $this->owner['workspace'];
+    $this->received = [];
+    $this->answer = fn () => Http::response('ok', 200);
+    $test = $this;
+    Http::fake(function (Request $r) use ($test) {
+        $test->received[] = ['url' => $r->url(), 'body' => $r->body(), 'id' => $r->header('Trik-Webhook-Id')[0] ?? null,
+            'ts' => $r->header('Trik-Webhook-Timestamp')[0] ?? null, 'sig' => $r->header('Trik-Signature')[0] ?? null];
+
+        return ($test->answer)($r);
+    });
+    [$this->store, $this->key] = customStore($this->owner);
+});
+
+it('signs order events and logs each delivery', function (): void {
+    $created = inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.created', 'order.status_changed']])
+        ->assertCreated();
+    $secret = $created->json('data.secret');
+    expect($secret)->toStartWith('whsec_');
+    inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks")->assertOk()->assertJsonMissingPath('data.0.secret');
+    expect(inWs($this->ws, fn () => DB::table('commerce_webhook_endpoints')->value('secret')))->not->toContain($secret);
+
+    storeApi($this->key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated();
+    $order = inWs($this->ws, fn () => Order::query()->sole());
+    inWs($this->ws, fn () => app(ManageOrder::class)->moveById($order->id, OrderStatus::Confirmed, null, 'agent'));
+
+    expect($this->received)->toHaveCount(2);
+    foreach ($this->received as $hit) {
+        expect($hit['url'])->toBe(HOOK_URL)
+            ->and($hit['sig'])->toBe(OutboundWebhooks::sign($secret, (int) $hit['ts'], $hit['body']))
+            ->and(abs((int) $hit['ts'] - time()))->toBeLessThan(5);
+    }
+    $events = array_map(fn (array $h): array => json_decode($h['body'], true), $this->received);
+    expect($events[0]['type'])->toBe('order.created')
+        ->and($events[0]['data']['order']['external_id'])->toBe('A-1001')
+        ->and($events[1]['type'])->toBe('order.status_changed')
+        ->and($events[1]['data']['order']['status'])->toBe('confirmed')
+        ->and($events[1]['data']['previous_status'])->toBe('new')
+        ->and($events[1]['id'])->toBe($this->received[1]['id']);
+
+    $endpoint = $created->json('data.id');
+    inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/deliveries")->assertOk()
+        ->assertJsonCount(2, 'data')->assertJsonPath('data.0.status', 'delivered')->assertJsonPath('data.0.response_status', 200);
+});
+
+it('retries with backoff, then fails, and replays on request', function (): void {
+    $endpoint = inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.created']])->json('data.id');
+    $this->answer = fn () => Http::response('<h1>Down</h1>', 503);
+
+    storeApi($this->key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated();
+    $delivery = inWs($this->ws, fn () => DB::table('commerce_webhook_deliveries')->sole());
+    expect($delivery->status)->toBe('pending')->and($delivery->attempts)->toBe(1)->and($delivery->error)->toBe('http-503')
+        ->and($delivery->response_excerpt)->toBe('Down');
+
+    drainWebhooks($this->ws); // not due yet
+    expect($this->received)->toHaveCount(1);
+
+    foreach ([60, 300, 1800, 7200, 21600, 43200] as $wait) {
+        $this->travel($wait + 1)->seconds();
+        drainWebhooks($this->ws);
+    }
+    $delivery = inWs($this->ws, fn () => DB::table('commerce_webhook_deliveries')->sole());
+    expect($delivery->status)->toBe('failed')->and($delivery->attempts)->toBe(7)->and($this->received)->toHaveCount(7)
+        ->and(inWs($this->ws, fn () => DB::table('commerce_webhook_endpoints')->value('consecutive_failures')))->toBe(1);
+
+    $this->answer = fn () => Http::response('', 204);
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/deliveries/{$delivery->id}/replay", [], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertAccepted()->assertJsonPath('data.event_id', $delivery->event_id);
+    expect(json_decode(end($this->received)['body'], true)['id'])->toBe($delivery->event_id);
+    inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/deliveries?status=delivered")->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('never follows redirects and checks the address again on every attempt (DNS rebinding)', function (): void {
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.created']])->assertCreated();
+    $this->answer = fn () => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data']);
+    storeApi($this->key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated();
+    expect(inWs($this->ws, fn () => DB::table('commerce_webhook_deliveries')->value('error')))->toBe('redirect-not-followed')
+        ->and($this->received)->toHaveCount(1);
+
+    app()->instance(HostResolver::class, new StaticHostResolver(['*' => ['10.0.0.7']]));
+    $this->travel(61)->seconds();
+    drainWebhooks($this->ws);
+    $d = inWs($this->ws, fn () => DB::table('commerce_webhook_deliveries')->sole());
+    expect($d->error)->toBe('unsafe-url')->and($d->status)->toBe('failed')->and($this->received)->toHaveCount(1);
+});
+
+it('refuses unsafe endpoints, and keeps endpoints to their workspace and managers', function (string $url): void {
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => $url, 'events' => ['order.created']])->assertUnprocessable();
+})->with(['http://hooks.seller.example/trik', 'https://internal.seller.example/x', 'https://v6.seller.example/x', 'https://10.0.0.1/x', 'https://hooks.seller.example:8080/x', 'https://localhost/x']);
+
+it('lets only managers of the workspace see or change endpoints', function (): void {
+    $endpoint = inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.created']])->json('data.id');
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    inboxAs($agent['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks")->assertForbidden();
+
+    $other = ownerWithWorkspace('Other');
+    [$otherStore] = customStore($other);
+    inboxAs($other['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/deliveries")->assertNotFound();
+    inboxAs($other['headers'])->patchJson("/v1/commerce/stores/{$otherStore}/webhooks/{$endpoint}", ['active' => false])->assertNotFound();
+    inboxAs($other['headers'])->postJson("/v1/commerce/stores/{$otherStore}/webhooks/{$endpoint}/rotate-secret")->assertNotFound();
+
+    $new = inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/rotate-secret")->assertOk()->json('data.secret');
+    expect($new)->toStartWith('whsec_');
+    inboxAs($this->owner['headers'])->patchJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}", ['active' => false])->assertOk()->assertJsonPath('data.active', false);
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/test", [], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertConflict()->assertJsonPath('code', 'endpoint-disabled');
+    inboxAs($this->owner['headers'])->patchJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}", ['active' => true])->assertOk();
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/test", [], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertAccepted();
+    expect(json_decode(end($this->received)['body'], true)['type'])->toBe('ping');
+
+    inboxAs($this->owner['headers'])->deleteJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}")->assertNoContent();
+    expect(inWs($this->ws, fn () => DB::table('commerce_webhook_endpoints')->count()))->toBe(0);
+    inboxAs($this->owner['headers'])->deleteJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}")
+        ->assertNotFound()->assertJsonPath('code', 'endpoint-not-found');
+});

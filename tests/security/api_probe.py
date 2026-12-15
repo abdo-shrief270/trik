@@ -697,6 +697,126 @@ check("a setting of another platform is refused", r.status_code == 422, f"{r.sta
 r = call("PATCH", f"/v1/commerce/stores/{eo_store}", B["token"], B["ws"], {"settings": {"write_status": False}})
 check("another workspace cannot change an EasyOrders store (IDOR)", r.status_code == 404, r.status_code)
 
+# ---------------- WooCommerce, Google Sheets, the custom store API and outbound webhooks (#118 #120 #121)
+# Its own outsider and patient calls: the sections above already spent B's per-user budget.
+SC_OUT = signup("stores-outsider")
+
+
+def pcall(m, path, token=None, ws=None, body=None, headers=None, raw=None):
+    for _ in range(3):
+        r = call(m, path, token, ws, body, headers=headers, raw=raw)
+        if r.status_code != 429 or path.startswith("/v1/store-api"):
+            return r
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+    return r
+
+
+r = pcall("POST", "/v1/commerce/woocommerce/connect", AGENT["token"], A["ws"], {"url": "https://shop.example.com", "consumer_key": "ck_" + "a" * 40, "consumer_secret": "cs_" + "b" * 40})
+check("an agent cannot connect a WooCommerce store", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/commerce/woocommerce/authorize", SC_OUT["token"], A["ws"], {"url": "https://shop.example.com"})
+check("a non-member cannot start a WooCommerce connection in another workspace", r.status_code == 403, r.status_code)
+for evil in ["http://shop.example.com", "https://127.0.0.1", "https://169.254.169.254/latest/meta-data", "https://localhost", "https://10.0.0.5",
+             "https://[::1]", "https://user:pass@shop.example.com", "https://shop.example.com:8443", "https://0x7f000001", "file:///etc/passwd"]:
+    r = pcall("POST", "/v1/commerce/woocommerce/authorize", A["token"], A["ws"], {"url": evil})
+    check(f"WooCommerce refuses an unsafe store address ({evil})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/webhooks/woocommerce/{uuid.uuid4().hex}{uuid.uuid4().hex[:16]}", raw=json.dumps({"id": 1}),
+          headers={"X-WC-Webhook-Topic": "order.created", "X-WC-Webhook-Signature": "AAAA"})
+check("an unknown WooCommerce webhook URL is refused", r.status_code == 404, r.status_code)
+r = pcall("POST", f"/webhooks/woocommerce/keys/{uuid.uuid4().hex}{uuid.uuid4().hex[:16]}",
+          body={"key_id": 1, "user_id": "1", "consumer_key": "ck_" + "a" * 40, "consumer_secret": "cs_" + "b" * 40, "key_permissions": "read_write"})
+check("a forged WooCommerce key callback is refused", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
+r = requests.get(BASE + "/webhooks/google/oauth/callback?state=forged&code=c", allow_redirects=False, timeout=30)
+check("a forged Google OAuth callback connects nothing", r.status_code in (302, 303) and "sheets_error=" in r.headers.get("Location", ""), f"{r.status_code} {r.headers.get('Location')}")
+r = pcall("POST", "/v1/commerce/sheets/connect", AGENT["token"], A["ws"], {})
+check("an agent cannot connect Google Sheets", r.status_code == 403, r.status_code)
+
+r = pcall("POST", "/v1/commerce/custom/stores", AGENT["token"], A["ws"], {"name": "Agent store"})
+check("an agent cannot create a custom store", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/commerce/custom/stores", A["token"], A["ws"], {"name": "Probe store", "workspace_id": SC_OUT["ws"], "platform": "shopify", "status": "active"})
+check("creating a custom store works and ignores forged fields", r.status_code == 201 and r.json()["data"]["platform"] == "custom", f"{r.status_code} {r.text[:160]}")
+custom = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("the custom store was not written to another workspace", data_sql(f"select count(*) from commerce_stores where workspace_id = '{SC_OUT['ws']}'") == "0")
+r = pcall("POST", "/v1/commerce/custom/stores", SC_OUT["token"], SC_OUT["ws"], {"name": "Outsider store"})
+out_store = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+
+for m, path, body in [("GET", "api-keys", None), ("POST", "api-keys", {"name": "x", "scopes": ["orders:write"]}), ("GET", "webhooks", None),
+                      ("POST", "webhooks", {"url": "https://example.com/hook", "events": ["order.created"]})]:
+    r = pcall(m, f"/v1/commerce/stores/{custom}/{path}", SC_OUT["token"], SC_OUT["ws"], body)
+    check(f"IDOR: another workspace cannot {m} a store's {path}", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = pcall(m, f"/v1/commerce/stores/{custom}/{path}", AGENT["token"], A["ws"], body)
+    check(f"an agent cannot {m} a store's {path}", r.status_code == 403, r.status_code)
+r = pcall("POST", f"/v1/commerce/stores/{custom}/api-keys", A["token"], A["ws"], {"name": "x", "scopes": ["orders:write", "admin:*"]})
+check("a key cannot get a scope that does not exist", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/commerce/stores/{custom}/api-keys", A["token"], A["ws"], {"name": "probe", "scopes": ["orders:write"], "key_hash": "0" * 64, "workspace_id": SC_OUT["ws"]})
+key = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+check("a new key is shown once, with a fresh secret", r.status_code == 201 and key.startswith("trk_live_"), f"{r.status_code} {r.text[:120]}")
+key_id = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = pcall("GET", f"/v1/commerce/stores/{custom}/api-keys", A["token"], A["ws"])
+check("listing keys never returns the key or its hash", r.status_code == 200 and key and key not in r.text and "hash" not in r.text, r.text[:160])
+r = pcall("POST", f"/v1/commerce/stores/{out_store}/api-keys/{key_id}/rotate", SC_OUT["token"], SC_OUT["ws"], {})
+check("IDOR: another workspace cannot rotate a key through its own store", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("DELETE", f"/v1/commerce/stores/{out_store}/api-keys/{key_id}", SC_OUT["token"], SC_OUT["ws"])
+check("IDOR: another workspace cannot revoke a key through its own store", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
+for bad in [None, "Bearer ", "Bearer trk_live_" + "A" * 40, "Basic " + _b64.b64encode(b"x:y").decode(), f"Bearer {key[:-1]}"]:
+    r = call("GET", "/v1/store-api/ping", headers={"Authorization": bad} if bad else {})
+    check(f"the store API refuses a missing or wrong key ({(bad or 'none')[:14]}…)", r.status_code in (401, 429), f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/store-api/orders/P-1", key, None)
+check("a key without orders:read cannot read orders", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/store-api/products", key, None, {"products": []})
+check("a key without products:write cannot send products", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+api_order = {"external_id": f"P-{uuid.uuid4().hex[:8]}", "number": "P1", "customer": {"phone": "01012345678", "name": "Probe"},
+             "address": {"line": "12 Tahrir St", "governorate": "GZ"}, "items": [{"title": "t", "quantity": 1, "unit_price": 10000}],
+             "updated_at": "2026-12-15T10:00:00Z"}
+r = call("POST", "/v1/store-api/orders", key, None, api_order)
+check("the store API needs an idempotency key to record an order", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/store-api/orders", key, SC_OUT["ws"], {**api_order, "workspace_id": SC_OUT["ws"]}, headers={"Idempotency-Key": str(uuid.uuid4())})
+check("the store API refuses forged fields in an order", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+idem = str(uuid.uuid4())
+r1 = call("POST", "/v1/store-api/orders", key, SC_OUT["ws"], api_order, headers={"Idempotency-Key": idem})
+r2 = call("POST", "/v1/store-api/orders", key, None, api_order, headers={"Idempotency-Key": idem})
+landed = data_sql(f"select count(*) || ' ' || coalesce(string_agg(distinct workspace_id::text, ','), '') from orders_orders where source = 'custom' and number = 'P1' and workspace_id in ('{A['ws']}', '{SC_OUT['ws']}')")
+check("a pushed order lands once, in the key's workspace, whatever X-Workspace-Id says",
+      r1.status_code == 201 and r2.status_code == 201 and r2.headers.get("Idempotent-Replayed") == "true" and landed == f"1 {A['ws']}", f"{r1.status_code} {r2.status_code} {landed}")
+r = call("POST", "/v1/store-api/orders", key, None, {**api_order, "number": "P2"}, headers={"Idempotency-Key": idem})
+check("an idempotency key cannot be reused for another body", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+
+r = pcall("POST", f"/v1/commerce/stores/{out_store}/api-keys", SC_OUT["token"], SC_OUT["ws"], {"name": "reader", "scopes": ["orders:read"]})
+out_key = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+r = call("GET", f"/v1/store-api/orders/{api_order['external_id']}", out_key)
+check("IDOR: another store's key cannot read the order", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+
+for evil in ["http://example.com/hook", "https://127.0.0.1/hook", "https://169.254.169.254/latest", "https://localhost/hook", "https://10.1.2.3/hook",
+             "https://[::ffff:127.0.0.1]/hook", "https://metadata.google.internal/hook"]:
+    r = pcall("POST", f"/v1/commerce/stores/{custom}/webhooks", A["token"], A["ws"], {"url": evil, "events": ["order.created"]})
+    check(f"a webhook endpoint cannot point at an unsafe address ({evil})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/commerce/stores/{custom}/webhooks", A["token"], A["ws"], {"url": "https://example.com/hook", "events": ["order.created", "order.everything"]})
+check("a webhook endpoint cannot subscribe to an unknown event", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/commerce/stores/{custom}/webhooks", A["token"], A["ws"], {"url": "https://example.com/hook", "events": ["order.created"]})
+if r.status_code == 201:  # needs public DNS for example.com
+    endpoint, secret = r.json()["data"]["id"], r.json()["data"]["secret"]
+    r = pcall("GET", f"/v1/commerce/stores/{custom}/webhooks", A["token"], A["ws"])
+    check("listing webhook endpoints never returns the signing secret", r.status_code == 200 and secret not in r.text and "secret\"" not in r.text, r.text[:160])
+    r = pcall("DELETE", f"/v1/commerce/stores/{out_store}/webhooks/{endpoint}", SC_OUT["token"], SC_OUT["ws"])
+    left = data_sql(f"select count(*) from commerce_webhook_endpoints where id = '{endpoint}'")
+    check("IDOR: another workspace cannot delete an endpoint through its own store", r.status_code == 404 and left == "1", f"{r.status_code} left={left}")
+    for m, path in [("GET", "deliveries"), ("POST", "rotate-secret"), ("POST", "test")]:
+        r = pcall(m, f"/v1/commerce/stores/{out_store}/webhooks/{endpoint}/{path}", SC_OUT["token"], SC_OUT["ws"], {} if m == "POST" else None,
+                  headers={"Idempotency-Key": str(uuid.uuid4())})
+        check(f"IDOR: another workspace cannot {m} {path} of an endpoint through its own store", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = pcall("PATCH", f"/v1/commerce/stores/{custom}/webhooks/{endpoint}", A["token"], A["ws"], {"url": "https://169.254.169.254/x"})
+    check("a webhook endpoint cannot be moved to an unsafe address", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+else:
+    check("a webhook endpoint can be added for a public https address", r.status_code == 422 and "unsafe-url" in r.text, f"{r.status_code} {r.text[:120]} (no DNS?)")
+
+r = pcall("DELETE", f"/v1/commerce/stores/{custom}/api-keys/{key_id}", A["token"], A["ws"])
+r2 = call("GET", "/v1/store-api/ping", key)
+check("a revoked key stops working at once", r.status_code in (200, 204) and r2.status_code == 401, f"{r.status_code} {r2.status_code}")
+r = pcall("GET", "/v1/commerce/stores", A["token"], A["ws"])
+check("store listing never returns WooCommerce keys, Google tokens or webhook secrets",
+      r.status_code == 200 and not any(s in r.text for s in ("consumer_secret", "refresh_token", "access_token", "whsec_", "webhook_secret")), r.text[:160])
+
 # ---------------- refusal risk
 r = call("PUT", "/v1/risk/settings", AGENT["token"], A["ws"], {"threshold": 99})
 check("an agent cannot change the risk threshold", r.status_code == 403, r.status_code)

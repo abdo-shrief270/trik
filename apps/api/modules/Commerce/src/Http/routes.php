@@ -3,16 +3,61 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Commerce\Http\Controllers\DeveloperController;
+use Modules\Commerce\Http\Controllers\SheetsController;
+use Modules\Commerce\Http\Controllers\StoreApiController;
 use Modules\Commerce\Http\Controllers\StoreController;
+use Modules\Commerce\Http\Controllers\WooCommerceController;
+use Modules\Commerce\Http\Middleware\AuthenticateStoreKey;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:commerce'])->prefix('commerce')->name('commerce.')->group(function (): void {
     Route::get('stores', [StoreController::class, 'index'])->middleware('can:commerce.stores.view')->name('stores.index');
     Route::post('shopify/install', [StoreController::class, 'installShopify'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('shopify.install');
     Route::post('easyorders/install', [StoreController::class, 'installEasyOrders'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('easyorders.install');
 
+    // WooCommerce (#118)
+    Route::middleware(['feature:commerce_woocommerce', 'can:commerce.stores.manage', 'throttle:10,1'])->prefix('woocommerce')->name('woocommerce.')->group(function (): void {
+        Route::post('connect', [WooCommerceController::class, 'connect'])->name('connect');
+        Route::post('authorize', [WooCommerceController::class, 'authorize'])->name('authorize');
+    });
+
+    // Google Sheets (#120)
+    Route::post('sheets/connect', [SheetsController::class, 'connect'])->middleware(['feature:commerce_sheets', 'can:commerce.stores.manage', 'throttle:10,1'])->name('sheets.connect');
+
+    // Custom stores (#121)
+    Route::post('custom/stores', [DeveloperController::class, 'createStore'])->middleware(['feature:commerce_custom', 'can:commerce.stores.manage', 'throttle:10,1'])->name('custom.create');
+
     Route::prefix('stores/{store}')->whereUuid('store')->name('stores.')->group(function (): void {
         Route::patch('/', [StoreController::class, 'update'])->middleware('can:commerce.stores.manage')->name('update');
         Route::delete('/', [StoreController::class, 'destroy'])->middleware('can:commerce.stores.manage')->name('destroy');
         Route::post('backfill', [StoreController::class, 'backfill'])->middleware(['can:commerce.stores.manage', 'idempotency:required'])->name('backfill');
+        Route::put('sheet', [SheetsController::class, 'setUp'])->middleware(['feature:commerce_sheets', 'can:commerce.stores.manage'])->name('sheet');
+
+        // API keys and outbound webhooks (#121): any store whose connector is switched on (DeveloperController)
+        Route::middleware('can:commerce.stores.manage')->group(function (): void {
+            Route::get('api-keys', [DeveloperController::class, 'keys'])->name('keys.index');
+            Route::post('api-keys', [DeveloperController::class, 'createKey'])->name('keys.create');
+            Route::post('api-keys/{key}/rotate', [DeveloperController::class, 'rotateKey'])->name('keys.rotate');
+            Route::delete('api-keys/{key}', [DeveloperController::class, 'revokeKey'])->name('keys.revoke');
+            Route::get('webhooks', [DeveloperController::class, 'webhooks'])->name('webhooks.index');
+            Route::post('webhooks', [DeveloperController::class, 'createWebhook'])->name('webhooks.create');
+            Route::patch('webhooks/{endpoint}', [DeveloperController::class, 'updateWebhook'])->name('webhooks.update');
+            Route::delete('webhooks/{endpoint}', [DeveloperController::class, 'deleteWebhook'])->name('webhooks.delete');
+            Route::post('webhooks/{endpoint}/rotate-secret', [DeveloperController::class, 'rotateSecret'])->name('webhooks.rotate');
+            Route::post('webhooks/{endpoint}/test', [DeveloperController::class, 'test'])->middleware('idempotency:required')->name('webhooks.test');
+            Route::get('webhooks/{endpoint}/deliveries', [DeveloperController::class, 'deliveries'])->name('webhooks.deliveries');
+            Route::post('webhooks/{endpoint}/deliveries/{delivery}/replay', [DeveloperController::class, 'replay'])->middleware('idempotency:required')->name('webhooks.replay');
+        });
     });
+});
+
+// The store API (#121): a store API key, not a member session. The app-wide per-IP limit is replaced by the key's own
+// limits (AuthenticateStoreKey: per key, per workspace, and failed attempts per address).
+Route::prefix('store-api')->name('store-api.')->withoutMiddleware('throttle:api')->group(function (): void {
+    Route::get('ping', [StoreApiController::class, 'ping'])->middleware(AuthenticateStoreKey::class)->name('ping');
+    Route::post('orders', [StoreApiController::class, 'pushOrder'])->middleware(AuthenticateStoreKey::class.':orders:write')->name('orders.push');
+    Route::get('orders/{external_id}', [StoreApiController::class, 'order'])->middleware(AuthenticateStoreKey::class.':orders:read')->name('orders.show');
+    Route::post('products', [StoreApiController::class, 'products'])->middleware(AuthenticateStoreKey::class.':products:write')->name('products');
+    Route::post('customers', [StoreApiController::class, 'customers'])->middleware(AuthenticateStoreKey::class.':customers:write')->name('customers');
+    Route::post('carts', [StoreApiController::class, 'carts'])->middleware(AuthenticateStoreKey::class.':carts:write')->name('carts');
 });

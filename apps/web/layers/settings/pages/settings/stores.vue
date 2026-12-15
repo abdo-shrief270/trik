@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { STORE_SETTINGS, backfillView, platformName, returnNotice, type Platform } from '../../utils/stores'
+import { CONNECTOR_FEATURE, STORE_SETTINGS, backfillView, healthKey, platformName, returnNotice, type Platform } from '../../utils/stores'
 
 type Store = components['schemas']['Store']
 
-// Connected stores: connect Shopify or EasyOrders, follow the first import, choose what Trik writes back.
+// Connected stores: connect Shopify, EasyOrders, WooCommerce, Google Sheets or a custom store; follow the import and the
+// store's health; choose what Trik writes back; API keys and webhooks for developers.
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const session = useSessionStore()
 const { can } = usePermissions()
+const { optIn } = useFeatures()
+const connectorOn = (p: Platform) => !CONNECTOR_FEATURE[p] || optIn(CONNECTOR_FEATURE[p]!)
 useHead({ title: () => `${t('settingsNav.stores')} · ${t('brand.name')}` })
 
 const canManage = computed(() => can('commerce.stores.manage'))
@@ -49,6 +52,10 @@ onMounted(() => {
   if (notice?.kind === 'success') toast.success(t(notice.key))
   if (notice?.kind === 'error') toast.error(t(notice.key))
   if (notice?.kind === 'connect') arriving.value = notice.shop
+  if (notice?.kind === 'sheet') {
+    toast.success(t('stores.connected.sheets'))
+    void refresh().then(() => openSheet(stores.value.find((s) => s.id === notice.store) ?? null))
+  }
   if (notice) router.replace({ query: {} })
 })
 
@@ -79,13 +86,81 @@ async function connectEasyOrders() {
   }
 }
 
+// WooCommerce (#118): the site and REST API keys, or WooCommerce's approval page
+const woo = reactive({ url: '', key: '', secret: '', errors: {} as Record<string, string> })
+const wooWithKeys = ref(false)
+function wooProblem(e: unknown) {
+  if (e instanceof ApiError && e.code === 'unsafe-url') woo.errors = { url: t(`stores.woo.unsafe.${(e.problem as { reason?: string }).reason ?? 'invalid'}`, t('stores.woo.unsafe.invalid')) }
+  else if (e instanceof ApiError && e.problem.status === 422) woo.errors = { key: t('stores.woo.keysInvalid') }
+  else toast.error(e instanceof ApiError ? t(`stores.errors.${e.code}`, t(problemMessageKey(e.problem))) : t('errors.generic'))
+}
+async function connectWoo() {
+  woo.errors = {}
+  if (!woo.url.trim()) {
+    woo.errors = { url: t('stores.woo.urlRequired') }
+    return
+  }
+  connecting.value = 'woocommerce'
+  try {
+    if (wooWithKeys.value) {
+      await call(useApi().POST('/commerce/woocommerce/connect', { params: inWorkspace(), body: { url: woo.url.trim(), consumer_key: woo.key.trim(), consumer_secret: woo.secret.trim() } }))
+      Object.assign(woo, { url: '', key: '', secret: '' })
+      toast.success(t('stores.connected.woocommerce'))
+      await refresh()
+    } else {
+      const res = await call(useApi().POST('/commerce/woocommerce/authorize', { params: inWorkspace(), body: { url: woo.url.trim() } }))
+      if (res.data?.authorize_url) return window.location.assign(res.data.authorize_url)
+    }
+  } catch (e) {
+    wooProblem(e)
+  }
+  connecting.value = null
+}
+
+// Google Sheets (#120): Google's consent page, then the spreadsheet set-up
+async function connectSheets() {
+  connecting.value = 'sheets'
+  try {
+    const res = await call(useApi().POST('/commerce/sheets/connect', { params: inWorkspace() }))
+    if (res.data?.authorize_url) return window.location.assign(res.data.authorize_url)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? t(`stores.errors.${e.code}`, t(problemMessageKey(e.problem))) : t('errors.generic'))
+  }
+  connecting.value = null
+}
+const sheetStore = ref<Store | null>(null)
+const sheetOpen = ref(false)
+function openSheet(s: Store | null) {
+  sheetStore.value = s
+  sheetOpen.value = !!s
+}
+const replaceStore = (store: Store) => (stores.value = stores.value.map((s) => (s.id === store.id ? store : s)))
+
+// a custom store (#121)
+const customName = ref('')
+async function createCustom() {
+  if (!customName.value.trim()) return
+  connecting.value = 'custom'
+  try {
+    const res = await call(useApi().POST('/commerce/custom/stores', { params: inWorkspace(), body: { name: customName.value.trim() } }))
+    customName.value = ''
+    await refresh()
+    if (res.data) developer.value = res.data.id
+  } catch (e) {
+    toast.error(e instanceof ApiError ? t(`stores.errors.${e.code}`, t(problemMessageKey(e.problem))) : t('errors.generic'))
+  }
+  connecting.value = null
+}
+// which store's developer tools are open
+const developer = ref<string | null>(null)
+
 // a store
 const saving = ref<string | null>(null)
 async function setSetting(store: Store, key: string, value: boolean) {
   saving.value = `${store.id}:${key}`
   try {
     const res = await call(useApi().PATCH('/commerce/stores/{store}', { params: { ...inWorkspace(), path: { store: store.id } }, body: { settings: { [key]: value } } }))
-    if (res.data && stores.value) stores.value = stores.value.map((s) => (s.id === store.id ? res.data! : s))
+    if (res.data) replaceStore(res.data)
     toast.success(t('stores.saved'))
   } catch (e) {
     toast.error(e instanceof ApiError ? t(problemMessageKey(e.problem)) : t('errors.generic'))
@@ -96,7 +171,7 @@ async function setSetting(store: Store, key: string, value: boolean) {
 async function backfill(store: Store) {
   try {
     await call(useApi().POST('/commerce/stores/{store}/backfill', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': crypto.randomUUID() }, path: { store: store.id } } }))
-    toast.success(t('stores.backfillStarted'))
+    toast.success(t(store.platform === 'sheets' ? 'stores.syncStarted' : 'stores.backfillStarted'))
     await refresh()
   } catch (e) {
     toast.error(e instanceof ApiError ? t(`stores.errors.${e.code}`, t(problemMessageKey(e.problem))) : t('errors.generic'))
@@ -122,7 +197,12 @@ const when = (iso?: string | null) => formatDateTime(iso, locale.value)
 const day = (iso?: string | null) => formatDate(iso, locale.value)
 const settingsOf = (s: Store) => STORE_SETTINGS[s.platform as Platform] ?? []
 // Shopify stores have a name and a domain; an EasyOrders store may only have an id
-const nameOf = (s: Store) => s.name || (s.platform === 'shopify' ? s.shop_domain : t('stores.unnamed', { platform: platformName(s.platform) }))
+const brandOf = (s: Store) => (s.platform === 'custom' ? t('stores.custom.platform') : platformName(s.platform))
+const nameOf = (s: Store) => s.name || (s.platform === 'shopify' ? s.shop_domain : t('stores.unnamed', { platform: brandOf(s) }))
+const domainShown = (s: Store) => s.platform === 'shopify' || s.platform === 'woocommerce' || (!s.name && s.platform === 'easyorders')
+const canBackfill = (s: Store) => s.capabilities.includes('backfill') || (s.platform === 'sheets' && !!s.sheet)
+const hasCounts = (s: Store) => s.counts.products + s.counts.customers + s.counts.open_carts > 0
+const num = (n: number) => formatNumber(n, locale.value)
 const settingValue = (s: Store, key: string) => (s.settings as Record<string, boolean | undefined>)[key] ?? false
 </script>
 
@@ -154,17 +234,24 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
         <li v-for="s in stores" :key="s.id" class="rounded-2xl border border-line bg-white p-6">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-muted">{{ platformName(s.platform) }}</p>
+              <p class="text-sm font-semibold text-muted">{{ brandOf(s) }}</p>
               <h3 class="truncate text-lg font-bold"><bdi>{{ nameOf(s) }}</bdi></h3>
-              <p v-if="s.platform === 'shopify' || !s.name" class="truncate text-sm text-muted" dir="ltr">{{ s.shop_domain }}</p>
+              <p v-if="domainShown(s)" class="truncate text-sm text-muted" dir="ltr">{{ s.shop_domain }}</p>
+              <a v-if="s.platform === 'sheets' && s.url" :href="s.url" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-indigo underline-offset-2 hover:underline">{{ s.sheet?.title || t('stores.sheet.open') }}</a>
             </div>
             <UiBadge :tone="statusTone(s.status)">{{ t(`stores.status.${s.status}`) }}</UiBadge>
           </div>
 
           <p v-if="s.status === 'uninstalled'" class="mt-3 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">{{ t('stores.uninstalledHint') }}</p>
+          <div v-else-if="s.status === 'active' && healthKey(s.health)" class="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger" role="status">
+            <p class="font-semibold">{{ t(healthKey(s.health)!) }}</p>
+            <p v-if="s.health.last_error === 'sheet-invalid-status' && s.health.last_error_detail" class="mt-0.5" dir="auto">{{ t('stores.health.rows', { rows: s.health.last_error_detail }) }}</p>
+            <p v-if="s.health.last_error_at" class="mt-0.5 opacity-80">{{ when(s.health.last_error_at) }}</p>
+          </div>
+          <p v-if="s.platform === 'sheets' && s.status === 'active' && !s.sheet" class="mt-3 rounded-lg bg-info-bg px-3 py-2 text-sm text-info">{{ t('stores.sheet.notSetUp') }}</p>
 
           <dl class="mt-4 grid gap-3 text-[15px] sm:grid-cols-2">
-            <div>
+            <div v-if="s.platform !== 'sheets' && s.platform !== 'custom'">
               <dt class="text-sm text-muted">{{ t('stores.import') }}</dt>
               <dd class="mt-0.5 flex items-center gap-2">
                 <UiSpinner v-if="backfillView(s.backfill).busy" :size="14" />
@@ -174,9 +261,20 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
               </dd>
               <dd v-if="s.backfill.status === 'failed' && s.backfill.error" class="mt-0.5 text-sm text-muted">{{ s.backfill.error }}</dd>
             </div>
-            <div>
+            <div v-if="s.platform !== 'sheets'">
               <dt class="text-sm text-muted">{{ t('stores.lastHeard') }}</dt>
               <dd class="mt-0.5">{{ s.last_webhook_at ? when(s.last_webhook_at) : t('stores.notYet') }}</dd>
+            </div>
+            <div v-if="s.platform === 'sheets' || s.health.last_sync_at">
+              <dt class="text-sm text-muted">{{ t('stores.lastSync') }}</dt>
+              <dd class="mt-0.5 flex items-center gap-2">
+                <UiSpinner v-if="s.platform === 'sheets' && backfillView(s.backfill).busy" :size="14" />
+                {{ s.health.last_sync_at ? when(s.health.last_sync_at) : t('stores.notYet') }}
+              </dd>
+            </div>
+            <div v-if="hasCounts(s)">
+              <dt class="text-sm text-muted">{{ t('stores.counts.title') }}</dt>
+              <dd class="mt-0.5">{{ t('stores.counts.line', { products: num(s.counts.products), customers: num(s.counts.customers), carts: num(s.counts.open_carts) }) }}</dd>
             </div>
           </dl>
 
@@ -202,9 +300,17 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
           </fieldset>
 
           <div v-if="canManage" class="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-            <UiButton v-if="s.status === 'active' && s.platform === 'shopify' && !backfillView(s.backfill).busy" size="sm" variant="secondary" @click="backfill(s)">{{ t('stores.reimport') }}</UiButton>
+            <UiButton v-if="s.status === 'active' && canBackfill(s) && !backfillView(s.backfill).busy" size="sm" variant="secondary" @click="backfill(s)">{{ t(s.platform === 'sheets' ? 'stores.syncNow' : 'stores.reimport') }}</UiButton>
+            <UiButton v-if="s.status === 'active' && s.platform === 'sheets'" size="sm" variant="secondary" @click="openSheet(s)">{{ t(s.sheet ? 'stores.sheet.change' : 'stores.sheet.setUp') }}</UiButton>
             <UiButton v-if="s.status !== 'active' && s.platform === 'shopify'" size="sm" variant="secondary" @click="connectShopify(s.shop_domain)">{{ t('stores.reconnect') }}</UiButton>
+            <UiButton
+              v-if="(s.platform === 'custom' || s.platform === 'woocommerce') && connectorOn(s.platform as Platform)" size="sm" variant="ghost"
+              :aria-expanded="developer === s.id" @click="developer = developer === s.id ? null : s.id"
+            >{{ t('stores.dev.title') }}</UiButton>
             <UiButton v-if="s.status === 'active'" size="sm" variant="ghost" class="!text-danger" @click="disconnecting = s">{{ t('stores.disconnect') }}</UiButton>
+          </div>
+          <div v-if="developer === s.id" class="mt-5 border-t border-line pt-4">
+            <StoreDeveloperPanel :store="s" :can-manage="canManage" />
           </div>
         </li>
       </ul>
@@ -224,9 +330,37 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
           <p class="mt-1 flex-1 text-sm text-muted">{{ t('stores.easyordersHint') }}</p>
           <UiButton class="mt-4 w-full" :loading="connecting === 'easyorders'" @click="connectEasyOrders">{{ t('stores.connectEasyOrders') }}</UiButton>
         </div>
+        <form v-if="connectorOn('woocommerce')" class="rounded-2xl border border-line bg-white p-6" novalidate @submit.prevent="connectWoo">
+          <h3 class="text-lg font-bold">WooCommerce</h3>
+          <p class="mt-1 text-sm text-muted">{{ t('stores.woo.hint') }}</p>
+          <div class="mt-4 space-y-3">
+            <UiInput v-model="woo.url" dir="ltr" type="url" :label="t('stores.woo.url')" :hint="t('stores.woo.urlHint')" :error="woo.errors.url" autocomplete="off" />
+            <UiCheckbox v-model="wooWithKeys" :label="t('stores.woo.withKeys')" />
+            <template v-if="wooWithKeys">
+              <UiInput v-model="woo.key" dir="ltr" :label="t('stores.woo.key')" :error="woo.errors.key" autocomplete="off" placeholder="ck_…" />
+              <UiInput v-model="woo.secret" dir="ltr" type="password" :label="t('stores.woo.secret')" autocomplete="off" placeholder="cs_…" />
+            </template>
+          </div>
+          <UiButton type="submit" class="mt-4 w-full" :loading="connecting === 'woocommerce'">{{ t('stores.woo.connect') }}</UiButton>
+        </form>
+        <div v-if="connectorOn('sheets')" class="flex flex-col rounded-2xl border border-line bg-white p-6">
+          <h3 class="text-lg font-bold">Google Sheets</h3>
+          <p class="mt-1 flex-1 text-sm text-muted">{{ t('stores.sheetsHint') }}</p>
+          <UiButton class="mt-4 w-full" :loading="connecting === 'sheets'" @click="connectSheets">{{ t('stores.connectSheets') }}</UiButton>
+        </div>
+        <form v-if="connectorOn('custom')" class="rounded-2xl border border-line bg-white p-6 sm:col-span-2" novalidate @submit.prevent="createCustom">
+          <h3 class="text-lg font-bold">{{ t('stores.custom.title') }}</h3>
+          <p class="mt-1 text-sm text-muted">{{ t('stores.custom.hint') }} <a :href="helpUrl('custom-store-api', locale)" target="_blank" rel="noopener" class="font-semibold text-indigo underline-offset-2 hover:underline">{{ t('stores.custom.guide') }}</a></p>
+          <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div class="flex-1"><UiInput v-model="customName" :label="t('stores.custom.name')" maxlength="80" autocomplete="off" /></div>
+            <UiButton type="submit" :loading="connecting === 'custom'" :disabled="!customName.trim()">{{ t('stores.custom.create') }}</UiButton>
+          </div>
+        </form>
       </section>
       <p v-else class="mt-6 text-sm text-muted">{{ t('stores.readOnly') }}</p>
     </template>
+
+    <SheetSetupModal v-model="sheetOpen" :store="sheetStore" @saved="replaceStore" />
 
     <UiModal v-model="confirmOpen" size="sm" :title="t('stores.disconnectTitle', { name: disconnecting ? nameOf(disconnecting) : '' })">
       <p class="text-[15px] leading-relaxed text-muted">{{ t('stores.disconnectBody') }}</p>

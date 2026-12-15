@@ -12,9 +12,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Commerce\Application\Shopify\ShopifyWebhookHandler;
-use Modules\Commerce\Domain\Platform;
-use Modules\Commerce\Domain\StoreStatus;
+use Modules\Commerce\Application\Connectors\Connectors;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreWebhookEvent;
 use Throwable;
@@ -49,29 +47,14 @@ final class ProcessStoreWebhooks implements ShouldBeUniqueUntilProcessing, Shoul
         return 'commerce-webhooks:'.$this->workspaceId;
     }
 
-    /** EasyOrders deliveries are only a hint which order changed: it is read back with the store's key. */
-    private static function easyOrders(StoreWebhookEvent $event, Store $store): string
+    public function handle(Connectors $connectors, TenantContext $context): void
     {
-        if ($store->status !== StoreStatus::Active) {
-            return 'ignored:store-inactive';
-        }
-        $orderId = $event->payload['order_id'] ?? $event->payload['id'] ?? null;
-        if (! is_string($orderId) || ! Str::isUuid($orderId)) {
-            return 'skipped:no-order';
-        }
-        RefreshEasyOrdersOrder::dispatch($store->workspace_id, $store->id, strtolower($orderId))->afterCommit();
-
-        return 'refresh-queued';
-    }
-
-    public function handle(ShopifyWebhookHandler $shopify, TenantContext $context): void
-    {
-        $context->run($this->workspaceId, function () use ($shopify): void {
+        $context->run($this->workspaceId, function () use ($connectors): void {
             $failed = [];
             $done = 0;
 
             while ($done < self::PER_RUN) {
-                $outcome = DB::transaction(function () use ($shopify, &$failed): ?string {
+                $outcome = DB::transaction(function () use ($connectors, &$failed): ?string {
                     /** @var StoreWebhookEvent|null $event */
                     $event = StoreWebhookEvent::query()
                         ->whereNull('processed_at')
@@ -86,14 +69,10 @@ final class ProcessStoreWebhooks implements ShouldBeUniqueUntilProcessing, Shoul
                     }
 
                     try {
-                        $outcome = DB::transaction(function () use ($shopify, $event): string {
+                        $outcome = DB::transaction(function () use ($connectors, $event): string {
                             $store = Store::query()->find($event->store_id);
 
-                            return match (true) {
-                                $store === null => 'ignored:store-gone',
-                                $store->platform === Platform::EasyOrders => self::easyOrders($event, $store),
-                                default => $shopify->handle($event, $store),
-                            };
+                            return $store === null ? 'ignored:store-gone' : $connectors->for($store->platform)->handle($event, $store);
                         });
                         $event->update(['processed_at' => now(), 'outcome' => Str::limit($outcome, 40, ''), 'attempts' => $event->attempts + 1, 'last_error' => null]);
                     } catch (Throwable $e) {
