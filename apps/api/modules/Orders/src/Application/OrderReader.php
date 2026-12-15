@@ -61,4 +61,54 @@ final class OrderReader
             ->whereNotIn('status', [OrderStatus::Delivered, OrderStatus::Returned, OrderStatus::Cancelled])
             ->orderByDesc('placed_at')->limit($limit)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
     }
+
+    /**
+     * Current statuses of these orders (the Google Sheets sync compares them with what it wrote).
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, OrderStatus> by order id; unknown ids are left out
+     */
+    public function statuses(array $orderIds): array
+    {
+        $out = [];
+        foreach (array_chunk($orderIds, 1000) as $chunk) {
+            foreach (Order::query()->whereIn('id', $chunk)->get(['id', 'status']) as $o) {
+                $out[(string) $o->id] = $o->status;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Orders created after a point, oldest first, flattened for a spreadsheet row (Google Sheets sync, #120).
+     *
+     * @param  array{created_at: string, id: string}|null  $after  where the previous page ended
+     * @return list<array{id: string, created_at: string, number: string, placed_at: string, customer_name: string|null, customer_phone: string, address: string|null, governorate: string|null, items: string, total: int, currency: string, payment_method: string, status: OrderStatus, tracking_number: string|null}>
+     */
+    public function createdAfter(?array $after, int $limit): array
+    {
+        $orders = Order::query()
+            ->when($after !== null, fn ($q) => $q->whereRaw('(created_at, id) > (?::timestamptz, ?::uuid)', [$after['created_at'] ?? '', $after['id'] ?? '']))
+            ->orderBy('created_at')->orderBy('id')->limit(max(1, min($limit, 500)))->get();
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        $items = [];
+        foreach (OrderItem::query()->whereIn('order_id', $orders->pluck('id'))->orderBy('position')->get() as $i) {
+            $items[(string) $i->order_id][] = $i->quantity.' × '.$i->title.($i->variant === null ? '' : ' ('.$i->variant.')');
+        }
+
+        return array_values($orders->map(function (Order $o) use ($items): array {
+            $address = $o->deliveryAddress();
+
+            return [
+                'id' => $o->id, 'created_at' => (string) $o->created_at?->format('Y-m-d H:i:s.uP'), 'number' => $o->number,
+                'placed_at' => $o->placed_at->toIso8601String(), 'customer_name' => $o->customer_name, 'customer_phone' => $o->customer_phone,
+                'address' => $address->line(), 'governorate' => $address->governorate?->nameAr(),
+                'items' => implode('، ', $items[$o->id] ?? []), 'total' => $o->total, 'currency' => $o->currency,
+                'payment_method' => $o->payment_method, 'status' => $o->status, 'tracking_number' => $o->tracking_number,
+            ];
+        })->all());
+    }
 }

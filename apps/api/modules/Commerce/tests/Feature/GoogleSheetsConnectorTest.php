@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Modules\Addresses\Domain\Address;
+use Modules\Commerce\Application\Jobs\SyncGoogleSheet;
+use Modules\Commerce\Infrastructure\Models\Store;
+use Modules\Commerce\Infrastructure\Sheets\FakeSheetsClient;
+use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderInput;
+use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\RecordOrder;
+use Modules\Orders\Domain\OrderSource;
+use Modules\Orders\Domain\OrderStatus;
+use Modules\Orders\Infrastructure\Models\Order;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Domain\WorkspaceRole;
+
+const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG';
+const SHEET_COLUMNS = ['order_number' => 'A', 'status' => 'B', 'customer_name' => 'C', 'phone' => 'D', 'total' => 'E'];
+
+/** Connects Google (the fake's consent page answers at once) and returns the new store. */
+function sheetsConnected(array $owner): Store
+{
+    $url = inboxAs($owner['headers'])->postJson('/v1/commerce/sheets/connect')->assertOk()->json('data.authorize_url');
+    app('auth')->forgetGuards();
+    $back = test()->flushHeaders()->get((string) parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY))->assertRedirect()->headers->get('Location');
+    parse_str((string) parse_url((string) $back, PHP_URL_QUERY), $q);
+    expect($q['sheets'] ?? null)->toBe('connected');
+
+    return inWs($owner['workspace'], fn () => Store::query()->findOrFail($q['store']));
+}
+
+function sheetOrder(string $ws, string $number): Order
+{
+    return inWs($ws, fn (): Order => app(RecordOrder::class)->handle(new OrderInput(
+        OrderSource::Shopify, 'S-'.$number, $number, '01012345678', 'Mona Adel', new Address(raw: '12 شارع التحرير', governorate: null),
+        [new OrderItemInput('Linen dress', 2, 47500)], now(),
+    )));
+}
+
+function syncSheet(Store $store): void
+{
+    app(TenantContext::class)->run($store->workspace_id, function () use ($store): void {
+        SyncGoogleSheet::dispatch($store->workspace_id, $store->id);
+    });
+}
+
+beforeEach(function (): void {
+    config([
+        'trik.features.commerce' => 'all', 'trik.features.commerce_sheets' => 'all', 'commerce.sheets.driver' => 'fake',
+        'app.url' => 'https://api.trik.test', 'app.frontend_url' => 'https://app.trik.test',
+    ]);
+    Queue::fake([SendOutgoingMessage::class]);
+    $this->owner = ownerWithWorkspace('Laila Fashion');
+    $this->ws = $this->owner['workspace'];
+    FakeSheetsClient::seed(SHEET_ID, 'Laila orders', ['Orders' => []]);
+});
+
+it('connects Google, sets up the sheet with a header row, and is for store managers only', function (): void {
+    $store = sheetsConnected($this->owner);
+    expect($store->platform->value)->toBe('sheets');
+
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    inboxAs($agent['headers'])->postJson('/v1/commerce/sheets/connect')->assertForbidden();
+    inboxAs($agent['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])->assertForbidden();
+    $other = ownerWithWorkspace('Other');
+    inboxAs($other['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])->assertNotFound();
+
+    // the backfill button explains what to do first
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store->id}/backfill", [], ['Idempotency-Key' => 'k-'.uniqid()])
+        ->assertConflict()->assertJsonPath('code', 'sheet-not-set-up');
+
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", [
+        'spreadsheet' => 'https://docs.google.com/spreadsheets/d/'.SHEET_ID.'/edit#gid=0', 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS, 'language' => 'en',
+    ])->assertOk()
+        ->assertJsonPath('data.sheet.spreadsheet_id', SHEET_ID)->assertJsonPath('data.sheet.title', 'Laila orders')
+        ->assertJsonPath('data.sheet.language', 'en')->assertJsonPath('data.url', 'https://docs.google.com/spreadsheets/d/'.SHEET_ID)
+        ->assertJsonMissingPath('data.access_token');
+
+    expect(FakeSheetsClient::sheets(SHEET_ID)['Orders'][0])->toBe(['Order', 'Status', 'Customer', 'Phone', 'Total']);
+});
+
+it('refuses bad set-ups in plain words', function (): void {
+    $store = sheetsConnected($this->owner);
+    $put = fn (array $body) => inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", [...['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS], ...$body]);
+
+    $put(['spreadsheet' => 'not a link'])->assertUnprocessable();
+    $put(['columns' => ['order_number' => 'A']])->assertUnprocessable(); // the status column is required
+    $put(['columns' => ['order_number' => 'A', 'status' => 'A']])->assertUnprocessable(); // two fields in one column
+    $put(['columns' => [...SHEET_COLUMNS, 'password' => 'F']])->assertUnprocessable();
+    $put(['sheet' => 'Nope'])->assertUnprocessable()->assertJsonPath('code', 'sheet-not-found');
+    $put(['spreadsheet' => 'missing0123456789012345678901234567'])->assertUnprocessable()->assertJsonPath('code', 'sheet-not-found');
+    $put(['spreadsheet' => 'denied01234567890123456789012345678'])->assertUnprocessable()->assertJsonPath('code', 'sheet-access-denied');
+
+    // one spreadsheet, one store
+    $put([])->assertOk();
+    $second = sheetsConnected($this->owner);
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$second->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])
+        ->assertConflict()->assertJsonPath('code', 'store-connected-elsewhere');
+});
+
+it('writes new orders, follows status changes both ways, and keeps a person\'s edit over Trik\'s', function (): void {
+    $store = sheetsConnected($this->owner);
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])->assertOk();
+    $this->travel(2)->seconds();
+
+    $a = sheetOrder($this->ws, '#1001');
+    $b = sheetOrder($this->ws, '#1002');
+    syncSheet($store);
+
+    $rows = FakeSheetsClient::sheets(SHEET_ID)['Orders'];
+    expect($rows[0])->toBe(['رقم الطلب', 'الحالة', 'اسم العميل', 'الموبايل', 'الإجمالي'])
+        ->and($rows[1])->toBe(['#1001', 'جديد', 'Mona Adel', '+201012345678', '950.00 EGP'])
+        ->and($rows[2][0])->toBe('#1002')
+        ->and(count($rows))->toBe(3);
+
+    // Trik confirms #1001: the sheet follows
+    inWs($this->ws, fn () => app(ManageOrder::class)->moveById($a->id, OrderStatus::Confirmed, null, 'agent'));
+    syncSheet($store);
+    expect(FakeSheetsClient::sheets(SHEET_ID)['Orders'][1][1])->toBe('مؤكد');
+
+    // a person cancels #1002 in the sheet ("canceled", in English): Trik follows, with the reason on the timeline
+    FakeSheetsClient::seed(SHEET_ID, 'Laila orders', ['Orders' => [...array_slice($rows, 0, 2), ['#1002', 'canceled', 'Mona Adel', '+201012345678', '950.00 EGP']]]);
+    inWs($this->ws, fn () => app(ManageOrder::class)->moveById($a->id, OrderStatus::Confirmed, null, 'agent')); // no-op for #1001
+    syncSheet($store);
+    expect(inWs($this->ws, fn () => Order::query()->findOrFail($b->id)->status))->toBe(OrderStatus::Cancelled);
+
+    // nonsense in a cell is reported, not applied
+    $rows = FakeSheetsClient::sheets(SHEET_ID)['Orders'];
+    $rows[1][1] = 'maybe tomorrow';
+    FakeSheetsClient::seed(SHEET_ID, 'Laila orders', ['Orders' => $rows]);
+    syncSheet($store);
+    inboxAs($this->owner['headers'])->getJson('/v1/commerce/stores')->assertOk()
+        ->assertJsonPath('data.0.health.last_error', 'sheet-invalid-status')->assertJsonPath('data.0.health.last_error_detail', '#1001');
+    expect(inWs($this->ws, fn () => Order::query()->findOrFail($a->id)->status))->toBe(OrderStatus::Confirmed);
+});
+
+it('syncs on schedule, only where the flag is on', function (): void {
+    if (secondShardIsConfigured()) {
+        $this->markTestSkipped('Covered on one shard: the command reads on the owner connection.');
+    }
+    // the command reads across workspaces on the owner connection: here the test's own connection as the owner role,
+    // so it sees this test's uncommitted rows (as Billing's cycle test does)
+    DB::statement('set local role '.DB::selectOne('select session_user as u')->u);
+    config(['shards.shards' => [1 => ['app' => 'pgsql', 'owner' => 'pgsql']]]);
+    $store = sheetsConnected($this->owner);
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'columns' => SHEET_COLUMNS])->assertOk();
+    $this->travel(10)->minutes();
+    sheetOrder($this->ws, '#2001');
+
+    config(['trik.features.commerce_sheets' => 'none']);
+    Artisan::call('commerce:sheets-sync');
+    expect(count(FakeSheetsClient::sheets(SHEET_ID)['Orders']))->toBe(1);
+
+    config(['trik.features.commerce_sheets' => 'all']);
+    Artisan::call('commerce:sheets-sync');
+    expect(FakeSheetsClient::sheets(SHEET_ID)['Orders'][1][0])->toBe('#2001');
+});
+
+it('says when Google Sheets is not set up on the server, and when the seller says no', function (): void {
+    config(['commerce.sheets.driver' => 'google', 'commerce.sheets.client_id' => null, 'commerce.sheets.client_secret' => null]);
+    inboxAs($this->owner['headers'])->postJson('/v1/commerce/sheets/connect')->assertStatus(503)->assertJsonPath('code', 'sheets-not-configured');
+
+    config(['commerce.sheets.driver' => 'fake']);
+    $url = inboxAs($this->owner['headers'])->postJson('/v1/commerce/sheets/connect')->json('data.authorize_url');
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+    app('auth')->forgetGuards();
+    $this->flushHeaders()->get('/webhooks/google/oauth/callback?'.http_build_query(['state' => $q['state'], 'error' => 'access_denied']))
+        ->assertRedirect('https://app.trik.test/settings/stores?sheets_error=denied');
+    $this->flushHeaders()->get('/webhooks/google/oauth/callback?'.http_build_query(['state' => $q['state'], 'code' => 'fake-x']))
+        ->assertRedirect('https://app.trik.test/settings/stores?sheets_error=expired');
+});

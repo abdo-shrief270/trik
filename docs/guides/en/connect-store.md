@@ -1,8 +1,8 @@
 ---
 title: Connect your store
-description: Connect Shopify or EasyOrders so new orders reach Trik by themselves, choose what Trik tells the store, and fix a broken connection.
+description: Connect Shopify, EasyOrders, WooCommerce, Google Sheets or your own store so new orders reach Trik by themselves, choose what Trik tells the store, and fix a broken connection.
 order: 4
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Connect your store
@@ -12,8 +12,12 @@ updated: 2026-12-14
 When your store is connected, every new order arrives in Trik by itself and joins the confirmation board. Trik can
 also tell the store what happened: tag the order, send a fixed address, or cancel it there too.
 
-Trik connects to **Shopify** and **EasyOrders**. Another platform, or no store at all? Add orders by hand in
+Trik connects to **Shopify**, **EasyOrders** and **WooCommerce**, to a **Google Sheets** spreadsheet, and to a store
+you built yourself (a **custom store**, through Trik's store API). No store at all? Add orders by hand in
 **Orders** › **New order** (see [Orders](./orders.md)).
+
+WooCommerce, Google Sheets and custom stores are opened to sellers separately: if their cards aren't on
+**Settings** › **Stores**, they aren't on for your workspace yet.
 
 Store connections are being opened to sellers in stages. If **Settings** › **Stores** says
 **Store connections are coming**, the feature isn't on for your workspace yet: ask [Trik support](./get-support.md).
@@ -43,6 +47,76 @@ If you started from the Shopify App Store instead, Trik opens on **Settings** �
 
 EasyOrders can't share past orders: only new orders arrive, from now on.
 
+<a id="woocommerce"></a>
+
+## Connect WooCommerce
+
+You need your site's address (for example https://laila-shop.com) and an administrator account in WordPress.
+
+1. Go to **Settings** › **Stores**.
+2. Under the WooCommerce card, type the **Store address**.
+3. Choose **Connect WooCommerce**. Your WordPress admin opens and asks you to approve Trik (Read/Write).
+4. Approve. You come back to Trik and see **WooCommerce connected. Your last 90 days of orders are being imported.**
+
+Prefer to create the keys yourself? In WordPress go to **WooCommerce** › **Settings** › **Advanced** › **REST API** ›
+**Add key**, choose **Read/Write**, and copy the **Consumer key** and **Consumer secret**. In Trik, tick
+**I have REST API keys**, paste both and choose **Connect WooCommerce**.
+
+Trik then sets up WooCommerce's webhooks by itself (orders, customers and products, each signed), imports your last
+90 days of orders and your products, and receives new orders as they are placed. Trik keeps the keys encrypted and
+never shows them again.
+
+The address must be your site's public https address. Trik refuses addresses that start with http://, IP addresses,
+and addresses on a private network, with **That address points to a private network.** or a similar message.
+
+**Abandoned carts.** WooCommerce doesn't share carts that weren't turned into orders. To send them to Trik, install the
+**Trik for WooCommerce** plugin (in the repository: `integrations/woocommerce/trik-woocommerce`), create an API key
+with **carts:write** on the WooCommerce store's card (**API keys and webhooks** › **New key**), and paste it in
+WordPress › **Settings** › **Trik**. The plugin sends the cart of a shopper who typed a phone number at checkout.
+
+<a id="google-sheets"></a>
+
+## Connect Google Sheets
+
+For sellers who keep their orders in a spreadsheet.
+
+1. Go to **Settings** › **Stores** and choose **Connect Google Sheets**. Google asks you to choose an account and to
+   allow Trik to see and edit your spreadsheets.
+2. You come back to Trik and see **Google connected. Now choose the spreadsheet.** The **Choose the spreadsheet**
+   window opens.
+3. Paste the **Spreadsheet link**, type the **Tab name** (for example Orders) and choose the **Sheet language**.
+4. Under **Columns**, choose which column holds what. **Order number** and **Status** are required; the others are
+   optional (**Not used**).
+5. Choose **Save and sync**. If the tab is empty, Trik writes the header row first.
+
+From then on, every few minutes:
+
+- every new order in Trik gets a row (orders from before the set-up aren't added);
+- when Trik confirms, cancels or moves an order, its **Status** cell changes;
+- when someone types a new status in a **Status** cell (for example مؤكد, Confirmed, ملغي or Cancelled), Trik moves the
+  order too.
+
+**If both change the same order between two syncs**, the person's change in the sheet wins when that move is allowed.
+If it isn't (an unknown word, or a move the order can't make, such as back to **New** from **Delivered**), Trik keeps
+its own status, doesn't touch the cell, and shows the order numbers on the store card under
+**Some status cells have a status Trik doesn't know, or a change that isn't allowed.**
+
+Choose **Sync now** to sync at once, and **Change the spreadsheet** to choose another one.
+
+<a id="custom-store"></a>
+
+## Connect your own store
+
+If you built your own site, your developer connects it to Trik:
+
+1. Go to **Settings** › **Stores**. Under **Your own store**, type a **Store name** and choose **Create**.
+2. On the new store's card, under **API keys and webhooks**, choose **New key**, name it, choose what it can do, and
+   choose **Create**. Copy the key: it is shown once.
+3. To be told when Trik confirms or cancels an order, choose **Add an endpoint**, paste your server's https address and
+   choose the events. Copy the signing secret: it is shown once.
+
+Your developer finds the details, with examples, in [The store API for developers](./custom-store-api.md).
+
 ## Choose what Trik tells the store
 
 Each connected store has a **What Trik tells the store** section. Each switch saves straight away (**Saved.**).
@@ -55,14 +129,32 @@ For Shopify:
 - **Cancel in Shopify too**: cancels the order there and puts the items back in stock. No refund, no email to the
   customer.
 
+- **Mark shipped orders as fulfilled** (off until you turn it on): when an order ships with a tracking number, Trik
+  fulfils it in Shopify with the number. Shopify doesn't email the customer. Stores connected before this switch
+  existed approve Trik again in Shopify (**Connect again**) for it to work.
+
 For EasyOrders:
 
 - **Update the order status**: sets the order to confirmed or canceled in EasyOrders.
 - **Add fixed addresses as a note**: EasyOrders can't edit addresses, so Trik adds a private note.
 
+For WooCommerce:
+
+- **Update the order status**: sets confirmed orders to Processing and cancelled ones to Cancelled, with a private
+  note.
+- **Add fixed addresses as a note**: adds the fixed address as a private order note.
+
+For Google Sheets:
+
+- **Add new orders to the sheet**: every new order gets a row.
+- **Follow status changes made in the sheet**: when someone changes a status cell, Trik moves the order too.
+
+Shopify, WooCommerce and custom stores also send Trik their products, customers and abandoned carts (Shopify and
+custom stores directly; WooCommerce through the plugin). The store card shows how many under **From the store**.
+
 If the store refuses an update, the order's timeline in Trik says so ("… didn't take the update").
 
-## Import recent orders again (Shopify)
+## Import recent orders again (Shopify and WooCommerce)
 
 If the first import didn't finish, or you want to fill a gap, choose **Import recent orders again** on the store card.
 Trik shows **The import started.** and the progress under **First import**.
@@ -94,7 +186,27 @@ Under **First import**:
 | **The import didn't finish.** | Use **Import recent orders again**. |
 
 **Last heard from the store** shows the last time the store sent Trik anything. If it is days old while you have new
-orders, the connection is broken.
+orders, the connection is broken. **Last sync** shows the last time Trik reached the store or the sheet without a
+problem.
+
+<a id="store-health"></a>
+
+## When a store has a problem
+
+When Trik can't reach a store, the card shows a red box with the reason and when it happened. Trik retries by itself;
+the box goes away after the next success.
+
+| Message | What to do |
+|---|---|
+| **The store refused Trik's access. Connect it again.** | The key or approval was removed in the store. Connect it again. |
+| **The store asked Trik to slow down. Trik retries by itself.** | Nothing: Trik waits and continues. |
+| **Trik couldn't reach the store. Is the site up?** | Check that your site opens. Trik retries. |
+| **The store's address redirects somewhere else. Check the address you entered.** | Disconnect and connect again with the final address (for example with or without www). |
+| **The key can read but not write. Create a key with Read/Write permissions.** | WooCommerce: create a new key with **Read/Write** and connect again. |
+| **Trik couldn't set up the store's webhooks, so new orders may not arrive. Connect it again.** | Connect it again. If it keeps happening, check that your site's security plugin doesn't block the WooCommerce REST API. |
+| **Trik can't find that spreadsheet or tab. Check the link and the tab name.** | Choose **Change the spreadsheet** and check both. |
+| **The Google account you connected can't open that spreadsheet.** | Share the spreadsheet with that account, or connect another account. |
+| **Some status cells have a status Trik doesn't know, or a change that isn't allowed.** | Fix the cells of the orders listed (use the words of the status list). |
 
 ## Common problems
 
@@ -104,7 +216,11 @@ Use the myshopify.com address, for example laila.myshopify.com. You find it in S
 
 ### "This store is connected to another Trik workspace. Disconnect it there first."
 
-A store can feed one workspace only. Switch to the other workspace and disconnect it there.
+A store (or a spreadsheet) can feed one workspace only. Switch to the other workspace and disconnect it there.
+
+### "Google Sheets isn't set up on this server yet."
+
+Trik's Google connection isn't ready yet. Contact [Trik support](./get-support.md).
 
 ### "The store wasn't connected: the approval was cancelled."
 
@@ -129,3 +245,4 @@ Orders without a phone number can't be confirmed on WhatsApp, so the import skip
 - [The confirmation board](./confirmation-board.md)
 - [Orders](./orders.md)
 - [Asking customers for their address](./address-capture.md)
+- [The store API for developers](./custom-store-api.md)

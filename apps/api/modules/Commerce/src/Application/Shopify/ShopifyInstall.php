@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Commerce\Application\Jobs\BackfillShopifyOrders;
+use Modules\Commerce\Application\Jobs\SyncShopifyProducts;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
@@ -136,6 +137,9 @@ final class ShopifyInstall
                     ])->save();
 
                     BackfillShopifyOrders::dispatch($store->workspace_id, $store->id)->afterCommit();
+                    if (in_array('read_products', array_map('trim', explode(',', (string) $granted['scope'])), true)) {
+                        SyncShopifyProducts::dispatch($store->workspace_id, $store->id)->afterCommit(); // #116
+                    }
 
                     return $store;
                 });

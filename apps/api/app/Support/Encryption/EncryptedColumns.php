@@ -23,6 +23,7 @@ final class EncryptedColumns
         // shards
         'whatsapp_numbers' => ['credentials' => 'encrypted:array'],
         'commerce_stores' => ['access_token' => 'encrypted', 'webhook_secret' => 'encrypted'],
+        'commerce_webhook_endpoints' => ['secret' => 'encrypted'],
         'compliance_requests' => ['subject' => 'encrypted:array', 'export' => 'encrypted:array'],
         'billing_payment_methods' => ['token' => 'encrypted'],
     ];

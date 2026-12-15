@@ -704,7 +704,7 @@
       },
       "store": {
         "title": "Store",
-        "body": "Orders from Shopify and EasyOrders arrive by themselves."
+        "body": "Orders from Shopify, EasyOrders, WooCommerce, Google Sheets or your own store arrive by themselves."
       },
       "team": {
         "title": "Team and settings",

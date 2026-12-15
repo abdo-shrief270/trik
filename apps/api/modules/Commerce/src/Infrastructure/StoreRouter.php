@@ -60,4 +60,23 @@ final class StoreRouter
 
         return $stores;
     }
+
+    /**
+     * The live key with this SHA-256, and its store (active stores only), before any workspace is active (#121).
+     *
+     * @return array{workspace_id: string, store_id: string, key_id: string}|null
+     */
+    public function byApiKey(string $hash): ?array
+    {
+        if (preg_match('/^[0-9a-f]{64}$/', $hash) !== 1) {
+            return null;
+        }
+        $row = $this->router->first("commerce.key:{$hash}", fn (Connection $db): mixed => $db->selectOne('select workspace_id, store_id, key_id from commerce_store_by_api_key(?)', [$hash]));
+        if ($row === null) {
+            return null;
+        }
+        $r = get_object_vars($row);
+
+        return ['workspace_id' => (string) $r['workspace_id'], 'store_id' => (string) $r['store_id'], 'key_id' => (string) $r['key_id']];
+    }
 }

@@ -1,9 +1,13 @@
 # Commerce
 
-Store connectors: **Shopify** (#332) now; EasyOrders (#117), WooCommerce, Salla and Zid later, the same shape.
+Store connectors: **Shopify** (#332, #116), **EasyOrders** (#117), **WooCommerce** (#118), **Google Sheets** (#120) and a
+**custom store** through Trik's store API with signed outbound webhooks (#121). Salla and Zid later, the same shape.
 Orders from a store enter Trik through `Orders\Application\RecordOrder` (idempotent per source + external id).
 
-**Phase:** Launch → Growth  ·  **Table prefix:** `commerce_`  ·  **Feature flag:** `commerce` (`FEATURE_COMMERCE`, default `none`)
+**Phase:** Launch → Growth  ·  **Table prefix:** `commerce_`  ·  **Feature flag:** `commerce` (`FEATURE_COMMERCE`, default `none`),
+plus one flag per new connector: `commerce_woocommerce`, `commerce_sheets`, `commerce_custom` (`FEATURE_COMMERCE_*`,
+`none` in production and `all` elsewhere). A store whose connector flag is off answers 404 on its developer routes and its
+store API keys.
 
 ## Tables
 
@@ -12,6 +16,14 @@ Orders from a store enter Trik through `Orders\Application\RecordOrder` (idempot
 | `commerce_stores` | A connected shop: domain, encrypted offline token, granted scopes, status, backfill progress. One **active** connection per shop across all workspaces (partial unique index), so a shop's webhooks route to exactly one place. |
 | `commerce_webhook_events` | Raw deliveries, unique per (store, `X-Shopify-Webhook-Id`): a retried delivery is stored once and processed once. Processed ones are pruned after 30 days. |
 | `commerce_order_versions` | The store's last applied `updated_at` per order. A late, replayed or out-of-order payload (or the backfill, reading orders webhooks have since updated) is **stale** and dropped instead of rolling the order back. |
+
+| `commerce_products`, `commerce_customers`, `commerce_carts` | The store's catalogue, customers and abandoned carts (Shopify, WooCommerce, the store API, the WooCommerce plugin), unique per (store, external id) and versioned by `updated_at`. Customers and carts are personal data: exported and erased with the customer (`CommercePersonalData`). |
+| `commerce_api_keys` | Store API keys: SHA-256 hash only (the key is shown once), scopes, `last_used_at`, an expiry for the replaced key (24 hours after a rotation), `revoked_at`. |
+| `commerce_webhook_endpoints`, `commerce_webhook_deliveries` | Outbound webhooks: https endpoint, encrypted `whsec_` secret, events; one row per delivery with attempts, next try, last answer (code and 1 KB of body), kept 30 days. |
+| `commerce_sheet_rows` | Google Sheets: which row holds which order, and the status Trik last wrote there (the conflict rule needs it). |
+
+`commerce_stores` also has `config` (per-connector settings: the WooCommerce URL and encrypted keys, the spreadsheet and its
+column map), `last_sync_at` and the last error (`last_error`, a stable code the screens explain, with `last_error_at`).
 
 `commerce_store_route(platform, shop)` is a narrow `SECURITY DEFINER` lookup (workspace and store ids, active stores only) for
 webhooks and installs, which run before any workspace is active.
@@ -140,7 +152,75 @@ Built from EasyOrders' public API docs (https://public-api-docs.easy-orders.net)
   and releases the job until the next minute. 401/403 mark the store uninstalled.
 - **No backfill:** the API has no way to list orders (`backfill-unsupported`). New orders arrive from the moment of install.
 
+## Connectors
+
+Every platform implements `Application\Connectors\Connector` (registered in `Connectors`): capabilities (orders in,
+status out, products, customers, carts, backfill), `backfill()`, `writeBack()`, and `health()`. Shared parts: the
+mapping into `MappedOrder` and `RecordOrder`, versioning in `commerce_order_versions` (a stale payload is dropped),
+`StoreCallBudget` (per-store calls a minute), `StoreCallFailed` → `last_error`, and `StorePresenter` (capabilities, health,
+counts). Shopify's behaviour is unchanged apart from what #116 adds:
+
+- **Products and customers** (`products/*`, `customers/*` webhooks and `SyncShopifyProducts` after install),
+  **abandoned checkouts** (`checkouts/*`) as carts, and **fulfilment**: `fulfillments/*` from Shopify set the order's
+  tracking; with `write_fulfillment` (default **off**) an order shipped in Trik with a tracking number is fulfilled in
+  Shopify (`fulfillmentCreate`, customer not notified). The extra scopes (`SHOPIFY_SCOPES`) need the seller to approve
+  Trik again; until then those calls fail as `missing-scope` and nothing else changes.
+
+### WooCommerce (#118)
+
+- **Connect:** `POST /v1/commerce/woocommerce/authorize` returns WooCommerce's `/wc-auth/v1/authorize` link (single-use
+  token, 30 minutes; WooCommerce POSTs the keys to `/webhooks/woocommerce/keys/{token}`), or `POST …/connect` with the
+  URL and REST keys. The URL must be https on port 443 and resolve to public addresses only (`App\Support\Http\SafeUrl`:
+  checked after DNS and on every call, redirects never followed). Keys are encrypted (`EncryptedColumns`).
+- **Set-up job** (`SetUpWooCommerceStore`): checks the keys can write, saves a webhook token and secret, then registers
+  webhooks for orders, customers and products at `/webhooks/woocommerce/{token}` (routed by the token's hash through
+  `commerce_store_by_hook()`), and starts the 90-day backfill (`BackfillWooCommerce`, one page per run).
+- **Webhooks:** `X-WC-Webhook-Signature` (base64 HMAC-SHA256 of the body with the store's secret) is checked first; the
+  ping (`webhook_id=N`) answers 200; topics outside the allow-list are ignored; a delivery is stored once per
+  SHA-256(topic | body) and the order is versioned by `date_modified_gmt`. Failed signatures are throttled per IP.
+- **Write-back** (`write_status`, `write_address`): confirmed → `processing` (`WOOCOMMERCE_CONFIRMED_STATUS`), cancelled →
+  `cancelled`, each with a private note; a fixed address as a private note. WooCommerce `completed` maps to shipped.
+- **Abandoned carts:** WooCommerce's REST API has none. The WordPress plugin skeleton in
+  `integrations/woocommerce/trik-woocommerce` sends checkout carts (once a phone is typed) to `POST /v1/store-api/carts`
+  with a `carts:write` key of the WooCommerce store, and marks them completed when the order is placed.
+
+### Google Sheets (#120)
+
+- **Connect:** Google OAuth (`POST /v1/commerce/sheets/connect` → Google; `GET /webhooks/google/oauth/callback` with a
+  random single-use state, 10 minutes, tied to the workspace and member), scope `spreadsheets`, offline refresh token stored encrypted. Without
+  `GOOGLE_SHEETS_CLIENT_ID` / `_SECRET` connecting answers 503 `sheets-not-configured`. `GOOGLE_SHEETS_DRIVER=fake`
+  (the default outside production, and in tests) uses `FakeSheetsClient` behind the `SheetsClient` interface.
+- **Set-up:** `PUT /v1/commerce/stores/{store}/sheet` (spreadsheet, tab, column letters, language). Order number and
+  status columns are required. An empty tab gets a header row.
+- **Sync** (`commerce:sheets-sync` every minute; a store is due every `GOOGLE_SHEETS_SYNC_MINUTES`): ids-only on each
+  shard's owner connection, then `SyncGoogleSheet` per store in its workspace. It appends orders created since the
+  set-up (200 per run), writes changed statuses in one batch, and reads the status column back.
+- **Conflict rule:** Trik remembers the status it last wrote in each row (`commerce_sheet_rows.written`). A cell that
+  differs from it was edited by a person: that edit wins if the move is allowed (`OrderReader::statuses` and the order's
+  own transitions) and Trik then moves the order; otherwise Trik keeps its status, leaves the cell, and reports
+  `sheet-invalid-status` with the order numbers on the store. Cells nobody edited follow Trik.
+
+### Custom store API (#121)
+
+- **Keys:** `POST /v1/commerce/custom/stores` creates a custom store; `…/stores/{store}/api-keys` creates a key
+  (`trk_live_…`, shown once, SHA-256 stored) with scopes `orders:write`, `orders:read`, `products:write`,
+  `customers:write`, `carts:write`; rotate (the old key works 24 more hours) and revoke; audited.
+- **Store API** (`/v1/store-api/*`, `AuthenticateStoreKey`): the key's store is found by its hash through the definer
+  function `commerce_store_by_api_key()` (ids only), then everything runs in that workspace. Limits: 300 requests a
+  minute per key, 600 per workspace, 30 failed key checks a minute per IP. Orders need `Idempotency-Key`
+  (`StoreApiIdempotency`, 24 hours, per store and path; a different body with the same key is 422) and are versioned by
+  `updated_at`. Products, customers and carts take batches of 100. Unknown fields are refused.
+- **Outbound webhooks** (`OutboundWebhooks`, `OutboundWebhookListener`, `DeliverStoreWebhooks`): up to 5 https endpoints
+  per store, events `order.created`, `order.status_changed`, `order.address_fixed`, `order.delivery_changed` (never the
+  echo of a change the store itself sent). Headers `Trik-Webhook-Id` (the same on retries and replays),
+  `Trik-Webhook-Timestamp`, `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`. 10-second timeout, retries
+  after 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, then failed; redirects never followed; the address is checked again
+  (SSRF) on every attempt. A delivery log with replay and a test ping. Deliveries are queued after commit and claimed
+  with `SKIP LOCKED`; `commerce:sweep` wakes due deliveries and prunes them after 30 days.
+- Guide for developers: `docs/guides/{en,ar}/custom-store-api.md`.
+
 ## Not yet
 
-Products and stock; editing items from chat (`PATCH /orders` doesn't change items yet); an EasyOrders backfill if they add a
-list endpoint.
+Editing items from chat (`PATCH /orders` doesn't change items yet); an EasyOrders backfill if they add a list endpoint;
+stock levels from WooCommerce; a published WordPress plugin (the skeleton is not in the WordPress directory); Google's
+verification of the `spreadsheets` scope (needed before sellers outside the test users can connect).

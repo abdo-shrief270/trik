@@ -194,11 +194,21 @@ return [
         ],
     ],
 
+    // Calls to addresses sellers give Trik (store sites, webhook endpoints): App\Support\Http\SafeUrl.
+    'outbound' => [
+        'ports' => [443],
+    ],
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),
         // Store connectors (Shopify): pilot sellers first.
         'commerce' => env('FEATURE_COMMERCE', 'none'),
+        // Store connectors beyond Shopify and EasyOrders (WP11: #118, #120, #121), each on top of `commerce`. On outside
+        // production; off in production until each one is checked with a pilot seller.
+        'commerce_woocommerce' => env('FEATURE_COMMERCE_WOOCOMMERCE', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'commerce_sheets' => env('FEATURE_COMMERCE_SHEETS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'commerce_custom' => env('FEATURE_COMMERCE_CUSTOM', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // Refusal risk score (#115).
         'risk' => env('FEATURE_RISK', 'none'),
         // Campaigns v1: the consent ledger API (#76) and, next, campaigns (#123). Stop words revoke consent everywhere.

@@ -26,7 +26,8 @@ return [
         // write_orders is for the status / address write-back that comes next (asking for it now saves
         // every seller a second approval screen). read_all_orders (needs Shopify's approval) lets the
         // backfill reach 90 days; without it Shopify only serves the last 60.
-        'scopes' => env('SHOPIFY_SCOPES', 'read_orders,write_orders,read_fulfillments,read_customers'),
+        // #116 adds products, and the fulfilment orders Trik fulfils when an order ships in Trik (write_fulfillment).
+        'scopes' => env('SHOPIFY_SCOPES', 'read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders'),
 
         // Quarterly Admin API version; supported for 12 months after release.
         'api_version' => env('SHOPIFY_API_VERSION', '2026-10'),
@@ -54,5 +55,57 @@ return [
         // An install link works this long.
         'install_ttl_seconds' => 1800,
         'timeout' => (int) env('EASYORDERS_TIMEOUT', 15),
+    ],
+
+    'woocommerce' => [
+        // WooCommerce REST API v3 under the store's address (https only, public addresses only: App\Support\Http\SafeUrl).
+        'api_path' => '/wp-json/wc/v3',
+        // Calls a minute per store: shared hosting is easy to overload, and some hosts rate-limit /wp-json.
+        'calls_per_minute' => (int) env('WOOCOMMERCE_CALLS_PER_MINUTE', 60),
+        'backfill_days' => (int) env('WOOCOMMERCE_BACKFILL_DAYS', 90),
+        // Orders (and products) read per backfill page; one page per job run.
+        'page_size' => 50,
+        'timeout' => (int) env('WOOCOMMERCE_TIMEOUT', 20),
+        // The "approve Trik in WooCommerce" link (/wc-auth/v1/authorize) works this long.
+        'authorize_ttl_seconds' => 1800,
+        'app_name' => env('WOOCOMMERCE_APP_NAME', 'Trik'),
+        // The status a confirmed order gets in WooCommerce (write_status).
+        'confirmed_status' => env('WOOCOMMERCE_CONFIRMED_STATUS', 'processing'),
+    ],
+
+    'sheets' => [
+        // `google` calls Google; `fake` keeps sheets in Trik's durable store (tests, local, the System Lab). Production
+        // uses `google` once GOOGLE_SHEETS_CLIENT_ID / _SECRET are set; until then connecting answers 503.
+        'driver' => env('GOOGLE_SHEETS_DRIVER', env('APP_ENV', 'production') === 'production' ? 'google' : 'fake'),
+        'client_id' => env('GOOGLE_SHEETS_CLIENT_ID', ''),
+        'client_secret' => env('GOOGLE_SHEETS_CLIENT_SECRET', ''),
+        // Least privilege that still opens a sheet the seller already has (drive.file would need Google's Picker).
+        'scope' => 'https://www.googleapis.com/auth/spreadsheets',
+        'oauth_max_age_seconds' => 600,
+        // Minutes between syncs (the scheduler runs every minute and picks the stores that are due).
+        'sync_minutes' => (int) env('GOOGLE_SHEETS_SYNC_MINUTES', 5),
+        // Orders appended per sync, oldest first.
+        'rows_per_sync' => 200,
+        'timeout' => (int) env('GOOGLE_SHEETS_TIMEOUT', 20),
+    ],
+
+    'store_api' => [
+        'requests_per_minute' => (int) env('STORE_API_REQUESTS_PER_MINUTE', 300),
+        'workspace_requests_per_minute' => (int) env('STORE_API_WORKSPACE_REQUESTS_PER_MINUTE', 600),
+        // Failed key checks per minute from one address before it is refused (429).
+        'failures_per_minute' => 30,
+        'keys_per_store' => 10,
+        'rotation_overlap_hours' => 24,
+        'custom_stores_per_workspace' => 10,
+    ],
+
+    'outbound_webhooks' => [
+        'endpoints_per_store' => 5,
+        'timeout' => 10,
+        // Seconds before each retry; after the last one the delivery is failed (replay it from the log).
+        'backoff' => [60, 300, 1800, 7200, 21600, 43200],
+        'retention_days' => 30,
+        // Deliveries sent per drain run before the job hands the worker back.
+        'per_run' => 100,
     ],
 ];

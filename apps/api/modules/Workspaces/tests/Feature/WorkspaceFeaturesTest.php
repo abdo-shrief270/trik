@@ -20,7 +20,7 @@ function overrideFeature(string $ws, string $feature, ?bool $enabled): void
 }
 
 beforeEach(function (): void {
-    config(['trik.features.inbox' => 'all', 'trik.features.orders' => 'all', 'trik.features.campaigns' => 'none', 'trik.features.commerce' => 'none', 'trik.features.risk' => 'none']);
+    config(['trik.features.inbox' => 'all', 'trik.features.orders' => 'all', 'trik.features.campaigns' => 'none', 'trik.features.commerce' => 'none', 'trik.features.commerce_woocommerce' => 'none', 'trik.features.commerce_sheets' => 'none', 'trik.features.commerce_custom' => 'none', 'trik.features.risk' => 'none']);
     $this->owner = ownerWithWorkspace();
     $this->ws = $this->owner['workspace'];
 });
@@ -29,7 +29,7 @@ it('lists every feature for any member, by the server defaults', function (): vo
     $reader = teammate($this->ws, WorkspaceRole::ReadOnly);
 
     inboxAs($reader['headers'])->getJson('/v1/workspace/features')->assertOk()
-        ->assertJsonPath('data.features', ['inbox' => true, 'orders' => true, 'commerce' => false, 'risk' => false, 'campaigns' => false, 'billing' => false, 'contacts' => true, 'whatsapp_onboarding' => true, 'reports' => true]);
+        ->assertJsonPath('data.features', ['inbox' => true, 'orders' => true, 'commerce' => false, 'commerce_woocommerce' => false, 'commerce_sheets' => false, 'commerce_custom' => false, 'risk' => false, 'campaigns' => false, 'billing' => false, 'contacts' => true, 'whatsapp_onboarding' => true, 'reports' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

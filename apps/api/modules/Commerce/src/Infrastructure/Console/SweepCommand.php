@@ -8,13 +8,15 @@ use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Modules\Commerce\Application\Jobs\DeliverStoreWebhooks;
 use Modules\Commerce\Application\Jobs\ProcessStoreWebhooks;
 
 /**
  * Every minute (owner connection, ids only, across workspaces):
  *  - wakes the drain job for workspaces whose store deliveries waited over a minute (a lost queue push
  *    or a Redis restart never strands a stored webhook);
- *  - once an hour, deletes processed deliveries older than the retention.
+ *  - wakes the outbound webhook drain (#121) for workspaces with deliveries due (a retry's time came, or a lease ran out);
+ *  - once an hour, deletes processed deliveries older than the retention, and outbound delivery logs older than theirs.
  */
 final class SweepCommand extends Command
 {
@@ -45,7 +47,21 @@ final class SweepCommand extends Command
                 });
             }
 
+            $outbound = $owner->table('commerce_webhook_deliveries')
+                ->where('status', 'pending')->where('next_attempt_at', '<=', now())
+                ->distinct()->limit(5000)->pluck('workspace_id');
+            foreach ($outbound as $workspaceId) {
+                $context->run((string) $workspaceId, function () use ($workspaceId): void {
+                    DeliverStoreWebhooks::dispatch((string) $workspaceId);
+                });
+            }
+
             if (now()->minute === 7) {
+                $pruned += $owner->table('commerce_webhook_deliveries')
+                    ->where('created_at', '<', now()->subDays((int) config('commerce.outbound_webhooks.retention_days', 30)))
+                    ->where('status', '!=', 'pending')
+                    ->limit(50000)
+                    ->delete();
                 $pruned += $owner->table('commerce_webhook_events')
                     ->whereNotNull('processed_at')
                     ->where('processed_at', '<', now()->subDays((int) config('commerce.webhook_retention_days', 30)))

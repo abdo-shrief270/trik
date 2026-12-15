@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Commerce\Application\StoreApi;
+
+use App\Support\Http\Problem;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Commerce\Infrastructure\Models\Store;
+use Modules\Commerce\Infrastructure\Models\StoreApiKey;
+use Modules\Workspaces\Application\AuditLog;
+
+/**
+ * Store API keys (#121): `trk_live_<8 hex>_<40 random>`. Only the SHA-256 is kept (the key is random enough that a
+ * plain hash can't be guessed back), the full key is returned once. Rotation makes a new key and lets the old one
+ * work 24 more hours. Every change is in the workspace audit log. Call inside the workspace.
+ */
+final class StoreApiKeys
+{
+    public const SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write'];
+
+    public function __construct(private readonly AuditLog $audit) {}
+
+    public static function hash(string $key): string
+    {
+        return hash('sha256', $key);
+    }
+
+    /** A plausible key, before any lookup (refuses junk cheaply). */
+    public static function wellFormed(string $key): bool
+    {
+        return preg_match('/^trk_live_[0-9a-f]{8}_[A-Za-z0-9]{40}$/', $key) === 1;
+    }
+
+    /**
+     * @param  list<string>  $scopes
+     * @return array{0: StoreApiKey, 1: string} the key row and the full key (shown once)
+     */
+    public function create(Store $store, string $name, array $scopes, ?string $actorId): array
+    {
+        [$row, $key] = $this->insert($store, $name, $scopes, $actorId);
+        // the audit log is on the catalog database: written after the shard's transaction, never inside it
+        $this->audit->workspace($store->workspace_id, 'commerce.api_key_created', $actorId, null, ['store_id' => $store->id, 'key' => $row->prefix, 'scopes' => $row->scopes]);
+
+        return [$row, $key];
+    }
+
+    /**
+     * @param  list<string>  $scopes
+     * @return array{0: StoreApiKey, 1: string}
+     */
+    private function insert(Store $store, string $name, array $scopes, ?string $actorId): array
+    {
+        return DB::transaction(function () use ($store, $name, $scopes, $actorId): array {
+            // one creator at a time per store, so the limit holds under concurrent requests
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['commerce-api-keys:'.$store->id]);
+            $live = StoreApiKey::query()->where('store_id', $store->id)->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count();
+            if ($live >= (int) config('commerce.store_api.keys_per_store', 10)) {
+                throw Problem::conflict('key-limit', 'This store has the most keys it can have. Revoke one first.');
+            }
+
+            $prefix = 'trk_live_'.bin2hex(random_bytes(4));
+            $key = $prefix.'_'.Str::random(40);
+            $row = StoreApiKey::query()->create([
+                'store_id' => $store->id, 'name' => $name, 'prefix' => $prefix, 'key_hash' => self::hash($key),
+                'scopes' => array_values(array_intersect(self::SCOPES, $scopes)), 'created_by' => $actorId,
+            ]);
+
+            return [$row, $key];
+        });
+    }
+
+    /** @return array{0: StoreApiKey, 1: string} */
+    public function rotate(Store $store, StoreApiKey $old, ?string $actorId): array
+    {
+        if (! $old->live()) {
+            throw Problem::conflict('key-revoked', 'This key no longer works; create a new one.');
+        }
+
+        [$new, $key] = DB::transaction(function () use ($store, $old, $actorId): array {
+            $old->update(['expires_at' => now()->addHours((int) config('commerce.store_api.rotation_overlap_hours', 24))]);
+
+            return $this->insert($store, $old->name, $old->scopes, $actorId);
+        });
+        $this->audit->workspace($store->workspace_id, 'commerce.api_key_rotated', $actorId, null, ['store_id' => $store->id, 'key' => $old->prefix, 'new_key' => $new->prefix]);
+
+        return [$new, $key];
+    }
+
+    public function revoke(Store $store, StoreApiKey $key, ?string $actorId): void
+    {
+        if ($key->revoked_at !== null) {
+            return;
+        }
+        $key->update(['revoked_at' => now()]);
+        $this->audit->workspace($store->workspace_id, 'commerce.api_key_revoked', $actorId, null, ['store_id' => $store->id, 'key' => $key->prefix]);
+    }
+
+    /** @return array<string, mixed> */
+    public static function present(StoreApiKey $k): array
+    {
+        return [
+            'id' => $k->id, 'name' => $k->name, 'prefix' => $k->prefix, 'scopes' => array_values($k->scopes),
+            'created_at' => $k->created_at->toIso8601String(), 'last_used_at' => $k->last_used_at?->toIso8601String(),
+            'expires_at' => $k->expires_at?->toIso8601String(), 'revoked_at' => $k->revoked_at?->toIso8601String(),
+        ];
+    }
+}

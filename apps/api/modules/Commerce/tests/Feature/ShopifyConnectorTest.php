@@ -73,7 +73,7 @@ describe('connecting a store', function (): void {
 
         expect(str_starts_with($url, 'https://'.SHOP.'/admin/oauth/authorize?'))->toBeTrue()
             ->and($q['client_id'])->toBe('cid')
-            ->and($q['scope'])->toBe('read_orders,write_orders,read_fulfillments,read_customers')
+            ->and($q['scope'])->toBe('read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders')
             ->and($q['redirect_uri'])->toBe('https://api.trik.test/webhooks/shopify/oauth/callback')
             ->and(strlen($q['state']))->toBe(40)
             ->and(isset($q['grant_options']))->toBeFalse(); // offline token
@@ -209,7 +209,7 @@ describe('webhooks', function (): void {
         shopifyHook('orders/create', webhookOrder(), secret: 'attacker')->assertUnauthorized()->assertJsonPath('code', 'invalid-signature');
         $this->flushHeaders()->call('POST', '/webhooks/shopify', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_SHOPIFY_TOPIC' => 'orders/create', 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => SHOP], '{}')
             ->assertUnauthorized();
-        shopifyHook('products/update', ['id' => 1])->assertOk()->assertJsonPath('ignored', 'topic');
+        shopifyHook('inventory_levels/update', ['inventory_item_id' => 1])->assertOk()->assertJsonPath('ignored', 'topic');
         shopifyHook('orders/create', webhookOrder(), shop: 'evil.com')->assertStatus(400);
         shopifyHook('orders/create', webhookOrder(), shop: 'unknown.myshopify.com')->assertOk()->assertJsonPath('ignored', 'not-connected');
 

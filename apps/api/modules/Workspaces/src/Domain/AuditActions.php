@@ -82,6 +82,12 @@ final class AuditActions
         'whatsapp.test_number_created' => ['ar' => 'إنشاء رقم التجربة', 'en' => 'Test number created'],
         'whatsapp.template_submitted' => ['ar' => 'إرسال قالب رسالة للمراجعة', 'en' => 'Message template submitted for review'],
         'whatsapp.template_deleted' => ['ar' => 'حذف قالب رسالة', 'en' => 'Message template deleted'],
+        'commerce.api_key_created' => ['ar' => 'إنشاء مفتاح API لمتجر', 'en' => 'Store API key created'],
+        'commerce.api_key_rotated' => ['ar' => 'تبديل مفتاح API لمتجر', 'en' => 'Store API key replaced'],
+        'commerce.api_key_revoked' => ['ar' => 'إلغاء مفتاح API لمتجر', 'en' => 'Store API key revoked'],
+        'commerce.webhook_created' => ['ar' => 'إضافة عنوان webhook لمتجر', 'en' => 'Store webhook endpoint added'],
+        'commerce.webhook_secret_rotated' => ['ar' => 'تغيير مفتاح توقيع webhook', 'en' => 'Store webhook signing secret replaced'],
+        'commerce.webhook_deleted' => ['ar' => 'حذف عنوان webhook لمتجر', 'en' => 'Store webhook endpoint removed'],
     ];
 
     /** @return array<string, array{ar: string, en: string}> action => label */
