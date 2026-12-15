@@ -11,6 +11,7 @@ use Modules\Campaigns\Domain\CampaignStatus;
 use Modules\Campaigns\Domain\StartOutcome;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\MessageCosts\Application\BudgetGate;
 use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\SendBroadcast;
 
@@ -36,6 +37,7 @@ final class CampaignParts
         private readonly CampaignRecipients $recipients,
         private readonly SendBroadcast $broadcasts,
         private readonly DailyBroadcastLimit $limits,
+        private readonly BudgetGate $budget,
     ) {}
 
     public function handle(string $campaignId): StartOutcome
@@ -57,6 +59,14 @@ final class CampaignParts
             return StartOutcome::Failed;
         }
         $purpose = CampaignTemplates::purpose($category);
+
+        // the message budget's hard stop (#136): the remaining parts of a marketing campaign stop at 100%
+        $blocked = $purpose === ConsentPurpose::Marketing ? $this->budget->marketingBlocked($campaign->workspace_id) : null;
+        if ($blocked !== null) {
+            $this->stop($campaignId, 'message-budget-reached', (string) BudgetGate::problem($blocked)->detail);
+
+            return StartOutcome::Failed;
+        }
 
         if ($purpose === ConsentPurpose::Marketing) {
             ['at' => $at, 'deferred' => $deferred] = $this->clock->startAt($purpose, min($campaign->remaining_count, $this->limits->of($campaign->workspace_id)['limit']), CarbonImmutable::now());

@@ -297,6 +297,48 @@ final class ContactConsents
         return (int) ($row->n ?? 0);
     }
 
+    /**
+     * The audience of audienceCount() grouped by the country code its phones start with (a campaign's cost estimate,
+     * #125): the longest matching code, or '' for none of them. One query.
+     *
+     * @param  list<string>  $codes  country calling codes (digits)
+     * @return array<string, int> code ('' for the rest) => contacts
+     */
+    public function audienceByCountryCode(ConsentPurpose $purpose, array $codes, ConsentChannel $channel = ConsentChannel::WhatsApp): array
+    {
+        $workspace = $this->tenant->require();
+        $codes = array_values(array_filter(array_unique($codes), static fn (string $c): bool => preg_match('/^\d{1,4}$/', $c) === 1));
+        usort($codes, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+        $case = 'case '.implode(' ', array_map(static fn (): string => "when c.phone like ? || '%' then ?", $codes)).($codes === [] ? "when false then '' " : ' ')."else '' end";
+        $caseBindings = [];
+        foreach ($codes as $code) {
+            array_push($caseBindings, $code, $code);
+        }
+
+        $rows = $purpose === ConsentPurpose::Marketing
+            ? DB::select(
+                "select {$case} as code, count(*) as n from (select distinct on (contact_id) contact_id, status from contacts_consents"
+                .' where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s'
+                ." join contacts_contacts c on c.id = s.contact_id where s.status = 'granted' and c.blocked_at is null group by 1",
+                [...$caseBindings, $workspace, $channel->value, ConsentPurpose::Marketing->value],
+            )
+            : DB::select(
+                "select {$case} as code, count(*) as n from contacts_contacts c where c.workspace_id = ?::uuid and c.blocked_at is null"
+                .' and c.id not in (select contact_id from (select contact_id, '.$this->pivot().' from ('
+                .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
+                .' where workspace_id = ?::uuid and channel = ? order by contact_id, purpose, id desc'
+                .") l group by contact_id) st where st.u = 'revoked' or (st.u is null and st.m = 'revoked')) group by 1",
+                [...$caseBindings, $workspace, $workspace, $channel->value],
+            );
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(string) $row->code] = (int) $row->n;
+        }
+
+        return $out;
+    }
+
     /** The newest marketing (m) and utility (u) status per contact, over rows already reduced to one per purpose. */
     private function pivot(): string
     {

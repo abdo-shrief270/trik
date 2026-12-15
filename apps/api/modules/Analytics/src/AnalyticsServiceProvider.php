@@ -5,23 +5,30 @@ declare(strict_types=1);
 namespace Modules\Analytics;
 
 use App\Support\Modules\ModuleServiceProvider;
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\Analytics\Infrastructure\Console\PilotReportCommand;
+use Modules\Analytics\Infrastructure\Console\ReportsTickCommand;
 
-/** Reports. First: pilot results, before vs after Trik (#345). */
+/** Reports: pilot results (#345), the confirmation report (#142), the dashboard, funnel, agents, campaigns and costs (#140–#145), exports, schedules and the digest (#226, #227). */
 final class AnalyticsServiceProvider extends ModuleServiceProvider
 {
     protected function permissions(): array
     {
         return [
             'analytics.reports.view' => 'See results and download reports',
-            'analytics.reports.manage' => 'Set the go-live date of the results',
+            'analytics.reports.manage' => 'Set the go-live date of the results and schedule emailed reports',
+            'analytics.performance.view' => 'See agent performance (only your own row without the reports permission)',
         ];
     }
 
     protected function bootModule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([PilotReportCommand::class]);
+            $this->commands([PilotReportCommand::class, ReportsTickCommand::class]);
         }
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('analytics:tick')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+        });
     }
 }

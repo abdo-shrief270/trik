@@ -9,6 +9,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Message costs and reports API** ([#560](https://github.com/abdo-shrief270/trik/pull/560), behind the `reports` flag; the counters always run): every
+  delivered message is priced from Meta's `pricing` (category, recipient market, free or not) into per-day counters, one
+  statement per webhook batch; a live cost meter (today and month to date, by category, number and source, USD micros
+  with an EGP estimate), the free service allowance per number, a monthly budget with per-category caps, alerts at
+  50/80/100% (in the app and by email, once each) and an optional hard stop for marketing campaigns (403
+  `message-budget-reached` on send, start and remaining parts); the campaign preview's `cost_estimate`; the conversation's
+  `window.free_reply`. Reports: owner dashboard, order funnel, agent performance (agents see their own row), campaign
+  results with orders attributed within 1–30 days, message costs, CSV exports, scheduled weekly/monthly reports by email
+  and an opt-in daily digest with a signed unsubscribe. Rates are seeded from Meta's public card of 2026-10-01, to confirm.
 - **Contacts list with value, flags and filters** ([#557](https://github.com/abdo-shrief270/trik/pull/557), API): each contact in `GET /v1/contacts` carries a compact
   value (orders, delivery success and refusal rates, tier) and its flags; the list and the export filter by `tier`,
   `flag`, `consent[marketing|utility]` and a name search `q`. Masking unchanged. Import reports carry `progress`.

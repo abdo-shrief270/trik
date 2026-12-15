@@ -12,6 +12,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 import uuid
 
 import requests
@@ -54,6 +55,16 @@ def call(method, path, token=None, ws=None, body=None, headers=None, raw=None):
         h.setdefault("Content-Type", "application/json")
         return requests.request(method, BASE + path, headers=h, data=raw, timeout=60)
     return requests.request(method, BASE + path, headers=h, json=body, timeout=60)
+
+
+def patient(m, path, token=None, ws=None, body=None):
+    """The probe makes more calls per minute than the global API limit (120/IP) allows: wait it out, then retry."""
+    for _ in range(3):
+        r = call(m, path, token, ws, body)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+    return r
 
 
 def signup(tag, verify=True):
@@ -862,6 +873,66 @@ check("a non-member cannot download another workspace's results", r.status_code 
 r = call("PUT", "/v1/analytics/pilot", A["token"], A["ws"], {"live_at": "2099-01-01T00:00:00Z"})
 check("the go-live date cannot be in the future", r.status_code == 422, f"{r.status_code} {r.text[:100]}")
 
+# ---------------- message costs and reports (#133–#136, #125, #140–#145, #226, #227): behind `reports`
+SUP = member(A["ws"], "supervisor")
+# its own outsider (another workspace): B's per-user API budget (120/min) is still needed by the sections below
+OUT = signup("costs-outsider")
+r = patient("PUT", "/v1/message-costs/budget", A["token"], A["ws"], {"monthly_micros": 5000000, "categories": {"marketing": 1000000}, "hard_stop_marketing": True,
+         "workspace_id": OUT["ws"], "alerted": {"total": 100}, "updated_by": OUT["id"]})
+row = data_sql(f"select monthly_micros || '/' || coalesce(updated_by::text, '-') || '/' || alerted::text from message_costs_budgets where workspace_id = '{A['ws']}'")
+check("setting the budget ignores forged workspace, alerts and author", r.status_code == 200 and row == f"5000000/{A['id']}/{{}}", f"{r.status_code} {row}")
+check("nothing was written for the other workspace", data_sql(f"select count(*) from message_costs_budgets where workspace_id = '{OUT['ws']}'") == "0")
+for body in [{"monthly_micros": -1}, {"categories": {"sms": 1}}, {"monthly_micros": "1e9"}, {"categories": ["marketing"]}, {"hard_stop_marketing": "yes please"}]:
+    r = patient("PUT", "/v1/message-costs/budget", A["token"], A["ws"], body)
+    check(f"a malformed budget is refused: {json.dumps(body)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", "/v1/message-costs/budget", SUP["token"], A["ws"], {"monthly_micros": 1})
+check("a supervisor cannot set the budget", r.status_code == 403, r.status_code)
+r = patient("GET", "/v1/message-costs/budget", SUP["token"], A["ws"])
+check("a supervisor reads the budget", r.status_code == 200 and r.json()["data"]["monthly_micros"] == 5000000, f"{r.status_code} {r.text[:120]}")
+for path in ["/v1/message-costs/meter", "/v1/message-costs/rates", "/v1/message-costs/budget", "/v1/analytics/dashboard", "/v1/analytics/funnel",
+             "/v1/analytics/campaigns", f"/v1/analytics/campaigns/{CAMPAIGN}/results", "/v1/analytics/costs", "/v1/analytics/exports/costs",
+             "/v1/analytics/digest", "/v1/analytics/schedules"]:
+    r = patient("GET", path, AGENT["token"], A["ws"])
+    check(f"an agent cannot GET {path.replace(CAMPAIGN, '{id}')}", r.status_code == 403, r.status_code)
+    r = patient("GET", path, OUT["token"], A["ws"])
+    check(f"a non-member cannot GET {path.replace(CAMPAIGN, '{id}')} of another workspace", r.status_code == 403, r.status_code)
+r = patient("GET", f"/v1/analytics/campaigns/{CAMPAIGN}/results", OUT["token"], OUT["ws"])
+check("IDOR: another workspace's campaign results are not found", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/message-costs/budget", OUT["token"], OUT["ws"])
+check("IDOR: another workspace's budget is not visible", r.status_code == 200 and r.json()["data"]["monthly_micros"] is None, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/analytics/agents", AGENT["token"], A["ws"])
+rows = r.json()["data"]["agents"] if r.status_code == 200 else None
+check("an agent sees only their own performance row", rows is not None and r.json()["data"]["scope"] == "own" and all(x["user_id"] == AGENT["id"] for x in rows), f"{r.status_code} {r.text[:160]}")
+r = patient("GET", "/v1/analytics/agents", SUP["token"], A["ws"])
+check("a supervisor sees every agent", r.status_code == 200 and r.json()["data"]["scope"] == "all", f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/analytics/campaigns/{CAMPAIGN}/results?days=365", A["token"], A["ws"])
+check("campaign attribution is capped at 30 days", r.status_code == 422, r.status_code)
+r = patient("GET", "/v1/analytics/funnel?from=2020-01-01&to=2026-01-01", A["token"], A["ws"])
+check("a report range longer than a year is refused", r.status_code == 422, r.status_code)
+r = patient("GET", "/v1/analytics/exports/../../users", A["token"], A["ws"])
+check("an export names a known report only", r.status_code in (404, 422), r.status_code)
+r = patient("POST", "/v1/analytics/schedules", A["token"], A["ws"], {"report": "costs", "frequency": "weekly", "recipients": [OUT["id"]]})
+check("a schedule can't email someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/analytics/schedules", A["token"], A["ws"], {"report": "costs", "frequency": "weekly", "recipients": [AGENT["id"]]})
+check("a schedule can't email a member who may not see reports", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/analytics/schedules", A["token"], A["ws"], {"report": "costs", "frequency": "weekly", "recipients": [A["id"]], "workspace_id": OUT["ws"],
+         "next_run_at": "2000-01-01T00:00:00Z", "created_by": OUT["id"]})
+SCHED = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || created_by || '/' || (next_run_at > now())::text from analytics_report_schedules where id = '{SCHED}'")
+check("a schedule ignores forged workspace, author and next run", r.status_code == 201 and row == f"{A['ws']}/{A['id']}/true", f"{r.status_code} {row}")
+for method, body in [("PATCH", {"enabled": False}), ("DELETE", None)]:
+    r = patient(method, f"/v1/analytics/schedules/{SCHED}", OUT["token"], OUT["ws"], body)
+    check(f"IDOR {method} another workspace's schedule", r.status_code == 404, r.status_code)
+    r = patient(method, f"/v1/analytics/schedules/{SCHED}", SUP["token"], A["ws"], body)
+    check(f"a supervisor cannot {method} a schedule", r.status_code == 403, r.status_code)
+for q in [f"u={A['id']}&w={A['ws']}", f"u={A['id']}&w={A['ws']}&signature=" + "0" * 64, ""]:
+    r = patient("POST", f"/v1/analytics/digest/unsubscribe?{q}")
+    check(f"the digest unsubscribe needs a valid signature ({q[-20:] or 'none'})", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+# this section spends a good part of alice's and the outsider's per-user API budget (120/min) and one more sign-up of
+# the per-IP auth budget (20/min): let both windows pass so the sections below start fresh (no 429s, no checks relaxed)
+time.sleep(61)
+
+
 # ---------------- privacy requests (Shopify's mandatory webhooks)
 def privacy_hook(topic, payload, secret=None, delivery=None):
     raw = json.dumps({"shop_id": 1, "shop_domain": SHOP, **payload})
@@ -1094,16 +1165,6 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("GET", "/v1/admin/announcements"), ("POST", "/v1/admin/announcements"), ("POST", f"/v1/admin/announcements/{uuid.uuid4()}/end"),
                 ("GET", "/v1/admin/maintenance"), ("PUT", "/v1/admin/maintenance"), ("GET", "/v1/admin/failed-jobs"), ("POST", "/v1/admin/failed-jobs/retry"),
                 ("POST", "/v1/admin/failed-jobs/forget"), ("POST", f"/v1/admin/workspaces/{A['ws']}/webhooks/replay")]
-def patient(m, path, token=None, ws=None, body=None):
-    """The probe makes more calls per minute than the global API limit (120/IP) allows: wait it out, then retry."""
-    for _ in range(3):
-        r = call(m, path, token, ws, body)
-        if r.status_code != 429:
-            return r
-        time.sleep(int(r.json().get("retry_after", 10)) + 1)
-    return r
-
-
 for who, token in (("signed out", None), ("a seller", A["token"]), ("another workspace", B["token"])):
     statuses = {f"{m} {path}": patient(m, path, token, A["ws"] if token else None, {"code": "123456"}).status_code for m, path in ADMIN_ROUTES}
     check(f"the admin API answers 404 to {who}", set(statuses.values()) == {404}, statuses)

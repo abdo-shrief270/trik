@@ -108,6 +108,7 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 | Consent re-check | per later part (the first part is frozen at its start) | `CampaignRecipients::take` |
 | Parallel drain jobs per broadcast | 8 | `WHATSAPP_BROADCAST_DRAINS` |
 | Who | owners and admins (`campaigns.campaigns.*`), not agents | `WorkspaceRole` |
+| Message budget (#136) | with the seller's hard stop on, a marketing send whose estimate passes the budget or the marketing cap is refused (403 `message-budget-reached`), a scheduled start fails and the remaining parts stop with that code; the preview's `cost_estimate` shows the cost by market and the budget impact (#125) | `MessageCosts\Application\BudgetGate`, `CampaignCost` |
 
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id`, feature flag `campaigns`)
 

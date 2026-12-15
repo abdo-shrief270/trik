@@ -211,5 +211,9 @@ return [
         // In-app WhatsApp onboarding (#48, #330): "Connect WhatsApp" through the provider's signup. On outside production
         // (the Fake provider); off in production until the BSP partner account is set up (D360_PARTNER_*).
         'whatsapp_onboarding' => env('FEATURE_WHATSAPP_ONBOARDING', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Message costs and reports (#133–#136, #140–#145, #226, #227): the meter, budgets, dashboard, funnel, agents,
+        // campaign results, cost report, exports, digest and scheduled reports. The cost counters always run (data only).
+        // Off in production until the screens ship; on elsewhere.
+        'reports' => env('FEATURE_REPORTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

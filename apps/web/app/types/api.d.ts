@@ -4821,6 +4821,302 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/message-costs/meter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live cost meter
+         * @description Spend today and this month by category, number and source, the free service tier per number, and the budget (#133, #134). Behind the `reports` feature.
+         */
+        get: operations["messageCostMeter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-costs/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Meta's rates in use
+         * @description The rate card the costs use: per delivered message by market and category, the newest rate in effect (`as_of`, default today). Seeded from Meta's list rates effective 2026-10-01; edited with `php artisan message-costs:rate`. Behind the `reports` feature.
+         */
+        get: operations["messageCostRates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-costs/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Message budget
+         * @description The monthly budget, what is spent and the alerts sent (#136). Behind the `reports` feature.
+         */
+        get: operations["messageCostBudget"];
+        /**
+         * Set the message budget
+         * @description Owners and admins. Alerts at 50, 80 and 100% (in the app and by email to the owners and admins, once each per month); `hard_stop_marketing` refuses campaign starts and later parts at 100%. Lowering a budget below what is spent raises the missed alerts at the next delivery. Audited (`message_costs.budget_updated`). Behind the `reports` feature.
+         */
+        put: operations["messageCostBudgetUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner dashboard
+         * @description Today, the last 7 and the last 30 days (the workspace's days): orders, confirmation and refusal rates, revenue confirmed and delivered, conversations and first responses, message costs; and the inbox now (#140). Behind the `reports` feature.
+         */
+        get: operations["analyticsDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order funnel
+         * @description Placed → contacted → confirmed → shipped → delivered or refused, optionally split by source, governorate, courier or agent (the order's owner) (#141). A year at most. Behind the `reports` feature.
+         */
+        get: operations["analyticsFunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Agent performance
+         * @description Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. 92 days at most. Behind the `reports` feature.
+         */
+        get: operations["analyticsAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Campaign results
+         * @description Campaigns started in the period, newest first (at most 100): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.
+         */
+        get: operations["analyticsCampaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/campaigns/{campaign}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One campaign's results
+         * @description Counters and cost, plus replies, opt-outs and orders attributed within `days` (1–30, default 7) after each recipient's message (#144). Behind the `reports` feature.
+         */
+        get: operations["analyticsCampaignResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Message cost report
+         * @description Spend by category, number, source and market, and per day (#145). A year at most. Behind the `reports` feature.
+         */
+        get: operations["analyticsCosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/exports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a report
+         * @description A report as CSV (UTF-8 with a BOM, cells that look like formulas neutralised), with the same filters as the report (`from`, `to`, `by`, `source`) (#227). `agents` needs `analytics.reports.view` (all rows). 20 a minute. Behind the `reports` feature.
+         */
+        get: operations["analyticsExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My daily digest
+         * @description Whether you get the daily digest for this workspace (#226). Behind the `reports` feature.
+         */
+        get: operations["analyticsDigest"];
+        /**
+         * Turn my daily digest on or off
+         * @description For you, in this workspace. Behind the `reports` feature.
+         */
+        put: operations["analyticsDigestUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/digest/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unsubscribe from the digest
+         * @description Signed (no sign-in): the email links to the web app's `/unsubscribe` page with this query, and the page confirms with this call, so a link prefetcher can't unsubscribe anyone. Turns that member's digest off for that workspace. Also the one-click `List-Unsubscribe-Post` target (RFC 8058). Invalid or changed signature: 403 `invalid-signature`. 10 a minute.
+         */
+        post: operations["analyticsDigestUnsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scheduled reports
+         * @description Owners and admins (#227). Behind the `reports` feature.
+         */
+        get: operations["analyticsSchedules"];
+        put?: never;
+        /**
+         * Schedule a report
+         * @description Recipients must be members who may see reports (422 otherwise). At most 20 schedules a workspace (409 `report-schedule-limit`). Behind the `reports` feature.
+         */
+        post: operations["analyticsScheduleCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/schedules/{schedule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a scheduled report
+         * @description Stops it. Behind the `reports` feature.
+         */
+        delete: operations["analyticsScheduleDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a scheduled report
+         * @description Report, frequency, recipients or enabled. Behind the `reports` feature.
+         */
+        patch: operations["analyticsScheduleUpdate"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5173,6 +5469,12 @@ export interface components {
             free_until: string | null;
             /** @enum {string|null} */
             entry: "ad" | null;
+            /** @description A reply now costs nothing: inside a free entry point, or inside the 24-hour window while the number has free service messages left this month (#135). */
+            free_reply: boolean;
+            /** @enum {string|null} */
+            free_reason: "entry_point" | "free_tier" | null;
+            /** @description Free service messages the conversation's number has left this month. */
+            free_tier_remaining: number | null;
         };
         /** Contact */
         Contact: {
@@ -7700,7 +8002,8 @@ export interface components {
             starts_at: string;
             deferred_for_quiet_hours: boolean;
             /** @description What "send now" would be refused for (`broadcast-daily-cap`: the daily limit is 0). */
-            problems: ("campaign-audience-empty" | "broadcast-daily-cap")[];
+            problems: ("campaign-audience-empty" | "broadcast-daily-cap" | "message-budget-reached")[];
+            cost_estimate: components["schemas"]["CampaignCostEstimate"];
         };
         /** @description A plan of the catalogue (`billing_plans`, edited in Trik HQ by owner staff). A change applies to new subscriptions and renewals; a subscription keeps the terms it took when its term began (its `plan` in `/billing/subscription` shows those). Clients may translate the plan by `key` or use `names`. */
         BillingPlan: {
@@ -8912,6 +9215,372 @@ export interface components {
             footer?: string | null;
             /** @description Quick replies, in order */
             buttons?: string[];
+        };
+        /** @description Message counts and their cost. Costs are computed from Meta's rate card (`/message-costs/rates`) per delivered message by its category, the recipient's market and whether it was free. */
+        CostTotals: {
+            /** @description Delivered outgoing messages (Meta bills on delivery). */
+            messages: number;
+            billable: number;
+            /** @description Delivered free: inside a free entry point, the monthly free service tier, or marked free by Meta. */
+            free: number;
+            /** @description Cost in millionths of the currency (USD): 0.0036 USD is 3600. Integer, never a float. */
+            cost_micros: number;
+        };
+        /** @description The USD cost in Egyptian pounds at a configured rate: an estimate, Meta bills in USD. */
+        LocalCostEstimate: {
+            /** @enum {string} */
+            currency: "EGP";
+            /** @description Piastres. */
+            amount_minor: number;
+            /** @description The configured exchange rate (`MESSAGE_COSTS_EGP_PER_USD`). */
+            rate_per_usd: number;
+            /** @enum {boolean} */
+            estimate: true;
+        };
+        CostBreakdown: {
+            /** @description The category, number id, source or market. */
+            key: string;
+        } & components["schemas"]["CostTotals"];
+        MessageCostRate: {
+            /**
+             * @description Meta's pricing market of the recipient's number (by its country code; `rest_of_middle_east`: Bahrain, Jordan, Kuwait, Lebanon, Oman, Qatar, Yemen).
+             * @enum {string}
+             */
+            market: "egypt" | "saudi_arabia" | "uae" | "rest_of_middle_east" | "other";
+            /** @enum {string} */
+            category: "marketing" | "utility" | "authentication" | "service";
+            /** @enum {string} */
+            currency: "USD";
+            /** @description Per delivered message, in millionths of a USD. */
+            rate_micros: number;
+            /** Format: date */
+            effective_from: string;
+            source: string;
+        };
+        /** @description The free service tier of a number this month (#134). */
+        FreeTierUsage: {
+            /** Format: uuid */
+            number_id: string;
+            /** @description Free service messages a number gets each month (Meta: 1,000 since 2026-10-01). */
+            allowance: number;
+            /** @description Service (non-template) messages delivered this month. */
+            service_messages: number;
+            /** @description Of them, counted in the free tier. */
+            used: number;
+            remaining: number;
+        };
+        /** @description The workspace's message budget (#136). */
+        MessageCostBudget: {
+            /** @enum {string} */
+            currency: "USD";
+            /** @description The monthly budget for all messages (millionths of a USD), or null: none. */
+            monthly_micros: number | null;
+            /** @description Optional caps per category (millionths of a USD). */
+            categories: {
+                marketing?: number | null;
+                utility?: number | null;
+                authentication?: number | null;
+                service?: number | null;
+            };
+            /** @description At 100% (of the monthly budget or the marketing cap), campaigns refuse to start and stop their next parts (`message-budget-reached`). */
+            hard_stop_marketing: boolean;
+            /**
+             * @description The current month, in the workspace's time zone.
+             * @example 2026-12
+             */
+            month: string;
+            spent_micros: number;
+            spent_by_category: {
+                [key: string]: number;
+            };
+            /** @description Spent out of the monthly budget, rounded down; null without a budget. */
+            percent: number | null;
+            /** @description Alerts sent this month (50, 80 and 100%, once each per scope). */
+            alerts: {
+                /** @description `total` or a category. */
+                scope: string;
+                /** @enum {integer} */
+                level: 50 | 80 | 100;
+                /** Format: date-time */
+                at: string;
+            }[];
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        /** @description Spend today and this month (#133), read from counters kept as messages are delivered. Real time: `message_costs.changed` on `inbox:{workspace}` (no amounts) after each webhook batch that delivered messages. */
+        MessageCostMeter: {
+            /** @enum {string} */
+            currency: "USD";
+            timezone: string;
+            today: {
+                /** Format: date */
+                date: string;
+            } & components["schemas"]["CostTotals"];
+            month: {
+                /** @example 2026-12 */
+                month: string;
+            } & components["schemas"]["CostTotals"];
+            local_estimate: {
+                today: components["schemas"]["LocalCostEstimate"];
+                month: components["schemas"]["LocalCostEstimate"];
+            };
+            by_category: {
+                /** @enum {string} */
+                key: "marketing" | "utility" | "authentication" | "service";
+                today: components["schemas"]["CostTotals"];
+                month: components["schemas"]["CostTotals"];
+            }[];
+            by_number: {
+                /** Format: uuid */
+                key: string;
+                today: components["schemas"]["CostTotals"];
+                month: components["schemas"]["CostTotals"];
+            }[];
+            by_source: {
+                /**
+                 * @description `campaign`: a broadcast; `automatic`: sent by Trik on its own (confirmations, automations, auto-replies); `agent`: sent by a person in the inbox; `api`: anything else.
+                 * @enum {string}
+                 */
+                key: "campaign" | "automatic" | "agent" | "api";
+                today: components["schemas"]["CostTotals"];
+                month: components["schemas"]["CostTotals"];
+            }[];
+            free_tier: components["schemas"]["FreeTierUsage"][];
+            budget: components["schemas"]["MessageCostBudget"] | null;
+        };
+        /** @description The message cost report (#145). */
+        CostReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            timezone: string;
+            /** @enum {string} */
+            currency: "USD";
+            totals: components["schemas"]["CostTotals"];
+            local_estimate: components["schemas"]["LocalCostEstimate"];
+            by_category: components["schemas"]["CostBreakdown"][];
+            by_number: components["schemas"]["CostBreakdown"][];
+            by_source: components["schemas"]["CostBreakdown"][];
+            by_market: components["schemas"]["CostBreakdown"][];
+            daily: ({
+                /** Format: date */
+                date: string;
+            } & components["schemas"]["CostTotals"])[];
+        };
+        DashboardPeriod: {
+            /** @enum {string} */
+            key: "today" | "7d" | "30d";
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            orders: {
+                placed: number;
+                open: number;
+                confirmed: number;
+                cancelled: number;
+                shipped: number;
+                delivered: number;
+                refused: number;
+            };
+            /** @description Confirmed out of confirmed plus cancelled (0–1); null with nothing decided. */
+            confirmation_rate: number | null;
+            /** @description Refused at the door out of delivered plus refused. */
+            refusal_rate: number | null;
+            revenue: {
+                currency: string;
+                /** @description Totals of the orders confirmed or beyond, in the store currency's minor unit. */
+                confirmed_minor: number;
+                /** @description Of them, delivered (cash collected on delivery). */
+                delivered_minor: number;
+            };
+            conversations: {
+                started: number;
+                first_responses: number;
+                first_response_avg_seconds: number | null;
+                targets_missed: number;
+            };
+            message_costs: components["schemas"]["CostTotals"];
+        };
+        /** @description The owner dashboard (#140): cash-on-delivery orders placed in each period, by their status now. */
+        AnalyticsDashboard: {
+            timezone: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** @description The order source filter, if any. */
+            source: string | null;
+            now: {
+                open_conversations: number;
+                unread_conversations: number;
+                overdue_conversations: number;
+            };
+            periods: components["schemas"]["DashboardPeriod"][];
+        };
+        /** @description The order funnel (#141) for cash-on-delivery orders placed in the period: placed → contacted (a confirmation was sent, or the order moved past new) → confirmed → shipped → delivered or refused. */
+        OrderFunnel: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            timezone: string;
+            /** @enum {string|null} */
+            by: "source" | "governorate" | "courier" | "agent" | null;
+            stages: {
+                placed: number;
+                contacted: number;
+                confirmed: number;
+                shipped: number;
+                delivered: number;
+                refused: number;
+                cancelled: number;
+            };
+            /** @description contacted ÷ placed, confirmed ÷ (confirmed + cancelled), delivered ÷ shipped, refused ÷ (delivered + refused). */
+            rates: {
+                contacted: number | null;
+                confirmed: number | null;
+                delivered: number | null;
+                refused: number | null;
+            };
+            groups: {
+                key: string | null;
+                stages: {
+                    placed: number;
+                    contacted: number;
+                    confirmed: number;
+                    shipped: number;
+                    delivered: number;
+                    refused: number;
+                    cancelled: number;
+                };
+            }[];
+        };
+        AgentPerformance: {
+            /** Format: uuid */
+            user_id: string;
+            name: string | null;
+            /** @description Customers the agent wrote to in the period (messages sent by them, not automatic). */
+            conversations_handled: number;
+            messages_sent: number;
+            /** @description Conversations assigned to them that got their first answer in the period. */
+            first_responses: number;
+            first_response_median_seconds: number | null;
+            /** @description Conversations assigned to them closed in the period. */
+            resolved: number;
+            resolution_median_seconds: number | null;
+            targets_missed: number;
+            /** @description Orders they moved to confirmed in the period. */
+            confirmations: number;
+            confirmed_revenue_minor: number;
+            /** @description Not measured yet: always null. */
+            satisfaction: number | null;
+        };
+        /** @description Agent performance (#143). */
+        AgentPerformanceReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            timezone: string;
+            /**
+             * @description `own`: only your row (without `analytics.reports.view`).
+             * @enum {string}
+             */
+            scope: "all" | "own";
+            agents: components["schemas"]["AgentPerformance"][];
+        };
+        CampaignResultSummary: {
+            /** Format: uuid */
+            campaign_id: string;
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            template_category: string | null;
+            /** Format: date-time */
+            started_at: string | null;
+            sent: number;
+            delivered: number;
+            read: number;
+            failed: number;
+            cost_micros: number;
+            billable: number;
+            free: number;
+        };
+        /** @description A campaign's results (#144). */
+        CampaignResult: components["schemas"]["CampaignResultSummary"] & {
+            attribution_days: number;
+            /** @description Recipients who wrote back within the attribution window. */
+            replied: number;
+            /** @description Recipients who withdrew marketing consent within the window. */
+            opted_out: number;
+            /** @description Orders placed by recipients within the window after their message (last touch, not exclusive). */
+            orders: number;
+            revenue_minor: number;
+            currency: string;
+            cost_per_order_micros: number | null;
+            local_estimate: components["schemas"]["LocalCostEstimate"];
+        };
+        /** @description The daily digest (#226): yesterday's key numbers by email. */
+        DigestPreference: {
+            enabled: boolean;
+            /** @description True while you haven't chosen: owners and admins get it by default. */
+            default: boolean;
+            /** @description Sent at this hour of the workspace's time zone. */
+            hour: number;
+            timezone: string;
+        };
+        /** @description A report emailed on a schedule (#227) as a CSV attachment: weekly (Monday 09:00, the last Monday–Sunday) or monthly (the 1st, 09:00, the last month), in the workspace's time zone. */
+        ReportSchedule: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            report: "dashboard" | "funnel" | "agents" | "campaigns" | "costs";
+            /** @enum {string} */
+            frequency: "weekly" | "monthly";
+            /** @description Members (user ids) who get it; each still needs `analytics.reports.view` when it is sent. */
+            recipients: string[];
+            enabled: boolean;
+            /** Format: date-time */
+            next_run_at: string;
+            /** Format: date-time */
+            last_sent_at: string | null;
+            /** Format: uuid */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description What the campaign would cost (#125): its recipients by market at Meta's rate for the template's category, less those inside a free entry point. An estimate. */
+        CampaignCostEstimate: {
+            /** @enum {string} */
+            currency: "USD";
+            /** @enum {string} */
+            category: "marketing" | "utility" | "authentication" | "service";
+            recipients: number;
+            /** @description Recipients inside a free entry point now (free if it is still open when they get it). */
+            free: number;
+            by_market: {
+                /**
+                 * @description Meta's pricing market of the recipient's number (by its country code; `rest_of_middle_east`: Bahrain, Jordan, Kuwait, Lebanon, Oman, Qatar, Yemen).
+                 * @enum {string}
+                 */
+                market: "egypt" | "saudi_arabia" | "uae" | "rest_of_middle_east" | "other";
+                recipients: number;
+                free: number;
+                rate_micros: number;
+                cost_micros: number;
+            }[];
+            cost_micros: number;
+            local_estimate: components["schemas"]["LocalCostEstimate"];
+            /** @description The month's budget after this send; null without a budget. */
+            budget: null | {
+                monthly_micros: number | null;
+                category_micros: number | null;
+                spent_micros: number;
+                remaining_after_micros: number | null;
+                /** @description The send would pass the monthly budget or the category cap. */
+                exceeds: boolean;
+                /** @description And the budget stops marketing at 100%: sending is refused (`message-budget-reached`). */
+                hard_stop: boolean;
+            };
         };
     };
     responses: {
@@ -17244,7 +17913,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Missing the permission, or `broadcast-daily-cap` (with `cap`): the workspace's daily broadcast limit is 0, so nothing can ever be sent. A campaign bigger than what is left today is not refused: it continues tomorrow, in parts. */
+            /** @description Missing the permission, or `broadcast-daily-cap` (with `cap`): the workspace's daily broadcast limit is 0, so nothing can ever be sent. A campaign bigger than what is left today is not refused: it continues tomorrow, in parts. Or `message-budget-reached` (with `scope`, `limit_micros`, `spent_micros`, `estimate_micros`): the message budget stops marketing at 100% and this campaign would pass it (#136). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21288,6 +21957,610 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    messageCostMeter: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MessageCostMeter"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    messageCostRates: {
+        parameters: {
+            query?: {
+                as_of?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MessageCostRate"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    messageCostBudget: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MessageCostBudget"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    messageCostBudgetUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    monthly_micros?: number | null;
+                    categories?: {
+                        marketing?: number | null;
+                        utility?: number | null;
+                        authentication?: number | null;
+                        service?: number | null;
+                    };
+                    hard_stop_marketing?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MessageCostBudget"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsDashboard: {
+        parameters: {
+            query?: {
+                /** @description Only orders from this source (shopify, easyorders, chat, manual…). */
+                source?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AnalyticsDashboard"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsFunnel: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+                by?: "source" | "governorate" | "courier" | "agent";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderFunnel"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsAgents: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentPerformanceReport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsCampaigns: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignResultSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsCampaignResults: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignResult"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsCosts: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CostReport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsExport: {
+        parameters: {
+            query?: {
+                /** @description First day (the workspace's time zone). Default: 29 days before `to`. */
+                from?: string;
+                /** @description Last day, included. Default: today. */
+                to?: string;
+                by?: "source" | "governorate" | "courier" | "agent";
+                source?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                report: "dashboard" | "funnel" | "agents" | "campaigns" | "costs";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    analyticsDigest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DigestPreference"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsDigestUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DigestPreference"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsDigestUnsubscribe: {
+        parameters: {
+            query: {
+                u: string;
+                w: string;
+                signature: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {boolean} */
+                            enabled: false;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    analyticsSchedules: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportSchedule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsScheduleCreate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    report: "dashboard" | "funnel" | "agents" | "campaigns" | "costs";
+                    /** @enum {string} */
+                    frequency: "weekly" | "monthly";
+                    recipients: string[];
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportSchedule"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsScheduleDelete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                schedule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    analyticsScheduleUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                schedule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    report?: "dashboard" | "funnel" | "agents" | "campaigns" | "costs";
+                    /** @enum {string} */
+                    frequency?: "weekly" | "monthly";
+                    recipients?: string[];
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReportSchedule"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

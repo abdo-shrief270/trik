@@ -13,8 +13,8 @@ use Modules\WhatsApp\Application\BroadcastStats;
 /**
  * What sending a campaign now would do, for the wizard's review step: who may receive it (one count query), the
  * effective daily broadcast limit and where it comes from, how the send would be split into parts (one a day) when it
- * is bigger than what is left today, how long today's part takes and when quiet hours would let it start. Reads only: no provider call (the template's category
- * as last checked).
+ * is bigger than what is left today, how long today's part takes and when quiet hours would let it start, and what it would cost against
+ * the month's message budget (#125). Reads only: no provider call (the template's category as last checked).
  */
 final class CampaignPreview
 {
@@ -22,6 +22,7 @@ final class CampaignPreview
         private readonly CampaignClock $clock,
         private readonly ContactConsents $consents,
         private readonly BroadcastStats $stats,
+        private readonly CampaignCost $cost,
     ) {}
 
     /** @return array<string, mixed> */
@@ -35,6 +36,8 @@ final class CampaignPreview
         $quiet = $this->clock->quietHours();
         ['at' => $at, 'deferred' => $deferred] = $this->clock->startAt($purpose, min($count, max(1, $cap)));
         $split = $cap > 0 ? $this->split($campaign->workspace_id, $purpose, $count, $cap, $usage['remaining'], $at, CarbonImmutable::parse($usage['resets_at'])) : null;
+        $cost = $this->cost->estimate($campaign->workspace_id, $purpose);
+        $budget = $cost['budget'];
 
         return [
             'campaign_id' => $campaign->id,
@@ -53,9 +56,12 @@ final class CampaignPreview
             // when "send now" would start (later than now when quiet hours, or a used-up daily limit, hold it back)
             'starts_at' => ($split !== null ? CarbonImmutable::parse($split['first_part_at']) : $at)->toIso8601String(),
             'deferred_for_quiet_hours' => $deferred,
+            // recipients by market at Meta's rate, less those inside a free entry point, and the budget after it
+            'cost_estimate' => $cost,
             'problems' => array_values(array_filter([
                 $count === 0 ? SendCampaign::emptyAudience($purpose->value)->problemCode : null,
                 $cap > 0 ? null : 'broadcast-daily-cap',
+                is_array($budget) && ($budget['hard_stop'] ?? false) === true ? 'message-budget-reached' : null,
             ])),
         ];
     }

@@ -202,4 +202,75 @@ final class ConversationRouting
             'first_response' => ['count' => $n, 'average_seconds' => $n > 0 && is_numeric($avg) ? (int) round((float) $avg) : null],
         ];
     }
+
+    /**
+     * The inbox now, for the dashboard (#140): open conversations, open ones with unread messages, and waits past their
+     * response target. One query.
+     *
+     * @return array{open_conversations: int, unread_conversations: int, overdue_conversations: int}
+     */
+    public function nowCounts(): array
+    {
+        $row = Conversation::query()->where('status', 'open')->selectRaw(
+            'count(*) as open, count(*) filter (where unread_count > 0) as unread, count(*) filter (where awaiting_since is not null and response_due_at <= now()) as overdue'
+        )->first();
+
+        return [
+            'open_conversations' => (int) ($row?->getAttribute('open') ?? 0),
+            'unread_conversations' => (int) ($row?->getAttribute('unread') ?? 0),
+            'overdue_conversations' => (int) ($row?->getAttribute('overdue') ?? 0),
+        ];
+    }
+
+    /**
+     * Conversations started in [from, to), and of them how many got a person's first reply and how fast on average
+     * (#140). One query.
+     *
+     * @return array{started: int, first_responses: int, first_response_avg_seconds: int|null}
+     */
+    public function periodStats(DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        $row = Conversation::query()->where('created_at', '>=', $from)->where('created_at', '<', $to)->selectRaw(
+            'count(*) as started, count(*) filter (where first_reply_at is not null) as answered,'
+            .' avg(extract(epoch from first_reply_at - created_at)) filter (where first_reply_at is not null) as avg_s'
+        )->first();
+        $answered = (int) ($row?->getAttribute('answered') ?? 0);
+        $avg = $row?->getAttribute('avg_s');
+
+        return [
+            'started' => (int) ($row?->getAttribute('started') ?? 0),
+            'first_responses' => $answered,
+            'first_response_avg_seconds' => $answered > 0 && is_numeric($avg) ? (int) round((float) $avg) : null,
+        ];
+    }
+
+    /**
+     * Per assignee (#143): conversations that got their first reply in [from, to) and the median time to it (from the
+     * conversation's start), and conversations closed in the period and the median time to close. Two queries.
+     *
+     * @return array<string, array{first_responses: int, first_response_median_seconds: int|null, resolved: int, resolution_median_seconds: int|null}>
+     */
+    public function agentStats(DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        $out = [];
+        $blank = ['first_responses' => 0, 'first_response_median_seconds' => null, 'resolved' => 0, 'resolution_median_seconds' => null];
+        $first = Conversation::query()->whereNotNull('assignee_id')->where('first_reply_at', '>=', $from)->where('first_reply_at', '<', $to)
+            ->groupBy('assignee_id')->selectRaw('assignee_id, count(*) as n, percentile_cont(0.5) within group (order by extract(epoch from first_reply_at - created_at)) as med')
+            ->get();
+        foreach ($first as $r) {
+            $id = (string) $r->getAttribute('assignee_id');
+            $med = $r->getAttribute('med');
+            $out[$id] = [...$blank, 'first_responses' => (int) $r->getAttribute('n'), 'first_response_median_seconds' => is_numeric($med) ? (int) round((float) $med) : null];
+        }
+        $closed = Conversation::query()->whereNotNull('assignee_id')->where('closed_at', '>=', $from)->where('closed_at', '<', $to)
+            ->groupBy('assignee_id')->selectRaw('assignee_id, count(*) as n, percentile_cont(0.5) within group (order by extract(epoch from closed_at - created_at)) as med')
+            ->get();
+        foreach ($closed as $r) {
+            $id = (string) $r->getAttribute('assignee_id');
+            $med = $r->getAttribute('med');
+            $out[$id] = [...($out[$id] ?? $blank), 'resolved' => (int) $r->getAttribute('n'), 'resolution_median_seconds' => is_numeric($med) ? (int) round((float) $med) : null];
+        }
+
+        return $out;
+    }
 }
