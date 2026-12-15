@@ -14,6 +14,7 @@ use Modules\Inbox\Application\Events\CustomerWrote;
 use Modules\Inbox\Domain\MessagingWindow;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
+use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Domain\Direction;
 
 /**
@@ -30,7 +31,7 @@ use Modules\WhatsApp\Domain\Direction;
  */
 final class RecordConversationActivity
 {
-    public function __construct(private readonly ContactDirectory $contacts, private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly Dispatcher $events) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly Dispatcher $events, private readonly NumberDirectory $numbers) {}
 
     public function handle(MessagesLogged $event): void
     {
@@ -160,11 +161,14 @@ final class RecordConversationActivity
         }
         ksort($ordered); // lock rows in a stable order
 
+        // a new conversation starts with its number's default team (#267), read through the WhatsApp module
+        $teams = $this->numbers->defaultTeams(array_values(array_unique(array_map(fn (array $s): string => ($s['lastInbound'] ?? $s['last'])->numberId, $ordered))));
+
         foreach ($ordered as $contactId => $s) {
             $last = $s['last'];
             // a reply that is newer than every customer message marks the conversation read (an automatic one doesn't)
             $readByReply = $last->direction === Direction::Outbound && ! $last->automatic;
-            $values[] = '(?::uuid, ?::uuid, ?::uuid, ?::int, ?::boolean, ?::timestamptz, ?, ?, ?, ?::timestamptz, ?::timestamptz, ?::boolean, ?::timestamptz, ?::timestamptz)';
+            $values[] = '(?::uuid, ?::uuid, ?::uuid, ?::int, ?::boolean, ?::timestamptz, ?, ?, ?, ?::timestamptz, ?::timestamptz, ?::boolean, ?::timestamptz, ?::timestamptz, ?::uuid)';
             array_push(
                 $bindings,
                 (string) Str::uuid7(),
@@ -181,6 +185,7 @@ final class RecordConversationActivity
                 $last->automatic,
                 $s['replyAt']?->format(DATE_ATOM),
                 $s['awaitingFrom']?->format(DATE_ATOM),
+                $teams[($s['lastInbound'] ?? $last)->numberId] ?? null,
             );
         }
 
@@ -200,8 +205,8 @@ final class RecordConversationActivity
             select v.id, ?::uuid, v.contact_id, v.number_id, 'open', v.unread,
                    v.last_at, v.direction, v.type, v.preview, v.inbound_at, v.ad_at, v.automatic, v.reply_at, v.reply_at, v.awaiting_from, now(), now(),
                    -- a new conversation starts with its number's default team (#267); an existing one keeps its team
-                   (select n.default_team_id from whatsapp_numbers n where n.id = v.number_id)
-            from (values %s) as v (id, contact_id, number_id, unread, read_by_reply, last_at, direction, type, preview, inbound_at, ad_at, automatic, reply_at, awaiting_from)
+                   v.team_id
+            from (values %s) as v (id, contact_id, number_id, unread, read_by_reply, last_at, direction, type, preview, inbound_at, ad_at, automatic, reply_at, awaiting_from, team_id)
             on conflict (workspace_id, contact_id) do update set
                 -- the customer writing again reopens a closed conversation (redeliveries never get here)
                 status = case when excluded.last_inbound_at is not null then 'open' else c.status end,

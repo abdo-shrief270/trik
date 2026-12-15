@@ -111,6 +111,16 @@ it('refuses a forged or missing state and changes nothing (CSRF)', function (): 
     obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", ['state' => $s['state']])->assertCreated();
 });
 
+it('binds the state to the person who started the signup', function (): void {
+    $s = obStart($this->owner['headers']);
+    $admin = teammate($this->ws, WorkspaceRole::Admin);
+
+    obPost($admin['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", ['state' => $s['state']])
+        ->assertForbidden()->assertJsonPath('code', 'onboarding-state-invalid');
+    expect(inWs($this->ws, fn () => Onboarding::query()->find($s['id'])->status))->toBe('pending');
+    obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", ['state' => $s['state']])->assertCreated();
+});
+
 it('keeps onboardings inside their workspace (IDOR), even with the right state', function (): void {
     $s = obStart($this->owner['headers']);
     $other = ownerWithWorkspace('Other');
@@ -191,6 +201,20 @@ it('connects through 360dialog\'s integrated onboarding with the partner API, an
     Http::assertSent(fn (Request $r): bool => $r->url() === 'https://waba-v2.360dialog.io/v1/configs/webhook' && $r->header('D360-API-KEY') === ['channel-key-1']);
     $creds = inWs($this->ws, fn () => WhatsAppNumber::query()->find($done->json('data.number.id'))->credentials);
     expect($creds['api_key'])->toBe('channel-key-1');
+});
+
+it('refuses a 360dialog channel connected in another workspace before asking 360dialog for a key (no takeover)', function (): void {
+    config(['whatsapp.providers.360dialog.partner_id' => 'TRIKPARTNER', 'whatsapp.providers.360dialog.partner_api_key' => 'partner-key']);
+    Http::fake(['*' => Http::response(['partner_channels' => [['id' => 'ch-9', 'client' => ['id' => 'client-9'], 'status' => 'running']]])]);
+    $other = ownerWithWorkspace('Other');
+    inWs($other['workspace'], fn () => WhatsAppNumber::query()->create(['provider' => '360dialog', 'external_id' => 'ch-9', 'credentials' => ['api_key' => 'theirs'], 'status' => 'active']));
+
+    $s = obStart($this->owner['headers'], ['provider' => '360dialog']);
+    obPost($this->owner['headers'], "/v1/whatsapp/onboarding/{$s['id']}/complete", ['state' => $s['state'], 'client_id' => 'client-9', 'channel_id' => 'ch-9'])
+        ->assertConflict()->assertJsonPath('code', 'number-connected-elsewhere')->assertJsonMissingPath('workspace_id');
+
+    Http::assertNothingSent();
+    expect(inWs($other['workspace'], fn () => WhatsAppNumber::query()->where('external_id', 'ch-9')->first()->credentials['api_key']))->toBe('theirs');
 });
 
 it('answers 503 while the provider has no partner or app credentials', function (): void {

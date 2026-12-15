@@ -17,6 +17,7 @@ use Modules\WhatsApp\Domain\Onboarding\OnboardingLaunch;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\Onboarding;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\WhatsApp\Infrastructure\WebhookRouter;
 use Modules\Workspaces\Application\AuditLog;
 
 /**
@@ -44,6 +45,7 @@ final class OnboardNumber
         private readonly TenantContext $tenant,
         private readonly AuditLog $audit,
         private readonly AcceptWebhook $webhooks,
+        private readonly WebhookRouter $router,
     ) {}
 
     /** The provider "Connect WhatsApp" uses by default here (config, else 360dialog in production and Fake elsewhere). */
@@ -90,10 +92,14 @@ final class OnboardNumber
             : throw Problem::notFound('onboarding-not-found', 'No such onboarding.');
     }
 
-    /** Refuses a state that isn't this onboarding's (403 `onboarding-state-invalid`): nothing changes. */
-    public function checkState(Onboarding $onboarding, string $state): void
+    /**
+     * Refuses a state that isn't this onboarding's, or a completion by someone other than who started it (403
+     * `onboarding-state-invalid`): nothing changes.
+     */
+    public function checkState(Onboarding $onboarding, string $state, string $userId): void
     {
-        if (! hash_equals($onboarding->state_hash, hash('sha256', $state))) {
+        $sameUser = $onboarding->started_by === null || hash_equals($onboarding->started_by, $userId);
+        if (! hash_equals($onboarding->state_hash, hash('sha256', $state)) || ! $sameUser) {
             throw Problem::forbidden('onboarding-state-invalid', 'This signup was not started from here, or the link is wrong. Start again.');
         }
     }
@@ -108,7 +114,7 @@ final class OnboardNumber
         $workspaceId = $this->tenant->require();
 
         /** @var array{number: WhatsAppNumber|null, created: bool, failure: Problem|null, failed?: bool} $result */
-        $result = DB::transaction(function () use ($onboarding, $input, $error): array {
+        $result = DB::transaction(function () use ($onboarding, $input, $error, $workspaceId): array {
             /** @var Onboarding $locked */
             $locked = Onboarding::query()->whereKey($onboarding->id)->lockForUpdate()->firstOrFail();
 
@@ -130,8 +136,16 @@ final class OnboardNumber
                 return $this->fail($locked, Problem::make(409, 'onboarding-cancelled', 'The WhatsApp signup was cancelled before it finished.'));
             }
 
+            $adapter = $this->adapter($locked->provider);
+            // a number connected in another workspace (on any shard) is refused before the provider is asked anything
+            $claimed = $adapter->claimedExternalId($input);
+            $route = $claimed !== null ? $this->router->byExternalId($locked->provider, $claimed) : null;
+            if ($route !== null && $route['workspace_id'] !== $workspaceId) {
+                return $this->fail($locked, Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.'));
+            }
+
             try {
-                $onboarded = $this->adapter($locked->provider)->complete($input);
+                $onboarded = $adapter->complete($input);
                 $number = $this->connect->handle($locked->provider, $onboarded->externalId, $onboarded->credentials, $onboarded->wabaId, $onboarded->displayPhoneNumber);
             } catch (OnboardingFailed $e) {
                 return $this->fail($locked, Problem::make($e->failure->status(), $e->failure->value, $e->failure->detail(), ['provider_message' => Str::limit($e->getMessage(), 300)]));

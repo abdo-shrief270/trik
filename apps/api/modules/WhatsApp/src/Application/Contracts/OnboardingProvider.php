@@ -34,6 +34,15 @@ interface OnboardingProvider
     public function rules(): array;
 
     /**
+     * The number (its external id) the completion request claims, before anything is asked of the provider: Trik refuses
+     * one that is connected in another workspace before a key is created or the number registered (either would cut
+     * that workspace's connection off). Null when the request doesn't name it.
+     *
+     * @param  array<string, mixed>  $input  validated against rules()
+     */
+    public function claimedExternalId(array $input): ?string;
+
+    /**
      * Turns what came back into a usable number: exchanges codes for tokens, checks the ids belong to that signup,
      * subscribes the app and registers the number where the provider needs it.
      *

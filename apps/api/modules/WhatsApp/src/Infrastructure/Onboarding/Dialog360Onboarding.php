@@ -60,6 +60,11 @@ final class Dialog360Onboarding implements OnboardingProvider
         ];
     }
 
+    public function claimedExternalId(array $input): ?string
+    {
+        return isset($input['channel_id']) ? (string) $input['channel_id'] : null;
+    }
+
     public function complete(array $input): OnboardedNumber
     {
         $client = (string) $input['client_id'];

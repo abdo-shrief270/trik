@@ -44,10 +44,8 @@ final class WebhookBatchProcessor
         $inbound = [];
         $statuses = [];
         $account = [];
-        $numbers = [];
 
         foreach ($events as $event) {
-            $numbers[$event->number_id] = true;
             foreach ($this->providers->webhooks($event->provider)->parse($event->payload) as $item) {
                 if ($item instanceof InboundMessage) {
                     $inbound[$event->number_id.'|'.$item->messageId] = [$event->number_id, $item];
@@ -59,10 +57,6 @@ final class WebhookBatchProcessor
             }
         }
 
-        // the first delivery for a number proves its webhook works (#48): one statement per batch
-        if ($numbers !== []) {
-            DB::update('update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null', ['{'.implode(',', array_keys($numbers)).'}']);
-        }
         if ($account !== []) {
             app(AccountEvents::class)->apply($account);
         }

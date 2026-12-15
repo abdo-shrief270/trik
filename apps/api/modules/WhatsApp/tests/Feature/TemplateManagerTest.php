@@ -103,6 +103,13 @@ it('submits, then follows WhatsApp\'s decision from webhooks, with a suggested f
     expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'whatsapp.template_submitted')->count()))->toBe(2);
 });
 
+it('keeps button links to https, drafts included (they are shown in the app)', function (): void {
+    foreach (['javascript:alert(1)', 'data:text/html,x', 'http://shop.example.com'] as $url) {
+        tmPost($this->owner['headers'], '/v1/whatsapp/templates', tmBody($this->number, ['buttons' => [['type' => 'url', 'text' => 'Open', 'url' => $url]]]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['buttons.0.url']);
+    }
+});
+
 it('refuses to submit what WhatsApp would reject, and says why', function (): void {
     $bad = tmBody($this->number, ['body' => '{{1}} طلبك رقم {{3}}', 'examples' => ['منى']]);
     $draft = tmPost($this->owner['headers'], '/v1/whatsapp/templates', $bad)->assertCreated(); // a draft may be unfinished

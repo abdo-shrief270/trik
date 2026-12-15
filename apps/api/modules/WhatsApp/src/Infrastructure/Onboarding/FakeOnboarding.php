@@ -43,6 +43,11 @@ final class FakeOnboarding implements OnboardingProvider
         ];
     }
 
+    public function claimedExternalId(array $input): ?string
+    {
+        return isset($input['phone']) ? 'fake-'.ltrim((string) $input['phone'], '+') : null;
+    }
+
     public function complete(array $input): OnboardedNumber
     {
         $failure = match ($input['outcome'] ?? 'success') {

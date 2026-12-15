@@ -64,6 +64,11 @@ final class MetaEmbeddedSignup implements OnboardingProvider
         ];
     }
 
+    public function claimedExternalId(array $input): ?string
+    {
+        return isset($input['phone_number_id']) ? (string) $input['phone_number_id'] : null;
+    }
+
     public function complete(array $input): OnboardedNumber
     {
         $waba = (string) $input['waba_id'];

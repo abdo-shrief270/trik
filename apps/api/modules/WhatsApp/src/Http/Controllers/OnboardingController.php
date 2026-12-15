@@ -43,7 +43,7 @@ final class OnboardingController
             'error' => ['sometimes', 'string', 'in:cancelled'],
         ]);
         // the state first: a forged or replayed request from elsewhere changes nothing
-        $onboard->checkState($session, $base['state']);
+        $onboard->checkState($session, $base['state'], $this->actor($request));
         $input = isset($base['error']) ? [] : $request->validate($onboard->rules($session));
 
         $result = $onboard->complete($session, $input, $base['error'] ?? null, $this->actor($request));

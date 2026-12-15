@@ -98,7 +98,8 @@ final class ManagedTemplateController
             'buttons.*' => ['array:type,text,url,phone_number,example'],
             'buttons.*.type' => ['required', Rule::in(TemplateReview::BUTTON_TYPES)],
             'buttons.*.text' => ['required', 'string', 'max:'.TemplateReview::BUTTON_TEXT_MAX],
-            'buttons.*.url' => ['nullable', 'string', 'max:2000'],
+            // https only, drafts included: the link is shown in the app later (never javascript: or data:)
+            'buttons.*.url' => ['nullable', 'string', 'max:2000', 'starts_with:https://'],
             'buttons.*.phone_number' => ['nullable', 'string', 'max:20'],
             'buttons.*.example' => ['nullable', 'string', 'max:2000'],
             'submit' => ['sometimes', 'boolean'],
