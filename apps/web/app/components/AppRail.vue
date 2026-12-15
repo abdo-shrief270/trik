@@ -16,6 +16,7 @@ const section = computed(() => shellSection(route.path))
 const unread = computed(() => session.workspace?.badges?.unread ?? 0)
 // Notes that mention this person (#62): the bell opens the list in the inbox.
 const { count: mentions } = useMentionCount()
+const agent = useAgentStatus()
 const showMentions = computed(() => items.value.some((i) => i.id === 'inbox'))
 
 // Read before the first render (the app renders in the browser only), so a compact rail never starts out wide.
@@ -64,6 +65,7 @@ function toggle() {
       <li v-if="showMentions">
         <AppRailItem to="/inbox?mentions=1" icon="bell" :label="t('inbox.mentions.title')" :wide="wide" :badge="mentions" :badge-label="t('inbox.mentions.buttonUnread', { n: mentions })" />
       </li>
+      <li v-if="agent.available.value"><AgentStatusMenu :wide="wide" /></li>
       <li><HelpMenu :wide="wide" /></li>
       <li><AppRailItem to="/settings" icon="settings" :label="t('nav.settings')" :current="section === 'settings'" :wide="wide" /></li>
       <li><AccountMenu :wide="wide" /></li>

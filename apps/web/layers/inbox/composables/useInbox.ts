@@ -108,7 +108,8 @@ export function useConversationList(filters: Ref<ViewFilters>) {
   usePoll(refresh, 15_000)
   // a conversation changed (new message, read, assigned, closed): refetch the loaded list once the burst settles
   const soon = settle(refresh)
-  onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'conversation.snooze_ended' || e.type === 'tags.updated' || e.type === 'resync') && soon())
+  // (a wait that passed its response target, #231, moves in and out of the "Overdue" filter and gets its badge)
+  onRealtime((e) => (e.type === 'conversation.updated' || e.type === 'conversation.snooze_ended' || e.type === 'conversation.response_overdue' || e.type === 'tags.updated' || e.type === 'resync') && soon())
 
   return { items, hasMore: computed(() => !!next.value), loading, error, reload, loadMore, refresh, patchLocal }
 }
@@ -269,7 +270,7 @@ export function useConversation(id: Ref<string | null>) {
     messages.value = messages.value.filter((m) => m.id !== localId)
   }
 
-  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; priority?: Priority; tag_ids?: string[] }) {
+  async function update(body: { status?: 'open' | 'closed'; assignee_id?: string | null; priority?: Priority; tag_ids?: string[]; team_id?: string | null }) {
     const cid = id.value
     if (!cid) return null
     const res = await call(useApi().PATCH('/inbox/conversations/{conversation}', { params: path(cid), body }))
@@ -353,7 +354,7 @@ export function useConversation(id: Ref<string | null>) {
   const ordersSoon = settle(() => id.value && loadOrders(id.value))
   onRealtime((e) => {
     if (e.type === 'resync') return soon()
-    if (e.type === 'conversation.updated' && e.id === id.value) soon()
+    if ((e.type === 'conversation.updated' || e.type === 'conversation.response_overdue') && e.id === id.value) soon()
     // a teammate wrote, changed or deleted a note here: the next page of messages carries the notes
     if ((e.type === 'note.created' || e.type === 'note.updated' || e.type === 'note.deleted') && e.conversation_id === id.value) soon()
     if (e.type === 'conversation.snooze_ended' && e.conversation_id === id.value) soon()

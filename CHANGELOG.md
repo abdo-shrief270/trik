@@ -18,6 +18,10 @@ Nothing here is live until the next release is published.
   teams and the inbox rules (`workspace.teams.view`); a workspace default capacity; a `team` bulk action; `automatic` on
   messages; search results say where they matched with a plain-text snippet; mentions and their real-time events carry
   the customer's name.
+- **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
+  customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
+  the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
+  can be imported from a CSV (checked first, Arabic or English column names) and exported. New Customers guide.
 - **Plans and prices in Trik HQ** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): the plans (Starter, Growth, Pro) live in the database and the Owner
   edits price, bundle, overage, people, WhatsApp numbers, daily broadcast limit, yearly discount, names (Arabic and
   English), order and on sale or hidden, with a review of the changes, a fresh code and an audit entry
@@ -33,10 +37,16 @@ Nothing here is live until the next release is published.
   `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
   priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
   a new Quick replies guide.
+- **Team and hours screens** (API in [#544](https://github.com/abdo-shrief270/trik/pull/544)): Settings › Team & hours
+  (working hours and closures, welcome and away messages, automatic assignment, automatic away, response targets,
+  teams, and a live team panel with status, load, shift and capacity), a status control (online, away, offline) with
+  a heartbeat, a team filter, an Overdue filter and badge and "Move to a team" in the inbox, the assignment history
+  of a conversation, a Response times card on Results, masked phone numbers handled for roles that don't see them,
+  and a new Team and working hours guide.
 - **Team, working hours and smart assignment** ([#544](https://github.com/abdo-shrief270/trik/pull/544), API): teams
   (queues) on conversations, agent status (online, away, offline, with auto-away) and capacity, working hours and
   closures, welcome and away messages, assignment by round-robin or least-busy, response-time targets with overdue
-  alerts, and an assignment timeline. Everything automatic is off by default. The screens are still to do.
+  alerts, and an assignment timeline. Everything automatic is off by default.
 - **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
   masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
 - **Contacts core** ([#547](https://github.com/abdo-shrief270/trik/pull/547), API): a unified customer profile (custom

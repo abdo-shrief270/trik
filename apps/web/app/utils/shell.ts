@@ -199,12 +199,16 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
       { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
       { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
+      // the workspace's own fields on a customer's profile (#73)
+      { id: 'customFields', to: '/settings/custom-fields', permission: 'contacts.attributes.manage' },
     ],
   },
   {
     // the inbox's own settings (#64, #68): everyone who replies keeps quick replies; tags need their permission
     id: 'inbox',
     items: [
+      // working hours, teams, assignment, automatic messages, response targets and the team panel (#59, #84, #58, #132, #231, #86)
+      { id: 'teamHours', to: '/settings/team-hours', permission: 'workspace.teams.view', feature: 'inbox' },
       { id: 'quickReplies', to: '/settings/quick-replies', permission: 'inbox.conversations.reply', feature: 'inbox' },
       { id: 'tags', to: '/settings/tags', permission: 'inbox.tags.manage', feature: 'inbox' },
     ],

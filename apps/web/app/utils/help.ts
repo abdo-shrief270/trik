@@ -19,8 +19,10 @@ export const HELP_GUIDES = [
   'inbox',
   'quick-replies',
   'orders',
+  'customers',
   'shipping-updates',
   'team-and-roles',
+  'team-and-hours',
   'audit-log',
   'workspace-settings',
   'results',
@@ -58,10 +60,23 @@ export const HELP_TOPICS = {
   orders: { guide: 'orders' },
   'change-requests': { guide: 'orders', anchor: 'change-requests' },
   'order-shipping': { guide: 'orders', anchor: 'shipping' },
+  customers: { guide: 'customers' },
+  'customer-value': { guide: 'customers', anchor: 'value' },
+  'customer-flags': { guide: 'customers', anchor: 'flags' },
+  'customer-block': { guide: 'customers', anchor: 'block' },
+  'customer-fields': { guide: 'customers', anchor: 'custom-fields' },
+  'customer-import': { guide: 'customers', anchor: 'import' },
+  'customer-export': { guide: 'customers', anchor: 'export' },
   'shipping-updates': { guide: 'shipping-updates' },
   'review-request': { guide: 'shipping-updates', anchor: 'review-request' },
   'team-and-roles': { guide: 'team-and-roles' },
   roles: { guide: 'team-and-roles', anchor: 'roles' },
+  'team-and-hours': { guide: 'team-and-hours' },
+  'working-hours': { guide: 'team-and-hours', anchor: 'working-hours' },
+  'auto-messages': { guide: 'team-and-hours', anchor: 'auto-messages' },
+  'auto-assignment': { guide: 'team-and-hours', anchor: 'auto-assignment' },
+  'response-targets': { guide: 'team-and-hours', anchor: 'response-targets' },
+  'agent-status': { guide: 'team-and-hours', anchor: 'agent-status' },
   'audit-log': { guide: 'audit-log' },
   'workspace-settings': { guide: 'workspace-settings' },
   'workspace-switch': { guide: 'workspace-settings', anchor: 'switch-workspace' },
@@ -102,6 +117,7 @@ export function helpUrl(topic: HelpTopic, locale: string): string {
 export function helpTopicForPath(path: string): HelpTopic | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)
   if (under('/confirmations/settings')) return 'confirmation-rules'
+  if (under('/settings/team-hours')) return 'team-and-hours'
   if (under('/settings/team')) return 'team-and-roles'
   if (under('/settings/audit')) return 'audit-log'
   if (under('/settings/workspace')) return 'workspace-settings'
@@ -114,6 +130,9 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/privacy')) return 'privacy-requests'
   if (under('/settings/quick-replies')) return 'quick-replies'
   if (under('/settings/tags')) return 'inbox-tags'
+  if (under('/settings/custom-fields')) return 'customer-fields'
+  if (under('/contacts/import')) return 'customer-import'
+  if (under('/contacts')) return 'customers'
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmation-board'
   if (under('/orders')) return 'orders'

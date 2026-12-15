@@ -128,6 +128,7 @@ Ask an owner to give that role.
 ## Related guides
 
 - [Getting started](./getting-started.md)
+- [Team and working hours](./team-and-hours.md)
 - [The audit log](./audit-log.md)
 - [Workspace settings](./workspace-settings.md)
 - [The inbox](./inbox.md)

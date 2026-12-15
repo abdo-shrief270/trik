@@ -118,7 +118,9 @@ When a screen changes, update its guide in the same PR (and the `updated` date).
 | 8 | `refusal-risk` | Refusal risk |
 | 9 | `inbox` | The inbox |
 | 10 | `orders` | Orders |
+| 10.5 | `customers` | Customers |
 | 11 | `team-and-roles` | Team and roles |
+| 11.5 | `team-and-hours` | Team and working hours |
 | 12 | `results` | Results |
 | 13 | `privacy-requests` | Privacy requests |
 | 14 | `get-support` | Get support |

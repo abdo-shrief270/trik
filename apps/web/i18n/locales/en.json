@@ -147,7 +147,8 @@
     "cannot-change-own-role": "Ask another owner or admin to change your role.",
     "invitation-limit": "Too many open invitations. Withdraw some first.",
     "invitation-closed": "This invitation was already used or withdrawn.",
-    "maintenance": "Trik is under maintenance: changes are paused for a few minutes."
+    "maintenance": "Trik is under maintenance: changes are paused for a few minutes.",
+    "pii-required": "Phone numbers are hidden for your role, so you can't search by number. Ask the owner or an admin."
   },
   "auth": {
     "signIn": "Sign in",
@@ -535,7 +536,8 @@
       "namesOnly": "2 letters search names only. Type 3 or more to search messages too.",
       "shortPhone": "Type at least 4 digits to find a phone number.",
       "tooShort": "Type at least 2 characters to search every conversation.",
-      "noneApi": "No name, phone number or message from the last 180 days matches. Check the spelling, or try the phone number."
+      "noneApi": "No name, phone number or message from the last 180 days matches. Check the spelling, or try the phone number.",
+      "noPhone": "Phone numbers are hidden for your role: search by the customer's name or by message text."
     },
     "views": {
       "sheetTitle": "Filters and views",
@@ -787,6 +789,49 @@
         "notFound": "{n} no longer here",
         "failed": "{n} not done: {reason}",
         "refused": "not allowed"
+      }
+    },
+    "automatic": "Automatic",
+    "due": {
+      "overdue": "Overdue {time}",
+      "soon": "Due in {time}",
+      "min": "{n} min",
+      "h": "{n} h",
+      "d": "{n} d",
+      "filter": "Overdue",
+      "filterLong": "Overdue only",
+      "filterHint": "Customers who have waited past the response target."
+    },
+    "team": {
+      "label": "Team",
+      "filter": "Filter by team",
+      "any": "Any team",
+      "none": "No team",
+      "one": "Team",
+      "unknown": "A deleted team",
+      "move": "Move to a team",
+      "moveHint": "It joins that team's queue. If nobody holds it, the team's assignment rule picks someone.",
+      "moved": "Moved to {name}.",
+      "removed": "Removed from its team."
+    },
+    "assignments": {
+      "title": "Assignment",
+      "assignee": "Assigned to",
+      "auto": "Automatic",
+      "show": "Show assignment history",
+      "hide": "Hide assignment history",
+      "failed": "We couldn't load the history.",
+      "empty": "Nobody has been assigned yet.",
+      "more": "Show earlier changes",
+      "toPerson": "assigned to {name}",
+      "unassigned": "unassigned",
+      "toTeam": "moved to {name}",
+      "noTeam": "removed from its team",
+      "reason": {
+        "new": "New conversation",
+        "reopened": "The customer wrote again",
+        "team": "Moved to a team",
+        "agent_offline": "The agent went offline"
       }
     }
   },
@@ -1216,7 +1261,9 @@
     "shipping": "Shipping updates",
     "billing": "Billing",
     "quickReplies": "Quick replies",
-    "tags": "Tags"
+    "tags": "Tags",
+    "teamHours": "Team & hours",
+    "customFields": "Custom fields"
   },
   "stores": {
     "title": "Connected stores",
@@ -1675,7 +1722,8 @@
     "noAccess": {
       "title": "You can't see contacts",
       "body": "Ask an owner or an admin to give you a role that can."
-    }
+    },
+    "masked": "Phone numbers are partly hidden for your role, so search by number is off. Ask the owner or an admin if you need the full numbers."
   },
   "permAreas": {
     "inbox": "Inbox",
@@ -2177,6 +2225,18 @@
     "views": {
       "title": "Saved views",
       "body": "A view remembers a queue with its filters and search, so you open it in one tap. Views are yours alone; you can keep up to 20."
+    },
+    "teamHours": {
+      "title": "Team & hours",
+      "body": "Set when your business is open, who gets new conversations, what customers hear automatically, and how fast they should get a reply. Everything automatic is off until you turn it on."
+    },
+    "autoMessages": {
+      "title": "Automatic messages",
+      "body": "A welcome message greets a customer who starts (or reopens) a conversation. An away message answers outside working hours. Each customer gets at most one of each kind in the period you choose, and customers who opted out get none."
+    },
+    "responseTargets": {
+      "title": "Response targets",
+      "body": "A target is how long a customer may wait for a person. The clock starts with the customer's message and stops when someone on the team replies (automatic messages don't count). Past the target, the conversation is marked Overdue."
     }
   },
   "shortcuts": {
@@ -3220,6 +3280,660 @@
         "used_up": "This code has been used as many times as it allows.",
         "not_for_plan": "This code does not work with the plan you chose.",
         "already_used": "This workspace has already used this code."
+      }
+    }
+  },
+  "agentStatus": {
+    "label": "Your status",
+    "trigger": "Your status: {status}",
+    "online": "Online",
+    "away": "Away",
+    "offline": "Offline",
+    "hint": {
+      "online": "New conversations can be assigned to you.",
+      "away": "A short break: you keep your conversations, no new ones arrive.",
+      "offline": "Done for now: no new conversations."
+    },
+    "set": {
+      "online": "You're online.",
+      "away": "You're away.",
+      "offline": "You're offline."
+    },
+    "autoOffline": "You were set offline after being away for a while.",
+    "goOnline": "Go online"
+  },
+  "responseTimes": {
+    "title": "Response times",
+    "sub": "How fast customers hear from a person on your team.",
+    "period": "Period",
+    "days": "{n} days",
+    "seconds": "s",
+    "overdueNow": "Overdue now",
+    "overdueNowHint": "Open conversations past their target",
+    "breached": "Missed the target",
+    "breachedHint": "Waits that passed their target in this period",
+    "firstResponse": "Average first reply",
+    "firstResponseHint": "No new conversations in this period | From one conversation started in this period | From {n} conversations started in this period",
+    "note": "Overdue and missed counts need a response target.",
+    "setTargets": "Set response targets",
+    "failed": "We couldn't load the response times."
+  },
+  "teamHours": {
+    "title": "Team & hours",
+    "sub": "Working hours, automatic messages, assignment, response targets and your teams.",
+    "save": "Save",
+    "saved": "Saved.",
+    "invalid": "Some values weren't accepted. Check the fields and try again.",
+    "fix": "Fix the marked fields first.",
+    "readOnly": "Only the owner and admins can change these settings.",
+    "denied": {
+      "title": "You can't open this page",
+      "body": "Team and hours settings are for owners, admins and supervisors."
+    },
+    "tabs": {
+      "label": "Team and hours sections",
+      "hours": "Hours & messages",
+      "assignment": "Assignment & targets",
+      "teams": "Teams",
+      "panel": "Team now"
+    },
+    "open": {
+      "always": "Always open",
+      "open": "Open now",
+      "closed": "Closed now"
+    },
+    "days": {
+      "sat": "Saturday",
+      "sun": "Sunday",
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday"
+    },
+    "units": {
+      "minutes": "minutes",
+      "hours": "hours"
+    },
+    "hours": {
+      "title": "Working hours",
+      "sub": "When your team answers. Assignment, the away message and response targets follow these hours.",
+      "enable": "Set working hours",
+      "enableHint": "Off: you count as open all day, every day.",
+      "alwaysOpen": "Always open — no hours set",
+      "alwaysOpenBody": "Customers are never told you're closed, and response targets count every hour. Turn working hours on to choose your days and times.",
+      "zone": "Times are in your workspace's time zone:",
+      "zoneChange": "Change the time zone",
+      "noDays": "No day has hours yet. Open at least one day, or turn working hours off.",
+      "midnight": "Midnight",
+      "openOn": "Open on {day}",
+      "closed": "Closed",
+      "from": "Opens at",
+      "to": "to",
+      "until": "Closes at",
+      "removeRange": "Remove these hours on {day}",
+      "add": "Add hours",
+      "addFor": "Add hours on {day}",
+      "copy": "Copy to all days",
+      "copyFrom": "Copy {day}'s hours to all days",
+      "errors": {
+        "format": "Pick a start and an end time.",
+        "order": "The closing time must be after the opening time.",
+        "overlap": "These hours overlap. Change one of them."
+      }
+    },
+    "closures": {
+      "title": "Closures and holidays",
+      "sub": "Whole days you're closed, whatever the weekly hours say: public holidays, stock-taking, a day off.",
+      "ignored": "Closures only apply while working hours are on.",
+      "empty": "No closures. Add public holidays or days off: the whole day counts as closed.",
+      "name": "Name (optional)",
+      "namePlaceholder": "Eid al-Fitr",
+      "from": "First day",
+      "to": "Last day",
+      "toHint": "Leave empty for one day.",
+      "remove": "Remove the closure {name}",
+      "add": "Add a closure",
+      "errors": {
+        "name": "Keep the name to 80 characters.",
+        "from": "Pick the first day.",
+        "order": "The last day can't be before the first."
+      }
+    },
+    "messages": {
+      "title": "Automatic messages",
+      "sub": "Short WhatsApp messages Trik sends for you, in the language the customer wrote in.",
+      "ar": "Text in Arabic",
+      "en": "Text in English",
+      "cooldown": "Don't repeat within",
+      "cooldownHint": "Each customer gets at most one welcome and one away message in this period (1–168 hours).",
+      "note": "Write at least one language: Trik uses the customer's language and falls back to the other. Customers who opted out never get these messages, and they don't stop the response clock.",
+      "errors": {
+        "empty": "Write the message in Arabic or English (or both) to turn it on.",
+        "long": "Keep each text to 1,000 characters.",
+        "cooldown": "Enter a whole number of hours from 1 to 168."
+      },
+      "welcome": {
+        "label": "Welcome message",
+        "hint": "Sent when a customer starts a conversation, or writes again after it was closed.",
+        "sampleAr": "أهلاً بيك! وصلتنا رسالتك وهنرد عليك في أقرب وقت.",
+        "sampleEn": "Hi! We got your message and will reply shortly."
+      },
+      "away": {
+        "label": "Away message",
+        "hint": "Sent when a customer writes outside your working hours. It replaces the welcome message then.",
+        "sampleAr": "شكراً لرسالتك. إحنا خارج مواعيد الشغل دلوقتي وهنرد عليك أول ما نفتح.",
+        "sampleEn": "Thanks for your message. We're closed right now and will reply when we open.",
+        "needsHours": "The away message is only sent outside working hours. Turn working hours on above, or it will never go out."
+      }
+    },
+    "assignment": {
+      "title": "Automatic assignment",
+      "sub": "Who gets a new conversation, or one a customer reopened.",
+      "method": "Assignment method",
+      "off": {
+        "label": "Off",
+        "hint": "Conversations wait in Unassigned until someone takes them."
+      },
+      "round_robin": {
+        "label": "Take turns",
+        "hint": "Each new conversation goes to the next available agent in turn, so everyone gets the same number."
+      },
+      "least_busy": {
+        "label": "Least busy first",
+        "hint": "Each new conversation goes to the available agent with the fewest open conversations."
+      },
+      "who": "Only agents who are Online, on shift and under their capacity get conversations. If nobody fits, the conversation stays unassigned. Set each person's capacity and hours in Team now.",
+      "openPanel": "Open Team now",
+      "reassignOffline": "Reassign when an agent goes offline",
+      "reassignOfflineHint": "Their open conversations that were assigned automatically go to someone available.",
+      "reassignManual": "Also reassign conversations a person assigned",
+      "reassignManualHint": "Off: conversations someone assigned by hand stay with the agent."
+    },
+    "away": {
+      "title": "Automatic away",
+      "sub": "Agents who leave without changing their status stop getting new conversations.",
+      "enable": "Mark inactive agents away",
+      "enableHint": "An online agent whose app has been closed or hidden becomes Away, then Offline an hour later. Opening the app brings them back from Away.",
+      "minutes": "Away after",
+      "minutesHint": "1 to 240 minutes without the app open.",
+      "error": "Enter a whole number of minutes from 1 to 240."
+    },
+    "targets": {
+      "title": "Response targets",
+      "sub": "How long a customer may wait for a person. Conversations past the target are marked Overdue in the inbox.",
+      "within": "Reply within",
+      "unit": "Unit",
+      "error": "Enter a whole number: up to 10,080 minutes or 168 hours (one week).",
+      "businessHours": "Count working hours only",
+      "businessHoursHint": "The clock pauses while you're closed, so a message at night is due the next morning.",
+      "businessHoursOff": "Working hours are off, so every hour counts. This takes effect once you set working hours.",
+      "note": "A new target applies from each customer's next message. Only a reply from a person stops the clock.",
+      "first": {
+        "label": "First reply",
+        "hint": "The first answer to a new conversation."
+      },
+      "next": {
+        "label": "Following replies",
+        "hint": "Every later answer, and conversations a customer reopened."
+      }
+    },
+    "teams": {
+      "title": "Teams",
+      "sub": "Group people by what they handle, such as Sales or Support. A conversation moved to a team is assigned among its members.",
+      "new": "New team",
+      "emptyTitle": "No teams yet",
+      "emptyBody": "Create a team for each kind of request, then move conversations to it from the inbox.",
+      "emptyReadOnly": "The owner or an admin can create teams here.",
+      "members": "No members | One member | {n} members",
+      "sameAsWorkspace": "Workspace rule ({rule})",
+      "edit": "Edit",
+      "editOne": "Edit {name}",
+      "deleteOne": "Delete {name}",
+      "editTitle": "Edit team",
+      "name": "Team name",
+      "namePlaceholder": "Sales",
+      "pick": "Members",
+      "noPeople": "Invite people in Settings › Team first.",
+      "pickHint": "A person can be in several teams.",
+      "assignment": "Assignment in this team",
+      "assignmentHint": "Use the workspace's rule, or a different one for this team's conversations.",
+      "save": "Save team",
+      "saved": "Team saved.",
+      "deleted": "Team deleted.",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Its conversations stay in the inbox with no team. Its members keep their accounts.",
+      "delete": "Delete team",
+      "errors": {
+        "name": "Give the team a name.",
+        "long": "Keep the name to 80 characters.",
+        "exists": "Another team has this name.",
+        "invalid": "This team couldn't be saved. Check the name and the members.",
+        "tooMany": "You've reached the limit on teams. Delete one first."
+      }
+    },
+    "panel": {
+      "title": "Team now",
+      "sub": "Who is available, and how many open conversations each person holds.",
+      "you": "{name} (you)",
+      "col": {
+        "agent": "Agent",
+        "status": "Status",
+        "load": "Open conversations",
+        "shift": "Shift",
+        "teams": "Teams",
+        "actions": "Actions"
+      },
+      "auto": "Set automatically",
+      "seen": "Last active {when}",
+      "full": "At capacity",
+      "open": "of their capacity",
+      "noLimit": "No limit",
+      "onShift": "On shift",
+      "offShift": "Off shift",
+      "ownHours": "Own hours",
+      "workspaceHours": "Workspace hours",
+      "edit": "Edit",
+      "editOne": "Edit {name}",
+      "editTitle": "{name}: status, capacity and hours",
+      "emptyTitle": "Nobody answers conversations yet",
+      "emptyBody": "People you invite with a role that can reply appear here.",
+      "invite": "Invite people",
+      "note": "Everyone starts Offline and sets themselves Online from the status control beside the menu.",
+      "saved": "Saved.",
+      "statusHint": "Change it for someone who forgot to.",
+      "capacity": "Capacity",
+      "capacityHint": "The most open conversations automatic assignment gives them (1–1,000). Empty: no limit.",
+      "capacityError": "Enter a whole number from 1 to 1,000, or leave it empty.",
+      "ownShift": "Own working hours",
+      "ownShiftHint": "Off: this person follows the workspace's hours.",
+      "shiftEmpty": "Open at least one day, or turn own working hours off."
+    }
+  },
+  "customers": {
+    "listJoin": ", ",
+    "openProfile": ": open the profile",
+    "openChat": "Open chat",
+    "openChatOf": "Open the chat with {name}",
+    "piiRequired": "You can't search by phone number",
+    "piiRequiredBody": "Your role sees phone numbers partly hidden, so a search by number is not allowed. Ask an owner or an admin if you need it.",
+    "col": {
+      "email": "Email",
+      "chat": "Chat"
+    },
+    "filter": {
+      "label": "Show",
+      "all": "All",
+      "blocked": "Blocked",
+      "showAll": "Show all contacts"
+    },
+    "empty": {
+      "blocked": "Nobody is blocked",
+      "blockedBody": "A customer you block shows here. You can unblock them from their profile."
+    },
+    "tier": {
+      "new": "New",
+      "regular": "Regular",
+      "vip": "VIP"
+    },
+    "unavailable": {
+      "title": "Not available in this workspace yet",
+      "body": "Customer profiles are not turned on here yet. Write to Trik support if you need them."
+    },
+    "panel": {
+      "title": "Customer summary",
+      "profile": "Full profile"
+    },
+    "blocked": {
+      "badge": "Blocked",
+      "title": "This customer is blocked",
+      "body": "Blocked on {when}. Trik sends them no automatic messages: no confirmations, reminders or campaigns. Their messages still arrive, and a reply you write yourself still goes out.",
+      "panel": "No automatic messages go to them. A reply you write yourself still goes out.",
+      "reason": "Reason: {reason}"
+    },
+    "block": {
+      "action": "Block",
+      "undo": "Unblock",
+      "done": "Customer blocked.",
+      "undone": "Customer unblocked.",
+      "title": "Block {name}?",
+      "body": "Trik will stop every automatic message to this customer (order confirmations, reminders, shipping updates, campaigns) and hide their conversation from the inbox list. Their messages are still received, and your team can still reply by hand. WhatsApp itself is not told.",
+      "reason": "Reason",
+      "reasonHint": "Optional. Only your team sees it.",
+      "confirm": "Block customer"
+    },
+    "flag": {
+      "action": "Flag this customer",
+      "done": "Flag added.",
+      "undone": "Flag removed.",
+      "title": "Flag {name}",
+      "body": "A flag warns your team wherever this customer shows: in the inbox and on their profile. It changes nothing else.",
+      "reason": "Why are you flagging them?",
+      "reasonHint": "For example: asked for a refund twice, gives a wrong address. Only your team sees it.",
+      "reasonRequired": "Write the reason.",
+      "confirm": "Add flag",
+      "remove": "Remove the flag",
+      "removeTitle": "Remove the flag?",
+      "removeBody": "The flag your team added and its reason will be removed. Flags Trik works out from the orders stay."
+    },
+    "flags": {
+      "title": "Risk flags",
+      "none": "No flags. Nothing in this customer's history needs attention.",
+      "help": "Trik flags a customer who often refuses orders or has an open high-risk order. Your team can add its own flag with a reason.",
+      "code": {
+        "refusals": "Refuses orders",
+        "high_risk_order": "High-risk order",
+        "manual": "Flagged by the team"
+      },
+      "explain": {
+        "refusals": "This customer refused orders at the door before.",
+        "high_risk_order": "An open order of theirs is at or above your refusal-risk line.",
+        "manual": "Flagged by your team."
+      },
+      "refusalsFacts": "Refused {refused} of {finished} finished orders.",
+      "manualNoReason": "No reason written."
+    },
+    "value": {
+      "title": "Customer value",
+      "sub": "From this customer's orders with you. Rates count only orders that reached the door.",
+      "hidden": "Your role can't see orders, so the customer's value is hidden.",
+      "orders": "Orders",
+      "delivered": "Delivered",
+      "refusal": "Refused",
+      "lifetime": "Paid in total",
+      "average": "Average order",
+      "returned": "Returned after delivery",
+      "openN": "{n} open",
+      "deliveredN": "{n} delivered",
+      "refusedN": "{n} refused",
+      "cancelledN": "{n} cancelled",
+      "firstOrder": "First order {when}",
+      "lastOrder": "Last order {when}"
+    },
+    "orders": {
+      "title": "Latest orders",
+      "all": "All their orders",
+      "none": "No orders yet.",
+      "failed": "We couldn't load the orders."
+    },
+    "conversations": {
+      "title": "Conversation",
+      "none": "This customer hasn't written to you yet.",
+      "open": "Open conversation",
+      "closed": "Closed conversation",
+      "last": "Last message {when}",
+      "unread": "unread messages"
+    },
+    "profile": {
+      "title": "Customer",
+      "details": "Details",
+      "edit": "Edit",
+      "editTitle": "Edit customer",
+      "save": "Save",
+      "saved": "Customer saved.",
+      "invalid": "Some values were not accepted. Check the fields and try again.",
+      "language": "Language",
+      "languageHint": "The language Trik writes to this customer in.",
+      "languageNone": "Not set",
+      "languages": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "firstSeen": "First seen",
+      "lastSeen": "Last message",
+      "neverWrote": "Never wrote",
+      "copyPhone": "Copy the phone number",
+      "copied": "Phone number copied.",
+      "call": "Call",
+      "masked": "Partly hidden for your role",
+      "emailMasked": "The email is partly hidden for your role. Leave this empty to keep it, or type a new one.",
+      "notFoundTitle": "We couldn't find this customer",
+      "notFoundBody": "They may have been removed, or the link belongs to another workspace.",
+      "backToList": "Back to contacts"
+    },
+    "timeline": {
+      "title": "Activity",
+      "sub": "Conversations, orders, consent, campaigns, notes and changes to the profile, newest first.",
+      "emptyTitle": "Nothing yet",
+      "emptyBody": "Messages, orders and changes will show here as they happen.",
+      "more": "Load earlier activity",
+      "unknown": "Activity",
+      "open": {
+        "chat": "Open chat",
+        "order": "Open order"
+      },
+      "type": {
+        "conversation_opened": "Conversation opened",
+        "conversation_closed": "Conversation closed",
+        "order_created": "Order ⁦#{n}⁩ placed",
+        "order_confirmed": "Order ⁦#{n}⁩ confirmed",
+        "order_shipped": "Order ⁦#{n}⁩ shipped",
+        "order_delivered": "Order ⁦#{n}⁩ delivered",
+        "order_returned": "Order ⁦#{n}⁩ returned",
+        "order_cancelled": "Order ⁦#{n}⁩ cancelled",
+        "consent_granted": "Opted in: {purpose}",
+        "consent_revoked": "Opted out: {purpose}",
+        "campaign_message": "Campaign message",
+        "contact_updated": "Profile edited",
+        "contact_blocked": "Blocked",
+        "contact_unblocked": "Unblocked",
+        "contact_flagged": "Flagged by the team",
+        "contact_unflagged": "Flag removed",
+        "contact_imported": "Updated by an import",
+        "contact_imported_new": "Added by an import",
+        "note": "Internal note"
+      },
+      "field": {
+        "name": "Name",
+        "email": "Email",
+        "language": "Language",
+        "attributes": "Custom fields"
+      },
+      "campaignStatus": {
+        "queued": "Waiting to be sent",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Not sent"
+      }
+    },
+    "fields": {
+      "pageTitle": "Custom fields",
+      "pageSub": "Your own fields on every customer's profile: a birthday, a size, a customer type. They also become columns in imports and exports.",
+      "help": "Add up to 50 fields. Each is text, a number, a date or a list of choices. The order here is the order on the profile.",
+      "new": "Add field",
+      "save": "Save changes",
+      "saved": "Custom fields saved.",
+      "discard": "Discard changes",
+      "unsaved": "You have unsaved changes.",
+      "invalid": "The fields were not accepted. Check the names, keys and choices.",
+      "countOf": "{n} of {max} fields",
+      "full": "You have reached {max} fields. Remove one to add another.",
+      "emptyTitle": "No custom fields yet",
+      "emptyBody": "Add a field to keep something your store cares about on every customer: a birthday, a shoe size, a customer type.",
+      "label": "Field name",
+      "labelPlaceholder": "For example: Birthday",
+      "type": "Type",
+      "types": {
+        "text": "Text",
+        "number": "Number",
+        "date": "Date",
+        "select": "List of choices"
+      },
+      "options": "Choices",
+      "optionsHint": "One per line. Up to 50.",
+      "key": "Key",
+      "keyHint": "A short name in English letters for imports and exports: lowercase letters, digits and _. It can't change after you save.",
+      "keyIs": "Key:",
+      "unnamed": "this field",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "remove": "Remove field",
+      "removeOne": "Remove {name}",
+      "removeTitle": "Remove \"{name}\"?",
+      "removeBody": "The field disappears from every profile once you save. Its values are hidden, not deleted: add a field with the same key to see them again.",
+      "noAccessTitle": "You can't manage custom fields",
+      "noAccessBody": "Only owners and admins can.",
+      "noneYet": "No custom fields yet.",
+      "add": "Add custom fields",
+      "noValue": "No value",
+      "errors": {
+        "required": "Fill this in.",
+        "tooLong": "At most 80 characters.",
+        "keyFormat": "Start with a letter; use only lowercase English letters, digits and _ (40 at most).",
+        "keyTaken": "Another field already uses this key.",
+        "optionsRequired": "Add at least one choice.",
+        "optionsTooMany": "At most 50 choices.",
+        "optionTooLong": "A choice can be 80 characters at most.",
+        "optionRepeated": "A choice is written twice."
+      },
+      "valueErrors": {
+        "tooLong": "At most 500 characters.",
+        "number": "Type a number.",
+        "date": "Choose a date.",
+        "option": "Choose one of the choices."
+      }
+    },
+    "import": {
+      "action": "Import",
+      "title": "Import contacts",
+      "sub": "Add your customers from a CSV file. Trik checks the file first and shows you what it will do.",
+      "steps": {
+        "label": "Steps",
+        "file": "Choose the file",
+        "check": "Check",
+        "done": "Done"
+      },
+      "fileTitle": "Choose a CSV file",
+      "fileSub": "Export your customers from Excel, Google Sheets or your store as CSV. The first row holds the column names.",
+      "file": {
+        "hint": "CSV or text, up to 5 MB and 50,000 rows.",
+        "missing": "Choose a file first.",
+        "tooLarge": "This file is larger than 5 MB. Split it into smaller files.",
+        "type": "Choose a .csv or .txt file.",
+        "empty": "This file is empty."
+      },
+      "check": "Check the file",
+      "checkTitle": "What Trik found in the file",
+      "checkSub": "Nothing is saved yet.",
+      "count": {
+        "rows": "Rows",
+        "valid": "Contacts to import",
+        "duplicates": "Repeated numbers",
+        "rejected": "Refused rows",
+        "created": "New contacts",
+        "updated": "Updated contacts"
+      },
+      "nothingTitle": "Nothing to import",
+      "nothingBody": "No row has a valid phone number. Check the column with the numbers and choose the file again.",
+      "mapping": {
+        "title": "Columns Trik recognised",
+        "field": "In Trik",
+        "header": "Column in your file",
+        "custom": "Custom field",
+        "notFound": "Not in the file",
+        "firstColumn": "No column name: the first column is read as the phone",
+        "ignored": "Not imported:",
+        "fields": {
+          "phone": "Phone",
+          "name": "Name",
+          "email": "Email",
+          "language": "Language"
+        }
+      },
+      "previewTitle": "The first rows, as they will be saved",
+      "errorsTitle": "Rows Trik will skip",
+      "reasons": {
+        "missing-phone": "No phone number",
+        "invalid-phone": "Not a valid phone number",
+        "invalid-email": "Not a valid email (the row is imported without it)",
+        "invalid-language": "Language must be ar or en (the row is imported without it)",
+        "invalid-attribute": "The value doesn't fit the custom field (the row is imported without it)"
+      },
+      "optionsTitle": "Before you import",
+      "keepNote": "One contact per phone number. Empty cells never erase anything, and what your team already typed is kept.",
+      "overwrite": "Replace existing names, emails and fields with the file's values",
+      "overwriteHint": "Without this, the file only fills what is empty.",
+      "consent": "These customers agreed to receive marketing messages",
+      "consentHint": "Records a marketing opt-in for every number in the file. Numbers that opted out are never opted in again.",
+      "consentResult": "Marketing opt-in: {granted} recorded, {already} already had it, {optedOut} skipped because they opted out.",
+      "run": "Import {n} contacts",
+      "another": "Choose another file",
+      "seeContacts": "See the contacts",
+      "doneTitle": "Import finished",
+      "queuedTitle": "Import started",
+      "queuedBody": "This is a big file, so Trik finishes it in the background. You can leave this page: the list below shows when it is done.",
+      "failedTitle": "The import didn't finish",
+      "failedBody": "Something went wrong while saving. Try the file again, or write to Trik support.",
+      "toast": {
+        "done": "{n} contacts imported.",
+        "queued": "Import started."
+      },
+      "errors": {
+        "tooManyRows": "This file has more than 50,000 rows. Split it into smaller files.",
+        "unreadable": "Trik couldn't read this file. Save it as CSV (UTF-8), up to 5 MB, and try again.",
+        "permission": "Your role can't use this option. Untick it and try again."
+      },
+      "noPermission": {
+        "title": "You can't import contacts",
+        "body": "Owners, admins and marketers can. Ask an owner or an admin."
+      },
+      "rules": {
+        "title": "How to prepare the file",
+        "headers": "Name the columns in English or Arabic: phone (موبايل or رقم), name (الاسم), email (البريد), language (اللغة, ar or en). A custom field is matched by its name or its key.",
+        "phones": "Write numbers any way your customers do: 010…, +20… or 0020…, in Western or Arabic digits. Trik puts them in one format.",
+        "existing": "A number that is already a contact is updated, not added twice. Empty cells change nothing.",
+        "limits": "Up to 5 MB and 50,000 rows per file. Files over 2,000 contacts are finished in the background.",
+        "example": "Example file",
+        "sample": "phone,name,language\n01012345678,Mona Ahmed,ar\n+201112345678,Karim Adel,en"
+      },
+      "status": {
+        "preview": "Checked",
+        "queued": "Waiting",
+        "running": "Importing",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "history": {
+        "title": "Past imports",
+        "sub": "The last 20 in this workspace.",
+        "none": "No imports yet.",
+        "failed": "We couldn't load the past imports.",
+        "item": "Import",
+        "working": "{n} rows, still importing…",
+        "summary": "{created} new · {updated} updated · {rejected} refused"
+      }
+    },
+    "export": {
+      "action": "Export",
+      "title": "Export contacts",
+      "body": "Get your contacts as a spreadsheet (CSV) that opens in Excel and Google Sheets, with one column per custom field.",
+      "what": "This export:",
+      "everyone": "all contacts.",
+      "filtered": "the list as you filtered it.",
+      "phoneFilter": "Number starts with {phone}",
+      "emailNote": "Trik builds the file in the background and emails you the link when it is ready. Files are kept for 72 hours; you can ask for 5 a day.",
+      "request": "Request export",
+      "requested": "Export requested. We'll email you the link when the file is ready.",
+      "limit": "You have reached today's 5 exports. Try again tomorrow, or download one from the list.",
+      "expired": "This file is no longer available: exports are deleted after 72 hours. Request a new one.",
+      "recent": "Recent exports",
+      "none": "No exports yet.",
+      "rows": "{n} contacts",
+      "size": {
+        "kb": "{n} KB",
+        "mb": "{n} MB"
+      },
+      "until": "available until {when}",
+      "failedHint": "it couldn't be built; request it again",
+      "download": "Download",
+      "downloadOf": "Download the export of {when}",
+      "status": {
+        "queued": "Waiting",
+        "running": "Building",
+        "ready": "Ready",
+        "failed": "Failed",
+        "expired": "Expired"
       }
     }
   }

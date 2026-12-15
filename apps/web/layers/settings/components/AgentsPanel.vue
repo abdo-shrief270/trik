@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import type { components } from '~/types/api'
+import type { TableColumn } from '../../ui/components/UiTable.vue'
+import { AGENT_DOT, AGENT_STATUSES, type AgentStatus } from '~/utils/agentStatus'
+import { loadOf, sortAgents, toWeek, weekEmpty, weekValid, cleanWeek, wholeNumber, type WeekHours } from '../utils/teamHours'
+
+type Agent = components['schemas']['Agent']
+
+/**
+ * Settings › Team & hours › Team now (#86): everyone who answers conversations, with their status, how many open
+ * conversations they hold against their capacity, whether they are on shift, and their teams. It follows status
+ * changes live. Owners and admins set a person's capacity, their own hours (a shift) or their status.
+ */
+const props = defineProps<{ canManage: boolean; roleLabel: (role: string | null | undefined) => string }>()
+const { t, locale } = useI18n()
+const session = useSessionStore()
+const toast = useToast()
+const { teams } = useTeams()
+
+const agents = ref<Agent[]>([])
+const loading = ref(true)
+const error = ref<ApiError | null>(null)
+async function load() {
+  const workspace = session.workspaceId
+  try {
+    const data = (await call(useApi().GET('/team/agents', { params: inWorkspace() }))).data ?? []
+    if (workspace !== session.workspaceId) return
+    agents.value = data
+    error.value = null
+  } catch (e) {
+    if (!agents.value.length) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+  } finally {
+    loading.value = false
+  }
+}
+watch(() => session.workspaceId, () => {
+  agents.value = []
+  loading.value = true
+  void load()
+}, { immediate: true })
+const soon = settle(load, 600)
+onRealtime((e) => {
+  if (e.type === 'agent.status_changed') {
+    // show the new status at once; the refetch brings the counts
+    const a = agents.value.find((x) => x.user_id === e.user_id)
+    if (a) Object.assign(a, { status: e.status, status_source: e.source, status_changed_at: e.at })
+    soon()
+  }
+  if (e.type === 'conversation.updated' || e.type === 'resync') soon()
+})
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && void load(), 60_000)))
+onBeforeUnmount(() => clearInterval(timer))
+
+const rows = computed(() => sortAgents(agents.value).map((a) => ({ ...a, id: a.user_id, load: loadOf(a.open_conversations, a.capacity) })))
+const counts = computed(() => Object.fromEntries(AGENT_STATUSES.map((s) => [s, agents.value.filter((a) => a.status === s).length])) as Record<AgentStatus, number>)
+const nameOf = (a: Agent) => (a.user_id === session.user?.id ? t('teamHours.panel.you', { name: a.name ?? '' }) : a.name ?? t('inbox.teammate'))
+const teamNames = (a: Agent) => a.team_ids.map((id) => teams.value.find((x) => x.id === id)?.name).filter((n): n is string => !!n)
+const num = (n: number) => formatNumber(n, locale.value)
+const columns = computed<TableColumn[]>(() => [
+  { id: 'name', label: t('teamHours.panel.col.agent') },
+  { id: 'status', label: t('teamHours.panel.col.status') },
+  { id: 'load', label: t('teamHours.panel.col.load') },
+  { id: 'shift', label: t('teamHours.panel.col.shift') },
+  { id: 'teams', label: t('teamHours.panel.col.teams') },
+  ...(props.canManage ? [{ id: 'actions', label: t('teamHours.panel.col.actions'), hideLabel: true }] : []),
+])
+
+// Edit one person: status, capacity, their own hours.
+const open = ref(false)
+const editing = ref<Agent | null>(null)
+const status = ref<string>('offline')
+const capacity = ref('')
+const ownShift = ref(false)
+const shift = ref<WeekHours>(toWeek(null))
+const saving = ref(false)
+const tried = ref(false)
+function start(a: Agent) {
+  editing.value = a
+  status.value = a.status
+  capacity.value = a.capacity ? String(a.capacity) : ''
+  ownShift.value = !!a.shift
+  shift.value = toWeek(a.shift)
+  tried.value = false
+  open.value = true
+}
+const capacityValue = computed(() => wholeNumber(capacity.value, 1, 1000))
+const shiftBad = computed(() => ownShift.value && (!weekValid(shift.value) || weekEmpty(shift.value)))
+async function save() {
+  tried.value = true
+  const a = editing.value
+  if (!a || saving.value || capacityValue.value === 'invalid' || shiftBad.value) return
+  saving.value = true
+  try {
+    const body = {
+      ...(status.value !== a.status ? { status: status.value as AgentStatus } : {}),
+      capacity: capacityValue.value,
+      shift: ownShift.value ? cleanWeek(shift.value) : null,
+    }
+    const res = await call(useApi().PATCH('/team/agents/{user}', { params: { ...inWorkspace(), path: { user: a.user_id } }, body }))
+    if (res.data) agents.value = agents.value.map((x) => (x.user_id === a.user_id ? res.data : x))
+    open.value = false
+    toast.success(t('teamHours.panel.saved'))
+  } catch (e) {
+    toast.error(t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic'))
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <div>
+    <header>
+      <h3 class="text-title font-bold">{{ t('teamHours.panel.title') }}</h3>
+      <p class="mt-1 text-body text-muted">{{ t('teamHours.panel.sub') }}</p>
+    </header>
+
+    <UiErrorState v-if="error" class="mt-6" :message="t(problemMessageKey(error.problem))" :request-id="error.problem.requestId" @retry="load" />
+    <template v-else>
+      <ul v-if="agents.length" class="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-body" data-agent-counts>
+        <li v-for="s in AGENT_STATUSES" :key="s" class="inline-flex items-center gap-2">
+          <span class="size-3 rounded-chip" :class="AGENT_DOT[s]" aria-hidden="true" />
+          <span>{{ t(`agentStatus.${s}`) }}</span><span class="font-bold tabular-nums">{{ num(counts[s]) }}</span>
+        </li>
+      </ul>
+      <UiCard flush class="mt-4">
+        <UiTable :columns="columns" :rows="rows" :caption="t('teamHours.panel.title')" :loading="loading" stack :row-label="(a) => a.name ?? ''">
+          <template #cell-name="{ row: a }">
+            <span class="flex min-w-0 items-center gap-3">
+              <UiAvatar :id="a.user_id" :name="a.name ?? '?'" size="sm" />
+              <span class="min-w-0">
+                <span class="block truncate font-semibold" dir="auto">{{ nameOf(a) }}</span>
+                <span class="block truncate text-caption text-muted">{{ roleLabel(a.role) }}</span>
+              </span>
+            </span>
+          </template>
+          <template #cell-status="{ row: a }">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap" :data-status="a.status">
+              <span class="size-3 shrink-0 rounded-chip" :class="AGENT_DOT[a.status]" aria-hidden="true" />{{ t(`agentStatus.${a.status}`) }}
+            </span>
+            <span v-if="a.status !== 'online' && a.status_source === 'auto'" class="block text-caption text-muted">{{ t('teamHours.panel.auto') }}</span>
+            <span v-else-if="a.status !== 'online' && a.last_seen_at" class="block text-caption text-muted">{{ t('teamHours.panel.seen', { when: relativeTime(a.last_seen_at, locale) }) }}</span>
+          </template>
+          <template #cell-load="{ row: a }">
+            <span class="whitespace-nowrap tabular-nums" :class="a.load.full ? 'font-semibold text-warning' : ''">
+              <bdi dir="ltr">{{ a.capacity ? `${num(a.open_conversations)} / ${num(a.capacity)}` : num(a.open_conversations) }}</bdi>
+            </span>
+            <span v-if="a.load.ratio !== null" class="mt-1 block h-1.5 w-24 overflow-hidden rounded-chip bg-line" aria-hidden="true"><span class="block h-full rounded-chip" :class="a.load.full ? 'bg-warning' : 'bg-indigo'" :style="{ width: `${Math.round(a.load.ratio * 100)}%` }" /></span>
+            <span class="block text-caption text-muted">{{ a.load.full ? t('teamHours.panel.full') : a.capacity ? t('teamHours.panel.open') : t('teamHours.panel.noLimit') }}</span>
+          </template>
+          <template #cell-shift="{ row: a }">
+            <UiBadge :tone="a.on_shift ? 'success' : 'neutral'">{{ t(a.on_shift ? 'teamHours.panel.onShift' : 'teamHours.panel.offShift') }}</UiBadge>
+            <span class="mt-0.5 block text-caption text-muted">{{ t(a.shift ? 'teamHours.panel.ownHours' : 'teamHours.panel.workspaceHours') }}</span>
+          </template>
+          <template #cell-teams="{ row: a }">
+            <span v-if="teamNames(a).length" class="flex flex-wrap gap-1">
+              <span v-for="n in teamNames(a)" :key="n" class="max-w-32 truncate rounded-md bg-ink/[.06] px-1.5 py-0.5 text-xs text-muted" dir="auto">{{ n }}</span>
+            </span>
+            <span v-else class="text-muted">—</span>
+          </template>
+          <template #cell-actions="{ row: a }">
+            <UiButton variant="ghost" size="sm" :aria-label="t('teamHours.panel.editOne', { name: a.name ?? '' })" data-edit-agent @click="start(a)">{{ t('teamHours.panel.edit') }}</UiButton>
+          </template>
+          <template #empty>
+            <UiEmptyState icon="user" :title="t('teamHours.panel.emptyTitle')" :body="t('teamHours.panel.emptyBody')">
+              <UiButton to="/settings/team" variant="secondary" size="sm">{{ t('teamHours.panel.invite') }}</UiButton>
+            </UiEmptyState>
+          </template>
+        </UiTable>
+      </UiCard>
+      <p class="mt-3 text-caption text-muted">{{ t('teamHours.panel.note') }}</p>
+    </template>
+
+    <UiModal v-model="open" size="lg" :title="t('teamHours.panel.editTitle', { name: `\u2068${editing?.name ?? ''}\u2069` })" :dismissible="!saving">
+      <form id="agent-form" class="space-y-5" novalidate @submit.prevent="save">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UiSelect v-model="status" :label="t('teamHours.panel.col.status')" :hint="t('teamHours.panel.statusHint')" :options="AGENT_STATUSES.map((s) => ({ value: s, label: t(`agentStatus.${s}`) }))" />
+          <UiInput v-model="capacity" inputmode="numeric" dir="ltr" :label="t('teamHours.panel.capacity')" :hint="t('teamHours.panel.capacityHint')" :placeholder="t('teamHours.panel.noLimit')" :error="capacityValue === 'invalid' ? t('teamHours.panel.capacityError') : undefined" />
+        </div>
+        <UiSwitch v-model="ownShift" :label="t('teamHours.panel.ownShift')" :description="t('teamHours.panel.ownShiftHint')" />
+        <template v-if="ownShift">
+          <HoursEditor v-model="shift" />
+          <p v-if="tried && shiftBad" class="text-sm text-danger" role="alert">{{ t(weekEmpty(shift) ? 'teamHours.panel.shiftEmpty' : 'teamHours.fix') }}</p>
+        </template>
+      </form>
+      <template #footer>
+        <UiButton variant="secondary" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton>
+        <UiButton type="submit" form="agent-form" :loading="saving">{{ t('teamHours.save') }}</UiButton>
+      </template>
+    </UiModal>
+  </div>
+</template>

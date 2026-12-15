@@ -24,6 +24,8 @@ const loadError = computed(() => {
 })
 
 const canManage = computed(() => can('analytics.reports.manage'))
+const { enabled } = useFeatures()
+const inboxOn = computed(() => enabled('inbox'))
 const dateFmt = (iso?: string | null, withTime = false) => (withTime ? formatDateTime(iso, locale.value) : formatDate(iso, locale.value))
 const dayFmt = (iso?: string) => (iso ? formatDate(`${iso}T12:00:00`, locale.value, 'short') : '')
 const num = (n?: number | null) => formatNumber(n, locale.value)
@@ -232,6 +234,9 @@ async function downloadWeekly() {
 
         <p class="mt-6 text-sm text-muted">{{ t('results.note') }}</p>
       </template>
+
+      <!-- how fast customers hear from a person (#231), where the inbox is on -->
+      <ResponseTimesCard v-if="inboxOn" class="mt-6" />
     </template>
   </UiPage>
 </template>

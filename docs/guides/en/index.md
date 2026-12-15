@@ -22,6 +22,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 4. [Connect your store](./connect-store.md): Shopify and EasyOrders orders arrive by themselves.
 5. [Confirmation rules](./confirmation-rules.md): the message, the reminders, and when to call.
 6. [Team and roles](./team-and-roles.md): invite your team and choose what each person can do.
+7. [Team and working hours](./team-and-hours.md): working hours, teams, automatic assignment, welcome and away messages, response targets.
 
 ## Every day
 
@@ -30,6 +31,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 - [The inbox](./inbox.md): answer customers as a team.
 - [Quick replies](./quick-replies.md): saved answers, inserted with a slash.
 - [Orders](./orders.md): find, add and fix orders.
+- [Customers](./customers.md): profiles, value, flags, blocking, custom fields, import and export.
 - [Shipping updates](./shipping-updates.md): what customers hear while the order is on its way, and the review request.
 - [Refusal risk](./refusal-risk.md): which orders are likely to be refused, and why.
 - [Results](./results.md): before and after Trik.
