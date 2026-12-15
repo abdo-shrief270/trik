@@ -213,16 +213,20 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**State after v1.6.0** (published 2026-12-14 from `d78c08a`, deployed; its checklist is `docs/releases/v1.6.0.md`, and
-the after-deploy owner steps are in it): production has the inbox tools API (notes, quick replies, tags, snooze, saved views,
-search), templates after the 24-hour window, address capture, orders from chat with change requests and shipping and
-review messages (fake courier only), campaigns and the consent ledger, the billing core and screens, four more built-in
-roles, audit and language screens, ops alerts, Redis queue and cache roles, the Help Center (`trik.chat/help`), `make demo`
-and the new UI kit across the seller app, HQ and landing. Behind flags (default `none`): `campaigns`, `billing` (no real
-gateway yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202),
-the APP_KEY rotation itself, the Redis cutover in production (a locked owner step), Meta templates for address requests,
-shipping and reviews. On `main` since v1.6.0 (in `CHANGELOG.md` [Unreleased]): the inbox tools screens (#548), the Team module's API (#544: hours, teams, assignment, agent status, response targets,
-masked phones) and its screens (Settings › Team & hours, the status control, the inbox's team and overdue filters).
+**State after v1.7.0** (to be published from main after #565; its checklist is `docs/releases/v1.7.0.md`; v1.6.0 was
+published 2026-12-14 from `d78c08a`): production gains the inbox tools screens (notes, mentions, quick replies, tags,
+snooze, saved views, bulk actions), teams, working hours and smart assignment with agent status and response targets,
+masked phones for roles without `contacts.pii.view`, customers (profile, value and tier, risk flags, block list,
+timeline, custom fields, CSV import and export, list filters), plans and prices editable in HQ with a daily broadcast
+limit per plan and campaigns that continue tomorrow, WhatsApp onboarding, templates and number health (flag
+`whatsapp_onboarding`), message costs and budgets and reports (flag `reports`), click-to-chat links, QR codes, the
+website button and attribution, the confirmation power-ups (flags `risk_actions`, `deposits`, `deposit_links`,
+`call_queue`, `confirmation_ladder`, `order_checks`, `upsell`) and the store connectors WooCommerce, Google Sheets and
+custom API, with Shopify completed (flags `commerce_woocommerce`, `commerce_sheets`, `commerce_custom`, on top of
+`commerce`). All new flags are `none` in production. Before enabling Sheets or WooCommerce for a pilot, do the security
+follow-ups in the release notes. Behind flags since v1.6.0 (default `none`): `campaigns`, `billing` (no real gateway
+yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202), the APP_KEY rotation itself, the
+Redis cutover in production (a locked owner step), Meta templates for address requests, shipping and reviews.
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
