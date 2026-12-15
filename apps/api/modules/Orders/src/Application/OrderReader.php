@@ -16,6 +16,25 @@ final class OrderReader
         return self::snapshot(Order::query()->find($orderId));
     }
 
+    /**
+     * Several orders at once (the call queue), in one query; missing ids are left out.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, OrderSnapshot>
+     */
+    public function many(array $orderIds): array
+    {
+        if ($orderIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (Order::query()->whereIn('id', array_values(array_unique($orderIds)))->get() as $o) {
+            $out[$o->id] = self::of($o);
+        }
+
+        return $out;
+    }
+
     /** An order from a store, by the store's own id (e.g. Shopify's order id). */
     public function findByExternal(string $source, string $externalId): ?OrderSnapshot
     {
@@ -31,22 +50,29 @@ final class OrderReader
     /**
      * The order's lines, for a summary to the customer.
      *
-     * @return list<array{title: string, variant: string|null, quantity: int}>
+     * @return list<array{title: string, variant: string|null, quantity: int, sku: string|null}>
      */
     public function items(string $orderId): array
     {
         return array_values(OrderItem::query()->where('order_id', $orderId)->orderBy('position')->get()
-            ->map(fn (OrderItem $i): array => ['title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity])->all());
+            ->map(fn (OrderItem $i): array => ['title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'sku' => $i->sku])->all());
     }
 
     private static function snapshot(?Order $o): ?OrderSnapshot
     {
-        return $o === null ? null : new OrderSnapshot(
+        return $o === null ? null : self::of($o);
+    }
+
+    private static function of(Order $o): OrderSnapshot
+    {
+        return new OrderSnapshot(
             $o->id, $o->contact_id, $o->number, $o->status, $o->payment_method, $o->customer_phone,
             $o->customer_name, $o->total, $o->currency, $o->address_needs_fix, $o->placed_at,
             $o->source->value, $o->external_id, $o->deliveryAddress()->toArray(), $o->address_fixed_at !== null,
             $o->address_confidence, $o->nextAction()?->value,
             $o->courier, $o->tracking_number, $o->tracking_url, $o->delivery_status,
+            $o->risk_score, $o->held_at !== null, $o->deposit_status, $o->cod_amount, array_values($o->checks ?? []), $o->risk_action,
+            $o->owner_id, $o->deliveryAddress()->governorate?->value,
         );
     }
 

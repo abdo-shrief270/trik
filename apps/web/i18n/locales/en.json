@@ -150,7 +150,20 @@
     "invitation-limit": "Too many open invitations. Withdraw some first.",
     "invitation-closed": "This invitation was already used or withdrawn.",
     "maintenance": "Trik is under maintenance: changes are paused for a few minutes.",
-    "pii-required": "Phone numbers are hidden for your role, so you can't search by number. Ask the owner or an admin."
+    "pii-required": "Phone numbers are hidden for your role, so you can't search by number. Ask the owner or an admin.",
+    "call-claimed": "Someone else is calling this customer.",
+    "call-closed": "This call is already done.",
+    "call-not-claimed": "Take this call first: someone else holds it, or nobody does.",
+    "not-in-call-team": "The call queue is worked by another team.",
+    "too-many-dials": "Too many numbers dialled in a short time. Wait a few minutes.",
+    "order-on-hold": "This order is on hold: release it before confirming.",
+    "deposit-required": "This order waits for its deposit: record it or waive it before confirming.",
+    "deposit-open": "This order already waits for a deposit.",
+    "deposit-not-open": "This order has no deposit waiting to be paid.",
+    "order-not-pending": "This order is no longer waiting for confirmation.",
+    "not-cod": "Only a cash-on-delivery order can take a deposit.",
+    "links-unavailable": "No payment gateway takes deposit links here yet. Ask for a transfer instead.",
+    "order-not-held": "This order is not on hold."
   },
   "auth": {
     "signIn": "Sign in",
@@ -951,7 +964,14 @@
       "send_failed": "Message failed: call",
       "no_number": "No WhatsApp: call",
       "address_unclear": "Address unclear: call",
-      "address_no_reply": "No address sent: call"
+      "address_no_reply": "No address sent: call",
+      "risk_hold": "Held: high risk",
+      "risk_call": "High risk: call",
+      "customer_replied": "Customer wrote: answer",
+      "not_on_whatsapp": "Not on WhatsApp: call",
+      "invalid_number": "Invalid number",
+      "duplicate": "Possible duplicate",
+      "deposit_expired": "Deposit unpaid: call"
     },
     "bulk": {
       "label": "Bulk actions",
@@ -1002,7 +1022,14 @@
         "send_failed": "Message could not be sent",
         "address_requested": "Customer was asked for the address",
         "address_unclear": "The address the customer sent wasn't clear",
-        "address_no_reply": "The customer didn't send the address"
+        "address_no_reply": "The customer didn't send the address",
+        "deposit_requested": "A deposit was asked for",
+        "customer_replied": "Customer wrote instead of tapping",
+        "not_on_whatsapp": "Number not on WhatsApp",
+        "invalid_number": "Invalid number",
+        "duplicate": "Possible duplicate",
+        "risk_hold": "Held for risk",
+        "risk_call": "Sent to a call for risk"
       },
       "other": "Other"
     },
@@ -1053,7 +1080,23 @@
         "delivered": "Parcel delivered",
         "returned": "Parcel returned",
         "other": "Delivery status changed"
-      }
+      },
+      "order_held": "Order held",
+      "hold_released": "Hold released",
+      "deposit_requested": "Deposit asked for",
+      "deposit_paid": "Deposit received",
+      "deposit_waived": "Deposit waived",
+      "deposit_expired": "Deposit not paid in time",
+      "deposit_failed": "Deposit payment failed",
+      "deposit_reminder": "Deposit reminder sent",
+      "order_checks": "Order checks flagged something",
+      "upsell_offered": "Add-on offered on WhatsApp",
+      "upsell_accepted": "Customer added the add-on",
+      "upsell_declined": "Customer declined the add-on",
+      "upsell_failed": "The add-on couldn't be added",
+      "risk_action_deposit": "Risk {score}: deposit asked",
+      "risk_action_call": "Risk {score}: sent to the call queue",
+      "risk_action_hold": "Risk {score}: order held"
     },
     "rowLabel": "order #{n}",
     "openOrder": "Open order #{n}",
@@ -5111,6 +5154,226 @@
       "billable": "Paid messages",
       "free": "Free messages",
       "attribution": "Orders are linked by phone number, not by a click: read them as a guide, not a proof."
+    }
+  },
+  "calls": {
+    "title": "Call queue",
+    "sub": "Orders that need a person, most urgent first. Take one, call, and say how it went.",
+    "help": "Every order that needs a call lands here, ordered by value, refusal risk and how long it has waited. One person holds a call at a time. Numbers you are not allowed to see are only handed to your phone when you tap Call.",
+    "off": {
+      "title": "The call queue isn't on here",
+      "body": "Trik turns it on per workspace, and it needs the \"Work the call queue\" permission."
+    },
+    "notInTeam": "The call queue is worked by another team. Ask an owner to add you to it.",
+    "current": "Your call",
+    "next": "Next call",
+    "waiting": "{n} calls waiting",
+    "none": "Nobody to call right now.",
+    "empty": "No call is due right now.",
+    "dial": "Call",
+    "release": "Give back to the queue",
+    "attempts": "Attempt {n}",
+    "risk": "Risk {n}",
+    "callbackAt": "Call back at",
+    "note": "Note",
+    "noteHint": "Kept on the order's timeline for your team.",
+    "queue": "Queue",
+    "listEmpty": "The queue is empty.",
+    "take": "Take",
+    "yours": "Yours",
+    "taken": "Taken",
+    "scope": {
+      "due": "Due now",
+      "all": "All open",
+      "mine": "Mine"
+    },
+    "outcome": {
+      "confirmed": "Confirmed",
+      "no_answer": "No answer",
+      "call_back": "Call back later",
+      "wrong_number": "Wrong number",
+      "cancelled": "Cancelled",
+      "refused": "Never ordered"
+    },
+    "done": {
+      "confirmed": "Order confirmed.",
+      "no_answer": "Saved: it comes back for another try.",
+      "call_back": "Saved: it comes back at that time.",
+      "wrong_number": "Saved: wrong number.",
+      "cancelled": "Order cancelled.",
+      "refused": "Order cancelled as fake."
+    },
+    "last": {
+      "no_answer": "No answer last time",
+      "call_back": "Asked to call back",
+      "wrong_number": "Wrong number",
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled",
+      "refused": "Never ordered",
+      "unreachable": "Unreachable",
+      "reminded": "Reminder sent",
+      "settled": "Settled"
+    }
+  },
+  "powerups": {
+    "title": "Confirmation extras",
+    "flag": {
+      "held": "Held",
+      "depositDue": "Deposit due {amount}",
+      "depositPaid": "Deposit paid {amount}",
+      "depositWaived": "Deposit waived",
+      "riskCall": "Call first"
+    },
+    "check": {
+      "duplicate_phone": "Same phone, recent order",
+      "duplicate_address": "Same address, recent order",
+      "invalid_number": "Invalid number",
+      "not_on_whatsapp": "Not on WhatsApp"
+    },
+    "hold": {
+      "reason": {
+        "risk_hold": "Held: the refusal risk is high",
+        "duplicate": "Held: looks like a duplicate order"
+      },
+      "body": "Nothing is sent and it can't be confirmed until someone releases it.",
+      "release": "Release the hold",
+      "released": "Hold released."
+    },
+    "deposit": {
+      "title": "Deposit",
+      "help": "A part of the order paid before it ships: by a payment link (where a gateway is connected) or a transfer (InstaPay, wallet) that an agent records with a screenshot. The order is confirmed once it arrives.",
+      "none": "No deposit asked for this order.",
+      "askManual": "Ask for a transfer",
+      "askLink": "Send a payment link",
+      "asked": "Deposit asked for.",
+      "askedSent": "Deposit asked for, and the customer was told on WhatsApp.",
+      "status": {
+        "requested": "Waiting",
+        "paid": "Paid",
+        "waived": "Waived",
+        "expired": "Not paid in time",
+        "cancelled": "Cancelled"
+      },
+      "method": {
+        "link": "Payment link",
+        "manual": "Transfer"
+      },
+      "expires": "Due by {at}",
+      "fake": "Test gateway: no real money moves.",
+      "receivedVia": "Received by {via}",
+      "waivedBecause": "Waived because",
+      "proof": "See the proof",
+      "markReceived": "Mark received",
+      "waive": "Waive",
+      "waiveReason": "Why waive it?",
+      "waivedDone": "Deposit waived.",
+      "viaLabel": "Paid by",
+      "via": {
+        "instapay": "InstaPay",
+        "wallet": "Mobile wallet",
+        "bank": "Bank transfer",
+        "cash": "Cash",
+        "other": "Other",
+        "link": "Payment link"
+      },
+      "proofLabel": "Screenshot of the transfer",
+      "proofType": "Choose a photo (JPEG, PNG or WebP).",
+      "proofNeeded": "Attach the transfer's screenshot.",
+      "noteLabel": "Note",
+      "noteHint": "The transfer reference, for example.",
+      "save": "Save",
+      "receivedDone": "Deposit recorded."
+    },
+    "attempts": {
+      "title": "Confirmation attempts",
+      "cost": "≈ {egp} EGP",
+      "step": {
+        "first": "Confirmation sent",
+        "reminder": "Reminder",
+        "reask": "Asked again",
+        "queued": "Moved to the call queue",
+        "call": "Call",
+        "sms": "SMS",
+        "deposit": "Deposit",
+        "upsell": "Add-on offer"
+      }
+    },
+    "outcome": {
+      "dialled": "Dialled",
+      "no_answer": "No answer",
+      "wrong_number": "Wrong number",
+      "call_back": "Call back later",
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled",
+      "refused": "Never ordered",
+      "sent": "Sent",
+      "failed": "Failed"
+    },
+    "settings": {
+      "ladder": {
+        "title": "Reminders",
+        "sub": "When reminders may go out, and what happens when the customer writes instead of tapping.",
+        "help": "Quiet hours hold reminders back until they end (the first message still goes out). When the customer writes a message, reminders stop and the order goes to a person.",
+        "stopOnReply": "Stop reminders when the customer writes",
+        "stopOnReplyHint": "Their message goes to a person, and the order to the call queue.",
+        "quietFrom": "Quiet from",
+        "quietTo": "Until"
+      },
+      "risk": {
+        "title": "Risk actions",
+        "sub": "At or above a refusal risk score, do something automatically. The strongest one wins.",
+        "help": "Uses the refusal risk score (0–100). Hold stops everything until someone releases it; call sends the order to the call queue instead of WhatsApp; deposit asks for a deposit when the customer confirms.",
+        "depositAt": "Ask a deposit from",
+        "callAt": "Call first from",
+        "holdAt": "Hold from",
+        "blankOff": "Empty: off"
+      },
+      "deposits": {
+        "title": "Deposits",
+        "sub": "How much to ask, how, and for how long.",
+        "mode": "Deposit",
+        "percent": "Share of the order",
+        "fixed": "Fixed amount",
+        "amount": "Amount (EGP)",
+        "share": "Percent",
+        "expiry": "Hours to pay",
+        "instructions": "How to pay (transfer)",
+        "instructionsHint": "Sent to the customer, e.g. \"InstaPay: yourname{'@'}instapay\".",
+        "links": "Send payment links",
+        "linksHint": "Only where a payment gateway is connected (a test gateway for now)."
+      },
+      "checks": {
+        "title": "Duplicate and fake orders",
+        "sub": "Look for a repeated phone or address and impossible numbers before confirming.",
+        "enabled": "Check new orders",
+        "window": "Within (hours)",
+        "action": "When one repeats",
+        "actions": {
+          "flag": "Flag it only",
+          "call": "Send it to the call queue",
+          "hold": "Hold it"
+        },
+        "sms": "Send an SMS when the number isn't on WhatsApp",
+        "smsHint": "No SMS provider is connected yet: nothing is sent for now."
+      },
+      "upsell": {
+        "title": "Add-on offer",
+        "sub": "Right after the customer confirms, offer one item with Add / No thanks buttons.",
+        "enabled": "Offer an add-on",
+        "offerTitle": "Item",
+        "sku": "SKU",
+        "price": "Price (EGP)",
+        "remove": "Remove",
+        "add": "Add an offer"
+      },
+      "calls": {
+        "title": "Call queue",
+        "sub": "How often to try again, and who works the queue.",
+        "retry": "Try again after (minutes)",
+        "attempts": "Tries before \"unreachable\"",
+        "team": "Worked by",
+        "anyone": "Anyone who may call"
+      }
     }
   }
 }

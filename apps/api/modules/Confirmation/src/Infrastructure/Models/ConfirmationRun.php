@@ -22,6 +22,7 @@ use Modules\Confirmation\Domain\RunStatus;
  * @property Carbon|null $next_action_at
  * @property Carbon|null $resolved_at
  * @property string|null $outcome
+ * @property string|null $customer_phone
  * @property Carbon|null $created_at
  */
 final class ConfirmationRun extends Model

@@ -215,5 +215,21 @@ return [
         // campaign results, cost report, exports, digest and scheduled reports. The cost counters always run (data only).
         // Off in production until the screens ship; on elsewhere.
         'reports' => env('FEATURE_REPORTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Confirmation power-ups (WP19). Each is off in production until Abdo turns it on for a pilot, on elsewhere.
+        // The ladder's quiet hours and "a customer's text stops the reminders" (#194).
+        'confirmation_ladder' => env('FEATURE_CONFIRMATION_LADDER', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The agents' call queue (#193): every "needs a call" order becomes a call, claimed by one agent at a time.
+        'call_queue' => env('FEATURE_CALL_QUEUE', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Risk actions (#190): deposit, call or hold at the seller's score thresholds (needs `risk` for the score).
+        'risk_actions' => env('FEATURE_RISK_ACTIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Deposits (#191, #192): asked before a risky order is confirmed; manual proof for InstaPay and wallets.
+        'deposits' => env('FEATURE_DEPOSITS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Deposit payment links. Only the FAKE gateway exists (refused in production whatever this says) until a real
+        // gateway (Paymob, Fawry) is connected on the seller's own account.
+        'deposit_links' => env('FEATURE_DEPOSIT_LINKS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Duplicate and fake order checks (#198): repeated phone or address, invalid numbers, numbers not on WhatsApp.
+        'order_checks' => env('FEATURE_ORDER_CHECKS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Upsell at confirmation (#188): one add-on offered after the customer confirms on WhatsApp.
+        'upsell' => env('FEATURE_UPSELL', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

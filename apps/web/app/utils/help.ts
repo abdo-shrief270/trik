@@ -14,6 +14,7 @@ export const HELP_GUIDES = [
   'connect-store',
   'confirmation-rules',
   'confirmation-board',
+  'call-queue',
   'address-capture',
   'refusal-risk',
   'inbox',
@@ -54,6 +55,7 @@ export const HELP_TOPICS = {
   'board-stages': { guide: 'confirmation-board', anchor: 'tabs' },
   'board-row': { guide: 'confirmation-board', anchor: 'read-a-row' },
   'board-shortcuts': { guide: 'confirmation-board', anchor: 'keyboard-shortcuts' },
+  'call-queue': { guide: 'call-queue' },
   'address-capture': { guide: 'address-capture' },
   'address-reading': { guide: 'address-capture', anchor: 'reading' },
   'refusal-risk': { guide: 'refusal-risk' },
@@ -136,6 +138,7 @@ export function helpUrl(topic: HelpTopic, locale: string): string {
 export function helpTopicForPath(path: string): HelpTopic | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)
   if (under('/confirmations/settings')) return 'confirmation-rules'
+  if (under('/confirmations/calls')) return 'call-queue'
   if (under('/settings/team-hours')) return 'team-and-hours'
   if (under('/settings/team')) return 'team-and-roles'
   if (under('/settings/audit')) return 'audit-log'

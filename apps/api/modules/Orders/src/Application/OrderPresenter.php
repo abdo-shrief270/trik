@@ -59,6 +59,12 @@ final class OrderPresenter
             'owner_id' => $o->owner_id,
             'risk_score' => $o->risk_score,
             'needs_call' => $o->needs_call_at === null ? null : ['since' => $o->needs_call_at->toIso8601String(), 'reason' => $o->needs_call_reason],
+            'hold' => $o->held_at === null ? null : ['since' => $o->held_at->toIso8601String(), 'reason' => (string) $o->hold_reason],
+            'deposit' => $o->deposit_status === null ? null : [
+                'status' => $o->deposit_status, 'due' => $money((int) $o->deposit_due), 'paid' => $o->deposit_paid === null ? null : $money($o->deposit_paid),
+            ],
+            'checks' => array_values($o->checks ?? []),
+            'risk_action' => $o->risk_action,
             'next_action' => $o->nextAction()?->value,
             'contact_id' => $o->contact_id,
             'customer' => ['name' => $o->customer_name, 'phone' => PersonalDataMask::phone($o->customer_phone, $reveal)],
@@ -90,6 +96,18 @@ final class OrderPresenter
             'shipped_at' => $o->shipped_at?->toIso8601String(),
             'delivered_at' => $o->delivered_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * One order by id, in the API shape (other modules' endpoints that answer with the order).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function byId(string $orderId): ?array
+    {
+        $order = Order::query()->find($orderId);
+
+        return $order === null ? null : $this->one($order);
     }
 
     /**

@@ -2,7 +2,7 @@
 title: The confirmation board
 description: Work through the orders waiting for confirmation, call the ones that need a person, confirm or cancel one or many at once.
 order: 6
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # The confirmation board
@@ -57,6 +57,27 @@ Choose the order number (or the row) to open the order on the side: its details,
    - the customer refuses → open the order and choose **Cancel**, pick a reason in **Why is it cancelled?** and
      confirm with **Cancel the order**;
    - the address is incomplete → **Fix address**, which opens the order page (see [Orders](./orders.md)).
+
+## Call from the call queue
+
+Where Trik turned the call queue on, **Call queue** at the top of the board opens one list of every order that needs a
+call, the most urgent first, with one-tap dialling and a result for each call. Two people never get the same customer.
+See [The call queue](./call-queue.md).
+
+## Held orders, deposits and checks
+
+Some orders carry chips under their amount, on the board and on the order page:
+
+| Chip | What it means |
+|---|---|
+| **Held** | A risk action or a duplicate check stopped the order. Nothing is sent, and it can't be confirmed until an owner, admin or supervisor taps **Release the hold** on the order. |
+| **Deposit due** | A deposit was asked for; the order can't be confirmed until it is recorded (**Mark received**) or waived. |
+| **Deposit paid** | The deposit arrived; it is taken off the cash-on-delivery amount. |
+| **Call first** | The refusal risk is high: a person calls instead of WhatsApp. |
+| **Same phone, recent order** / **Same address, recent order** | Possibly a duplicate of an order placed shortly before. |
+| **Invalid number** / **Not on WhatsApp** | The number can't be reached on WhatsApp: call it. |
+
+How each one is set up: [Confirmation rules](./confirmation-rules.md#risk-actions).
 
 ## Decide a change request from the board
 
@@ -154,6 +175,7 @@ Your role can't confirm orders. Ask an owner or admin (see [Team and roles](./te
 
 ## Related guides
 
+- [The call queue](./call-queue.md)
 - [Confirmation rules](./confirmation-rules.md)
 - [Orders](./orders.md)
 - [Asking customers for their address](./address-capture.md)

@@ -78,6 +78,9 @@ final class RecordOrder
             // items a person changed at the customer's request (#111) are kept, with their totals, like a fixed address
             $keepItems = $existing->items_edited_at !== null;
             $existing->fill([...($keepItems ? [] : $this->money($input)), ...$this->delivery($input)]);
+            if ($existing->deposit_status === 'paid' && $existing->payment_method === 'cod') {
+                $existing->cod_amount = max(0, $existing->total - (int) $existing->deposit_paid); // a paid deposit stays deducted (#191)
+            }
             // compared as values: jsonb hands keys back in its own order, which is not a change
             if ($existing->address_fixed_at === null && $existing->deliveryAddress()->toArray() != $input->address->toArray()) {
                 $existing->address = $input->address->toArray();

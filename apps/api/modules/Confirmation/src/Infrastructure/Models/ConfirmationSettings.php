@@ -23,6 +23,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $address_capture
  * @property string|null $address_template_name
  * @property bool $change_options
+ * @property array<string, mixed>|null $ladder
+ * @property array<string, mixed>|null $risk_actions
+ * @property array<string, mixed>|null $deposits
+ * @property array<string, mixed>|null $checks
+ * @property array<string, mixed>|null $upsell
+ * @property array<string, mixed>|null $calls
  */
 final class ConfirmationSettings extends Model
 {
@@ -34,6 +40,19 @@ final class ConfirmationSettings extends Model
         'confirmed_reply' => 'تم تأكيد طلبك ✅ هنبلغك أول ما يتشحن.',
         'cancelled_reply' => 'تم إلغاء الطلب. لو حابب تطلب تاني إحنا موجودين.',
         'change_reply' => 'تمام، حد من فريقنا هيكلمك دلوقتي يعدّل الطلب.',
+    ];
+
+    /**
+     * The power-ups' settings (WP19), one jsonb object each; what a workspace never set comes from here (`section()`).
+     * Each only acts where its feature flag is on.
+     */
+    public const array DEFAULTS = [
+        'ladder' => ['quiet_hours' => null, 'stop_on_reply' => true],
+        'risk_actions' => ['deposit_at' => null, 'call_at' => null, 'hold_at' => null],
+        'deposits' => ['mode' => 'percent', 'value' => 20, 'methods' => ['manual'], 'instructions' => null, 'expiry_hours' => 24],
+        'checks' => ['enabled' => false, 'duplicate_window_hours' => 24, 'duplicate_action' => 'flag', 'sms_fallback' => false],
+        'upsell' => ['enabled' => false, 'offers' => []],
+        'calls' => ['retry_minutes' => 30, 'max_attempts' => 3, 'team_id' => null],
     ];
 
     public $incrementing = false;
@@ -60,7 +79,8 @@ final class ConfirmationSettings extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['enabled' => 'boolean', 'address_capture' => 'boolean', 'change_options' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
+        return ['ladder' => 'array', 'risk_actions' => 'array', 'deposits' => 'array', 'checks' => 'array', 'upsell' => 'array', 'calls' => 'array',
+            'enabled' => 'boolean', 'address_capture' => 'boolean', 'change_options' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
     }
 
     /** The workspace's settings, or the defaults (not saved) when none were set. */
@@ -92,7 +112,30 @@ final class ConfirmationSettings extends Model
             'address_capture' => $this->address_capture,
             'address_template_name' => $this->address_template_name,
             'change_options' => $this->change_options,
+            ...array_combine(array_keys(self::DEFAULTS), array_map(fn (string $k): array => $this->section($k), array_keys(self::DEFAULTS))),
         ];
+    }
+
+    /**
+     * One power-up's settings: what was saved over the defaults (unknown keys dropped).
+     *
+     * @param  key-of<self::DEFAULTS>  $name
+     * @return array<string, mixed>
+     */
+    public function section(string $name): array
+    {
+        $saved = $this->getAttribute($name);
+        $defaults = self::DEFAULTS[$name];
+
+        return array_replace($defaults, array_intersect_key(is_array($saved) ? $saved : [], $defaults));
+    }
+
+    /** A score threshold of the risk actions, or null when that action is off. */
+    public function riskThreshold(string $action): ?int
+    {
+        $v = $this->section('risk_actions')[$action.'_at'] ?? null;
+
+        return is_int($v) ? $v : null;
     }
 
     /** The language of what Trik writes to customers: the template's (ar unless it is English). */

@@ -44,6 +44,12 @@ final class ManageOrder
         if ($to === OrderStatus::Confirmed && $order->address_needs_fix) {
             throw Problem::conflict('address-needs-fix', 'Fix the delivery address before confirming this order.');
         }
+        if ($to === OrderStatus::Confirmed && $order->held_at !== null) {
+            throw Problem::conflict('order-on-hold', 'This order is on hold. Release it before confirming.');
+        }
+        if ($to === OrderStatus::Confirmed && $order->depositOutstanding()) {
+            throw Problem::conflict('deposit-required', 'This order needs its deposit first: mark it received or waive it.');
+        }
 
         $delivery = DB::transaction(function () use ($order, $from, $to, $actorId, $channel, $reason, $reasonCode): ?DeliveryStatus {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -120,6 +126,119 @@ final class ManageOrder
         if ($order->needs_call_at !== null) {
             $this->save($order, ['needs_call_at' => null, 'needs_call_reason' => null], 'needs_call_cleared', null);
         }
+    }
+
+    /**
+     * Holds an order (#190 risk actions, #198 duplicates): it can't be confirmed until a person releases it. Only while
+     * it waits for confirmation; false when it already is held or has moved on.
+     */
+    public function hold(string $orderId, string $reason): bool
+    {
+        $order = Order::query()->findOrFail($orderId);
+        if ($order->held_at !== null || ! $order->status->isPendingConfirmation()) {
+            return false;
+        }
+        $this->save($order, ['held_at' => now(), 'hold_reason' => $reason], 'order_held', null, ['reason' => $reason]);
+
+        return true;
+    }
+
+    /** A person releases a held order: it can be confirmed again (nothing is sent). 409 `order-not-held`. */
+    public function releaseHold(string $orderId, ?string $actorId, ?string $note = null): Order
+    {
+        $order = Order::query()->findOrFail($orderId);
+        if ($order->held_at === null) {
+            throw Problem::conflict('order-not-held', 'This order is not on hold.');
+        }
+
+        return $this->save($order, ['held_at' => null, 'hold_reason' => null], 'hold_released', $actorId, array_filter(['reason' => $order->hold_reason, 'note' => $note]));
+    }
+
+    /**
+     * A deposit is asked for (#191): the order waits for it (`awaiting_deposit`) and can't be confirmed until it is paid or
+     * waived. 409 `order-not-pending` once the order has moved past confirmation.
+     *
+     * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
+     */
+    public function requireDeposit(string $orderId, int $due, ?string $actorId, string $channel = 'agent'): Order
+    {
+        $order = Order::query()->findOrFail($orderId);
+        if (! $order->status->isPendingConfirmation()) {
+            throw Problem::conflict('order-not-pending', 'This order is no longer waiting for confirmation.');
+        }
+        $this->save($order, ['deposit_status' => 'requested', 'deposit_due' => $due, 'deposit_paid' => null], 'deposit_requested', $actorId, ['amount' => $due, 'channel' => $channel]);
+
+        return $order->status === OrderStatus::AwaitingDeposit ? $order : $this->moveTo($order, OrderStatus::AwaitingDeposit, $actorId, $channel);
+    }
+
+    /**
+     * The deposit arrived (a gateway, or an agent with its proof, #192): the cash-on-delivery amount goes down by it, and the
+     * order is confirmed when the deposit was all it waited for (not held, address fine). True when it was confirmed.
+     *
+     * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
+     */
+    public function depositPaid(string $orderId, int $paid, ?string $actorId, string $channel = 'agent'): bool
+    {
+        $order = Order::query()->findOrFail($orderId);
+        $cod = $order->payment_method === 'cod' ? max(0, $order->total - $paid) : $order->cod_amount;
+        $this->save($order, ['deposit_status' => 'paid', 'deposit_paid' => $paid, 'cod_amount' => $cod], 'deposit_paid', $actorId,
+            ['amount' => $paid, 'cod_amount' => $cod, 'store_synced' => false]); // the store keeps its own amount until write-back
+        if ($order->status !== OrderStatus::AwaitingDeposit || $order->held_at !== null || $order->address_needs_fix) {
+            return false;
+        }
+        try {
+            $this->moveTo($order, OrderStatus::Confirmed, $actorId, $channel);
+        } catch (Problem) {
+            return false; // moved meanwhile: a person takes it from here
+        }
+
+        return true;
+    }
+
+    /** The deposit is waived (#191): the order can be confirmed without it; it stays where it is until a person does. */
+    public function depositWaived(string $orderId, ?string $actorId, string $reason): void
+    {
+        $this->save(Order::query()->findOrFail($orderId), ['deposit_status' => 'waived'], 'deposit_waived', $actorId, ['reason' => $reason]);
+    }
+
+    /**
+     * What the duplicate and fake checks found (#198), added to what the order already has.
+     *
+     * @param  list<string>  $found
+     * @param  array<string, mixed>  $detail  for the timeline (the other order's number, the window…)
+     */
+    public function addChecks(string $orderId, array $found, array $detail = []): void
+    {
+        $order = Order::query()->findOrFail($orderId);
+        $checks = array_values(array_unique([...($order->checks ?? []), ...$found]));
+        if ($found === [] || $checks === ($order->checks ?? [])) {
+            return;
+        }
+        $this->save($order, ['checks' => $checks], 'order_checks', null, ['found' => $found, ...$detail]);
+    }
+
+    /** The risk action the order got (#190), once: its score and the threshold it met go on the timeline. */
+    public function setRiskAction(string $orderId, string $action, int $score, int $threshold): void
+    {
+        $order = Order::query()->findOrFail($orderId);
+        if ($order->risk_action === $action) {
+            return;
+        }
+        $this->save($order, ['risk_action' => $action], 'risk_action', null, ['action' => $action, 'score' => $score, 'threshold' => $threshold]);
+    }
+
+    /**
+     * Adds one line to the order (an upsell the customer accepted, #188), through the same path as a change: totals again,
+     * `items_edited_at` set so a later store update keeps it until it is written back.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public function addItem(string $orderId, OrderItemInput $item, array $context = []): Order
+    {
+        $lines = OrderItem::query()->where('order_id', $orderId)->orderBy('position')->get()
+            ->map(fn (OrderItem $i): OrderItemInput => new OrderItemInput($i->title, $i->quantity, $i->unit_price, $i->sku, $i->variant, $i->external_id))->all();
+
+        return $this->editItems($orderId, [...array_values($lines), $item], null, null, null, $context);
     }
 
     /** Who is responsible for the order (null = nobody). The caller checks the person may see orders. */
@@ -201,7 +320,7 @@ final class ManageOrder
                 'shipping' => $shipping,
                 'discount' => $discount,
                 'total' => $total,
-                'cod_amount' => $order->payment_method === 'cod' ? $total : 0,
+                'cod_amount' => $order->payment_method === 'cod' ? max(0, $total - ($order->deposit_status === 'paid' ? (int) $order->deposit_paid : 0)) : 0, // a paid deposit stays deducted (#191)
                 'items_edited_at' => now(),
             ])->save();
             OrderItems::replace($order->id, $items);

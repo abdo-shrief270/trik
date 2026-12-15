@@ -15,9 +15,13 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Addresses\Domain\Address;
 use Modules\Billing\Application\Plans;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Inbox\Application\WakeSnoozed;
+use Modules\Orders\Application\OrderInput;
+use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Domain\OrderSource;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -260,4 +264,37 @@ function setPlan(string $key, array $changes): void
 {
     Catalog::table('billing_plans')->where('key', $key)->update($changes);
     Plans::invalidate();
+}
+
+/**
+ * Confirmation power-ups (WP19): a workspace with a fake number and the confirmation engine on, plus any settings.
+ *
+ * @param  array<string, mixed>  $settings
+ * @return array{owner: array{user: User, workspace: string, headers: array<string, string>}, ws: string, number: WhatsAppNumber}
+ */
+function confirmationWorkspace(string $name = 'Powerups Store', array $settings = [], string $pnid = 'PNID-1'): array
+{
+    $owner = ownerWithWorkspace($name);
+    $number = app(TenantContext::class)->run($owner['workspace'], fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, $pnid, ['api_key' => 'k']));
+    inboxAs($owner['headers'])->putJson('/v1/confirmation/settings', [
+        'enabled' => true, 'template_name' => 'order_confirmation', 'template_language' => 'ar',
+        'reminder_after_minutes' => 60, 'max_reminders' => 1, 'escalate_after_minutes' => 60, ...$settings,
+    ])->assertOk();
+
+    return ['owner' => $owner, 'ws' => $owner['workspace'], 'number' => $number];
+}
+
+/** A cash-on-delivery order from a store (950 EGP: 900 + 50 shipping). */
+function powerupOrder(string $externalId, string $phone = '01012345678', string $raw = '12 شارع التحرير، الدقي، الجيزة', string $payment = 'cod', int $price = 90000): OrderInput
+{
+    return new OrderInput(OrderSource::Shopify, $externalId, '#'.$externalId, $phone, 'Mona', new Address(raw: $raw),
+        [new OrderItemInput('فستان', 1, $price, 'DRESS-1')], now(), shipping: 5000, paymentMethod: $payment);
+}
+
+/** The customer taps a quick-reply button. */
+function tapButton(WhatsAppNumber $number, string $payload, string $from = '201012345678', ?string $id = null): void
+{
+    deliver($number, CloudApi::wrap($number->external_id, [
+        'messages' => [['from' => $from, 'id' => $id ?? 'wamid.'.Str::random(10), 'timestamp' => (string) time(), 'type' => 'button', 'button' => ['text' => 'x', 'payload' => $payload]]],
+    ]));
 }

@@ -124,4 +124,20 @@ final class MessageHistory
             ] : null,
         ];
     }
+
+    /**
+     * Why an outgoing message failed, as the provider's error code (`131026`: not on WhatsApp), for other modules (#198).
+     * The send's own error, or the first of the status webhook's errors; null when there is none.
+     */
+    public function failureCode(string $messageId): ?string
+    {
+        $error = Message::query()->where('id', $messageId)->where('direction', 'out')->value('error');
+        $error = is_string($error) ? json_decode($error, true) : $error;
+        if (! is_array($error)) {
+            return null;
+        }
+        $code = $error['code'] ?? ($error['provider_errors'][0]['code'] ?? null);
+
+        return is_scalar($code) && (string) $code !== '' ? (string) $code : null;
+    }
 }

@@ -7,7 +7,7 @@ const ORDER = FIRST_ID
 
 export const WEB = [
   ['home', '/'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
-  ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'],
+  ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'], ['confirmations-calls', '/confirmations/calls'],
   ['inbox-create-order', `/inbox?c=${CONVERSATION}`], ['confirmations-drawer', '/confirmations'],
   ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
   ['results', '/results'], ['report-confirmation', '/reports/confirmation'],

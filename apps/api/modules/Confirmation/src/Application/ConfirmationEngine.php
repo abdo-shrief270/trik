@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Campaigns\Domain\QuietHours;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Domain\RunStatus;
@@ -21,12 +26,14 @@ use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\WhatsApp\Application\MessageHistory;
 use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -73,6 +80,7 @@ final class ConfirmationEngine
         $run = ConfirmationRun::query()->firstOrCreate(['order_id' => $orderId], [
             'status' => RunStatus::Pending,
             'next_action_at' => now(),
+            'customer_phone' => $order->customerPhone, // a text from them stops the ladder (#194)
         ]);
 
         if ($run->wasRecentlyCreated) {
@@ -110,12 +118,111 @@ final class ConfirmationEngine
             $settings = ConfirmationSettings::current();
             $first = $run->status === RunStatus::Pending;
 
+            if ($first) {
+                // before anything goes out: the duplicate and fake checks (#198), then the risk action (#190)
+                $person = app(OrderChecks::class)->atStart($order);
+                $action = $person === null ? app(RiskActions::class)->apply($order, scoreNow: true) : null;
+                if ($person !== null || $action === 'hold' || $action === 'call') {
+                    $this->escalate($run, $order, $person ?? 'risk_'.$action);
+
+                    return;
+                }
+            }
+
             if ($first || $run->reminders_sent < $settings->max_reminders) {
+                if (! $first && ($later = $this->quietUntil($settings)) !== null) {
+                    $run->fill(['next_action_at' => $later])->save(); // no reminder in the seller's quiet hours (#194)
+
+                    return;
+                }
                 $this->sendTemplate($run, $order, $settings, $first);
             } else {
                 $this->escalate($run, $order, 'no_reply');
             }
         });
+    }
+
+    /**
+     * An order needs a person outside a run (a deposit nobody paid, a change request's words, an address that could not be
+     * read): "needs a call" on the board and a call in the queue (#193).
+     */
+    public function needsPerson(OrderSnapshot $order, string $reason): void
+    {
+        $this->manage->markNeedsCall($order->id, $reason);
+        app(CallQueue::class)->enqueue($this->orders->find($order->id) ?? $order, $reason);
+        $message = [['channel' => 'inbox:'.app(TenantContext::class)->require(), 'data' => [
+            'type' => 'confirmation.escalated', 'order_id' => $order->id, 'contact_id' => $order->contactId, 'reason' => $reason,
+        ]]];
+        DB::afterCommit(fn () => $this->realtime->publish($message));
+    }
+
+    /** Nobody paid the deposit in time (Payments' DepositExpired): a person calls. */
+    public function depositExpired(string $orderId): void
+    {
+        $order = $this->orders->find($orderId);
+        if ($order !== null && $order->status->isPendingConfirmation()) {
+            DB::transaction(fn () => $this->needsPerson($order, 'deposit_expired'));
+        }
+    }
+
+    /**
+     * The customer wrote while the ladder waited for a button (#194, `stop_on_reply`): no more reminders, a person
+     * answers (and calls if needed).
+     */
+    public function customerAnswered(string $runId): void
+    {
+        DB::transaction(function () use ($runId): void {
+            $run = ConfirmationRun::query()->lockForUpdate()->find($runId);
+            $order = $run === null ? null : $this->orders->find($run->order_id);
+            if ($run === null || $order === null || $run->status !== RunStatus::Sent || ! $order->status->isPendingConfirmation()) {
+                return;
+            }
+            $this->escalate($run, $order, 'customer_replied');
+        });
+    }
+
+    /**
+     * The run's last message failed (#194, #198): a number not on WhatsApp (131026) is flagged (and gets an SMS when the
+     * seller wants one); either way a person calls instead of waiting for reminders that would fail too.
+     */
+    public function sendFailed(string $runId, string $messageId): void
+    {
+        DB::transaction(function () use ($runId, $messageId): void {
+            $run = ConfirmationRun::query()->lockForUpdate()->find($runId);
+            $order = $run === null ? null : $this->orders->find($run->order_id);
+            if ($run === null || $order === null || $run->last_message_id !== $messageId || ! in_array($run->status, [RunStatus::Pending, RunStatus::Sent], true)
+                || ! $order->status->isPendingConfirmation()) {
+                return;
+            }
+            $notOnWhatsApp = app(MessageHistory::class)->failureCode($messageId) === '131026';
+            if ($notOnWhatsApp) {
+                app(OrderChecks::class)->notOnWhatsApp($order);
+            }
+            $this->escalate($run, $order, $notOnWhatsApp ? 'not_on_whatsapp' : 'send_failed');
+        });
+    }
+
+    /**
+     * Customers' texts of a webhook batch (in the drain's transaction, set-based: one indexed query): runs still waiting
+     * for a button whose customer wrote get a job each, after commit. Phones whose words another flow took (an address,
+     * a change request) are left out.
+     *
+     * @param  list<array{message_id: string, phone: string, type: string}>  $inbound
+     * @param  list<string>  $taken
+     */
+    public function routeCustomerTexts(array $inbound, array $taken): void
+    {
+        $phones = array_values(array_diff(array_unique(array_column(array_filter($inbound, fn (array $m): bool => $m['type'] === 'text'), 'phone')), $taken));
+        if ($phones === [] || ! EnsureFeatureEnabled::enabled('confirmation_ladder', app(TenantContext::class)->id())) {
+            return;
+        }
+        $runs = ConfirmationRun::query()->where('status', RunStatus::Sent)->whereIn('customer_phone', $phones)->pluck('id');
+        if ($runs->isEmpty() || ! (bool) ConfirmationSettings::current()->section('ladder')['stop_on_reply']) {
+            return;
+        }
+        foreach ($runs as $id) {
+            Jobs\CustomerAnswered::dispatch((string) $id)->afterCommit();
+        }
     }
 
     /** A customer pressed a button on the template. Only the order's own customer counts. */
@@ -132,6 +239,12 @@ final class ConfirmationEngine
 
             if ($order->customerPhone !== $fromPhone) {
                 Log::warning('confirmation reply from a different number ignored', ['run' => $runId]);
+
+                return;
+            }
+
+            if ($action->isUpsell()) {
+                app(Upsell::class)->reply($run, $order, $action); // the add-on offered after Confirm (#188)
 
                 return;
             }
@@ -180,6 +293,27 @@ final class ConfirmationEngine
                 return;
             }
 
+            if ($action === ReplyAction::Confirm) {
+                // a score that rose since the start (#190): call or hold instead; a deposit asked before confirming (#191)
+                $risk = app(RiskActions::class)->apply($order, scoreNow: false);
+                if ($risk === 'hold' || $risk === 'call') {
+                    $this->escalate($run, $order, 'risk_'.$risk);
+
+                    return;
+                }
+                $order = $this->orders->find($order->id) ?? $order;
+                if (app(DepositFlow::class)->needed($order)) {
+                    $this->close($run, RunStatus::Resolved, 'deposit_requested');
+                    try {
+                        app(DepositFlow::class)->request($order, 'whatsapp', null);
+                    } catch (Problem $e) {
+                        $this->escalate($run, $order, $e->problemCode);
+                    }
+
+                    return;
+                }
+            }
+
             $to = $action === ReplyAction::Confirm ? OrderStatus::Confirmed : OrderStatus::Cancelled;
             // closed first, so the "order settled" listener that the move triggers finds nothing open
             $this->close($run, RunStatus::Resolved, $action === ReplyAction::Confirm ? 'confirmed' : 'cancelled');
@@ -195,6 +329,9 @@ final class ConfirmationEngine
 
             $settings = ConfirmationSettings::current();
             $this->acknowledge($run, $order, $action === ReplyAction::Confirm ? $settings->confirmed_reply : $settings->cancelled_reply);
+            if ($action === ReplyAction::Confirm) {
+                app(Upsell::class)->offer($run, $order); // one add-on, right after the thanks (#188)
+            }
         });
     }
 
@@ -228,6 +365,7 @@ final class ConfirmationEngine
             }
             if ($run->status === RunStatus::Escalated) {
                 $this->manage->clearNeedsCall($order->id);
+                app(CallQueue::class)->close($order->id, 'reminded');
             }
             $this->sendTemplate($run, $order, $settings, first: $run->status === RunStatus::Pending);
 
@@ -245,6 +383,7 @@ final class ConfirmationEngine
                 $this->close($run, RunStatus::Resolved, 'settled_elsewhere');
             }
             app(AddressCapture::class)->cancelForOrder($orderId, 'settled_elsewhere');
+            app(CallQueue::class)->close($orderId); // nobody needs to call any more
         });
     }
 
@@ -342,7 +481,10 @@ final class ConfirmationEngine
             'next_action_at' => now()->addMinutes($reminders < $settings->max_reminders ? $settings->reminder_after_minutes : $settings->escalate_after_minutes),
         ])->save();
 
-        // the message's cost follows from its status webhook (pricing), keyed by message_id
+        // the ladder's log with the message's estimated cost (#194); what Meta bills follows from its status webhook
+        app(Attempts::class)->log($order->id, 'whatsapp', $first ? 'first' : ($reminder ? 'reminder' : 'reask'), [
+            'run_id' => $run->id, 'message_id' => $message->id, 'cost_micros' => app(Attempts::class)->templateCost($order->customerPhone),
+        ]);
         OrderTimeline::add($order->id, $first ? 'confirmation_sent' : ($reminder ? 'confirmation_reminder' : 'confirmation_reask'), null, [
             'message_id' => $message->id, 'template' => $template, 'attempt' => $run->messages_sent,
         ]);
@@ -353,6 +495,7 @@ final class ConfirmationEngine
         $this->close($run, RunStatus::Escalated, $reason);
         OrderTimeline::add($order->id, 'confirmation_escalated', null, ['reason' => $reason]);
         $this->manage->markNeedsCall($order->id, $reason); // the "needs a call" column on the board
+        app(CallQueue::class)->enqueue($this->orders->find($order->id) ?? $order, $reason); // and the agents' call queue (#193)
 
         $message = [['channel' => 'inbox:'.$run->workspace_id, 'data' => [
             'type' => 'confirmation.escalated', 'order_id' => $order->id, 'contact_id' => $order->contactId, 'reason' => $reason,
@@ -373,6 +516,20 @@ final class ConfirmationEngine
         }
 
         $this->send->fromNumber($run->number_id, PhoneNumber::fromString($order->customerPhone), new TextMessage($text));
+    }
+
+    /** When the seller's quiet hours (#194) hold a reminder back: the moment they end, or null to send now. */
+    private function quietUntil(ConfirmationSettings $settings): ?Carbon
+    {
+        $range = $settings->section('ladder')['quiet_hours'] ?? null;
+        $ws = app(TenantContext::class)->require();
+        if (! is_string($range) || ! EnsureFeatureEnabled::enabled('confirmation_ladder', $ws)) {
+            return null;
+        }
+        $quiet = QuietHours::parse($range, app(WorkspaceLocale::class)->timezone($ws));
+        $now = CarbonImmutable::now();
+
+        return $quiet->isQuiet($now) ? Carbon::instance($quiet->nextAllowed($now))->utc() : null; // saved as UTC (a local time would shift)
     }
 
     private function numberFor(ConfirmationSettings $settings): ?string

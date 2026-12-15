@@ -1,0 +1,108 @@
+---
+title: The call queue
+description: Take the next customer to call, dial with one tap, and record how the call went, without two people calling the same customer.
+order: 6.5
+updated: 2026-12-15
+---
+
+# The call queue
+
+## What it's for
+
+Some orders need a person on the phone: the customer didn't answer the WhatsApp message, the refusal risk is high, the
+number isn't on WhatsApp, the deposit wasn't paid, or the customer wrote a message instead of tapping a button. The
+**Call queue** collects all of them in one list, ordered so the most urgent call comes first: the order's value, its
+refusal risk, how long it has waited, and a call-back you promised at a set time.
+
+One person holds a call at a time. While you hold it, nobody else can take it, dial it or record its result, so two
+people never call the same customer.
+
+Who can use it: the **Agent**, **Confirmation agent** and **Supervisor** roles, owners and admins (the **Work the call
+queue** permission). Owners, admins and supervisors choose how it works in **Confirmation rules**.
+
+The call queue is turned on by Trik, workspace by workspace. Until it is on, the **Call queue** button doesn't show on
+the board and orders that need a person stay in the **Needs a call** tab of the
+[confirmation board](./confirmation-board.md), as before.
+
+## Take the next call
+
+1. Open **Confirm**, then **Call queue** at the top of the board.
+2. Tap **Next call**. Trik gives you the most urgent call that is due and nobody holds. Any other call you held goes
+   back to the queue.
+3. The card shows the customer, the order number, the cash-on-delivery amount, the refusal risk and why the order
+   needs a call.
+
+To call a particular customer instead, tap **Take** next to it in the list below.
+
+## Call the customer
+
+Tap **Call**. Your phone opens its dialler with the number. The number is handed out only to the person holding the call.
+
+If your role can't see customers' phone numbers, the list shows them hidden (for example 2010•••5678). Tapping
+**Call** still dials the real number on your phone, and Trik records in the **Audit log** that you dialled it. You can
+dial up to 30 numbers in 10 minutes.
+
+## Record how the call went
+
+Choose one result:
+
+| Result | What happens |
+|---|---|
+| **Confirmed** | The order is confirmed (or, if it waits for a deposit, it stays until the deposit arrives). |
+| **No answer** | The call goes back to the queue and comes back after the time set in **Try again after**. After the last try it closes as **Unreachable**. |
+| **Call back later** | Choose the day and time (within 14 days). The call comes back then, at the top of the queue. |
+| **Wrong number** | The call closes. Fix the number on the order or cancel it. |
+| **Cancelled** | The order is cancelled. |
+| **Never ordered** | The order is cancelled as a fake order. |
+
+Add a **Note** if your team needs to know something: it goes on the order's timeline. To leave a call without a
+result, tap **Give back to the queue**.
+
+A call you hold for 10 minutes without dialling or recording a result goes back to the queue by itself.
+
+## Choose how the queue works
+
+**Settings** › **Confirmation rules** › **Call queue**:
+
+- **Try again after (minutes)**: how long a **No answer** call waits before it comes back.
+- **Tries before "unreachable"**: how many calls before the order is marked unreachable.
+- **Worked by**: one team (from **Settings** › **Team & hours**), or anyone who may call. When a team is chosen, only
+  its members (and the people who manage the confirmation rules) see the queue.
+
+Calls follow your working hours: a call that becomes due while you are closed waits for the next opening time.
+
+## What each status means
+
+| Label | What it means |
+|---|---|
+| **Due now** | Calls waiting now. |
+| **All open** | Every call not closed, including call-backs set for later and calls outside working hours. |
+| **Mine** | The call you hold. |
+| **Yours** | You hold this call. |
+| **Taken** | Someone else holds this call. |
+| **Unreachable** | No answer after the last try. |
+
+## Common problems
+
+### "Someone else is calling this customer."
+
+Another person took the call a moment before you. Tap **Next call** for another one.
+
+### "Take this call first: someone else holds it, or nobody does."
+
+You no longer hold the call (it went back to the queue after 10 minutes, or someone else took it). Take it again.
+
+### "The call queue is worked by another team. Ask an owner to add you to it."
+
+**Worked by** names a team you are not in. Ask an owner or admin to add you to the team.
+
+### "Too many numbers dialled in a short time. Wait a few minutes."
+
+You dialled 30 numbers in 10 minutes. Wait a few minutes and try again.
+
+## Related guides
+
+- [The confirmation board](./confirmation-board.md)
+- [Confirmation rules](./confirmation-rules.md)
+- [Refusal risk](./refusal-risk.md)
+- [Team and working hours](./team-and-hours.md)

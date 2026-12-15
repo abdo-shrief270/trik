@@ -2,7 +2,7 @@
 title: Refusal risk
 description: How Trik scores each cash-on-delivery order for the chance it is refused at the door, and how to tune the rules and the flag line.
 order: 8
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Refusal risk
@@ -66,6 +66,13 @@ Tips:
 - If you sell expensive items to loyal customers, raise the minus points of **Received before**.
 - Finished orders keep their last score; only open orders are scored again.
 
+## Let the score act by itself
+
+The score can do more than warn. In **Settings** › **Confirmation rules** › **Risk actions** (where Trik turned them
+on), choose a score from which Trik asks for a deposit, calls first instead of WhatsApp, or holds the order until
+someone releases it. The strongest action met wins, and it is checked again when the customer confirms. Details:
+[Confirmation rules](./confirmation-rules.md#risk-actions).
+
 ## What each status means
 
 | Label | Score |
@@ -93,6 +100,7 @@ zone yet.
 
 ## Related guides
 
+- [The call queue](./call-queue.md)
 - [The confirmation board](./confirmation-board.md)
 - [Asking customers for their address](./address-capture.md)
 - [Results](./results.md)
