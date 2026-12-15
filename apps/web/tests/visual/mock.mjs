@@ -429,6 +429,132 @@ const ORGANISATION = uuid('org', 1)
 /** Billing (#147–#153): an owner sees and manages it. */
 const BILLING_PERMS = ['billing.subscription.view', 'billing.subscription.manage', 'billing.exports.create']
 
+// ---------- reports and message costs (#140–#145, #133–#136, #125, #226, #227) ----------
+// One coherent story: a Cairo seller with two stores, a month half gone, USD 31.20 of a USD 50 budget spent.
+// `budgetstop`: 97% spent with the hard stop on (a campaign would pass it). `agentown`: an agent, who sees only
+// their own row. `empty`: a workspace with nothing in the period.
+const USD = (n) => Math.round(n * 1_000_000)
+const RATES = { egypt: [64400, 3600, 3600, 3600], saudi_arabia: [57600, 10700, 10700, 10700], uae: [57600, 15700, 15700, 15700], rest_of_middle_east: [39200, 9100, 9100, 9100], other: [60400, 7700, 7700, 7700] }
+const COST_CATEGORIES = ['marketing', 'utility', 'authentication', 'service']
+const egp = (micros) => ({ currency: 'EGP', amount_minor: Math.round((micros / 1_000_000) * 50 * 100), rate_per_usd: 50, estimate: true })
+const totals = (messages, billable, cost) => ({ messages, billable, free: messages - billable, cost_micros: USD(cost) })
+const dayOf = (n) => new Date(Date.now() + 2 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10)
+const STAGES = { placed: 1284, contacted: 1239, confirmed: 1012, shipped: 968, delivered: 842, refused: 97, cancelled: 220 }
+const scale = (share) => Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, Math.round(v * share)]))
+const FUNNEL_GROUPS = {
+  source: [['shopify', 0.62], ['easy_orders', 0.31], ['manual', 0.07]],
+  governorate: [['القاهرة', 0.34], ['الجيزة', 0.22], ['الإسكندرية', 0.17], ['الدقهلية', 0.12], ['الشرقية', 0.09], [null, 0.06]],
+  courier: [['Bosta', 0.55], ['Mylerz', 0.33], [null, 0.12]],
+}
+const PERIOD = (key, n, orders, conf, refusal, confirmedMinor, deliveredMinor, conversations, costs) => ({
+  key, from: dayOf(n - 1), to: dayOf(0), orders, confirmation_rate: conf, refusal_rate: refusal,
+  revenue: { currency: 'EGP', confirmed_minor: confirmedMinor, delivered_minor: deliveredMinor }, conversations, message_costs: costs,
+})
+const DASHBOARD = () => ({
+  timezone: 'Africa/Cairo', generated_at: ago(0.05), source: null,
+  now: { open_conversations: 23, unread_conversations: 14, overdue_conversations: 3 },
+  periods: [
+    PERIOD('today', 1, { placed: 42, open: 14, confirmed: 23, cancelled: 5, shipped: 8, delivered: 6, refused: 1 }, 0.821, 0.143, 1_845_000, 420_000, { started: 31, first_responses: 28, first_response_avg_seconds: 240, targets_missed: 2 }, totals(96, 41, 1.62)),
+    PERIOD('7d', 7, { placed: 318, open: 39, confirmed: 232, cancelled: 47, shipped: 201, delivered: 163, refused: 21 }, 0.832, 0.114, 18_620_000, 13_040_000, { started: 244, first_responses: 236, first_response_avg_seconds: 410, targets_missed: 19 }, totals(742, 331, 12.48)),
+    PERIOD('30d', 30, { placed: 1284, open: 52, confirmed: 1012, cancelled: 220, shipped: 968, delivered: 842, refused: 97 }, 0.821, 0.103, 81_150_000, 67_400_000, { started: 1012, first_responses: 987, first_response_avg_seconds: 380, targets_missed: 64 }, totals(3105, 1398, 46.9)),
+  ],
+})
+const ZERO_PERIOD = (key, n) => PERIOD(key, n, { placed: 0, open: 0, confirmed: 0, cancelled: 0, shipped: 0, delivered: 0, refused: 0 }, null, null, 0, 0, { started: 0, first_responses: 0, first_response_avg_seconds: null, targets_missed: 0 }, totals(0, 0, 0))
+const AGENT_ROWS = [[214, 1630, 198, 180, 171, 5400, 4, 132, 10_420_000], [187, 1402, 170, 320, 150, 7900, 11, 96, 7_610_000], [121, 866, 117, 95, 104, 3100, 0, 141, 11_930_000], [64, 420, 58, 1260, 49, 26_000, 17, 22, 1_480_000], [0, 0, 0, null, 0, null, 0, 9, 705_000]]
+  .map(([handled, messages, first, median, resolved, resolution, missed, confirmations, revenue], i) => ({
+    user_id: uuid('user_id', i), name: NAMES[i], conversations_handled: handled, messages_sent: messages, first_responses: first, first_response_median_seconds: median,
+    resolved, resolution_median_seconds: resolution, targets_missed: missed, confirmations, confirmed_revenue_minor: revenue, satisfaction: null,
+  }))
+const CAMPAIGN_RESULTS = () => [['عروض الشتاء: خصم 20%', 'completed', 'marketing', 30, 420, 398, 271, 4, 25.2], ['Back in stock: cotton sets', 'completed', 'marketing', 150, 185, 179, 120, 1, 11.4], ['تحديث مواعيد الشحن في العيد', 'completed', 'utility', 220, 240, 236, 198, 0, 0.85], ['عيد الأم', 'scheduled', 'marketing', null, 0, 0, 0, 0, 0]]
+  .map(([name, status, template_category, hours, sent, delivered, read, failed, cost], i) => ({
+    campaign_id: i === 0 ? FIRST_ID : uuid('campaign', i), name, status, template_category, started_at: hours === null ? null : ago(hours), sent, delivered, read, failed,
+    cost_micros: USD(cost), billable: delivered - Math.round(delivered * 0.03), free: Math.round(delivered * 0.03),
+  }))
+const COST_DAILY = () => Array.from({ length: 30 }, (_, i) => {
+  const n = 29 - i
+  const messages = 60 + ((i * 37) % 70) + (i === 12 || i === 24 ? 520 : 0)
+  const billable = Math.round(messages * (i === 12 || i === 24 ? 0.9 : 0.42))
+  return { date: dayOf(n), messages, billable, free: messages - billable, cost_micros: USD(i === 12 ? 14.2 : i === 24 ? 11.6 : 0.3 + ((i * 13) % 9) / 10) }
+})
+const breakdown = (rows) => rows.map(([key, messages, billable, cost]) => ({ key, ...totals(messages, billable, cost) }))
+const METER = (state) => {
+  const stop = state === 'budgetstop'
+  const spent = stop ? 48.6 : 31.2
+  const both = (rows) => rows.map(([key, today, month]) => ({ key, today: totals(...today), month: totals(...month) }))
+  return {
+    currency: 'USD', timezone: 'Africa/Cairo', today: { date: dayOf(0), ...totals(96, 41, 1.62) }, month: { month: dayOf(0).slice(0, 7), ...totals(1890, 842, spent) },
+    local_estimate: { today: egp(USD(1.62)), month: egp(USD(spent)) },
+    by_category: both([['marketing', [18, 18, 1.16], [310, 301, spent - 11.4]], ['utility', [23, 23, 0.08], [541, 541, 1.95]], ['authentication', [0, 0, 0], [0, 0, 0]], ['service', [55, 0, 0.38], [1039, 0, 9.45]]]),
+    by_number: both([[WA_NUMBER(0), [70, 30, 1.2], [1310, 590, spent * 0.7]], [WA_NUMBER(1), [26, 11, 0.42], [580, 252, spent * 0.3]]]),
+    by_source: both([['campaign', [18, 18, 1.16], [310, 301, spent - 11.4]], ['automatic', [23, 23, 0.08], [541, 541, 1.95]], ['agent', [55, 0, 0.38], [1039, 0, 9.45]], ['api', [0, 0, 0], [0, 0, 0]]]),
+    free_tier: [{ number_id: WA_NUMBER(0), allowance: 1000, service_messages: 240, used: 240, remaining: 760 }, { number_id: WA_NUMBER(1), allowance: 1000, service_messages: 1039, used: 1000, remaining: 0 }],
+    budget: BUDGET(state),
+  }
+}
+const BUDGET = (state) => {
+  const stop = state === 'budgetstop'
+  const spent = stop ? 48.6 : 31.2
+  if (state === 'empty') return { currency: 'USD', monthly_micros: null, categories: {}, hard_stop_marketing: false, month: dayOf(0).slice(0, 7), spent_micros: 0, spent_by_category: {}, percent: null, alerts: [], updated_at: null }
+  return {
+    currency: 'USD', monthly_micros: USD(50), categories: { marketing: USD(40), utility: null, authentication: null, service: null }, hard_stop_marketing: true, month: dayOf(0).slice(0, 7),
+    spent_micros: USD(spent), spent_by_category: { marketing: USD(spent - 11.4), utility: USD(1.95), service: USD(9.45) }, percent: Math.floor((spent / 50) * 100),
+    alerts: [{ scope: 'total', level: 50, at: ago(90) }, ...(stop ? [{ scope: 'total', level: 80, at: ago(20) }, { scope: 'marketing', level: 80, at: ago(20) }] : [])], updated_at: ago(300),
+  }
+}
+/** The campaign preview's estimate (#125): 1,250 customers, mostly Egypt; in `budgetstop` it passes the budget and is refused. */
+const COST_ESTIMATE = (state) => {
+  const by_market = [['egypt', 1180, 12], ['saudi_arabia', 46, 0], ['uae', 24, 0]].map(([market, recipients, free]) => ({ market, recipients, free, rate_micros: RATES[market][0], cost_micros: (recipients - free) * RATES[market][0] }))
+  const cost = by_market.reduce((a, m) => a + m.cost_micros, 0)
+  const spent = USD(state === 'budgetstop' ? 48.6 : 31.2)
+  const limit = USD(state === 'budgetstop' ? 50 : 150)
+  return {
+    currency: 'USD', category: 'marketing', recipients: 1250, free: 12, by_market, cost_micros: cost, local_estimate: egp(cost),
+    budget: state === 'empty' ? null : { monthly_micros: limit, category_micros: null, spent_micros: spent, remaining_after_micros: limit - spent - cost, exceeds: spent + cost > limit, hard_stop: true },
+  }
+}
+const SCHEDULES = () => [['dashboard', 'weekly', [0, 1], true, 3], ['costs', 'monthly', [0], true, 16], ['agents', 'weekly', [0, 2, 3], false, 3]].map(([report, frequency, to, enabled, inDays], i) => ({
+  id: uuid('schedule', i), report, frequency, recipients: to.map((n) => uuid('user_id', n)), enabled, next_run_at: days(inDays), last_sent_at: i === 2 ? null : ago(100), created_by: uuid('user_id', 0), created_at: ago(900),
+}))
+
+function reportsPack(pathname, method, state, url = '') {
+  if (!pathname.startsWith('/analytics/') && !pathname.startsWith('/message-costs/')) return null
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  const range = { from: dayOf(29), to: dayOf(0), timezone: 'Africa/Cairo' }
+  if (pathname === '/message-costs/meter') return ok(blank ? { ...METER('empty'), today: { date: dayOf(0), ...totals(0, 0, 0) }, month: { month: dayOf(0).slice(0, 7), ...totals(0, 0, 0) }, local_estimate: { today: egp(0), month: egp(0) }, free_tier: [{ number_id: WA_NUMBER(0), allowance: 1000, service_messages: 0, used: 0, remaining: 1000 }] } : METER(state))
+  if (pathname === '/message-costs/budget') return ok(BUDGET(blank ? 'empty' : state))
+  if (pathname === '/message-costs/rates') return ok(Object.entries(RATES).flatMap(([market, r]) => COST_CATEGORIES.map((category, i) => ({ market, category, currency: 'USD', rate_micros: r[i], effective_from: '2026-10-01', source: 'meta-rate-card-2026-10' }))))
+  if (pathname === '/analytics/dashboard') return ok(blank ? { ...DASHBOARD(), now: { open_conversations: 0, unread_conversations: 0, overdue_conversations: 0 }, periods: [ZERO_PERIOD('today', 1), ZERO_PERIOD('7d', 7), ZERO_PERIOD('30d', 30)] } : DASHBOARD())
+  if (pathname === '/analytics/funnel') {
+    const by = new URL(url, 'http://x').searchParams.get('by')
+    const groups = blank ? [] : (FUNNEL_GROUPS[by] ?? []).map(([key, share]) => ({ key, stages: scale(share) }))
+    return ok({ ...range, by: by ?? null, stages: blank ? scale(0) : STAGES, rates: { contacted: 0.965, confirmed: 0.821, delivered: 0.87, refused: 0.103 }, groups })
+  }
+  if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
+  if (pathname === '/analytics/campaigns') return ok(blank ? [] : CAMPAIGN_RESULTS())
+  if (/^\/analytics\/campaigns\/[^/]+\/results$/.test(pathname)) {
+    const c = CAMPAIGN_RESULTS()[0]
+    return ok({ ...c, attribution_days: 7, replied: 41, opted_out: 2, orders: 18, revenue_minor: 1_305_000, currency: 'EGP', cost_per_order_micros: Math.round(c.cost_micros / 18), local_estimate: egp(c.cost_micros) })
+  }
+  if (pathname === '/analytics/costs') {
+    return ok({
+      ...range, currency: 'USD', totals: blank ? totals(0, 0, 0) : totals(3105, 1398, 46.9), local_estimate: egp(blank ? 0 : USD(46.9)),
+      by_category: blank ? [] : breakdown([['marketing', 520, 508, 32.7], ['utility', 890, 890, 3.2], ['service', 1695, 0, 11]]),
+      by_number: blank ? [] : breakdown([[WA_NUMBER(0), 2140, 960, 32.8], [WA_NUMBER(1), 965, 438, 14.1]]),
+      by_source: blank ? [] : breakdown([['campaign', 520, 508, 32.7], ['automatic', 890, 890, 3.2], ['agent', 1695, 0, 11]]),
+      by_market: blank ? [] : breakdown([['egypt', 2960, 1290, 40.1], ['saudi_arabia', 98, 74, 4.3], ['uae', 47, 34, 2.5]]),
+      daily: blank ? [] : COST_DAILY(),
+    })
+  }
+  if (pathname === '/analytics/digest') return ok({ enabled: true, default: method === 'GET', hour: 9, timezone: 'Africa/Cairo' })
+  if (pathname === '/analytics/schedules') return method === 'GET' ? ok(blank ? [] : SCHEDULES()) : ok(SCHEDULES()[0], 201)
+  if (/^\/analytics\/schedules\//.test(pathname)) return ok(SCHEDULES()[0])
+  return null
+}
+
+/** Reports (#140–#145): an owner also sees agent performance and manages the budget. */
+const REPORT_PERMS = ['analytics.performance.view', 'message_costs.budget.manage']
+
 function sellerHandlers(state, locale = 'ar') {
   const fresh = state === 'firstrun' || state === 'empty'
   const workspaces = (fresh ? ['بيت القطن'] : ['بيت القطن', 'Nile Gadgets', 'عطور الشرق']).map((name, i) => ({
@@ -443,9 +569,10 @@ function sellerHandlers(state, locale = 'ar') {
       organizations: [{ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', workspaces }],
     }),
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')) } }),
+    // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs)\./.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, whatsapp_onboarding: state !== 'walegacy' } } }),
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, whatsapp_onboarding: state !== 'walegacy' } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -710,6 +837,20 @@ function polish(pathname, body, state, url = '') {
       }
     })
   }
+  // a number's templates, as the campaign wizard reads them: two a campaign can send, so the wizard can be walked to its review step
+  if (/^\/whatsapp\/numbers\/[^/]+\/templates$/.test(pathname)) {
+    body.data = [
+      { id: uuid('tpl', 0), name: 'winter_offer_ar', language: 'ar', status: 'APPROVED', category: 'MARKETING', components: [{ type: 'BODY', text: 'عروض الشتاء وصلت! خصم 20% على كل أطقم الملايات لحد يوم الجمعة.' }, { type: 'FOOTER', text: 'للإلغاء ابعت: إلغاء' }] },
+      { id: uuid('tpl', 1), name: 'shipping_delay_ar', language: 'ar', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'أهلاً {{1}}، طلبك هيتأخر يوم واحد بسبب ضغط الشحن. شكراً لصبرك.' }] },
+    ]
+  }
+  if (/^\/campaigns\/[^/]+$/.test(pathname) && body.data?.template) Object.assign(body.data.template, { name: 'winter_offer_ar', language: 'ar', category: 'marketing', values: [] })
+  // the campaign preview: what it would cost, and (in `budgetstop`) the budget that refuses it (#125, #136)
+  if (/^\/campaigns\/[^/]+\/preview$/.test(pathname) && body.data) {
+    body.data.cost_estimate = COST_ESTIMATE(state)
+    body.data.audience_count = 1250
+    body.data.problems = state === 'budgetstop' ? ['message-budget-reached'] : []
+  }
   if (pathname.startsWith('/analytics')) {
     walk(body, (o, k, v) => {
       if (k === 'rates' && v) Object.keys(v).forEach((name, i) => { v[name] = pick([0.71, 0.12, 0.09, 0.64, 0.18], i) })
@@ -719,7 +860,7 @@ function polish(pathname, body, state, url = '') {
   if (/^\/inbox\/conversations(\/[^/]+(\/(read|snooze|unsnooze))?)?$/.test(pathname)) {
     const closed = state.startsWith('closed')
     walk(body, (o, k, v) => {
-      if (k === 'window' && v) Object.assign(v, closed ? { open: false, closes_at: null } : { open: true, closes_at: new Date(Date.now() + 20 * 3_600_000).toISOString() })
+      if (k === 'window' && v) Object.assign(v, closed ? { open: false, closes_at: null, free_until: null, entry: null, free_reply: false, free_reason: null } : { open: true, closes_at: new Date(Date.now() + 20 * 3_600_000).toISOString(), free_until: null, entry: null, free_reply: true, free_reason: 'free_tier' })
     })
   }
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
@@ -819,6 +960,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
     if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"
     if (wa) return json(wa.status, wa.body)
+    const reports = app === 'web' ? reportsPack(pathname, req.method(), state, req.url()) : null
+    if (reports) return json(reports.status, reports.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())

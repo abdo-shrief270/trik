@@ -55,7 +55,6 @@ onBeforeUnmount(() => clearInterval(timer))
 
 const open = computed(() => windowOpen(props.conversation.window, now.value))
 const left = computed(() => windowLeft(props.conversation.window?.closes_at, now.value))
-const free = computed(() => props.conversation.window?.free_until && Date.parse(props.conversation.window.free_until) > now.value)
 const disabled = computed(() => !props.canReply || !open.value)
 const tooLong = computed(() => text.value.length > MAX)
 
@@ -295,14 +294,15 @@ defineExpose({
       </span>
       <span v-if="noting" class="flex items-center gap-1.5 font-medium text-warning"><UiIcon name="eyeOff" :size="15" />{{ t('inbox.notes.teamOnly') }}</span>
       <span v-else-if="!open" class="flex items-center gap-1">
-        <UiBadge tone="warning"><UiIcon name="clock" :size="13" />{{ t('inbox.windowClosedShort') }}</UiBadge>
+        <FreeReplyChip :window="conversation.window" :now="now" />
         <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
       </span>
       <span v-else-if="left" class="flex items-center gap-1 text-muted">
         <UiIcon name="clock" :size="15" />
         {{ t('inbox.windowLeft', { h: left.hours, m: String(left.minutes).padStart(2, '0') }) }}
         <UiHelp :title="t('help.window.title')" :text="t('help.window.body')" :href="helpUrl('message-window', locale)" side="top" />
-        <UiBadge v-if="free" tone="success">{{ t('inbox.freeEntry') }}</UiBadge>
+        <!-- what a reply costs right now (#135): free for how long, or billed -->
+        <FreeReplyChip :window="conversation.window" :now="now" :number-id="conversation.number_id" />
       </span>
     </div>
 

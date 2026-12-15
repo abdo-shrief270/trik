@@ -20,6 +20,8 @@ const loadError = computed(() => {
   const e: unknown = error.value?.cause ?? error.value
   return e instanceof ApiError ? e : null
 })
+const { enabled, loaded: featuresLoaded } = useFeatures()
+const reportsOn = computed(() => featuresLoaded.value && enabled('reports'))
 const num = (n?: number | null) => formatNumber(n, locale.value)
 const pct = (v?: number | null) => (v == null ? '–' : formatPercent(v, locale.value))
 const minutes = (m?: number | null) => {
@@ -35,7 +37,7 @@ const maxDaily = computed(() => Math.max(1, ...(data.value?.daily ?? []).map((d)
 
 <template>
   <UiPage>
-    <UiPageHeader :title="t('confirmationReport.title')" :subtitle="t('confirmationReport.sub')" back-to="/results" :back-label="t('results.title')" :help-href="helpUrl('results', locale)">
+    <UiPageHeader :title="t('confirmationReport.title')" :subtitle="t('confirmationReport.sub')" :back-to="reportsOn ? '/reports' : '/results'" :back-label="reportsOn ? t('reports.title') : t('results.title')" :help-href="helpUrl('results', locale)">
       <template #actions>
         <UiSegmented v-model="period" :label="t('confirmationReport.period')" :options="['7', '30', '90'].map((d) => ({ value: d, label: t(`confirmationReport.lastDays.${pluralForm(Number(d), locale)}`, { n: d }) }))" />
       </template>

@@ -26,7 +26,7 @@ const heading = 'px-3 pt-4 pb-1 text-caption font-semibold text-muted'
       <ul>
         <li v-for="item in items" :key="item.id">
           <NuxtLink :to="item.to" :class="[row, section === item.id ? 'bg-indigo-soft font-semibold text-indigo-strong' : '']" :aria-current="section === item.id ? 'page' : undefined">
-            <UiIcon :name="item.icon" :size="20" :class="section === item.id ? '' : 'text-muted'" /><span class="flex-1">{{ t(`nav.${item.id}`) }}</span>
+            <UiIcon :name="item.icon" :size="20" :class="section === item.id ? '' : 'text-muted'" /><span class="flex-1">{{ t(`nav.${navLabel(item)}`) }}</span>
             <UiIcon name="chevronRight" :size="16" class="text-muted" />
           </NuxtLink>
         </li>

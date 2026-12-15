@@ -52,7 +52,7 @@ function toggle() {
         <AppRailItem
           :to="item.to"
           :icon="item.icon"
-          :label="t(`nav.short.${item.id}`)"
+          :label="t(`nav.short.${navLabel(item)}`)"
           :current="section === item.id"
           :wide="wide"
           :badge="item.id === 'inbox' ? unread : 0"

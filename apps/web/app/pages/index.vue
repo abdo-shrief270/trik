@@ -42,6 +42,9 @@ const firstName = computed(() => session.user?.name?.split(/\s+/)[0] ?? '')
 
     <HomeToday class="mb-8" />
 
+    <!-- what WhatsApp has cost this month (#133), for people who see costs, where reports are on -->
+    <CostMeter compact class="mb-8" />
+
     <ResultsCard class="mb-8" />
 
     <!-- Where work is waiting, when there is more than one workspace -->

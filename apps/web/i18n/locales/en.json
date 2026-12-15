@@ -22,8 +22,10 @@
       "orders": "Orders",
       "contacts": "Contacts",
       "campaigns": "Campaigns",
-      "results": "Results"
-    }
+      "results": "Results",
+      "reports": "Reports"
+    },
+    "reports": "Reports"
   },
   "shell": {
     "skip": "Skip to content",
@@ -431,7 +433,6 @@
     "enterHint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
     "windowLeft": "24h window: {h}:{m} left",
-    "freeEntry": "Free (ad)",
     "windowClosed": "The customer last wrote more than 24 hours ago, so WhatsApp only allows approved template messages now. The chat reopens as soon as the customer writes again.",
     "readOnly": "You can read this conversation but your role can't reply. Ask an owner or admin.",
     "chatWith": "Chat with {name}",
@@ -845,7 +846,20 @@
       "one": "Number",
       "on": "On {name}"
     },
-    "automaticHint": "Trik sent this on its own (a welcome or away message)."
+    "automaticHint": "Trik sent this on its own (a welcome or away message).",
+    "freeReply": {
+      "template": "Template needed",
+      "templateHint": "The 24 hours since the customer's last message are over. Send an approved template; templates are billed by their category.",
+      "free": "Free reply for {time}",
+      "time": "{h}h {m}m",
+      "left": "{n} free left this month",
+      "why": {
+        "entry_point": "This customer came from an ad, so your messages are free for 72 hours.",
+        "free_tier": "Replies inside the 24 hours use this number's free monthly messages."
+      },
+      "paid": "Paid reply",
+      "paidHint": "This number has used its free messages for the month, so a reply now is billed as a service message."
+    }
   },
   "board": {
     "queue": "Queue",
@@ -1275,7 +1289,9 @@
     "quickReplies": "Quick replies",
     "tags": "Tags",
     "teamHours": "Team & hours",
-    "customFields": "Custom fields"
+    "customFields": "Custom fields",
+    "messageCosts": "WhatsApp costs & budget",
+    "reportEmails": "Report emails"
   },
   "stores": {
     "title": "Connected stores",
@@ -3054,7 +3070,8 @@
         "cancelled": "Cancelled",
         "failed": "Stopped"
       },
-      "deferredLimit": "Today's sending limit was used up, so it starts when the limit starts again."
+      "deferredLimit": "Today's sending limit was used up, so it starts when the limit starts again.",
+      "results": "Results and cost"
     },
     "stat": {
       "audience": "Customers",
@@ -3077,7 +3094,8 @@
       "template-category-not-allowed": "WhatsApp changed this template's type to one campaigns can't send. Use a marketing or utility template.",
       "number-disconnected": "The WhatsApp number was disconnected when it was due to start. Connect it again, then create the campaign again.",
       "campaign-audience-empty": "Nobody could receive it when it was due to start: no customer had agreed, or they all opted out.",
-      "other": "Something stopped it from starting. Contact support and we'll look into it."
+      "other": "Something stopped it from starting. Contact support and we'll look into it.",
+      "message-budget-reached": "Your WhatsApp budget for the month was spent, and it is set to stop marketing campaigns. Raise the budget, or wait for next month, then send it again."
     },
     "errors": {
       "template-not-approved": "WhatsApp no longer has this template approved on this number. We refreshed the list: choose another one.",
@@ -3107,7 +3125,8 @@
       "billing-required-cancelled": "This workspace's plan has ended, so new campaigns are paused. Choose a plan to send this one.",
       "billing-required-other": "New campaigns are paused until this workspace's plan is sorted out.",
       "billing-action": "Open Billing",
-      "campaign-no-remaining-parts": "Nothing is waiting: the remaining parts already went out or were cancelled."
+      "campaign-no-remaining-parts": "Nothing is waiting: the remaining parts already went out or were cancelled.",
+      "message-budget-reached": "Your WhatsApp budget stops marketing campaigns, and this one would go past it. Nothing was sent. Raise the budget or send to fewer customers."
     },
     "limitShort": "Daily limit",
     "parts": {
@@ -3121,6 +3140,28 @@
       "cancelledBody": "You cancelled the remaining parts. Only the parts already sent went out.",
       "toastCancelled": "Remaining parts cancelled.",
       "stoppedTitle": "The remaining parts stopped"
+    },
+    "cost": {
+      "title": "Estimated cost",
+      "help": "Meta charges for each delivered template message, by its category and the country of the customer's number. This is an estimate: you only pay for messages that are delivered.",
+      "for": "{n} customers · {category} template.",
+      "free": "{n} of them are free: they came from an ad in the last 72 hours.",
+      "byMarket": "Cost by country",
+      "market": "Country",
+      "recipients": "Customers",
+      "rate": "Per message",
+      "cost": "Cost",
+      "budget": "Your budget this month",
+      "spent": "Spent {spent} of {limit}.",
+      "leftAfter": "After this campaign: {left} left.",
+      "over": "This campaign goes {by} over.",
+      "noBudget": "No monthly budget is set, so nothing limits this campaign.",
+      "blockedTitle": "Your budget stops this campaign",
+      "blockedBody": "This campaign would take you past your budget, and your budget is set to stop marketing at 100%. Raise the budget, or go back and send to fewer customers.",
+      "changeBudget": "Change the budget",
+      "overTitle": "This goes over your budget",
+      "overBody": "The campaign will still be sent: your budget only alerts you. To stop campaigns at 100%, turn that on in Settings › WhatsApp costs & budget.",
+      "note": "Meta bills you directly in USD. The EGP amount is an estimate."
     }
   },
   "consent": {
@@ -4534,6 +4575,409 @@
         "phone": "Type at least 4 digits to search by number."
       },
       "phoneOff": "Your role can't search by phone number. Search by name instead."
+    }
+  },
+  "costs": {
+    "estimate": "About {amount} (estimate)",
+    "category": {
+      "marketing": "Marketing",
+      "utility": "Utility",
+      "authentication": "Authentication",
+      "service": "Service (replies)"
+    },
+    "source": {
+      "campaign": "Campaigns",
+      "automatic": "Automatic messages",
+      "agent": "Your team's replies",
+      "api": "Other"
+    },
+    "market": {
+      "egypt": "Egypt",
+      "saudi_arabia": "Saudi Arabia",
+      "uae": "UAE",
+      "rest_of_middle_east": "Rest of the Middle East",
+      "other": "Other countries"
+    },
+    "meter": {
+      "title": "WhatsApp cost this month",
+      "help": "What Meta will bill you for the messages delivered this month, counted as they arrive. Meta bills you directly in USD; Trik only counts.",
+      "details": "Cost report",
+      "today": "Today",
+      "messages": "Messages delivered",
+      "messagesValue": "{n} · {free} free",
+      "free": "Free replies left",
+      "freeOn": "Free replies left · {number}",
+      "freeValue": "{left} of {all}",
+      "number": "WhatsApp number",
+      "budget": {
+        "default": "{p}% of your {budget} budget",
+        "warning": "{p}% of your {budget} budget: nearly spent",
+        "danger": "{p}% of your {budget} budget: spent"
+      },
+      "stopArmed": "Marketing campaigns stop at 100%.",
+      "stopOn": "Marketing campaigns are stopped until next month or a higher budget.",
+      "noBudget": "No monthly budget yet.",
+      "setBudget": "Set a budget"
+    },
+    "report": {
+      "cost": "Total cost",
+      "costHelp": "From Meta's price list, in USD. The EGP amount uses 1 USD = {rate} EGP and is only an estimate: Meta bills you in USD.",
+      "messages": "Messages delivered",
+      "messagesHint": "Meta charges on delivery",
+      "messagesShort": "{n} messages",
+      "billable": "Paid messages",
+      "free": "Free messages",
+      "freeHint": "Free replies and ad conversations",
+      "freeHelp": "Each number gets free service messages every month, and messages to a customer who came from an ad are free for 72 hours.",
+      "daily": "Cost per day",
+      "dailyLabel": "Cost per day over the period. Total {total}. The table below has each day.",
+      "byCategory": "By kind of message",
+      "bySource": "By who sent it",
+      "byNumber": "By WhatsApp number",
+      "byMarket": "By customer's country",
+      "none": "Nothing in this period.",
+      "days": "Day by day",
+      "day": "Day",
+      "market": "Country",
+      "budget": "Budget",
+      "sourceTitle": "Where these amounts come from",
+      "sourceBody": "Costs are counted in USD from Meta's price list, for each delivered message. Meta bills you directly in USD. EGP amounts are an estimate at 1 USD = {rate} EGP. Days are days in {zone}.",
+      "rates": "Meta's price per delivered message",
+      "ratesSub": "In USD, by the country of the customer's number and the kind of message. Today's prices."
+    }
+  },
+  "budget": {
+    "title": "WhatsApp costs & budget",
+    "sub": "Set what you are ready to spend on WhatsApp messages each month, and get told before you pass it.",
+    "guide": "Read the guide",
+    "unavailable": {
+      "title": "Not turned on for this workspace",
+      "body": "Reports and WhatsApp costs are not available in this workspace yet. Contact support to turn them on."
+    },
+    "month": {
+      "title": "Spent in {month}"
+    },
+    "monthly": {
+      "title": "Monthly budget",
+      "sub": "For all WhatsApp messages together. Leave it empty for no budget.",
+      "label": "Budget per month",
+      "hint": "In US dollars: Meta bills in USD."
+    },
+    "categories": {
+      "toggle": "Set a limit for each kind of message",
+      "sub": "For example a smaller limit for marketing, so campaigns never use the money for order confirmations.",
+      "hint": {
+        "marketing": "Campaigns and offers. Spent this month: {spent}",
+        "utility": "Order confirmations and shipping updates. Spent this month: {spent}",
+        "authentication": "Login codes. Spent this month: {spent}",
+        "service": "Replies to customers. Spent this month: {spent}"
+      }
+    },
+    "alerts": {
+      "title": "Alerts",
+      "sub": "Owners and admins get a notice in Trik and an email at 50%, 80% and 100% of the budget, once each month. The same for each limit you set.",
+      "waiting": "{p}%: not reached",
+      "sent": "{p}%: alert sent",
+      "note": "Alerts need a budget. They start again on the first day of each month."
+    },
+    "stop": {
+      "title": "When the budget is spent",
+      "label": "Stop marketing campaigns at 100%",
+      "sub": "Off: you are only alerted. On: Trik refuses to start a marketing campaign that would pass the budget.",
+      "stops": "This stops",
+      "stops1": "Sending a marketing campaign that would pass the budget",
+      "stops2": "A scheduled marketing campaign that starts after the budget is spent",
+      "stops3": "The remaining parts of a marketing campaign sent over several days",
+      "keeps": "This never stops",
+      "keeps1": "Replies to customers in the inbox",
+      "keeps2": "Order confirmations and shipping updates",
+      "keeps3": "Utility campaigns"
+    },
+    "problem": {
+      "amount": "Write an amount in dollars, like 50 or 12.50.",
+      "over-monthly": "This is more than the monthly budget, so it would never be reached.",
+      "hard-stop-needs-limit": "Set a monthly budget or a marketing limit first: there is nothing to stop at yet."
+    },
+    "save": "Save budget",
+    "saved": "Budget saved.",
+    "readOnly": "Only owners and admins can change the budget."
+  },
+  "reportEmails": {
+    "title": "Report emails",
+    "sub": "Get your numbers by email without opening Trik.",
+    "digest": {
+      "title": "Daily summary",
+      "label": "Email me yesterday's numbers every morning",
+      "sub": "Orders, confirmations, refusals and WhatsApp cost, at {hour} ({zone}). No email on a day with no activity.",
+      "default": "You get it as an owner or admin unless you turn it off. It goes to {email}.",
+      "note": "It goes to {email}. Every email has an unsubscribe link.",
+      "on": "You'll get the daily summary.",
+      "off": "Daily summary turned off."
+    },
+    "frequency": {
+      "weekly": "Every week",
+      "monthly": "Every month"
+    },
+    "frequencyHint": {
+      "weekly": "Sent on Monday at 09:00, with last week (Monday to Sunday).",
+      "monthly": "Sent on the 1st at 09:00, with last month."
+    },
+    "schedules": {
+      "title": "Scheduled reports",
+      "sub": "Send a report to your team as a spreadsheet (CSV), every week or every month.",
+      "add": "Schedule a report",
+      "addTitle": "Schedule a report",
+      "editTitle": "Change the scheduled report",
+      "emptyTitle": "No scheduled reports yet",
+      "emptyBody": "Schedule one and it arrives by email with the spreadsheet attached.",
+      "report": "Report",
+      "frequency": "How often",
+      "recipients": "Who gets it",
+      "recipientsHint": "Team members only. Each one must be allowed to see reports when it is sent.",
+      "needRecipient": "Choose at least one person.",
+      "to": "To: {names}",
+      "next": "Next: {at}",
+      "paused": "Paused",
+      "enabled": "Send the {report} report",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteOne": "Delete the {report} schedule",
+      "deleteTitle": "Delete this scheduled report?",
+      "deleteBody": "The {report} report will no longer be emailed. You can schedule it again at any time.",
+      "deleted": "Scheduled report deleted.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "Scheduled report saved.",
+      "formerMember": "Former member",
+      "limit": "You have reached the limit of {n} scheduled reports.",
+      "ownersOnly": "Owners and admins can also schedule weekly and monthly reports for the team."
+    }
+  },
+  "unsubscribe": {
+    "title": "Stop the daily summary?",
+    "body": "You will no longer get Trik's daily summary email for this workspace. Nothing else changes.",
+    "action": "Stop the daily summary",
+    "doneTitle": "Done. No more daily summaries",
+    "doneBody": "You can turn it back on at any time in Settings › Report emails.",
+    "settings": "Open report emails",
+    "invalidTitle": "This link doesn't work",
+    "invalidBody": "It may be incomplete or too old. Sign in and turn the daily summary off in Settings › Report emails.",
+    "error": "That didn't work. Check your connection and try again."
+  },
+  "reports": {
+    "title": "Reports",
+    "tabsLabel": "Reports",
+    "export": "Download CSV",
+    "exportBusy": "Too many downloads in a minute. Wait a moment and try again.",
+    "guide": "How reports work",
+    "tabs": {
+      "dashboard": "Overview",
+      "funnel": "Order funnel",
+      "agents": "Team performance",
+      "campaigns": "Campaign results",
+      "costs": "WhatsApp costs"
+    },
+    "sub": {
+      "dashboard": "How your business is doing, and what WhatsApp is costing you.",
+      "funnel": "Where your cash-on-delivery orders go, from placed to delivered.",
+      "agents": "Who answered customers, how fast, and who confirmed orders.",
+      "agentsOwn": "Your own numbers for the period.",
+      "campaigns": "What each campaign reached, brought back and cost.",
+      "costs": "What your WhatsApp messages cost, and why."
+    },
+    "periodLabel": "Period",
+    "period": {
+      "today": "Today",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "source": "Store",
+    "allSources": "All stores",
+    "sources": {
+      "shopify": "Shopify",
+      "easyorders": "EasyOrders",
+      "easy_orders": "EasyOrders",
+      "manual": "Added by hand",
+      "chat": "From a chat",
+      "inbox": "From a chat",
+      "api": "API"
+    },
+    "range": {
+      "label": "Period",
+      "today": "Today",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days",
+      "month": "This month",
+      "custom": "Custom dates",
+      "from": "From",
+      "to": "To",
+      "span": "{from} – {to}",
+      "zone": "Days in {zone} time ({offset})",
+      "problem": {
+        "missing": "Choose both dates.",
+        "invalid": "That isn't a valid date.",
+        "order": "The first date is after the last one.",
+        "future": "The last date can't be after today.",
+        "too-long": "Choose a year or less."
+      }
+    },
+    "duration": {
+      "s": "{n} s",
+      "min": "{n} min",
+      "h": "{n} h",
+      "d": "{n} d"
+    },
+    "empty": {
+      "title": "Nothing in this period",
+      "orders": "No cash-on-delivery orders were placed in these days. Choose a longer period.",
+      "agents": "Nobody on the team answered customers or confirmed orders in these days.",
+      "campaigns": "No campaign started in these days. Choose a longer period.",
+      "costs": "No WhatsApp messages were delivered in these days."
+    },
+    "dash": {
+      "orders": "Orders",
+      "ordersHint": "{n} still open",
+      "confirmation": "Confirmed",
+      "confirmationHint": "{c} of {n} decided",
+      "refusal": "Refused at the door",
+      "refusalHint": "{r} of {n} that reached the door",
+      "nothingYet": "Nothing to measure yet",
+      "cost": "WhatsApp cost",
+      "costHint": "{n} messages · {free} free",
+      "revenue": "Cash on delivery",
+      "revenueHelp": "Confirmed: the value of orders that were confirmed or went further. Collected: the part already delivered, so the cash is yours. Orders placed in the period, by their status now.",
+      "revConfirmed": "Confirmed orders",
+      "revDelivered": "Collected on delivery",
+      "revShare": "{p} of the confirmed value is collected so far.",
+      "revNone": "No confirmed orders in this period yet.",
+      "toFunnel": "See the order funnel",
+      "conversations": "Customer conversations",
+      "firstResponse": "Average first reply",
+      "started": "New conversations",
+      "missed": "Answered late",
+      "now": "Right now",
+      "unread": "Unread",
+      "overdue": "Waiting too long",
+      "toAgents": "See team performance",
+      "more": "More reports",
+      "resultsSub": "Before and after Trik: refusals, confirmations, cancellations.",
+      "confirmationSub": "How fast orders are confirmed, by whom, and why the rest were cancelled.",
+      "note": "Cash-on-delivery orders placed in the period, by their status now. Days in {zone} time. Updated {at}.",
+      "empty": {
+        "title": "Your numbers will show here",
+        "body": "Once orders arrive and customers write on WhatsApp, this page shows today, the last 7 days and the last 30 days."
+      }
+    },
+    "funnel": {
+      "title": "From order to delivery",
+      "splitBy": "Split by",
+      "by": {
+        "source": "Store",
+        "governorate": "Governorate",
+        "courier": "Courier"
+      },
+      "show": "Show",
+      "all": {
+        "source": "All stores",
+        "governorate": "All governorates",
+        "courier": "All couriers"
+      },
+      "notSet": "Not set",
+      "stage": {
+        "placed": "Placed",
+        "contacted": "Contacted on WhatsApp",
+        "confirmed": "Confirmed",
+        "shipped": "Shipped",
+        "delivered": "Delivered"
+      },
+      "lost": {
+        "contacted": "{n} not contacted yet",
+        "confirmed": "{n} not confirmed (cancelled or still waiting)",
+        "shipped": "{n} confirmed but not shipped yet",
+        "delivered": "{n} not delivered (refused or still on the way)"
+      },
+      "refused": "Refused at the door",
+      "refusedHint": "{p} of the orders that reached the door",
+      "refusedHelp": "Orders the customer refused when the courier arrived, out of delivered plus refused. This is the number Trik exists to lower.",
+      "cancelled": "Cancelled before shipping",
+      "cancelledHint": "{p} of the orders that were decided",
+      "refusalRate": "Refusal rate",
+      "note": "Each step counts orders placed in the period that reached it. Orders still on their way are not lost: they will move down as they are delivered.",
+      "tableTitle": {
+        "source": "By store",
+        "governorate": "By governorate",
+        "courier": "By courier"
+      }
+    },
+    "agents": {
+      "title": "Team performance",
+      "agent": "Team member",
+      "unnamed": "Team member",
+      "handled": "Customers answered",
+      "messages": "{n} messages sent",
+      "firstResponse": "First reply (median)",
+      "firstHint": "{n} first replies",
+      "resolved": "Conversations closed",
+      "resolutionHint": "Median time to close: {v}",
+      "missed": "Answered late",
+      "confirmations": "Orders confirmed",
+      "medianHelp": "The median is the middle value: half the customers got their first reply faster than this. One very slow day doesn't distort it.",
+      "note": "A customer counts for the team member who wrote to them. Automatic messages are not counted.",
+      "own": {
+        "title": "These are your numbers only",
+        "body": "You see your own work here. Supervisors, admins and owners see the whole team.",
+        "emptyTitle": "Nothing for you in this period",
+        "emptyBody": "Your replies and confirmations will show here once you answer customers in these days.",
+        "missed": "{n} customers waited longer than your team's response target."
+      }
+    },
+    "campaigns": {
+      "title": "Campaigns in this period",
+      "campaign": "Campaign",
+      "status": "Status",
+      "started": "Started",
+      "startedOn": "Started {at}",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "replied": "Replied",
+      "cost": "Cost",
+      "count": "{n} campaigns",
+      "note": "Open a campaign to see replies, opt-outs, orders and cost per order.",
+      "one": "Campaign results",
+      "oneSub": "How far the message got, and what it brought back.",
+      "open": "Open the campaign",
+      "missing": "This campaign doesn't exist any more",
+      "windowLabel": "Count orders placed within",
+      "windowHint": "After the customer got the message.",
+      "window": {
+        "one": "{n} day",
+        "two": "{n} days",
+        "few": "{n} days",
+        "many": "{n} days",
+        "other": "{n} days"
+      },
+      "within": {
+        "one": "within {n} day of the message",
+        "two": "within {n} days of the message",
+        "few": "within {n} days of the message",
+        "many": "within {n} days of the message",
+        "other": "within {n} days of the message"
+      },
+      "orders": "Orders",
+      "ordersHelp": "Orders placed by the same phone number within the days you chose after the message was delivered. If two campaigns reached the same customer, both count the order.",
+      "revenue": "Order value",
+      "perOrder": "Cost per order",
+      "noOrders": "No orders yet",
+      "reach": "How far it got",
+      "notSent": "Nothing was sent yet",
+      "other": "Also",
+      "optedOut": "Opted out of marketing",
+      "failed": "Failed to send",
+      "billable": "Paid messages",
+      "free": "Free messages",
+      "attribution": "Orders are linked by phone number, not by a click: read them as a guide, not a proof."
     }
   }
 }

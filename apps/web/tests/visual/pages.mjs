@@ -36,6 +36,12 @@ export const WEB = [
   ['settings-whatsapp-templates', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-template-new', '/settings/whatsapp?tab=templates&template=new'], ['settings-whatsapp-template-invalid', '/settings/whatsapp?tab=templates&template=new'],
   ['settings-whatsapp-template-rejected', `/settings/whatsapp?tab=templates&template=${waTemplateId('winter_offer_ar')}`],
   ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
+  // reports and costs (#140–#145, #133–#136, #125, #226, #227): the dashboard, the funnel, the team, campaign results and
+  // one campaign's, the cost report; the budget and report emails in settings (and the schedule dialog); the review
+  // step of a campaign with its cost estimate
+  ['reports', '/reports'], ['reports-funnel', '/reports/funnel'], ['reports-agents', '/reports/agents'], ['reports-campaigns', '/reports/campaigns'], ['reports-campaign', `/reports/campaigns/${ORDER}`],
+  ['reports-costs', '/reports/costs'], ['reports-costs-custom', '/reports/costs'], ['settings-message-costs', '/settings/message-costs'], ['settings-report-emails', '/settings/report-emails'], ['settings-report-emails-new', '/settings/report-emails'],
+  ['campaign-review', `/campaigns/new?id=${ORDER}`],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
@@ -43,6 +49,8 @@ export const WEB = [
 export const WEB_GUEST = [
   ['sign-in', '/sign-in'], ['sign-up', '/sign-up'], ['forgot-password', '/forgot-password'],
   ['reset-password', '/reset-password?token=demo&email=owner@example.test'], ['invite', '/invite/demo-token'], ['verified', '/verified'],
+  // the daily summary's unsubscribe link (#226): a good one, and a broken one
+  ['unsubscribe', `/unsubscribe?u=${ORDER}&w=${ORDER}&signature=${'ab12'.repeat(16)}`], ['unsubscribe-invalid', '/unsubscribe?u=someone'],
 ]
 
 /** Signed-out forms submitted with mistakes: the error summary, the field errors, where the keyboard lands. */
@@ -61,10 +69,14 @@ export const WEB_STATES = {
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
-  empty: ['settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  empty: ['reports', 'reports-funnel', 'reports-agents', 'reports-campaigns', 'reports-costs', 'settings-message-costs', 'settings-report-emails', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
-  error: ['settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
-  loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
+  // reports: an agent sees only their own numbers; the month's budget nearly spent with the hard stop on (the meter,
+  // the settings, and a campaign the budget refuses before it is sent)
+  agentown: ['reports-agents', 'home'],
+  budgetstop: ['home', 'settings-message-costs', 'campaign-review'],
+  error: ['reports', 'reports-costs', 'settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
+  loading: ['reports', 'reports-agents', 'home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"

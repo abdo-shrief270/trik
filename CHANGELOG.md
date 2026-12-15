@@ -9,6 +9,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Reports and WhatsApp cost screens** ([#562](https://github.com/abdo-shrief270/trik/pull/562), web, behind the `reports` flag): a Reports area
+  (overview for today, 7 and 30 days; order funnel by store, governorate, courier or team member; team performance, where
+  an agent sees only their own numbers; campaign results with orders and cost per order; WhatsApp costs by kind, number,
+  sender and country) with dates in the workspace's time zone and a CSV download on each report; a month-to-date cost
+  meter on the home page that follows live changes; Settings › WhatsApp costs and budget (monthly budget, a limit per
+  kind of message, alerts, a hard stop for marketing) and Settings › Report emails (daily summary, weekly and monthly
+  reports) with an unsubscribe page; the cost estimate by country in a campaign's review step, with a plain explanation
+  when the budget would stop it; one "free reply" marker in the conversation composer. USD is the source, EGP is shown as
+  an estimate. New guides: Reports, WhatsApp costs and budget (Arabic and English).
 - **Message costs and reports API** ([#560](https://github.com/abdo-shrief270/trik/pull/560), behind the `reports` flag; the counters always run): every
   delivered message is priced from Meta's `pricing` (category, recipient market, free or not) into per-day counters, one
   statement per webhook batch; a live cost meter (today and month to date, by category, number and source, USD micros

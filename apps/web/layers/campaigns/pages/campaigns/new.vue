@@ -100,7 +100,7 @@ const reason = (s: TemplateSupport) => (s.ok ? '' : t(`inbox.templates.unsupport
 // ---- moving between steps ---------------------------------------------------------------------------------------
 const attempted = ref(false)
 const busy = ref(false)
-const stepError = ref<{ text: string; whatsapp?: boolean; billing?: boolean } | null>(null)
+const stepError = ref<{ text: string; whatsapp?: boolean; billing?: boolean; budget?: boolean } | null>(null)
 const problems = computed(() => draftProblems(draft))
 const fieldError = (p: 'name' | 'number' | 'template' | 'values') => {
   if (!attempted.value) return undefined
@@ -121,13 +121,14 @@ async function go(to: WizardStep) {
 async function explain(e: unknown) {
   if (!(e instanceof ApiError)) return void (stepError.value = { text: t('errors.generic') })
   const err = campaignError(e.problem)
-  stepError.value = { text: t(err.key, err.params ?? {}), whatsapp: e.code === 'number-disconnected', billing: err.effect === 'billing' }
+  stepError.value = { text: t(err.key, err.params ?? {}), whatsapp: e.code === 'number-disconnected', billing: err.effect === 'billing', budget: err.effect === 'budget' }
   if (err.effect === 'templates') {
     draft.template = null
     await go('template')
     stepError.value = { text: t(err.key, err.params ?? {}) }
     void loadTemplates()
-  } else if (err.effect === 'preview') {
+  } else if (err.effect === 'preview' || err.effect === 'budget') {
+    // the audience, the limit or the month's spend moved: the review step shows where things stand now
     await loadPreview().catch(() => {})
   } else if (e.code === 'campaign-state' && campaignId.value) {
     // sent or cancelled from another tab: this is no longer a draft
@@ -429,7 +430,7 @@ watch(() => session.workspaceId, (now, before) => {
         <UiAlert v-if="stepError" tone="danger" live="assertive">{{ stepError.text }}</UiAlert>
         <div class="flex items-center justify-between gap-3">
           <UiButton variant="ghost" @click="back"><UiIcon name="arrowStart" :size="16" />{{ t('campaigns.wizard.back') }}</UiButton>
-          <UiButton @click="forward">{{ t('campaigns.wizard.next') }}</UiButton>
+          <UiButton data-wizard-next @click="forward">{{ t('campaigns.wizard.next') }}</UiButton>
         </div>
       </section>
 
@@ -481,10 +482,13 @@ watch(() => session.workspaceId, (now, before) => {
           </p>
         </UiCard>
 
+        <!-- what it will cost, and what that does to the month's budget (#125) -->
+        <CampaignCostEstimate v-if="preview.cost_estimate" :estimate="preview.cost_estimate" :blocked="blockers.includes('message-budget-reached')" />
+
         <UiAlert v-if="split" tone="info" icon="calendar" :title="t('campaigns.review.split.title', { parts: num(split.parts) })">
           {{ t('campaigns.review.split.body', { first: num(split.first), perDay: num(split.perDay), at: formatDateTime(split.lastAt, locale, preview.daily_cap.timezone) }) }}
         </UiAlert>
-        <UiAlert v-for="b in blockers" :key="b" tone="danger" :title="t(`campaigns.review.blocker.${b}.title`)">
+        <UiAlert v-for="b in blockers.filter((x) => x !== 'message-budget-reached')" :key="b" tone="danger" :title="t(`campaigns.review.blocker.${b}.title`)">
           {{ t(`campaigns.review.blocker.${b}.body`, { n: num(preview.audience_count), left: num(preview.daily_cap.remaining), cap: num(preview.daily_cap.cap) }) }}
           <template v-if="b === 'campaign-audience-empty' && preview.purpose === 'marketing' && can('contacts.consent.manage')" #action>
             <UiButton to="/campaigns/consent" variant="secondary" size="sm">{{ t('consent.import.cta') }}</UiButton>
@@ -494,6 +498,7 @@ watch(() => session.workspaceId, (now, before) => {
           {{ stepError.text }}
           <template v-if="stepError.whatsapp" #action><UiButton to="/settings/whatsapp" variant="secondary" size="sm">{{ t('campaigns.wizard.noNumber.action') }}</UiButton></template>
           <template v-else-if="stepError.billing" #action><UiButton to="/settings/billing" variant="secondary" size="sm">{{ t('campaigns.errors.billing-action') }}</UiButton></template>
+          <template v-else-if="stepError.budget && can('message_costs.budget.manage')" #action><UiButton to="/settings/message-costs" variant="secondary" size="sm">{{ t('campaigns.cost.changeBudget') }}</UiButton></template>
         </UiAlert>
 
         <div class="flex flex-wrap items-center justify-between gap-3">

@@ -28,7 +28,7 @@ const off = 'font-medium text-muted hover:text-ink'
             <UiIcon :name="item.icon" :size="22" />
             <span v-if="item.id === 'inbox' && unread > 0" class="absolute -end-3 -top-1.5" aria-hidden="true"><UiBadge tone="indigo" :count="unread" /></span>
           </span>
-          <span class="max-w-full truncate">{{ t(`nav.short.${item.id}`) }}</span>
+          <span class="max-w-full truncate">{{ t(`nav.short.${navLabel(item)}`) }}</span>
           <span v-if="item.id === 'inbox' && unread > 0" class="sr-only">, {{ t('shell.unreadCount', { n: unread }) }}</span>
         </NuxtLink>
       </li>

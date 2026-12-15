@@ -26,6 +26,8 @@ export const HELP_GUIDES = [
   'audit-log',
   'workspace-settings',
   'results',
+  'reports',
+  'costs-and-budget',
   'campaigns',
   'billing',
   'privacy-requests',
@@ -88,6 +90,15 @@ export const HELP_TOPICS = {
   language: { guide: 'workspace-settings', anchor: 'language' },
   results: { guide: 'results' },
   'results-measured': { guide: 'results', anchor: 'measured' },
+  reports: { guide: 'reports' },
+  'reports-funnel': { guide: 'reports', anchor: 'funnel' },
+  'reports-agents': { guide: 'reports', anchor: 'agents' },
+  'reports-campaigns': { guide: 'reports', anchor: 'campaign-results' },
+  'reports-email': { guide: 'reports', anchor: 'email' },
+  'costs-and-budget': { guide: 'costs-and-budget' },
+  'cost-budget': { guide: 'costs-and-budget', anchor: 'budget' },
+  'cost-free': { guide: 'costs-and-budget', anchor: 'free' },
+  'cost-estimate': { guide: 'costs-and-budget', anchor: 'campaign-estimate' },
   campaigns: { guide: 'campaigns' },
   'campaign-consent': { guide: 'campaigns', anchor: 'consent' },
   billing: { guide: 'billing' },
@@ -135,6 +146,8 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/quick-replies')) return 'quick-replies'
   if (under('/settings/tags')) return 'inbox-tags'
   if (under('/settings/custom-fields')) return 'customer-fields'
+  if (under('/settings/message-costs')) return 'costs-and-budget'
+  if (under('/settings/report-emails')) return 'reports-email'
   if (under('/contacts/import')) return 'customer-import'
   if (under('/contacts')) return 'customers'
   if (under('/inbox')) return 'inbox'
@@ -142,7 +155,9 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/orders')) return 'orders'
   if (under('/campaigns/consent')) return 'campaign-consent'
   if (under('/campaigns')) return 'campaigns'
-  if (under('/results') || under('/reports')) return 'results'
+  if (under('/results') || under('/reports/confirmation')) return 'results'
+  if (under('/reports/costs')) return 'costs-and-budget'
+  if (under('/reports')) return 'reports'
   if (under('/support')) return 'get-support'
   if (path === '/') return 'getting-started'
   return null
