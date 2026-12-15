@@ -433,6 +433,20 @@ describe('the backlog sweep (#544)', function (): void {
         expect(routeSweep($this->ws))->toBe(1)->and(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => $this->a2['user']->id, $waiting[1] => null]);
     });
 
+    it('never lets a queue nobody can take from fill the batch and hold up the others', function (): void {
+        $waiting = routeBacklog($this, 3); // the rule is off: all wait
+        $team = inboxAs($this->owner['headers'])->postJson('/v1/team/teams', ['name' => 'Returns', 'member_ids' => [$this->a1['user']->id], 'assignment_strategy' => 'off'])->json('data.id');
+        foreach ([$waiting[0], $waiting[1]] as $id) { // the two oldest wait in a team assigned by hand
+            inboxAs($this->owner['headers'])->patchJson("/v1/inbox/conversations/{$id}", ['team_id' => $team])->assertOk();
+        }
+        routeRules($this->owner['headers'], ['assignment' => ['strategy' => 'round_robin']]);
+        routeOnline($this->a1);
+
+        // a batch of 2: the hand-assigned team's two oldest would fill it, and the workspace's queue would wait forever
+        expect(inWs($this->ws, fn (): int => app(Assigner::class)->sweep(2)))->toBe(1)
+            ->and(routeAssignees($this->ws, $waiting))->toEqual([$waiting[0] => null, $waiting[1] => null, $waiting[2] => $this->a1['user']->id]);
+    });
+
     it('holds the workspace\'s assignment lock while it sweeps, and never takes a conversation a person took meanwhile', function (): void {
         $waiting = routeBacklog($this, 2); // the rule is off: nothing has taken the lock yet
         routeOnline($this->a1);

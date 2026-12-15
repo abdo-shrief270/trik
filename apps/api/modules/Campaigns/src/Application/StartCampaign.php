@@ -92,6 +92,11 @@ final class StartCampaign
                 if ($campaign === null || $campaign->status !== CampaignStatus::Scheduled || $campaign->schedule_at?->isFuture() !== false) {
                     return StartOutcome::Skipped; // started, cancelled or moved meanwhile
                 }
+                if ($campaign->prepare_state !== null) {
+                    // another run (a second job once the unique lock lapsed) began writing in steps meanwhile: go on
+                    // that way, never queue the audience twice beside its rows
+                    return StartOutcome::Preparing;
+                }
 
                 // the workspace's broadcast lock until this commits: what is left today can't shrink under us
                 $usage = $this->limits->reserve($campaign->workspace_id, $campaign->number_id);

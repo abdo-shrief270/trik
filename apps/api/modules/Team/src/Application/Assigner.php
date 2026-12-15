@@ -71,7 +71,9 @@ final class Assigner
      * to whoever has room now (an agent came online, finished a conversation, started their shift), by the rules of
      * assign(). Under the workspace's assignment lock, one batch of at most `$limit`: each conversation is re-read under
      * its row lock (a person who took it meanwhile wins), the load is kept up to date as it goes, and it stops as soon
-     * as nobody has room. Assignments by a person are never touched (only unassigned conversations are read). Nothing
+     * as nobody has room. Only the queues someone can take from now are read (a team whose rule is off or whose members
+     * are all busy never fills the batch and holds up the rest). Assignments by a person are never touched (only
+     * unassigned conversations are read). Nothing
      * happens where no rule assigns (the workspace's and the teams' strategies are off).
      *
      * @return int conversations assigned
@@ -83,30 +85,37 @@ final class Assigner
         return DB::transaction(function () use ($settings, $limit): int {
             self::lock($this->tenant->require());
 
-            $waiting = $this->conversations->backlog($limit);
-            if ($waiting === []) {
-                return 0;
-            }
             $pool = $this->pool($settings);
             if ($pool['agents'] === []) {
                 return 0;
             }
-            $teamIds = array_values(array_unique(array_filter(array_column($waiting, 'team_id'))));
-            $teams = $teamIds === [] ? collect() : Team::query()->whereIn('id', $teamIds)->get()->keyBy('id');
+            // only the queues someone can take from now (the workspace's, and each team's by its rule): a team whose
+            // rule is off, or whose members are all busy, never fills the batch and starves the other queues
+            $teams = Team::query()->get()->keyBy('id');
             $members = [];
-            $assigned = 0;
+            foreach (TeamMember::query()->whereIn('team_id', $teams->keys()->all())->get(['team_id', 'user_id']) as $m) {
+                $members[(string) $m->team_id][] = (string) $m->user_id;
+            }
+            $strategies = [];
+            foreach ($teams as $id => $team) {
+                $strategy = AssignmentStrategy::tryFrom((string) $team->assignment_strategy) ?? $settings->strategy();
+                if ($strategy !== AssignmentStrategy::Off && $this->choose($strategy, $pool, $members[$id] ?? [], $settings) !== null) {
+                    $strategies[(string) $id] = $strategy;
+                }
+            }
+            $withoutTeam = $settings->strategy() !== AssignmentStrategy::Off && $this->choose($settings->strategy(), $pool, null, $settings) !== null;
+            if (! $withoutTeam && $strategies === []) {
+                return 0;
+            }
 
-            foreach ($waiting as $c) {
-                /** @var Team|null $team */
-                $team = $c['team_id'] !== null ? $teams->get($c['team_id']) : null;
-                $strategy = AssignmentStrategy::tryFrom((string) $team?->assignment_strategy) ?? $settings->strategy();
-                if ($strategy === AssignmentStrategy::Off) {
+            $assigned = 0;
+            foreach ($this->conversations->backlog($limit, $withoutTeam, array_keys($strategies)) as $c) {
+                $teamId = $c['team_id'];
+                $strategy = $teamId !== null ? ($strategies[$teamId] ?? null) : $settings->strategy();
+                if ($strategy === null || $strategy === AssignmentStrategy::Off) {
                     continue;
                 }
-                if ($team !== null) {
-                    $members[$team->id] ??= $this->teamMembers($team->id);
-                }
-                $pick = $this->choose($strategy, $pool, $team !== null ? $members[$team->id] : null, $settings);
+                $pick = $this->choose($strategy, $pool, $teamId !== null ? ($members[$teamId] ?? []) : null, $settings);
                 if ($pick === null || ! $this->conversations->assign($c['id'], $pick, 'backlog')) {
                     continue;
                 }

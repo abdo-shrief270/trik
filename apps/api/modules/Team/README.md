@@ -67,7 +67,8 @@ workspaces with an online agent, a rule that is not `off` (workspace or a team) 
 (the owner connection, ids only), then in each one, under the same per-workspace lock as one assignment, takes up to 100
 open, unassigned, not snoozed conversations, oldest wait first (`awaiting_since`, else the last message), and gives
 each one by its team's rule or the workspace's (`off`: skipped), within capacity, shifts and status, turning the
-round-robin as it goes; it stops when nobody has room. A conversation a person took meanwhile is re-read and skipped.
+round-robin as it goes; it stops when nobody has room. Only the queues someone can take from now are read (a team
+whose rule is `off` or whose members are all busy never fills the batch and holds up the rest). A conversation a person took meanwhile is re-read and skipped.
 Conversations with an assignee (a person's or automatic) are never touched. Reason on the timeline: `backlog`.
 
 ## Welcome and away messages (#132)
