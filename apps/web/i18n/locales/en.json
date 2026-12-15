@@ -537,7 +537,8 @@
       "shortPhone": "Type at least 4 digits to find a phone number.",
       "tooShort": "Type at least 2 characters to search every conversation.",
       "noneApi": "No name, phone number or message from the last 180 days matches. Check the spelling, or try the phone number.",
-      "noPhone": "Phone numbers are hidden for your role: search by the customer's name or by message text."
+      "noPhone": "Phone numbers are hidden for your role: search by the customer's name or by message text.",
+      "inMessage": "Found in a message"
     },
     "views": {
       "sheetTitle": "Filters and views",
@@ -597,7 +598,8 @@
         "body": "When a teammate writes {'@'} and your name in a note, it shows here."
       },
       "toast": "A teammate mentioned you in a note.",
-      "open": "Open"
+      "open": "Open",
+      "inChat": "In the chat with"
     },
     "presence": {
       "typing": "{names} is typing a reply…",
@@ -789,7 +791,9 @@
         "notFound": "{n} no longer here",
         "failed": "{n} not done: {reason}",
         "refused": "not allowed"
-      }
+      },
+      "team": "Move to team",
+      "teamHint": "They join that team's queue. Conversations nobody holds go through the team's assignment."
     },
     "automatic": "Automatic",
     "due": {
@@ -840,7 +844,8 @@
       "any": "Any number",
       "one": "Number",
       "on": "On {name}"
-    }
+    },
+    "automaticHint": "Trik sent this on its own (a welcome or away message)."
   },
   "board": {
     "queue": "Queue",
@@ -1708,9 +1713,6 @@
   },
   "contacts": {
     "sub": "Everyone who wrote to you or ordered from you, newest first.",
-    "search": "Search by phone",
-    "searchPlaceholder": "010 1234 5678",
-    "searchHint": "The number or its start, at least 4 digits. Arabic digits work too.",
     "searchShort": "Type at least 4 digits to search.",
     "clearSearch": "Clear the search",
     "col": {
@@ -3927,6 +3929,12 @@
         "format": "Pick a start and an end time.",
         "order": "The closing time must be after the opening time.",
         "overlap": "These hours overlap. Change one of them."
+      },
+      "copyConfirm": {
+        "title": "Copy {day}'s hours to all days?",
+        "body": "This replaces the hours of {n} other days with {day}'s. Nothing is saved until you press Save.",
+        "bodyClosed": "{day} is closed: this closes {n} other days too. Nothing is saved until you press Save.",
+        "yes": "Copy to all days"
       }
     },
     "closures": {
@@ -3995,7 +4003,11 @@
       "reassignOffline": "Reassign when an agent goes offline",
       "reassignOfflineHint": "Their open conversations that were assigned automatically go to someone available.",
       "reassignManual": "Also reassign conversations a person assigned",
-      "reassignManualHint": "Off: conversations someone assigned by hand stay with the agent."
+      "reassignManualHint": "Off: conversations someone assigned by hand stay with the agent.",
+      "capacity": {
+        "label": "Default capacity",
+        "hint": "The most open conversations automatic assignment gives an agent who has no capacity of their own (1–1,000). Empty: no limit."
+      }
     },
     "away": {
       "title": "Automatic away",
@@ -4094,7 +4106,9 @@
       "capacityError": "Enter a whole number from 1 to 1,000, or leave it empty.",
       "ownShift": "Own working hours",
       "ownShiftHint": "Off: this person follows the workspace's hours.",
-      "shiftEmpty": "Open at least one day, or turn own working hours off."
+      "shiftEmpty": "Open at least one day, or turn own working hours off.",
+      "openDefault": "of the workspace default",
+      "capacityHintDefault": "The most open conversations automatic assignment gives them (1–1,000). Empty: the workspace default, {n}."
     }
   },
   "customers": {
@@ -4106,17 +4120,39 @@
     "piiRequiredBody": "Your role sees phone numbers partly hidden, so a search by number is not allowed. Ask an owner or an admin if you need it.",
     "col": {
       "email": "Email",
-      "chat": "Chat"
+      "chat": "Chat",
+      "tier": "Tier"
     },
     "filter": {
       "label": "Show",
       "all": "All",
       "blocked": "Blocked",
-      "showAll": "Show all contacts"
+      "showAll": "Show all contacts",
+      "any": "Any",
+      "applied": "Filters on",
+      "sheetTitle": "Filter customers",
+      "tier": "Tier",
+      "tierHint": "From delivered orders. New includes customers who never ordered.",
+      "tierIs": "Tier: {tier}",
+      "flag": "Risk flags",
+      "flagHint": "Customers your team flagged, who refuse at the door, or with a high-risk open order.",
+      "flagIs": {
+        "any": "Any flag",
+        "refusals": "Refuses orders",
+        "high_risk_order": "High-risk order",
+        "manual": "Flagged by the team"
+      },
+      "consentIs": "{purpose}: {status}",
+      "consentHint": "The latest answer recorded for each customer, per kind of message."
     },
     "empty": {
       "blocked": "Nobody is blocked",
-      "blockedBody": "A customer you block shows here. You can unblock them from their profile."
+      "blockedBody": "A customer you block shows here. You can unblock them from their profile.",
+      "name": "No customer with this name",
+      "nameBody": "Check the spelling, or type less of the name. The search looks through the 200 newest matches.",
+      "nameFilteredBody": "Check the spelling, or take a filter off.",
+      "filters": "No customers match these filters",
+      "filtersBody": "Take a filter off to see more customers."
     },
     "tier": {
       "new": "New",
@@ -4448,7 +4484,10 @@
         "failed": "We couldn't load the past imports.",
         "item": "Import",
         "working": "{n} rows, still importing…",
-        "summary": "{created} new · {updated} updated · {rejected} refused"
+        "summary": "{created} new · {updated} updated · {rejected} refused",
+        "progress": "{done} of {total} contacts read…",
+        "progressLabel": "Import progress",
+        "finished": "finished {when}"
       }
     },
     "export": {
@@ -4481,7 +4520,20 @@
         "ready": "Ready",
         "failed": "Failed",
         "expired": "Expired"
-      }
+      },
+      "nameFilter": "Name has \"{name}\""
+    },
+    "search": {
+      "label": "Search customers",
+      "placeholderAny": "Name or phone number",
+      "placeholderName": "A customer's name",
+      "hintAny": "A name (2 letters or more), or a phone number or its start (4 digits or more).",
+      "hintName": "Type a name, 2 letters or more.",
+      "short": {
+        "name": "Type at least 2 letters to search.",
+        "phone": "Type at least 4 digits to search by number."
+      },
+      "phoneOff": "Your role can't search by phone number. Search by name instead."
     }
   }
 }

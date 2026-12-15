@@ -3,9 +3,9 @@ import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
 import { ICONS } from '../../layers/ui/utils/icons'
 import {
-  ATTRIBUTES_MAX, attributeKey, attributePatch, attributePayload, attributeRows, attributeValueError, canRunImport, changedFields, exportBody, fileSize, ignoredColumns,
-  IMPORT_MAX_BYTES, importFileProblem, importOptions, isMasked, listFilterFromQuery, manualFlag, mappingRows, mergeTimeline, moveRow, parseOptions, refusalFacts, refusalTone,
-  shownPhone, tierTone, timelineLink, timelineLook, validateAttributes,
+  ATTRIBUTES_MAX, attributeKey, attributePatch, attributePayload, attributeRows, attributeValueError, canRunImport, changedFields, customerFilterCount, customerFiltersFromQuery, customerFiltersToRoute, customerSearch, customerFilterChips, customersQuery, fileSize, ignoredColumns,
+  IMPORT_MAX_BYTES, importFileProblem, importOptions, importProgress, isMasked, manualFlag, mappingRows, mergeTimeline, moveRow, parseOptions, refusalFacts, refusalTone,
+  NO_CUSTOMER_FILTERS, shownPhone, tierTone, timelineLink, timelineLook, validateAttributes,
   type AttributeDefinition, type AttributeRow, type ContactFlag, type ImportReport, type TimelineEvent,
 } from '../../layers/contacts/utils/customers'
 
@@ -51,10 +51,66 @@ describe('value, tiers and flags', () => {
     expect(refusalFacts(flag({ code: 'refusals', data: {} }))).toBeNull()
   })
 
-  it('reads the block-list filter from the address', () => {
-    expect(listFilterFromQuery('1')).toBe('blocked')
-    expect(listFilterFromQuery(undefined)).toBe('all')
-    expect(listFilterFromQuery(['1'])).toBe('all')
+  it('reads the filters from the address and ignores what it does not know', () => {
+    expect(customerFiltersFromQuery({})).toEqual(NO_CUSTOMER_FILTERS)
+    expect(customerFiltersFromQuery({ blocked: '1', tier: 'vip', flag: 'any', mc: 'granted', uc: 'none' })).toEqual({ blocked: true, tier: 'vip', flag: 'any', marketing: 'granted', utility: 'none' })
+    expect(customerFiltersFromQuery({ blocked: ['1'], tier: 'gold', flag: ['manual'], mc: 'yes', uc: 7 })).toEqual(NO_CUSTOMER_FILTERS)
+    const f = { blocked: true, tier: 'regular' as const, flag: 'refusals' as const, marketing: 'revoked' as const, utility: null }
+    expect(customerFiltersFromQuery(customerFiltersToRoute(f))).toEqual(f)
+    expect(customerFiltersToRoute(NO_CUSTOMER_FILTERS)).toEqual({ blocked: undefined, tier: undefined, flag: undefined, mc: undefined, uc: undefined })
+    expect(customerFilterCount(f)).toBe(3)
+    expect(customerFilterCount({ ...NO_CUSTOMER_FILTERS, blocked: true })).toBe(0)
+  })
+})
+
+describe('the list search and its query', () => {
+  it('reads text as a name and digits as a phone', () => {
+    expect(customerSearch('', true)).toEqual({ state: 'empty' })
+    expect(customerSearch('  ', false)).toEqual({ state: 'empty' })
+    expect(customerSearch('م', true)).toEqual({ state: 'short', kind: 'name' })
+    expect(customerSearch('  منى   أحمد ', false)).toEqual({ state: 'ready', kind: 'name', q: 'منى أحمد' })
+    expect(customerSearch('Mona 2', false)).toEqual({ state: 'ready', kind: 'name', q: 'Mona 2' })
+    expect(customerSearch('010', true)).toEqual({ state: 'short', kind: 'phone' })
+    expect(customerSearch('٠١٠ ١٢٣٤', true)).toEqual({ state: 'ready', kind: 'phone', phone: '0101234' })
+    expect(customerSearch('+20 10-1234', true)).toEqual({ state: 'ready', kind: 'phone', phone: '+20101234' })
+    expect((customerSearch('x'.repeat(140), true) as { q: string }).q).toHaveLength(100)
+  })
+
+  it('never asks for a phone for someone who sees numbers masked', () => {
+    expect(customerSearch('0101234', false)).toEqual({ state: 'phoneOff' })
+    expect(customersQuery(NO_CUSTOMER_FILTERS, customerSearch('0101234', false))).toEqual({})
+  })
+
+  it('maps the filters and the search to the API query, sending only what is on', () => {
+    expect(customersQuery(NO_CUSTOMER_FILTERS)).toEqual({})
+    expect(customersQuery({ ...NO_CUSTOMER_FILTERS, blocked: true })).toEqual({ blocked: true })
+    expect(customersQuery({ blocked: false, tier: 'vip', flag: 'any', marketing: 'granted', utility: null }, customerSearch('منى', true)))
+      .toEqual({ tier: 'vip', flag: 'any', consent: { marketing: 'granted' }, q: 'منى' })
+    expect(customersQuery({ blocked: true, tier: null, flag: 'manual', marketing: 'none', utility: 'revoked' }, customerSearch('+2010', true)))
+      .toEqual({ blocked: true, flag: 'manual', consent: { marketing: 'none', utility: 'revoked' }, phone: '+2010' })
+    // a search still too short asks for nothing
+    expect(customersQuery(NO_CUSTOMER_FILTERS, customerSearch('م', true))).toEqual({})
+  })
+
+  it('lists the filters of a query as chips, known values only', () => {
+    expect(customerFilterChips({ blocked: true, tier: 'vip', flag: 'any', consent: { marketing: 'granted', utility: 'none' }, q: 'منى', phone: '+2010' })).toEqual([
+      { id: 'blocked' }, { id: 'tier', value: 'vip' }, { id: 'flag', value: 'any' }, { id: 'marketing', value: 'granted' }, { id: 'utility', value: 'none' }, { id: 'q', value: 'منى' }, { id: 'phone', value: '+2010' },
+    ])
+    expect(customerFilterChips({})).toEqual([])
+    expect(customerFilterChips({ tier: 'gold', consent: 'x', blocked: 'yes' })).toEqual([])
+    // every chip has its words in both languages
+    for (const tree of [ar, en]) {
+      expect(Object.keys(tree.customers.filter.flagIs).sort()).toEqual(['any', 'high_risk_order', 'manual', 'refusals'])
+      expect(Object.keys(tree.customers.tier).sort()).toEqual(['new', 'regular', 'vip'])
+      expect(Object.keys(tree.consent.status).sort()).toEqual(['granted', 'none', 'revoked'])
+    }
+  })
+
+  it('shows an import\'s progress as a share', () => {
+    expect(importProgress(null)).toBeNull()
+    expect(importProgress({ processed: 0, total: null })).toBeNull()
+    expect(importProgress({ processed: 500, total: 2000 })).toBe(0.25)
+    expect(importProgress({ processed: 2500, total: 2000 })).toBe(1)
   })
 })
 
@@ -226,12 +282,6 @@ describe('the import wizard', () => {
 })
 
 describe('the export', () => {
-  it('asks with the list\'s own filters', () => {
-    expect(exportBody('all', '')).toEqual({})
-    expect(exportBody('blocked', '')).toEqual({ blocked: true })
-    expect(exportBody('blocked', '+2010')).toEqual({ blocked: true, phone: '+2010' })
-  })
-
   it('sizes a file in KB or MB', () => {
     expect(fileSize(null)).toBeNull()
     expect(fileSize(300)).toEqual({ value: 1, unit: 'kb' })

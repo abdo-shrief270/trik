@@ -94,6 +94,12 @@ export function copyDay(week: WeekHours, from: Weekday, all = true): WeekHours {
   return out
 }
 
+/** How many other days "copy to all days" would change (0: they all hold the same hours already). */
+export function copyChanges(week: WeekHours, from: Weekday): number {
+  const same = (a: WeekHours[Weekday], b: WeekHours[Weekday]) => a.length === b.length && a.every((r, i) => r.from === b[i]!.from && r.to === b[i]!.to)
+  return WEEKDAYS.filter((d) => d !== from && !same(week[d], week[from])).length
+}
+
 /** Is `minutes` of weekday `day` inside the week's hours? (For the preview while editing; the API's `open_now` is the truth.) */
 export function openAt(week: WeekHours, day: Weekday, minutes: number): boolean {
   return week[day].some((r) => {
@@ -188,6 +194,27 @@ export type AgentStatusValue = 'online' | 'away' | 'offline'
 export function loadOf(open: number, capacity: number | null | undefined): { ratio: number | null; full: boolean } {
   if (!capacity) return { ratio: null, full: false }
   return { ratio: Math.min(1, open / capacity), full: open >= capacity }
+}
+
+/**
+ * An agent's row after `agent.status_changed` (#553): the new status, and the load the event carries (their open
+ * conversations and the capacity that applies to them: their own or the workspace's default), so the panel needs no
+ * refetch. An event from an older API (no load) changes the status only.
+ */
+export function applyAgentEvent<A extends { status: string; status_source?: string; status_changed_at?: string | null; open_conversations: number; effective_capacity?: number | null }>(
+  agent: A,
+  e: { status: A['status']; source: 'manual' | 'auto'; at: string; open_count?: unknown; capacity?: unknown },
+): A {
+  const count = typeof e.open_count === 'number' && Number.isInteger(e.open_count) && e.open_count >= 0 ? e.open_count : null
+  const capacity = e.capacity === null || (typeof e.capacity === 'number' && Number.isInteger(e.capacity) && e.capacity > 0) ? (e.capacity as number | null) : undefined
+  return {
+    ...agent,
+    status: e.status,
+    status_source: e.source,
+    status_changed_at: e.at,
+    ...(count !== null ? { open_conversations: count } : {}),
+    ...(capacity !== undefined ? { effective_capacity: capacity } : {}),
+  }
 }
 
 /** The team panel's order: online first, then away, then offline; the busiest first within each; then by name. */

@@ -24,6 +24,7 @@ export const WEB = [
   ['settings-quick-replies', '/settings/quick-replies'], ['settings-quick-replies-new', '/settings/quick-replies'], ['settings-tags', '/settings/tags'], ['settings-tags-new', '/settings/tags'],
   // customers: the profile (with its edit form and the block dialog), the export dialog, the import wizard (the file step, then the check), custom fields
   ['contact', `/contacts/${ORDER}`], ['contact-edit', `/contacts/${ORDER}`], ['contact-block', `/contacts/${ORDER}`], ['contacts-export', '/contacts?exports=1'],
+  ['contacts-filters', '/contacts?tier=vip'], ['contacts-filtered', `/contacts?tier=vip&mc=granted&flag=any&q=${encodeURIComponent('منى')}`],
   ['contacts-import', '/contacts/import'], ['contacts-import-check', '/contacts/import'], ['settings-custom-fields', '/settings/custom-fields'], ['settings-custom-fields-new', '/settings/custom-fields'],
   // team and hours: the four tabs, the team and agent dialogs, the status menu, the inbox's overdue filter and assignment history
   ['settings-team-hours', '/settings/team-hours'], ['settings-team-hours-assignment', '/settings/team-hours?tab=assignment'], ['settings-team-hours-teams', '/settings/team-hours?tab=teams'], ['settings-team-hours-team-new', '/settings/team-hours?tab=teams'],

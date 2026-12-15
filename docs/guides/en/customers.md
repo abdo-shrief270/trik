@@ -23,9 +23,17 @@ number."
 ## Find a customer
 
 1. Open **Contacts**.
-2. Type the number or its start in **Search by phone** (at least 4 digits; 010…, +20… and Arabic digits all work).
+2. Type in **Search customers**: a name (2 letters or more), or a phone number or its start (at least 4 digits;
+   010…, +20… and Arabic digits all work). Roles that see numbers partly hidden search by name only.
 3. Choose **Blocked** to see only the customers you blocked, or **All** to go back.
-4. Choose a row to open the profile. **Open chat** on a row goes straight to the conversation.
+4. Choose **Filters** to narrow the list by **Tier**, **Risk flags**, **Marketing messages** or **Utility messages**
+   (**Opted in**, **Opted out** or **Not recorded**). The filters that are on show as chips under the search box:
+   choose a chip to take it off, or **Clear filters**.
+5. Choose a row to open the profile. **Open chat** on a row goes straight to the conversation.
+
+Each row shows the customer's tier, their **Orders**, the **Delivered** and **Refused** shares, and their risk flags,
+so you can spot a VIP or a customer who refuses at the door without opening the profile. A name search looks through
+the 200 newest matches.
 
 ## Read a profile
 
@@ -158,6 +166,9 @@ The same file with Arabic column names:
 +201112345678,كريم عادل,,en
 ```
 
+**Past imports** lists the last 20 with when each was sent and finished. A big file being read shows how far it is
+("7,000 of 18,211 contacts read…"), and a failed one says why.
+
 Numbers can be written any way your customers write them (010…, +20…, 0020…, Western or Arabic digits). One contact
 is kept per number: a number that is already a contact is updated, not added twice, and an empty cell never erases
 anything. Save the file as CSV in UTF-8; Excel's Arabic CSV works too.
@@ -166,7 +177,8 @@ anything. Save the file as CSV in UTF-8; Excel's Arabic CSV works too.
 
 ## Export contacts
 
-1. Open **Contacts**. To export only part of the list, filter it first (**Blocked**, or a phone search).
+1. Open **Contacts**. To export only part of the list, filter or search it first: the
+   export uses the same filters, and the dialog lists them.
 2. Choose **Export**, then **Request export**.
 3. Trik builds the file in the background and emails you the link. The file also shows under **Recent exports**
    with **Ready**: choose **Download**.

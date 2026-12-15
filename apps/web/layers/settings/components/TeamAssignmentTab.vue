@@ -18,6 +18,8 @@ const STRATEGIES: readonly Strategy[] = ['off', 'round_robin', 'least_busy']
 const strategy = ref<Strategy>('off')
 const reassignOffline = ref(false)
 const reassignManual = ref(false)
+/** The most open conversations for an agent without a capacity of their own (#553); empty: no limit. */
+const defaultCapacity = ref('')
 const autoAway = ref(true)
 const awayMinutes = ref('10')
 const first = reactive<{ on: boolean; value: string; unit: 'minutes' | 'hours' }>({ on: false, value: '', unit: 'minutes' })
@@ -28,21 +30,23 @@ function apply(r: Rules) {
   strategy.value = (r.assignment.strategy ?? 'off') as Strategy
   reassignOffline.value = !!r.assignment.reassign_offline
   reassignManual.value = !!r.assignment.reassign_manual
+  defaultCapacity.value = r.assignment.default_capacity ? String(r.assignment.default_capacity) : ''
   autoAway.value = r.auto_away_minutes !== null
   awayMinutes.value = String(r.auto_away_minutes ?? 10)
   Object.assign(first, { on: !!r.response_targets.first_response_minutes, ...splitMinutes(r.response_targets.first_response_minutes) })
   Object.assign(next, { on: !!r.response_targets.next_response_minutes, ...splitMinutes(r.response_targets.next_response_minutes) })
   businessHours.value = r.response_targets.business_hours !== false
 }
+const capacityValue = computed(() => wholeNumber(defaultCapacity.value, 1, 1000))
 const awayValue = computed(() => (autoAway.value ? wholeNumber(awayMinutes.value, 1, 240) : null))
 const firstValue = computed(() => (first.on ? joinMinutes(first.value, first.unit) : null))
 const nextValue = computed(() => (next.on ? joinMinutes(next.value, next.unit) : null))
 const bad = (v: number | null | 'invalid', on: boolean) => on && (v === null || v === 'invalid')
-const issues = computed(() => ({ away: bad(awayValue.value, autoAway.value), first: bad(firstValue.value, first.on), next: bad(nextValue.value, next.on) }))
-const valid = computed(() => !issues.value.away && !issues.value.first && !issues.value.next)
+const issues = computed(() => ({ capacity: capacityValue.value === 'invalid', away: bad(awayValue.value, autoAway.value), first: bad(firstValue.value, first.on), next: bad(nextValue.value, next.on) }))
+const valid = computed(() => !issues.value.capacity && !issues.value.away && !issues.value.first && !issues.value.next)
 const num = (v: number | null | 'invalid') => (typeof v === 'number' ? v : null)
 const body = (): RulesUpdate => ({
-  assignment: { strategy: strategy.value, reassign_offline: reassignOffline.value, reassign_manual: reassignOffline.value && reassignManual.value },
+  assignment: { strategy: strategy.value, reassign_offline: reassignOffline.value, reassign_manual: reassignOffline.value && reassignManual.value, default_capacity: num(capacityValue.value) },
   auto_away_minutes: num(awayValue.value),
   response_targets: { first_response_minutes: num(firstValue.value), next_response_minutes: num(nextValue.value), business_hours: businessHours.value },
 })
@@ -94,6 +98,18 @@ const units = computed(() => [{ value: 'minutes', label: t('teamHours.units.minu
           {{ t('teamHours.assignment.who') }}
           <template #action><UiButton variant="secondary" size="sm" @click="emit('panel')">{{ t('teamHours.assignment.openPanel') }}</UiButton></template>
         </UiAlert>
+        <UiInput
+          v-model="defaultCapacity"
+          class="max-w-xs"
+          inputmode="numeric"
+          dir="ltr"
+          data-default-capacity
+          :label="t('teamHours.assignment.capacity.label')"
+          :hint="t('teamHours.assignment.capacity.hint')"
+          :placeholder="t('teamHours.panel.noLimit')"
+          :disabled="!canManage"
+          :error="issues.capacity ? t('teamHours.panel.capacityError') : undefined"
+        />
         <UiSwitch v-model="reassignOffline" :label="t('teamHours.assignment.reassignOffline')" :description="t('teamHours.assignment.reassignOfflineHint')" :disabled="!canManage" />
         <UiSwitch v-if="reassignOffline" v-model="reassignManual" :label="t('teamHours.assignment.reassignManual')" :description="t('teamHours.assignment.reassignManualHint')" :disabled="!canManage" />
       </div>

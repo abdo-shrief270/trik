@@ -165,6 +165,21 @@ export function highlightParts(text: string, q: string | null | undefined): { te
   return parts
 }
 
+/**
+ * A search result's snippet (#548) as parts to print: what came before the match, the match (marked) and what came
+ * after. The API sends the three as plain text, so they are printed as text, never as HTML; line breaks and runs of
+ * spaces become one space (a list row is one line). `[]` when there is nothing to show.
+ */
+export function snippetParts(snippet: { before?: string | null; text?: string | null; after?: string | null } | null | undefined): { text: string; hit?: boolean }[] {
+  if (!snippet) return []
+  const flat = (v: string | null | undefined) => (typeof v === 'string' ? v.replace(/\s+/g, ' ') : '')
+  const before = flat(snippet.before).replace(/^ /, '')
+  const text = flat(snippet.text)
+  const after = flat(snippet.after).replace(/ $/, '')
+  if (!text.trim()) return []
+  return [...(before ? [{ text: before }] : []), { text, hit: true }, ...(after ? [{ text: after }] : [])]
+}
+
 // ---------- notes and mentions ----------
 
 export interface Person { id: string; name: string }
@@ -396,7 +411,7 @@ export function wallClock(at: Date, timeZone: string): string {
 export function laterToday(now: Date, timeZone: string): string | null {
   const at = new Date(Math.ceil((now.getTime() + 3 * 3_600_000) / 3_600_000) * 3_600_000)
   const wall = wallClock(at, timeZone)
-  if (wall.slice(0, 10) !== wallClock(now, timeZone).slice(0, 10) || Number(wall.slice(11, 13)) > 22) return null
+  if (wall.slice(0, 10) !== wallClock(now, timeZone).slice(0, 10) || Number(wall.slice(11, 13)) >= 22) return null
   return at.toISOString()
 }
 

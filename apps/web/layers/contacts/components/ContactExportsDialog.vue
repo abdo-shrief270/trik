@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { exportActive, exportBody, exportTone, fileSize, type ContactExport, type ListFilter } from '../utils/customers'
+import { customerFilterChips, exportActive, exportTone, fileSize, type ContactExport, type CustomersQuery } from '../utils/customers'
 
 /**
  * Export the contacts as a spreadsheet (#78, owners and admins): ask for one with the list's filters, see the last
  * ones and download a ready file. Files are built in the background (Trik emails the link) and kept 72 hours.
  */
-const props = defineProps<{ filter: ListFilter; phone: string }>()
+/** `query`: the list's filters and search as the API takes them (the export is asked with the same). */
+const props = defineProps<{ query: CustomersQuery }>()
 const open = defineModel<boolean>({ default: false })
 const { t, locale } = useI18n()
 const toast = useToast()
@@ -42,7 +43,7 @@ async function request() {
   requesting.value = true
   notice.value = null
   try {
-    const made = (await call(useApi().POST('/contacts/exports', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': key } }, body: exportBody(props.filter, props.phone) }))).data
+    const made = (await call(useApi().POST('/contacts/exports', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': key } }, body: props.query }))).data
     key = crypto.randomUUID()
     exports.value = [made, ...(exports.value ?? []).filter((e) => e.id !== made.id)]
     notice.value = { tone: 'success', text: t('customers.export.requested') }
@@ -82,8 +83,9 @@ async function download(e: ContactExport) {
 
 const num = (n: number) => formatNumber(n, locale.value)
 const size = (bytes: number | null) => { const s = fileSize(bytes); return s ? t(`customers.export.size.${s.unit}`, { n: num(s.value) }) : '' }
-const filterLabel = (f: ContactExport['filters'] | { blocked?: boolean; phone?: string }) => [f.blocked ? t('customers.filter.blocked') : '', typeof f.phone === 'string' && f.phone ? t('customers.export.phoneFilter', { phone: f.phone }) : ''].filter(Boolean)
-const current = computed(() => filterLabel(exportBody(props.filter, props.phone)))
+const chipLabel = useCustomerFilterLabel()
+const filterLabel = (f: ContactExport['filters'] | CustomersQuery) => customerFilterChips(f).map(chipLabel)
+const current = computed(() => filterLabel(props.query))
 </script>
 
 <template>

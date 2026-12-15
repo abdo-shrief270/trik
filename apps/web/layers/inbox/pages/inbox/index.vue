@@ -346,7 +346,8 @@ async function runBulk(action: Omit<BulkBody, 'conversation_ids'>) {
 }
 
 function retry(m: Message) {
-  if (m.local) void send(m.local.text, m.local.key)
+  // a reply sent "anyway" over a teammate's (409 conversation-changed) stays forced when it is tried again
+  if (m.local) void send(m.local.text, m.local.key, m.local.force === true)
 }
 
 async function assign(userId: string | null) {
@@ -545,6 +546,7 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
         :members="members"
         :can-assign-others="can('inbox.conversations.assign')"
         :tags="tags"
+        :teams="teams"
         :can-manage-tags="can('inbox.tags.manage')"
         :time-zone="timeZone"
         :busy="busyBulk"

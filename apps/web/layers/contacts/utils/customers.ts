@@ -57,11 +57,126 @@ export function refusalFacts(flag: ContactFlag): { refused: number; finished: nu
   return flag.code === 'refusals' && typeof refused === 'number' && typeof finished === 'number' ? { refused, finished } : null
 }
 
-// ---- the list's filters -----------------------------------------------------------------------------------------------
+// ---- the list's filters and search (#555) ------------------------------------------------------------------------------
 
-export type ListFilter = 'all' | 'blocked'
-export function listFilterFromQuery(value: unknown): ListFilter {
-  return value === '1' || value === 'true' ? 'blocked' : 'all'
+export type TierFilter = CustomerValue['tier']
+export type FlagFilter = ContactFlag['code'] | 'any'
+export type ConsentFilter = 'granted' | 'revoked' | 'none'
+export const TIERS: readonly TierFilter[] = ['vip', 'regular', 'new']
+export const FLAG_FILTERS: readonly FlagFilter[] = ['any', 'refusals', 'high_risk_order', 'manual']
+export const CONSENT_FILTERS: readonly ConsentFilter[] = ['granted', 'revoked', 'none']
+
+/** What narrows the customers list, besides the search box. Null: not filtered by it. */
+export interface CustomerFilters {
+  blocked: boolean
+  tier: TierFilter | null
+  flag: FlagFilter | null
+  marketing: ConsentFilter | null
+  utility: ConsentFilter | null
+}
+export const NO_CUSTOMER_FILTERS: CustomerFilters = { blocked: false, tier: null, flag: null, marketing: null, utility: null }
+
+const oneOf = <T extends string>(list: readonly T[], value: unknown): T | null => (typeof value === 'string' && (list as readonly string[]).includes(value) ? (value as T) : null)
+
+/** The filters in the address (?blocked=1&tier=vip&flag=any&mc=granted&uc=none); anything unknown is ignored. */
+export function customerFiltersFromQuery(query: Readonly<Record<string, unknown>>): CustomerFilters {
+  return {
+    blocked: query.blocked === '1' || query.blocked === 'true',
+    tier: oneOf(TIERS, query.tier),
+    flag: oneOf(FLAG_FILTERS, query.flag),
+    marketing: oneOf(CONSENT_FILTERS, query.mc),
+    utility: oneOf(CONSENT_FILTERS, query.uc),
+  }
+}
+/** The same filters as address parameters (undefined: left out). */
+export function customerFiltersToRoute(f: CustomerFilters): Record<'blocked' | 'tier' | 'flag' | 'mc' | 'uc', string | undefined> {
+  return { blocked: f.blocked ? '1' : undefined, tier: f.tier ?? undefined, flag: f.flag ?? undefined, mc: f.marketing ?? undefined, uc: f.utility ?? undefined }
+}
+/** How many filters of the sheet are on (the block list is a chip of its own). */
+export function customerFilterCount(f: CustomerFilters): number {
+  return [f.tier, f.flag, f.marketing, f.utility].filter(Boolean).length
+}
+
+export const NAME_SEARCH_MIN = 2
+export const NAME_SEARCH_MAX = 100
+const PHONE_SEARCH_MIN = 4
+/**
+ * What the one search box asks for. Text is a name (`q`, 2 characters or more: everyone may). Digits are a phone
+ * number or its start (`phone`, 4 digits or more), only for people who see whole numbers (#85): for the others
+ * `phoneOff` says why nothing is asked.
+ */
+export type CustomerSearch =
+  | { state: 'empty' }
+  | { state: 'short'; kind: 'name' | 'phone' }
+  | { state: 'phoneOff' }
+  | { state: 'ready'; kind: 'name'; q: string }
+  | { state: 'ready'; kind: 'phone'; phone: string }
+
+export function customerSearch(typed: string | null | undefined, seesPhones: boolean): CustomerSearch {
+  const text = toWesternDigits((typed ?? '').trim())
+  if (!text) return { state: 'empty' }
+  if (/^\+?[\d\s().-]+$/.test(text)) {
+    if (!seesPhones) return { state: 'phoneOff' }
+    const digits = text.replace(/\D/g, '')
+    if (digits.length < PHONE_SEARCH_MIN) return { state: 'short', kind: 'phone' }
+    return { state: 'ready', kind: 'phone', phone: `${text.startsWith('+') ? '+' : ''}${digits}`.slice(0, 40) }
+  }
+  const q = text.replace(/\s+/g, ' ')
+  if ([...q].length < NAME_SEARCH_MIN) return { state: 'short', kind: 'name' }
+  return { state: 'ready', kind: 'name', q: [...q].slice(0, NAME_SEARCH_MAX).join('') }
+}
+
+/** What the list and an export are asked with: only what is on. `consent` goes as `consent[marketing]=granted`. */
+export interface CustomersQuery {
+  blocked?: true
+  tier?: TierFilter
+  flag?: FlagFilter
+  consent?: { marketing?: ConsentFilter; utility?: ConsentFilter }
+  q?: string
+  phone?: string
+}
+export function customersQuery(f: CustomerFilters, search: CustomerSearch = { state: 'empty' }): CustomersQuery {
+  const consent = { ...(f.marketing ? { marketing: f.marketing } : {}), ...(f.utility ? { utility: f.utility } : {}) }
+  return {
+    ...(f.blocked ? { blocked: true as const } : {}),
+    ...(f.tier ? { tier: f.tier } : {}),
+    ...(f.flag ? { flag: f.flag } : {}),
+    ...(Object.keys(consent).length ? { consent } : {}),
+    ...(search.state === 'ready' && search.kind === 'name' ? { q: search.q } : {}),
+    ...(search.state === 'ready' && search.kind === 'phone' ? { phone: search.phone } : {}),
+  }
+}
+/** One filter that is on, for a chip: which one and its value (the page puts the words on it). */
+export type CustomerFilterChip =
+  | { id: 'blocked' }
+  | { id: 'tier'; value: TierFilter }
+  | { id: 'flag'; value: FlagFilter }
+  | { id: 'marketing' | 'utility'; value: ConsentFilter }
+  | { id: 'q' | 'phone'; value: string }
+
+/** The filters of a query (the list's, or a saved export's `filters`) as chips, known values only. */
+export function customerFilterChips(filters: CustomersQuery | Readonly<Record<string, unknown>>): CustomerFilterChip[] {
+  const query = filters as Readonly<Record<string, unknown>>
+  const out: CustomerFilterChip[] = []
+  const consent = (query.consent && typeof query.consent === 'object' ? query.consent : {}) as Record<string, unknown>
+  if (query.blocked === true) out.push({ id: 'blocked' })
+  const tier = oneOf(TIERS, query.tier)
+  if (tier) out.push({ id: 'tier', value: tier })
+  const flag = oneOf(FLAG_FILTERS, query.flag)
+  if (flag) out.push({ id: 'flag', value: flag })
+  for (const purpose of ['marketing', 'utility'] as const) {
+    const value = oneOf(CONSENT_FILTERS, consent[purpose])
+    if (value) out.push({ id: purpose, value })
+  }
+  if (typeof query.q === 'string' && query.q) out.push({ id: 'q', value: query.q })
+  if (typeof query.phone === 'string' && query.phone) out.push({ id: 'phone', value: query.phone })
+  return out
+}
+
+/** An import's progress as a share (0–1): null until the file is read, or when there is nothing to count. */
+export function importProgress(progress: { processed: number; total: number | null } | null | undefined): number | null {
+  if (!progress || !progress.total) return null
+  return Math.max(0, Math.min(1, progress.processed / progress.total))
 }
 
 // ---- custom attributes: the schema form (Settings › Custom fields) ------------------------------------------------------
@@ -298,10 +413,6 @@ export function exportTone(status: ContactExport['status']): BadgeTone {
   return status === 'ready' ? 'success' : status === 'failed' ? 'danger' : status === 'expired' ? 'neutral' : 'info'
 }
 export const exportActive = (status: ContactExport['status']): boolean => status === 'queued' || status === 'running'
-/** The filters an export is asked with: the list's own (the block list, a phone search). */
-export function exportBody(filter: ListFilter, phone: string): { blocked?: boolean; phone?: string } {
-  return { ...(filter === 'blocked' ? { blocked: true } : {}), ...(phone ? { phone } : {}) }
-}
 /** "13.0 MB", "412 KB": the number and the unit apart, for the page to format and translate. */
 export function fileSize(bytes: number | null | undefined): { value: number; unit: 'kb' | 'mb' } | null {
   if (bytes === null || bytes === undefined) return null

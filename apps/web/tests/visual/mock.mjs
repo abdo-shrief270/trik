@@ -131,7 +131,7 @@ const MENTIONS = [
   ['@Abdo Sherif العميلة عايزة تغيّر العنوان قبل الشحن، ممكن تراجع؟', 0.4, 2, null],
   ['@Abdo Sherif approved the refund for order 1048?', 5, 1, null],
   ['محتاجين رد على سؤال المقاسات @Abdo Sherif', 30, 3, ago(20)],
-].map(([excerpt, hours, author, read_at], i) => ({ id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
+].map(([excerpt, hours, author, read_at], i) => ({ customer_name: pick(['منى أحمد', 'Karim Adel', null], i), id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
 
 function inboxTools(pathname, method, state) {
   if (!pathname.startsWith('/inbox/') || state === 'empty' || state === 'firstrun') return null
@@ -154,10 +154,12 @@ function inboxTools(pathname, method, state) {
 // Team and hours (#544): the rules, teams, the team panel, response times and a conversation's assignment timeline.
 const TEAMS = [['المبيعات', [0, 1, 3], null], ['خدمة العملاء', [2, 4, 5], 'least_busy'], ['المرتجعات', [1, 6], 'off']].map(([name, people, strategy], i) => ({ id: uuid('team', i), name, assignment_strategy: strategy, member_ids: people.map(member), created_at: ago(400) }))
 const DAY = [{ from: '10:00', to: '14:00' }, { from: '17:00', to: '22:00' }]
+/** The workspace's default capacity (#553): what an agent without their own gets. */
+const DEFAULT_CAPACITY = 15
 const RULES = {
   timezone: 'Africa/Cairo', open_now: true,
   hours: { enabled: true, days: { sat: DAY, sun: DAY, mon: DAY, tue: DAY, wed: DAY, thu: [{ from: '10:00', to: '16:00' }], fri: [] }, closures: [{ from: '2027-03-20', to: '2027-03-22', name: 'عيد الفطر' }, { from: '2027-04-25', to: '2027-04-25', name: 'عيد تحرير سيناء' }] },
-  assignment: { strategy: 'round_robin', reassign_offline: true, reassign_manual: false },
+  assignment: { strategy: 'round_robin', reassign_offline: true, reassign_manual: false, default_capacity: DEFAULT_CAPACITY },
   auto_away_minutes: 10,
   messages: {
     cooldown_hours: 12,
@@ -168,7 +170,7 @@ const RULES = {
 }
 const RULES_OFF = {
   timezone: 'Africa/Cairo', open_now: true, hours: { enabled: false, days: { sat: [], sun: [], mon: [], tue: [], wed: [], thu: [], fri: [] }, closures: [] },
-  assignment: { strategy: 'off', reassign_offline: false, reassign_manual: false }, auto_away_minutes: 10,
+  assignment: { strategy: 'off', reassign_offline: false, reassign_manual: false, default_capacity: null }, auto_away_minutes: 10,
   messages: { cooldown_hours: 12, welcome: { enabled: false, text: { ar: null, en: null } }, away: { enabled: false, text: { ar: null, en: null } } },
   response_targets: { first_response_minutes: null, next_response_minutes: null, business_hours: true },
 }
@@ -176,7 +178,7 @@ const AGENTS = [
   ['online', 'manual', 7, 10, true, null, 'supervisor'], ['online', 'manual', 12, 12, true, null, 'agent'], ['away', 'auto', 4, 10, true, null, 'agent'], ['online', 'manual', 2, null, true, null, 'agent'],
   ['offline', 'manual', 0, 8, false, { sat: [{ from: '16:00', to: '24:00' }], sun: [{ from: '16:00', to: '24:00' }], mon: [], tue: [], wed: [], thu: [], fri: [] }, 'confirmation_agent'], ['offline', 'auto', 3, 10, true, null, 'agent'],
 ].map(([status, source, open, capacity, onShift, shift, role], i) => ({
-  user_id: member(i), name: NAMES[i], role, status, status_source: source, status_changed_at: ago(0.3 + i), last_seen_at: ago(0.2 + i * 0.7), capacity, shift, on_shift: onShift, open_conversations: open,
+  user_id: member(i), name: NAMES[i], role, status, status_source: source, status_changed_at: ago(0.3 + i), last_seen_at: ago(0.2 + i * 0.7), capacity, effective_capacity: capacity ?? DEFAULT_CAPACITY, shift, on_shift: onShift, open_conversations: open,
   team_ids: TEAMS.filter((t) => t.member_ids.includes(member(i))).map((t) => t.id),
 }))
 const ASSIGNMENTS = [
@@ -194,7 +196,7 @@ function teamPack(pathname, method, state) {
   if (pathname === '/team/teams') return method === 'GET' ? ok(blank ? [] : TEAMS) : ok(TEAMS[0], 201)
   if (/^\/team\/teams\//.test(pathname)) return ok(TEAMS[0])
   if (pathname === '/team/agents') return ok(blank ? [] : AGENTS)
-  if (pathname === '/team/agents/me/heartbeat' || pathname === '/team/agents/me/status') return ok({ ...AGENTS[0], status: blank ? 'offline' : 'online', status_source: 'manual' })
+  if (pathname === '/team/agents/me' || pathname === '/team/agents/me/heartbeat' || pathname === '/team/agents/me/status') return ok({ ...AGENTS[0], status: blank ? 'offline' : 'online', status_source: 'manual' })
   if (/^\/team\/agents\//.test(pathname)) return ok(AGENTS[0])
   if (pathname === '/team/response-times') return ok({ from: ago(168), to: ago(0), overdue_now: blank ? 0 : 3, breached: blank ? 0 : 17, first_response: { average_seconds: blank ? null : 540, count: blank ? 0 : 212 } })
   return null
@@ -267,13 +269,13 @@ const importReport = (over) => ({
   consent: null, ...over,
 })
 const IMPORTS = [
-  importReport({ id: uuid('import', 3), status: 'running', dry_run: false, rows: 18400, valid: 18211, preview: [], errors: [], created_at: ago(0.05), finished_at: null }),
-  importReport({ id: uuid('import', 2), status: 'done', dry_run: false, created: 1180, updated: 32, preview: [], created_at: ago(26), finished_at: ago(26) }),
-  importReport({ id: uuid('import', 1), status: 'failed', dry_run: false, rows: 40210, valid: 0, duplicates: 0, rejected: 0, errors: [], preview: [], error: 'import-failed', created_at: ago(400), finished_at: ago(400) }),
+  importReport({ id: uuid('import', 3), status: 'running', dry_run: false, rows: 18400, valid: 18211, preview: [], errors: [], created_at: ago(0.05), finished_at: null, error: null, progress: { processed: 7000, total: 18211 } }),
+  importReport({ id: uuid('import', 2), status: 'done', dry_run: false, created: 1180, updated: 32, preview: [], created_at: ago(26), finished_at: ago(25.98), error: null, progress: { processed: 1212, total: 1212 } }),
+  importReport({ id: uuid('import', 1), status: 'failed', dry_run: false, rows: 40210, valid: 0, duplicates: 0, rejected: 0, errors: [], preview: [], error: 'import-too-large', created_at: ago(400), finished_at: ago(400), progress: { processed: 0, total: null } }),
 ]
 const CONTACT_EXPORTS = [
   { id: uuid('cexport', 3), status: 'running', rows: null, size: null, filters: {}, error: null, created_at: ago(0.03), ready_at: null, expires_at: null },
-  { id: uuid('cexport', 2), status: 'ready', rows: 9120, size: 1_284_300, filters: {}, error: null, created_at: ago(20), ready_at: ago(19.9), expires_at: new Date(Date.now() + 52 * 3_600_000).toISOString() },
+  { id: uuid('cexport', 2), status: 'ready', rows: 412, size: 58_300, filters: { tier: 'vip', consent: { marketing: 'granted' } }, error: null, created_at: ago(20), ready_at: ago(19.9), expires_at: new Date(Date.now() + 52 * 3_600_000).toISOString() },
   { id: uuid('cexport', 1), status: 'expired', rows: 64, size: null, filters: { blocked: true }, error: null, created_at: ago(300), ready_at: ago(299.9), expires_at: ago(228) },
 ]
 /**
@@ -294,6 +296,13 @@ function contactsPack(pathname, method, state) {
     return { status: 200, body: { data: NAMES.map((name, i) => mask({
       id: uuid('id', i), name: i === 4 ? null : name, phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}`, email: i % 3 === 0 ? `customer${i + 1}@example.test` : null,
       blocked: i === 2 || i === 7, conversation_id: i % 4 === 3 ? null : uuid('id', i), created_at: ago(2 + i * 31),
+      // the value in the list and the flags (#555): a VIP, regulars, new ones (one who never ordered), a refuser
+      value: pick([
+        { orders: 14, delivery_success_rate: 0.93, refusal_rate: 0.07, tier: 'vip' }, { orders: 4, delivery_success_rate: 1, refusal_rate: 0, tier: 'regular' },
+        { orders: 6, delivery_success_rate: 0.4, refusal_rate: 0.6, tier: 'new' }, { orders: 0, delivery_success_rate: null, refusal_rate: null, tier: 'new' },
+        { orders: 3, delivery_success_rate: 0.67, refusal_rate: 0.33, tier: 'regular' }, { orders: 1, delivery_success_rate: null, refusal_rate: null, tier: 'new' },
+      ], i),
+      flags: i % 6 === 2 ? [{ code: 'refusals', source: 'risk', reason: null, data: { refused: 3, finished: 5, rate: 0.6 }, at: ago(40), by: null }] : i === 4 ? [{ code: 'manual', source: 'manual', reason: 'طلب مرتين وما استلمش', data: null, at: ago(90), by: member(1) }] : i === 6 ? [{ code: 'high_risk_order', source: 'risk', reason: null, data: { order_id: uuid('id', 3), score: 82, threshold: 70 }, at: ago(3), by: null }] : [],
     })), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
   }
   return null
@@ -684,7 +693,7 @@ function staffBilling(pathname, method) {
 }
 
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
-function polish(pathname, body, state) {
+function polish(pathname, body, state, url = '') {
   if (!body || typeof body !== 'object') return body
   settingsPack(pathname, body, state)
   if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
@@ -714,7 +723,7 @@ function polish(pathname, body, state) {
     })
   }
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
-    body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text } }))
+    body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text: i === 1 ? 'أهلاً بيك في بيت القطن! وصلتنا رسالتك وهنرد عليك في أقرب وقت.' : text }, automatic: i === 1 }))
     // internal notes between the messages: a teammate's with a mention, and one of the signed-in person's own (editable)
     body.notes = state === 'empty' ? [] : [
       NOTE(1, 1.6, uuid('user', 1), 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.', [], true),
@@ -739,6 +748,11 @@ function polish(pathname, body, state) {
       o.response = i % 7 === 0 ? { awaiting_since: ago(1.4), due_at: ago(0.9), overdue: true, breached_at: ago(0.9) } : i % 7 === 5 ? { awaiting_since: ago(0.1), due_at: new Date(Date.now() + 8 * 60_000).toISOString(), overdue: false, breached_at: null } : { awaiting_since: null, due_at: null, overdue: false, breached_at: null }
       if (o.last_message) o.last_message.automatic = i % 7 === 4
       if (i % 7 === 4 && o.last_message) Object.assign(o.last_message, { direction: 'out', preview: 'أهلاً بيك في بيت القطن! وصلتنا رسالتك.' })
+      // only a search says where it matched (#548): a message (its words around the match), else the name
+      const q = pathname === '/inbox/conversations' && url ? new URL(url).searchParams.get('q') : null
+      if (!q) delete o.match
+      else if (i % 3 === 1) o.match = { in: 'message', message_id: uuid('message', i), at: ago(30 + i), snippet: pick([{ before: '…الأوردر باسم ', text: q, after: ' والعنوان اتغيّر، ممكن تأكدوا قبل الشحن؟…' }, { before: 'أنا ', text: q, after: '، طلبت امبارح ومحدش كلمني' }], i) }
+      else o.match = { in: 'contact' }
     })
   }
   if (/^\/(orders|addresses|inbox)/.test(pathname)) {
@@ -817,7 +831,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (pathname === '/analytics/pilot' && body.data) Object.assign(body.data, { live_at: null, baseline: null, after: null, change: null, daily: [] })
     }
     if (body?.meta && 'next_cursor' in body.meta) body.meta.next_cursor = null
-    body = polish(pathname, body, state)
+    body = polish(pathname, body, state, req.url())
     return json(gen.status === 204 ? 200 : gen.status, body ?? {})
   })
 }

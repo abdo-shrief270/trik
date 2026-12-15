@@ -111,8 +111,9 @@ watch(rules, (r) => (openNow.value = r?.open_now ?? null))
     <template v-else>
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
-          <h2 class="flex items-center gap-1 text-h2 font-bold">{{ t('teamHours.title') }}<UiHelp :title="t('help.teamHours.title')" :text="t('help.teamHours.body')" :href="helpUrl('team-and-hours', locale)" /></h2>
-          <p class="mt-1 text-body text-muted">{{ t('teamHours.sub') }}</p>
+          <!-- on a phone the frame's h1 already is this section's name: the h2 stays for screen readers only, the help moves beside the subtitle -->
+          <h2 class="flex items-center gap-1 text-h2 font-bold max-md:sr-only">{{ t('teamHours.title') }}<UiHelp class="max-md:hidden" :title="t('help.teamHours.title')" :text="t('help.teamHours.body')" :href="helpUrl('team-and-hours', locale)" /></h2>
+          <p class="text-body text-muted md:mt-1">{{ t('teamHours.sub') }}<UiHelp class="ms-1 align-middle md:hidden" :title="t('help.teamHours.title')" :text="t('help.teamHours.body')" :href="helpUrl('team-and-hours', locale)" /></p>
         </div>
         <span
           v-if="rules && openNow !== null"
@@ -134,7 +135,7 @@ watch(rules, (r) => (openNow.value = r?.open_now ?? null))
           <TeamAssignmentTab v-else :rules="rules" :can-manage="canManage" :save="save" @panel="tab = 'panel'" />
         </template>
         <TeamsSection v-else-if="tab === 'teams'" :can-manage="canManage" :people="people" :workspace-strategy="rules?.assignment.strategy ?? 'off'" />
-        <AgentsPanel v-else :can-manage="canManage" :role-label="roleLabel" />
+        <AgentsPanel v-else :can-manage="canManage" :role-label="roleLabel" :default-capacity="rules?.assignment.default_capacity ?? null" />
       </div>
     </template>
   </SettingsFrame>
