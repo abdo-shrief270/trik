@@ -71,6 +71,22 @@ The campaign is saved as a draft when you leave the first step. You can come bac
 Marketing never goes out during quiet hours (22:00 to 09:00 by default, in your store's time zone). A start inside
 those hours moves to when they end.
 
+## The daily sending limit and campaigns in parts
+
+Each workspace can send a set number of campaign messages a day: 10,000 on Starter, 50,000 on Growth and 250,000 on
+Pro (50,000 without a plan). The Trik team can set a different limit for your account; WhatsApp's own limit for your
+number can also be lower. **Review and send** shows the limit, how much is left today, where the limit comes from and
+when it starts again (midnight in your store's time zone).
+
+A campaign bigger than what is left today still goes out: Trik sends what fits today and **the rest on the next days**,
+in parts. The review step shows how many parts and when the last one goes. Each later part starts when the new day's
+limit starts (after quiet hours for marketing) and checks consent again: a customer who opted out in between gets
+nothing more.
+
+On the campaign's page you see **Part 1 of 2: the rest sends tomorrow** and how many customers are waiting.
+**Cancel remaining parts** stops the parts that haven't gone yet; what was already sent stays sent. If today's limit
+was already used up, a campaign you send now is scheduled for when the limit starts again.
+
 ## Follow and cancel a campaign
 
 Open the campaign from **Campaigns**. **How far the messages got** shows **Sent**, **Delivered** and **Read** out of
@@ -85,7 +101,7 @@ messages already sent stay sent.
 |---|---|
 | **Draft** | Saved, nothing sent. |
 | **Scheduled** | It starts at the time shown. **Moved past quiet hours** means the start was moved to the end of quiet hours. |
-| **Sending** | Messages are going out. |
+| **Sending** | Messages are going out. A campaign in parts stays **Sending** between parts (**Part 1 of 2**). |
 | **Completed** | Every message was handed to WhatsApp. Delivered and read counts can still rise for a while. |
 | **Cancelled** | You stopped it. |
 | **Didn't start** | Something stopped it when it was due to start. The page says what. |
@@ -98,14 +114,19 @@ messages already sent stay sent.
 No customer has agreed to marketing messages. Import the customers who agreed, or record it on a customer in the
 inbox.
 
-### "Over today's sending limit"
+### "Your daily sending limit is 0"
 
-The campaign is bigger than what is left of your daily limit. Schedule it for another day. If it is bigger than the
-whole daily limit, contact support to raise it.
+No campaign messages can go out from your account. Contact support to set a limit. (A campaign bigger than what is
+left today is not a problem: it goes out in parts.)
+
+### "The remaining parts stopped"
+
+A later part couldn't go out: the WhatsApp number was disconnected, the template was no longer approved, or the daily
+limit became 0. The parts already sent stay sent. Fix that, then create a new campaign for the rest.
 
 ### "This campaign didn't start"
 
-The page gives the reason: the daily limit was used up, the template was no longer approved, the WhatsApp number was
+The page gives the reason: the daily limit was 0, the template was no longer approved, the WhatsApp number was
 disconnected, or nobody could receive it. Fix that, then create the campaign again.
 
 ### A template is missing from the list

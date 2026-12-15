@@ -229,6 +229,44 @@ final class ContactConsents
         }
     }
 
+    /**
+     * Which of these contacts may still receive a message for this purpose (ConsentRules, now): a campaign sent in parts
+     * re-checks each later part's recipients, so a customer who opted out, was blocked (#72) or deleted after the start gets
+     * nothing more. One query; at most 10,000 ids at a time.
+     *
+     * @param  list<string>  $contactIds
+     * @return array<string, true> the allowed ids
+     */
+    public function allowedAmong(array $contactIds, ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::WhatsApp): array
+    {
+        $ids = array_values(array_filter(array_unique($contactIds), static fn (string $id): bool => Str::isUuid($id)));
+        if ($ids === []) {
+            return [];
+        }
+        if (count($ids) > 10_000) {
+            throw new InvalidArgumentException('At most 10,000 contacts at a time.');
+        }
+        $workspace = $this->tenant->require();
+        $array = '{'.implode(',', $ids).'}';
+        $rows = DB::select(
+            'select c.id, latest.m, latest.u from contacts_contacts c left join (select contact_id, '.$this->pivot().' from ('
+            .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
+            .' where workspace_id = ?::uuid and channel = ? and contact_id = any(?::uuid[]) order by contact_id, purpose, id desc'
+            .') l group by contact_id) latest on latest.contact_id = c.id'
+            .' where c.workspace_id = ?::uuid and c.id = any(?::uuid[]) and c.blocked_at is null',
+            [$workspace, $channel->value, $array, $workspace, $array],
+        );
+
+        $allowed = [];
+        foreach ($rows as $row) {
+            if (ConsentRules::mayReceive($purpose, self::status($row->m), self::status($row->u))) {
+                $allowed[(string) $row->id] = true;
+            }
+        }
+
+        return $allowed;
+    }
+
     /** How many contacts audience() would stream (one query, no join: robust to stale statistics like audience()). */
     public function audienceCount(ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::WhatsApp): int
     {

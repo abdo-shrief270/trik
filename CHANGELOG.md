@@ -9,6 +9,17 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Plans and prices in Trik HQ** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): the plans (Starter, Growth, Pro) live in the database and the Owner
+  edits price, bundle, overage, people, WhatsApp numbers, daily broadcast limit, yearly discount, names (Arabic and
+  English), order and on sale or hidden, with a review of the changes, a fresh code and an audit entry
+  (`platform.plans.manage`, Owner only). A change applies to new subscriptions and renewals; a running term keeps the
+  terms it started with. A new HQ guide page, Plans and prices.
+- **Daily broadcast limit per plan** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): Starter 10,000, Growth 50,000, Pro 250,000 campaign messages a day
+  (50,000 without a plan or with billing off); an HQ limit for the workspace still wins; the day is the workspace's
+  (midnight in its time zone, was UTC). The campaign review shows the limit and where it comes from.
+- **Campaigns continue tomorrow** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): a campaign bigger than what is left of today's limit sends what fits and the
+  rest on the next days, in parts ("Part 1 of 2: the rest sends tomorrow"), after quiet hours for marketing and with
+  consent checked again for each part. The seller can cancel the remaining parts. Only a limit of 0 still refuses.
 - **Inbox tools screens** ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer,
   `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
   priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and

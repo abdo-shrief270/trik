@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
-use App\Support\Limits\AccountLimits;
-use App\Support\Limits\Limit;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
-/** Counters per broadcast (#354) and the workspace's use of its daily broadcast cap (#424), for other modules. */
+/** Counters per broadcast (#354) and the workspace's use of its daily broadcast limit, for other modules. */
 final class BroadcastStats
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly AccountLimits $limits) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly DailyBroadcastLimit $limits) {}
 
     public function of(string $broadcastId): ?BroadcastCounts
     {
@@ -46,17 +44,13 @@ final class BroadcastStats
     }
 
     /**
-     * The daily broadcast cap (#424): sends queued since midnight UTC against the workspace's cap.
+     * The daily broadcast limit (DailyBroadcastLimit): sends queued since the workspace's midnight against its limit,
+     * where the limit comes from (`override`, `plan`, `default`, `meta_tier`) and when the day ends.
      *
-     * @return array{cap: int, used: int, remaining: int}
+     * @return array{cap: int, used: int, remaining: int, source: 'override'|'plan'|'default'|'meta_tier', plan: string|null, timezone: string, resets_at: string}
      */
-    public function dailyUsage(): array
+    public function dailyUsage(?string $numberId = null): array
     {
-        $workspace = $this->tenant->require();
-        $cap = $this->limits->value(Limit::BroadcastDailyCap, $workspace);
-        $used = DB::table('whatsapp_broadcast_sends')->where('workspace_id', $workspace)
-            ->where('created_at', '>=', now()->utc()->startOfDay())->count();
-
-        return ['cap' => $cap, 'used' => $used, 'remaining' => max(0, $cap - $used)];
+        return $this->limits->usage($this->tenant->require(), $numberId);
     }
 }

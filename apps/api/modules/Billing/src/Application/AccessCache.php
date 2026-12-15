@@ -18,12 +18,14 @@ use Throwable;
  * What billing allows a workspace (App\Support\Billing\BillingGate): read before every campaign send, so the
  * subscription's state (not the verdict: a trial ends without any write) is cached for a minute under a generation
  * (Generational, like suspension and limits). Every write to a subscription calls invalidate() in its transaction.
- * Only where the `billing` feature is on; a workspace without a subscription yet is not limited.
+ * Only where the `billing` feature is on; a workspace without a subscription yet is not limited. Also the plan's daily
+ * broadcast limit (from the subscription's copy of its plan's terms).
  * Reads the workspace's shard, inside the workspace. Stateless (Octane).
  */
 final class AccessCache implements BillingGate
 {
-    private const string NAME = 'billing-access';
+    // v2: the entry carries the plan and its daily broadcast limit (a new name: entries cached by the previous release aren't read)
+    private const string NAME = 'billing-access-v2';
 
     private const int TTL = 60;
 
@@ -43,16 +45,34 @@ final class AccessCache implements BillingGate
             (int) config('billing.dunning.grace_days', 7), CarbonImmutable::now());
     }
 
-    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null} */
+    public function planBroadcastLimit(string $workspaceId): ?array
+    {
+        if (! Features::enabled('billing', $workspaceId)) {
+            return null;
+        }
+        $state = $this->state($workspaceId);
+        $running = $state['status'] !== null && SubscriptionStatus::from($state['status'])->isRunning();
+        if (! $running || $state['plan'] === null || $state['daily_broadcast_limit'] === null) {
+            return null;
+        }
+
+        return ['plan' => $state['plan'], 'limit' => $state['daily_broadcast_limit']];
+    }
+
+    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null} */
     public function state(string $workspaceId): array
     {
-        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null} */
+        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null} */
         return Generational::remember(self::NAME, $workspaceId, self::TTL, function () use ($workspaceId): array {
             // inside the workspace whatever the caller's context: its shard, and the row-level security that shows its row
             $row = app(TenantContext::class)->run($workspaceId, fn (): ?object => DB::table('billing_subscriptions')
-                ->where('workspace_id', $workspaceId)->first(['status', 'trial_ends_at', 'past_due_since']));
+                ->where('workspace_id', $workspaceId)->first(['status', 'trial_ends_at', 'past_due_since', 'plan', 'terms']));
+            // the plan's terms as the subscription took them (a price or limit change in HQ waits for its renewal)
+            $plan = $row !== null ? app(Plans::class)->fromRow((string) $row->plan, $row->terms) : null;
 
             return [
+                'plan' => $plan?->key,
+                'daily_broadcast_limit' => $plan?->dailyBroadcastLimit,
                 'status' => $row !== null ? (string) $row->status : null,
                 'trial_ends_at' => $row?->trial_ends_at !== null ? CarbonImmutable::parse((string) $row->trial_ends_at)->toIso8601String() : null,
                 'past_due_since' => $row?->past_due_since !== null ? CarbonImmutable::parse((string) $row->past_due_since)->toIso8601String() : null,

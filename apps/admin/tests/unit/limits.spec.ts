@@ -79,6 +79,8 @@ describe('limits: the change sent', () => {
   it('says who set an override and when, or that it is the default', () => {
     const ago = (iso: string) => `ago(${iso})`
     expect(limitSource(limit(), ago)).toEqual({ key: 'limits.source.defaultLine', params: {} })
+    // the daily broadcast limit of the workspace's plan (billing on)
+    expect(limitSource(limit({ key: 'broadcast_daily_cap', source: 'plan', plan: 'starter' }), ago)).toEqual({ key: 'limits.source.planLine', params: { plan: 'starter' } })
     expect(limitSource(limit({ source: 'override', overridden_by: { id: 'u1', email: 'abdo@trik.chat' }, updated_at: '2026-12-12T10:00:00Z' }), ago))
       .toEqual({ key: 'limits.source.overrideBy', params: { by: 'abdo@trik.chat', when: 'ago(2026-12-12T10:00:00Z)' } })
     // the staff account was deleted since: both fields null

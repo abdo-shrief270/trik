@@ -299,3 +299,9 @@ export function isCouponProblem(p: ApiProblem): boolean {
 export function billingRequiredReason(reason: string | null | undefined): 'trial-ended' | 'payment-overdue' | 'cancelled' | 'other' {
   return reason === 'trial_ended' ? 'trial-ended' : reason === 'payment_overdue' ? 'payment-overdue' : reason === 'cancelled' ? 'cancelled' : 'other'
 }
+
+/** A plan's name in the reader's language (Trik HQ edits both); the plain name when one is missing. */
+export function planLabel(plan: { name: string; names?: { ar?: string; en?: string } | null }, locale: string): string {
+  const named = locale === 'ar' ? plan.names?.ar : plan.names?.en
+  return named && named.trim() !== '' ? named : plan.name
+}

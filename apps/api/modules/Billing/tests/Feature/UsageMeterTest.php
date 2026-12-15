@@ -55,7 +55,8 @@ it('keeps a counted order counted when it is cancelled, and counts nothing of an
 });
 
 it('reconciles the period before billing it, so a missed order is still billed', function (): void {
-    config(['billing.plans.starter.included_orders' => 0, 'sanctum.expiration' => null]);
+    config(['sanctum.expiration' => null]);
+    setPlan('starter', ['included_orders' => 0]);
     billActiveFor($this->h);
     Event::fake([OrderChanged::class]);
     billOrder($this->ws, 'MISSED');

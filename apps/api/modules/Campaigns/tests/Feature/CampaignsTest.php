@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
+use App\Support\Limits\LimitScope;
+use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Campaigns\Application\CampaignParts;
 use Modules\Campaigns\Application\CampaignTick;
 use Modules\Campaigns\Application\StartCampaign;
 use Modules\Campaigns\Domain\StartOutcome;
@@ -17,7 +20,10 @@ use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
+use Modules\Platform\Application\PlatformAccountLimits;
+use Modules\WhatsApp\Application\BroadcastStats;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\LabNumbers;
 use Modules\WhatsApp\Application\ProviderRegistry;
@@ -289,31 +295,33 @@ describe('sending', function (): void {
         campaignSend($this->owner['headers'], $id)->assertStatus(202);
     });
 
-    it('refuses a campaign over the daily cap and leaves it a draft', function (): void {
-        config(['trik.limits.broadcast_daily_cap.default' => 2]);
+    it('refuses only a daily limit of 0 (nothing could ever be sent) and leaves it a draft', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 0]);
         campaignOptIns($this->ws, 3);
         $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
 
-        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertJsonPath('data.daily_cap.fits', false)->assertJsonPath('data.problems', ['broadcast-daily-cap']);
-        campaignSend($this->owner['headers'], $id)->assertForbidden()->assertJsonPath('code', 'broadcast-daily-cap')->assertJsonPath('cap', 2)->assertJsonPath('audience_count', 3);
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertJsonPath('data.daily_cap.fits', false)
+            ->assertJsonPath('data.split', null)->assertJsonPath('data.problems', ['broadcast-daily-cap']);
+        campaignSend($this->owner['headers'], $id)->assertForbidden()->assertJsonPath('code', 'broadcast-daily-cap')->assertJsonPath('cap', 0);
         inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.status', 'draft');
         expect(campaignSends($this->ws, $id))->toBe(0);
     });
 
-    it('fails cleanly, never stuck, when the cap filled up before a scheduled start', function (): void {
+    it('sends what is left today when the limit filled up before a scheduled start, and keeps the rest for tomorrow', function (): void {
         config(['trik.limits.broadcast_daily_cap.default' => 4]);
         campaignOptIns($this->ws, 3);
         $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
         campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addHour()->toIso8601String()])->assertStatus(202);
 
-        // another broadcast takes most of today's cap meanwhile
+        // another broadcast takes most of today's limit meanwhile
         inWs($this->ws, fn () => app(SendBroadcast::class)->handle($this->number->id, (string) Str::uuid(), new TemplateMessage('summer_sale', 'ar'), [PhoneNumber::fromString('201277777777'), PhoneNumber::fromString('201277777778')]));
         $this->travel(61)->minutes();
         campaignTick($this->ws);
 
-        inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.status', 'failed')
-            ->assertJsonPath('data.failure.code', 'broadcast-daily-cap');
-        expect(campaignSends($this->ws, $id))->toBe(0)->and(campaignAudit($this->ws))->toContain('campaign.failed');
+        inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertJsonPath('data.status', 'sending')
+            ->assertJsonPath('data.audience.count', 3)->assertJsonPath('data.parts.current', 1)->assertJsonPath('data.parts.total', 2)
+            ->assertJsonPath('data.parts.remaining_recipients', 1)->assertJsonPath('data.failure', null);
+        expect(campaignSends($this->ws, $id))->toBe(2)->and(campaignAudit($this->ws))->toContain('campaign.started');
     });
 
     it('fails a scheduled campaign whose template was paused meanwhile', function (): void {
@@ -497,7 +505,7 @@ describe('cancelling', function (): void {
         expect(campaignAudit($this->ws))->toContain('campaign.cancelled');
     });
 
-    it('lets only one of two campaigns started at the same moment pass the daily cap', function (): void {
+    it('shares the daily limit between two campaigns started at the same moment: the second sends what is left', function (): void {
         config(['trik.limits.broadcast_daily_cap.default' => 3]);
         Queue::fake([DrainBroadcast::class]);
         campaignOptIns($this->ws, 2);
@@ -509,9 +517,11 @@ describe('cancelling', function (): void {
         $this->travel(6)->minutes();
 
         $outcomes = inWs($this->ws, fn () => [app(StartCampaign::class)->handle($a), app(StartCampaign::class)->handle($b)]);
-        expect($outcomes[0])->toBe(StartOutcome::Started)->and($outcomes[1])->not->toBe(StartOutcome::Started);
-        expect(campaignSends($this->ws, $a))->toBe(2)->and(campaignSends($this->ws, $b))->toBe(0);
-        inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$b}")->assertJsonPath('data.status', 'failed')->assertJsonPath('data.failure.code', 'broadcast-daily-cap');
+        expect($outcomes)->toBe([StartOutcome::Started, StartOutcome::Started]);
+        expect(campaignSends($this->ws, $a))->toBe(2)->and(campaignSends($this->ws, $b))->toBe(1);
+        inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$b}")->assertJsonPath('data.status', 'sending')
+            ->assertJsonPath('data.parts.current', 1)->assertJsonPath('data.parts.remaining_recipients', 1);
+        expect(inWs($this->ws, fn () => app(BroadcastStats::class)->dailyUsage()))->toMatchArray(['cap' => 3, 'used' => 3, 'remaining' => 0]);
     });
 
     it('keeps the counters right after duplicate and out-of-order status webhooks', function (): void {
@@ -627,5 +637,214 @@ describe('on a second shard', function (): void {
 
         // the first shard's owner can't see it
         inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertNotFound();
+    });
+});
+
+/** The campaign as the API shows it. @return array<string, mixed> */
+function campaignGet(array $headers, string $id): array
+{
+    return inboxAs($headers)->getJson("/v1/campaigns/{$id}")->assertOk()->json('data');
+}
+
+function campaignPending(string $ws, string $id): int
+{
+    return inWs($ws, fn (): int => DB::table('campaigns_pending_recipients')->where('campaign_id', $id)->count());
+}
+
+/** An instant in Cairo (the workspace's time zone), as the API writes it. */
+function campaignCairo(string $at): string
+{
+    return CarbonImmutable::parse($at, 'Africa/Cairo')->utc()->toIso8601String();
+}
+
+describe('sending in parts (over the daily broadcast limit)', function (): void {
+    beforeEach(function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 2, 'sanctum.expiration' => null]);
+    });
+
+    it('previews the split, sends part 1 now and the rest on the next days after quiet hours, then completes', function (): void {
+        campaignOptIns($this->ws, 5);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()
+            ->assertJsonPath('data.daily_cap.cap', 2)->assertJsonPath('data.daily_cap.source', 'default')->assertJsonPath('data.daily_cap.fits', false)
+            ->assertJsonPath('data.daily_cap.timezone', 'Africa/Cairo')->assertJsonPath('data.daily_cap.resets_at', campaignCairo('2026-12-16 00:00'))
+            ->assertJsonPath('data.split', ['parts' => 3, 'first_part' => 2, 'per_day' => 2, 'last_part' => 1, 'first_part_at' => campaignCairo('2026-12-15 12:00'),
+                'next_part_at' => campaignCairo('2026-12-16 09:00'), 'last_part_at' => campaignCairo('2026-12-17 09:00')])
+            ->assertJsonPath('data.problems', []);
+
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        $c = campaignGet($this->owner['headers'], $id);
+        expect($c['status'])->toBe('sending')->and($c['audience']['count'])->toBe(5)
+            ->and($c['parts'])->toBe(['current' => 1, 'total' => 3, 'remaining_recipients' => 3, 'next_at' => campaignCairo('2026-12-16 09:00'), 'remaining_cancelled_at' => null])
+            ->and(campaignSentTo())->toHaveCount(2)->and(campaignPending($this->ws, $id))->toBe(3);
+
+        // late in the evening and after midnight inside quiet hours: nothing more, and it is not completed
+        foreach (['2026-12-15 23:30', '2026-12-16 08:00'] as $at) {
+            $this->travelTo(CarbonImmutable::parse($at, 'Africa/Cairo'));
+            campaignTick($this->ws);
+            expect(campaignGet($this->owner['headers'], $id)['status'])->toBe('sending')->and(campaignSentTo())->toHaveCount(2);
+        }
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        expect(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 2, 'total' => 3, 'remaining_recipients' => 1, 'next_at' => campaignCairo('2026-12-17 09:00')])
+            ->and(campaignSentTo())->toHaveCount(4);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-17 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        campaignTick($this->ws);
+        $c = campaignGet($this->owner['headers'], $id);
+        expect($c['status'])->toBe('completed')->and($c['parts'])->toMatchArray(['current' => 3, 'total' => 3, 'remaining_recipients' => 0, 'next_at' => null])
+            ->and($c['stats']['total'])->toBe(5)->and(array_unique(campaignSentTo()))->toHaveCount(5)
+            ->and(campaignPending($this->ws, $id))->toBe(0)
+            ->and(campaignAudit($this->ws))->toContain('campaign.part_started', 'campaign.completed');
+    });
+
+    it('starts the next part at midnight in the workspace\'s time zone, not UTC (utility: no quiet hours)', function (): void {
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 23:30', 'Africa/Cairo')); // 21:30 UTC
+        campaignOptIns($this->ws, 3);
+        $id = campaignCreate($this->owner['headers'], $this->number->id, 'order_update')->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        expect(campaignGet($this->owner['headers'], $id)['parts']['next_at'])->toBe('2026-12-15T22:00:00+00:00')->and(campaignSentTo())->toHaveCount(2);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 23:59', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        expect(campaignSentTo())->toHaveCount(2);
+
+        // a new day in Cairo while UTC is still on the 15th: the limit starts again and part 2 goes out
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 00:00:30', 'Africa/Cairo'));
+        expect(now()->utc()->toDateString())->toBe('2026-12-15');
+        campaignTick($this->ws);
+        expect(campaignSentTo())->toHaveCount(3)
+            ->and(inWs($this->ws, fn () => app(BroadcastStats::class)->dailyUsage()))->toMatchArray(['cap' => 2, 'used' => 1, 'remaining' => 1]);
+    });
+
+    it('starts the next part at 00:00 the day after Cairo\'s clocks go forward at midnight (not 01:00)', function (): void {
+        // 2027-04-30 00:00 EET does not exist (clocks jump to 01:00 EEST); 2027-05-01 starts at 00:00 EEST = 21:00 UTC
+        $this->travelTo(CarbonImmutable::parse('2027-04-30 10:00', 'Africa/Cairo'));
+        campaignOptIns($this->ws, 3);
+        $id = campaignCreate($this->owner['headers'], $this->number->id, 'order_update')->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        expect(campaignGet($this->owner['headers'], $id)['parts']['next_at'])->toBe('2027-04-30T21:00:00+00:00')
+            ->and(inWs($this->ws, fn () => app(DailyBroadcastLimit::class)->nextDayStart($this->ws)->toIso8601String()))->toBe('2027-04-30T21:00:00+00:00');
+    });
+
+    it('re-checks consent for each later part: a customer who opted out or was blocked after the start gets nothing more', function (): void {
+        $phones = campaignOptIns($this->ws, 4);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        $later = array_values(array_diff($phones, campaignSentTo()));
+        expect($later)->toHaveCount(2);
+        inWs($this->ws, fn () => app(ContactConsents::class)->revokePhones([$later[0]], ConsentPurpose::Marketing, ConsentSource::StopWord));
+        inWs($this->ws, fn () => DB::table('contacts_contacts')->where('phone', $later[1])->update(['blocked_at' => now()]));
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        campaignTick($this->ws);
+        expect(campaignSentTo())->toHaveCount(2)->not->toContain($later[0])->not->toContain($later[1]);
+        expect(campaignGet($this->owner['headers'], $id))->toMatchArray(['status' => 'completed'])
+            ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 2, 'remaining_recipients' => 0]);
+    });
+
+    it('lets the seller cancel the remaining parts between parts: today\'s part stays, the rest never goes', function (): void {
+        campaignOptIns($this->ws, 5);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+
+        // not theirs: another workspace's owner gets 404, an agent of this one 403
+        $other = ownerWithWorkspace('Other Store');
+        inboxAs($other['headers'])->postJson("/v1/campaigns/{$id}/cancel-remaining")->assertNotFound();
+        inboxAs(teammate($this->ws, WorkspaceRole::Agent)['headers'])->postJson("/v1/campaigns/{$id}/cancel-remaining")->assertForbidden();
+
+        $c = inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/cancel-remaining")->assertOk()->json('data');
+        expect($c['status'])->toBe('sending')->and($c['parts'])->toMatchArray(['current' => 1, 'total' => 1, 'remaining_recipients' => 0, 'next_at' => null])
+            ->and($c['parts']['remaining_cancelled_at'])->not->toBeNull()->and(campaignPending($this->ws, $id))->toBe(0);
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/cancel-remaining")->assertStatus(409)->assertJsonPath('code', 'campaign-no-remaining-parts');
+
+        campaignTick($this->ws);
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        expect(campaignGet($this->owner['headers'], $id)['status'])->toBe('completed')->and(campaignSentTo())->toHaveCount(2)
+            ->and(campaignAudit($this->ws))->toContain('campaign.remaining_cancelled');
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/cancel-remaining")->assertStatus(409)->assertJsonPath('code', 'campaign-state');
+    });
+
+    it('cancels the remaining parts with the campaign', function (): void {
+        campaignOptIns($this->ws, 5);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled')
+            ->assertJsonPath('data.parts.remaining_recipients', 0);
+        expect(campaignPending($this->ws, $id))->toBe(0);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        expect(campaignSentTo())->toHaveCount(2);
+    });
+
+    it('moves the start to tomorrow when nothing is left of today\'s limit', function (): void {
+        inWs($this->ws, fn () => app(SendBroadcast::class)->handle($this->number->id, (string) Str::uuid(), new TemplateMessage('summer_sale', 'ar'), [PhoneNumber::fromString('201277777777'), PhoneNumber::fromString('201277777778')]));
+        campaignOptIns($this->ws, 2);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertJsonPath('data.starts_at', campaignCairo('2026-12-16 09:00'))
+            ->assertJsonPath('data.split.parts', 1);
+
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        expect(campaignGet($this->owner['headers'], $id))->toMatchArray(['status' => 'scheduled', 'deferred_for_daily_limit' => true, 'schedule_at' => campaignCairo('2026-12-16 09:00')])
+            ->and(campaignSends($this->ws, $id))->toBe(0);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        expect(campaignSends($this->ws, $id))->toBe(2)->and(campaignGet($this->owner['headers'], $id)['parts']['total'])->toBe(1);
+    });
+
+    it('sends each part once, however many times it is run', function (): void {
+        campaignOptIns($this->ws, 4);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+
+        $runs = inWs($this->ws, fn () => [app(CampaignParts::class)->handle($id), app(CampaignParts::class)->handle($id)]);
+        expect($runs)->toBe([StartOutcome::Started, StartOutcome::Skipped])->and(campaignSends($this->ws, $id))->toBe(4)
+            ->and(campaignGet($this->owner['headers'], $id)['stats']['total'])->toBe(4)->and(campaignPending($this->ws, $id))->toBe(0);
+    });
+
+    it('stops the remaining parts, with the reason, when the number is disconnected before the next one', function (): void {
+        campaignOptIns($this->ws, 4);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        inWs($this->ws, fn () => DB::table('whatsapp_numbers')->where('id', $this->number->id)->update(['status' => 'disconnected']));
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        campaignTick($this->ws);
+        campaignTick($this->ws);
+        $c = campaignGet($this->owner['headers'], $id);
+        expect($c['status'])->toBe('completed')->and($c['failure']['code'])->toBe('number-disconnected')
+            ->and($c['parts'])->toMatchArray(['current' => 1, 'remaining_recipients' => 0])->and(campaignSends($this->ws, $id))->toBe(2)
+            ->and(campaignAudit($this->ws))->toContain('campaign.remaining_stopped');
+    });
+
+    it('uses the plan\'s daily limit where billing is on, the HQ override over it, and keeps the plan\'s terms until renewal', function (): void {
+        config(['trik.features.billing' => 'all']);
+        inboxAs($this->owner['headers'])->getJson('/v1/billing/subscription')->assertOk(); // the trial (Growth)
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        $preview = fn () => inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()->json('data.daily_cap');
+
+        expect($preview())->toMatchArray(['cap' => 50_000, 'source' => 'plan', 'plan' => 'growth']);
+        // a change in HQ waits for the subscription's next term
+        setPlan('growth', ['daily_broadcast_limit' => 7]);
+        expect($preview())->toMatchArray(['cap' => 50_000, 'source' => 'plan']);
+
+        Catalog::table('platform_limit_overrides')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws,
+            'key' => 'broadcast_daily_cap', 'value' => 3, 'reason' => 'test', 'updated_at' => now()]);
+        PlatformAccountLimits::invalidate(LimitScope::Workspace, $this->ws);
+        expect($preview())->toMatchArray(['cap' => 3, 'source' => 'override', 'plan' => null]);
+
+        // billing off: the default
+        config(['trik.features.billing' => 'none']);
+        Catalog::table('platform_limit_overrides')->where('workspace_id', $this->ws)->delete();
+        PlatformAccountLimits::invalidate(LimitScope::Workspace, $this->ws);
+        expect($preview())->toMatchArray(['cap' => 2, 'source' => 'default', 'plan' => null]);
     });
 });

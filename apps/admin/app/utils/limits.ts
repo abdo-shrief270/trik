@@ -13,7 +13,9 @@ export interface LimitView {
   value: number
   default: number
   ceiling: number
-  source: 'override' | 'default'
+  source: 'override' | 'plan' | 'default'
+  /** the plan the default comes from (the daily broadcast limit where billing is on) */
+  plan?: string | null
   /** both fields null once that staff account is deleted */
   overridden_by?: { id?: string | null; email?: string | null } | null
   reason?: string | null
@@ -90,6 +92,7 @@ export function raisesAboveCeiling(value: number | null, current: number, ceilin
 
 /** Where the effective value comes from, as an i18n key and its parameters. */
 export function limitSource(l: LimitView, ago: (iso: string) => string): { key: string; params: Record<string, string> } {
+  if (l.source === 'plan') return { key: 'limits.source.planLine', params: { plan: l.plan ?? '–' } }
   if (l.source !== 'override') return { key: 'limits.source.defaultLine', params: {} }
   const when = l.updated_at ? ago(l.updated_at) : '–'
   const by = l.overridden_by?.email

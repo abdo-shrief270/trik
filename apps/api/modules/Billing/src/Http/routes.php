@@ -49,6 +49,9 @@ Route::prefix('admin')->middleware(['platform', 'platform.audit'])->name('platfo
     Route::post('workspaces/{workspace}/billing/trial', [AdminBillingController::class, 'extendTrial'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('trial');
     Route::post('workspaces/{workspace}/billing/credits', [AdminBillingController::class, 'credit'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('credits');
     Route::post('workspaces/{workspace}/billing/coupon', [AdminBillingController::class, 'coupon'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('coupon');
+    // the plan catalogue (owner staff): a change applies to new subscriptions and renewals
+    Route::get('billing/plans', [AdminBillingController::class, 'plans'])->middleware('can:platform.plans.manage')->name('plans.index');
+    Route::patch('billing/plans/{plan}', [AdminBillingController::class, 'updatePlan'])->middleware(['can:platform.plans.manage', 'platform.step-up'])->where('plan', '[a-z][a-z0-9_-]{1,31}')->name('plans.update');
     Route::get('billing/coupons', [AdminBillingController::class, 'coupons'])->middleware('can:platform.billing.manage')->name('coupons.index');
     Route::post('billing/coupons', [AdminBillingController::class, 'createCoupon'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->name('coupons.store');
     Route::post('billing/coupons/{coupon}/deactivate', [AdminBillingController::class, 'deactivateCoupon'])->middleware(['can:platform.billing.manage', 'platform.step-up'])->whereUuid('coupon')->name('coupons.deactivate');

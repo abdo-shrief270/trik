@@ -8,6 +8,7 @@ use App\Support\Limits\Limit;
 use App\Support\Limits\LimitScope;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -70,8 +71,8 @@ describe('reading and setting', function (): void {
     it('lists the scope\'s limits with defaults and ceilings', function (): void {
         paAs($this->admin)->getJson("/v1/admin/workspaces/{$this->ws}/limits")->assertOk()
             ->assertJsonPath('data', [
-                ['key' => 'max_open_invitations', 'scope' => 'workspace', 'value' => 100, 'default' => 100, 'ceiling' => 500, 'source' => 'default', 'overridden_by' => null, 'reason' => null, 'updated_at' => null],
-                ['key' => 'broadcast_daily_cap', 'scope' => 'workspace', 'value' => 10000, 'default' => 10000, 'ceiling' => 100000, 'source' => 'default', 'overridden_by' => null, 'reason' => null, 'updated_at' => null],
+                ['key' => 'max_open_invitations', 'scope' => 'workspace', 'value' => 100, 'default' => 100, 'ceiling' => 500, 'source' => 'default', 'plan' => null, 'overridden_by' => null, 'reason' => null, 'updated_at' => null],
+                ['key' => 'broadcast_daily_cap', 'scope' => 'workspace', 'value' => 10000, 'default' => 10000, 'ceiling' => 100000, 'source' => 'default', 'plan' => null, 'overridden_by' => null, 'reason' => null, 'updated_at' => null],
             ]);
         paAs($this->admin)->getJson("/v1/admin/organizations/{$this->org}/limits")->assertOk()
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.key', 'max_workspaces_per_organization')->assertJsonPath('data.0.scope', 'organization');
@@ -334,9 +335,10 @@ describe('the broadcast daily cap', function (): void {
         $this->number = app(TenantContext::class)->run($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-CAP', ['api_key' => 'k']));
     });
 
-    it('refuses the whole broadcast that would pass the cap, and counts per UTC day', function (): void {
+    it('refuses the whole broadcast that would pass the cap, and counts per day in the workspace\'s time zone', function (): void {
         paAs($this->admin)->putJson("/v1/admin/workspaces/{$this->ws}/limits/broadcast_daily_cap", ['value' => 5, 'reason' => 'new number'])->assertOk();
-        $this->travelTo(now()->utc()->setTime(23, 0));
+        // 23:00 in Cairo (the workspace's default time zone) is 21:00 UTC: the UTC day still has 3 hours to go
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 23:00', 'Africa/Cairo'));
 
         expect(limitsBroadcast($this->ws, $this->number, limitsRecipients(3)))->toBe(3);
         // 3 + 3 > 5: nothing of it is queued, not even the 2 that would fit
@@ -347,8 +349,9 @@ describe('the broadcast daily cap', function (): void {
         expect(fn () => limitsBroadcast($this->ws, $this->number, limitsRecipients(1, 30)))->toThrow(Problem::class);
         expect(app(TenantContext::class)->run($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->count()))->toBe(5);
 
-        // a new UTC day starts from zero
-        $this->travel(2)->hours();
+        // midnight in Cairo starts from zero, while it is still 22:00 the same day in UTC
+        $this->travel(1)->hours();
+        expect(now()->utc()->format('Y-m-d H'))->toBe('2027-01-10 22');
         expect(limitsBroadcast($this->ws, $this->number, limitsRecipients(5, 40)))->toBe(5);
     });
 

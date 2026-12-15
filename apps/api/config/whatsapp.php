@@ -25,6 +25,9 @@ return [
 
     // Drain jobs sending one broadcast at once (they share the number's rate; a send takes ~100-200 ms at the provider).
     'broadcast_drains' => (int) env('WHATSAPP_BROADCAST_DRAINS', 8),
+    // Meta's messaging tier per number (number id => messages a day), until the tier is stored: the daily broadcast limit
+    // is the lower of the account's (plan, override) and this. Empty: no tier limit (DailyBroadcastLimit::tierLimit).
+    'tier_limits' => [],
 
     // A drain run takes no new send after this many seconds, then queues a fresh run: it must end well inside the queue
     // worker's --timeout (60 s by default) so a worker never kills a run while a message is at the provider.

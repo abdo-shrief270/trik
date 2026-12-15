@@ -151,6 +151,13 @@ async function act(page, job) {
   if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
   if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
   if (job.name === 'coupons-new') await click('main header button')
+  if (job.name === 'plans-edit' || job.name === 'plans-confirm') await click('main [data-row-key] button')
+  if (job.name === 'plans-confirm') {
+    const fields = page.locator('dialog[open] form input')
+    await fields.nth(2).fill('599')
+    await fields.last().fill('New prices from January')
+    await click('dialog[open] footer button[type=submit]')
+  }
   if (job.name === 'settings-workspace-search') {
     const search = page.locator('main input[type=search]').first()
     if (await search.count()) await search.fill('+3')

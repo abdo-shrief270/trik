@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import { fillBody, templateSupport } from '../../../inbox/utils/templates'
-import { campaignError, campaignTone, canCancel, draftFromCampaign, failureKey, funnel, sendProgress } from '../../utils/campaigns'
+import { campaignError, campaignTone, canCancel, canCancelRemaining, draftFromCampaign, failureKey, funnel, partsState, sendProgress } from '../../utils/campaigns'
 
 type Template = components['schemas']['Template']
 
@@ -52,6 +52,33 @@ async function cancel() {
   }
 }
 
+// ---- the remaining parts (a campaign over the daily limit goes out in parts, one a day) ---------------------------
+const parts = computed(() => (campaign.value ? partsState(campaign.value) : null))
+const cancellingRest = ref(false)
+async function cancelRemaining() {
+  const c = campaign.value
+  if (!c || cancellingRest.value) return
+  cancellingRest.value = true
+  const ok = await confirm({
+    title: t('campaigns.parts.cancelTitle'),
+    body: t('campaigns.parts.cancelBody', { n: num(c.parts?.remaining_recipients ?? 0) }),
+    confirmLabel: t('campaigns.parts.cancelAction'),
+    cancelLabel: t('campaigns.parts.keep'),
+    tone: 'danger',
+  })
+  if (!ok) return void (cancellingRest.value = false)
+  try {
+    set((await call(useApi().POST('/campaigns/{campaign}/cancel-remaining', { params: { ...inWorkspace(), path: { campaign: c.id } } }))).data)
+    toast.success(t('campaigns.parts.toastCancelled'))
+  } catch (e) {
+    const err = e instanceof ApiError ? campaignError(e.problem) : null
+    toast.error(err ? t(err.key, err.params ?? {}) : t('errors.generic'))
+    if (err?.effect === 'campaign') void load()
+  } finally {
+    cancellingRest.value = false
+  }
+}
+
 // ---- the message that goes out (best effort: needs the number's templates) ----------------------------------------
 const message = ref<{ header: string | null; body: string; footer: string | null; buttons: string[] } | null>(null)
 watch(() => [campaign.value?.id, campaign.value?.template.name], async () => {
@@ -94,9 +121,13 @@ const timeline = computed(() => {
 
     <template v-else-if="campaign">
       <UiPageHeader :title="campaign.name" back-to="/campaigns" :back-label="t('nav.campaigns')" :help-href="helpUrl('campaigns', locale)">
-        <template #badge><UiBadge :tone="campaignTone(campaign.status)">{{ t(`campaigns.status.${campaign.status}`) }}</UiBadge></template>
+        <template #badge>
+          <UiBadge :tone="campaignTone(campaign.status)">{{ t(`campaigns.status.${campaign.status}`) }}</UiBadge>
+          <UiBadge v-if="parts" tone="neutral" class="ms-1.5">{{ t('campaigns.parts.badge', { current: num(parts.current), total: num(parts.total) }) }}</UiBadge>
+        </template>
         <template #actions>
           <UiButton v-if="campaign.status === 'draft' && can('campaigns.campaigns.create')" :to="{ path: '/campaigns/new', query: { id: campaign.id } }" size="sm">{{ t('campaigns.detail.continue') }}</UiButton>
+          <UiButton v-if="canCancelRemaining(campaign) && can('campaigns.campaigns.cancel')" variant="secondary" size="sm" :loading="cancellingRest" @click="cancelRemaining">{{ t('campaigns.parts.cancelAction') }}</UiButton>
           <UiButton v-if="canCancel(campaign.status) && can('campaigns.campaigns.cancel')" variant="danger" size="sm" :loading="cancelling" @click="cancel">{{ t('campaigns.cancel.action') }}</UiButton>
         </template>
       </UiPageHeader>
@@ -111,9 +142,14 @@ const timeline = computed(() => {
           <UiButton to="/campaigns/consent" variant="secondary" size="sm">{{ t('consent.import.cta') }}</UiButton>
         </template>
       </UiAlert>
-      <UiAlert v-else-if="campaign.status === 'scheduled'" :tone="campaign.deferred_for_quiet_hours ? 'warning' : 'info'" icon="clock" :title="t('campaigns.detail.startsAt', { at: formatDateTime(campaign.schedule_at, locale) })" class="mb-4">
-        {{ t(campaign.deferred_for_quiet_hours ? 'campaigns.detail.deferred' : 'campaigns.detail.scheduledBody') }}
+      <UiAlert v-else-if="campaign.status === 'scheduled'" :tone="campaign.deferred_for_quiet_hours || campaign.deferred_for_daily_limit ? 'warning' : 'info'" icon="clock" :title="t('campaigns.detail.startsAt', { at: formatDateTime(campaign.schedule_at, locale) })" class="mb-4">
+        {{ t(campaign.deferred_for_daily_limit ? 'campaigns.detail.deferredLimit' : campaign.deferred_for_quiet_hours ? 'campaigns.detail.deferred' : 'campaigns.detail.scheduledBody') }}
       </UiAlert>
+      <UiAlert v-else-if="parts?.nextAt" tone="info" icon="calendar" :title="t('campaigns.parts.waitingTitle', { current: num(parts.current), total: num(parts.total), at: formatDateTime(parts.nextAt, locale) })" class="mb-4">
+        {{ t('campaigns.parts.waitingBody', { n: num(parts.waiting) }) }}
+      </UiAlert>
+      <UiAlert v-else-if="parts?.cancelled" tone="warning" class="mb-4">{{ t('campaigns.parts.cancelledBody') }}</UiAlert>
+      <UiAlert v-else-if="campaign.status === 'completed' && campaign.failure" tone="warning" :title="t('campaigns.parts.stoppedTitle')" class="mb-4">{{ t(failureKey(campaign.failure.code)) }}</UiAlert>
       <UiAlert v-else-if="campaign.status === 'draft'" tone="info" class="mb-4">{{ t('campaigns.detail.draftBody') }}</UiAlert>
       <UiAlert v-else-if="campaign.status === 'cancelled'" tone="warning" class="mb-4">{{ t(stats ? 'campaigns.detail.cancelledSending' : 'campaigns.detail.cancelledBefore', { n: num(stats?.cancelled ?? 0) }) }}</UiAlert>
 

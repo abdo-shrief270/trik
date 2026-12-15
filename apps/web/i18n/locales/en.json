@@ -2404,7 +2404,7 @@
       "cap": "Daily sending limit",
       "capLeft": "{left} left today of {cap}",
       "capFits": "Fits",
-      "capOver": "Not enough left today",
+      "capOver": "The rest goes on the next days",
       "when": "When to send",
       "now": "Send now",
       "later": "Schedule",
@@ -2431,12 +2431,8 @@
           "body": "No customer can receive this campaign yet, so it can't be sent."
         },
         "broadcast-daily-cap": {
-          "title": "Over today's sending limit",
-          "body": "This campaign goes to {n} customers and only {left} messages are left today. Schedule it for another day."
-        },
-        "over-cap": {
-          "title": "Bigger than your daily limit",
-          "body": "This campaign goes to {n} customers and your limit is {cap} messages a day. Contact support to raise it."
+          "title": "Your daily sending limit is 0",
+          "body": "No campaign messages can go out from this number. Ask support to set a limit."
         }
       },
       "confirm": {
@@ -2445,6 +2441,17 @@
         "nowBody": "Messages start going out within a minute. You can cancel while it's sending: messages already sent stay sent.",
         "laterBody": "It starts at {at}. You can cancel it any time before.",
         "deferredBody": "It's quiet hours, so it starts at {at}. You can cancel it any time before."
+      },
+      "capSource": {
+        "override": "Set for your account by the Trik team",
+        "plan": "From your {plan} plan",
+        "default": "Trik's standard limit",
+        "meta_tier": "WhatsApp's current limit for this number"
+      },
+      "capResets": "Starts again at {at}",
+      "split": {
+        "title": "This campaign goes out in {parts} parts",
+        "body": "{first} messages today, then up to {perDay} a day. The last part goes on {at}. You can cancel the remaining parts any time."
       }
     },
     "estimate": {
@@ -2496,7 +2503,8 @@
         "completed": "Completed",
         "cancelled": "Cancelled",
         "failed": "Stopped"
-      }
+      },
+      "deferredLimit": "Today's sending limit was used up, so it starts when the limit starts again."
     },
     "stat": {
       "audience": "Customers",
@@ -2514,7 +2522,7 @@
       "read": "Read"
     },
     "failure": {
-      "broadcast-daily-cap": "Your daily sending limit was used up when it was due to start. Schedule it for another day, or ask support to raise the limit.",
+      "broadcast-daily-cap": "Your daily sending limit was 0 when it was due to go out. Ask support to set a limit.",
       "template-not-approved": "The template was no longer approved by WhatsApp when it was due to start (paused, rejected or removed). Check it in WhatsApp settings, then create the campaign again.",
       "template-category-not-allowed": "WhatsApp changed this template's type to one campaigns can't send. Use a marketing or utility template.",
       "number-disconnected": "The WhatsApp number was disconnected when it was due to start. Connect it again, then create the campaign again.",
@@ -2526,7 +2534,7 @@
       "template-category-not-allowed": "Campaigns send marketing and utility templates only. Choose another template.",
       "templates-unavailable": "We couldn't check your templates with WhatsApp just now. Try again in a minute.",
       "templates-unavailable-wait": "We couldn't check your templates with WhatsApp just now. Try again in {s} seconds.",
-      "broadcast-daily-cap": "This campaign is over what's left of your daily sending limit. Schedule it for another day.",
+      "broadcast-daily-cap": "Your daily sending limit is 0, so this campaign can't go out. Ask support to set a limit.",
       "campaign-audience-empty": "Nobody can receive this campaign yet. Import customers who agreed first.",
       "campaign-state": "This campaign changed in the meantime, so that can't be done any more.",
       "number-disconnected": "This campaign's WhatsApp number is disconnected. Connect it again in WhatsApp settings.",
@@ -2548,7 +2556,21 @@
       "billing-required-payment-overdue": "A payment is overdue, so new campaigns are paused. Pay the open invoice to send this one.",
       "billing-required-cancelled": "This workspace's plan has ended, so new campaigns are paused. Choose a plan to send this one.",
       "billing-required-other": "New campaigns are paused until this workspace's plan is sorted out.",
-      "billing-action": "Open Billing"
+      "billing-action": "Open Billing",
+      "campaign-no-remaining-parts": "Nothing is waiting: the remaining parts already went out or were cancelled."
+    },
+    "limitShort": "Daily limit",
+    "parts": {
+      "badge": "Part {current} of {total}",
+      "waitingTitle": "Part {current} of {total}: the rest sends {at}",
+      "waitingBody": "{n} customers are waiting for the next part. Your daily sending limit decides how many go each day.",
+      "cancelAction": "Cancel remaining parts",
+      "cancelTitle": "Cancel the remaining parts?",
+      "cancelBody": "The {n} customers still waiting won't get this campaign. Messages already sent stay sent. This can't be undone.",
+      "keep": "Keep sending",
+      "cancelledBody": "You cancelled the remaining parts. Only the parts already sent went out.",
+      "toastCancelled": "Remaining parts cancelled.",
+      "stoppedTitle": "The remaining parts stopped"
     }
   },
   "consent": {
@@ -3074,7 +3096,8 @@
         "interval": "{plan} starts at the end of this term.",
         "keep": "You are staying on {plan}.",
         "charging": "We are charging your saved payment method. This page updates in a moment."
-      }
+      },
+      "broadcast": "Up to {n} campaign messages a day"
     },
     "invoice": {
       "title": "Invoice {number}",

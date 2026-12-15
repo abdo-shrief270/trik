@@ -6,7 +6,7 @@ import { toProblem } from '../../app/utils/problem'
 import {
   ACCESS_REASONS, BILLING_ERROR_CODES, COUPON_REASONS, EXPORT_STATUSES, INVOICE_KINDS, INVOICE_LINE_TYPES, INVOICE_STATUSES, SUBSCRIPTION_STATUSES,
   accessNotice, annualDiscount, annualSaving, billingErrorKey, billingRequiredReason, canChoose, cancelDate, chartTop, contactBody, contactForm, couponLine,
-  exportPending, exportStatus, fileSize, forgetCheckout, isCouponProblem, isFakeCheckout, mayOrganisationBilling, money, payable, planChange, planPrice,
+  exportPending, exportStatus, fileSize, forgetCheckout, isCouponProblem, isFakeCheckout, mayOrganisationBilling, money, payable, planChange, planLabel, planPrice,
   rememberCheckout, safeCheckoutUrl, statusLine, subscriptionBody, taxPercent, usageBars, usageMeter, type Plan, type Subscription,
 } from '../../layers/billing/utils/billing'
 import { campaignError } from '../../layers/campaigns/utils/campaigns'
@@ -22,9 +22,21 @@ const both = (path: string) => [ar, en].forEach((l, i) => expect(at(l as Tree, p
 
 const plan = (key: string, monthly: number, over: Partial<Plan> = {}): Plan => ({
   key, name: key[0]!.toUpperCase() + key.slice(1), currency: 'EGP', monthly_price: monthly, annual_price: Math.floor((monthly * 12 * 85) / 100),
-  annual_discount_percent: 15, included_orders: 300, overage_price: 150, seats: 1, numbers: 1, ...over,
+  annual_discount_percent: 15, included_orders: 300, overage_price: 150, seats: 1, numbers: 1, daily_broadcast_limit: 10_000,
+  names: { ar: key, en: key[0]!.toUpperCase() + key.slice(1) }, ...over,
 })
 const STARTER = plan('starter', 49900)
+
+describe('billing: plan names', () => {
+  it('names a plan in the reader\'s language, falling back to its name', () => {
+    const p = plan('growth', 149900, { names: { ar: 'النمو', en: 'Growth' } })
+    expect(planLabel(p, 'ar')).toBe('النمو')
+    expect(planLabel(p, 'en')).toBe('Growth')
+    expect(planLabel({ ...p, names: { ar: ' ', en: 'Growth' } }, 'ar')).toBe('Growth')
+    expect(typeof ar.billing.plans.broadcast).toBe('string')
+    expect(typeof en.billing.plans.broadcast).toBe('string')
+  })
+})
 const GROWTH = plan('growth', 149900)
 const PRO = plan('pro', 399900)
 const sub = (over: Partial<Subscription> = {}): Subscription => ({

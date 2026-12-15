@@ -3,7 +3,7 @@ import type { components } from '~/types/api'
 import { fillBody, idempotencyKeeper, type TemplateSupport } from '../../../inbox/utils/templates'
 import {
   campaignError, campaignTemplates, canOpenStep, draftFromCampaign, draftPayload, draftProblems, emptyDraft, estimate, saveAction, scheduleInstant,
-  sendBlockers, stepAfter, stepBefore,
+  capSourceKey, sendBlockers, splitSummary, stepAfter, stepBefore,
   type CampaignCategory, type CampaignPreview, type DraftPayload, type SendMode, type WizardStep,
 } from '../../utils/campaigns'
 
@@ -201,6 +201,9 @@ const schedule = computed(() => scheduleInstant(date.value, time.value, Date.now
 const scheduleError = computed(() => (mode.value === 'later' && sendAttempted.value && !schedule.value.ok ? t(`campaigns.review.schedule.${schedule.value.reason}`) : undefined))
 const blockers = computed(() => (preview.value ? sendBlockers(preview.value, mode.value) : []))
 const num = (n: number) => formatNumber(n, locale.value)
+// "send now" over what is left today: part 1 now, the rest on the next days (null when it all goes today)
+const split = computed(() => (preview.value && mode.value === 'now' ? splitSummary(preview.value) : null))
+const capSource = computed(() => (preview.value ? t(capSourceKey(preview.value.daily_cap.source), { plan: preview.value.daily_cap.plan ?? '' }) : ''))
 const eta = computed(() => {
   const e = estimate(preview.value?.estimated_seconds ?? 0)
   return t(`campaigns.estimate.${e.unit}`, { n: num(e.n) })
@@ -446,9 +449,10 @@ watch(() => session.workspaceId, (now, before) => {
               <dt class="text-caption text-muted">{{ t('campaigns.review.cap') }}</dt>
               <dd>
                 <span class="font-semibold tabular-nums">{{ t('campaigns.review.capLeft', { left: num(preview.daily_cap.remaining), cap: num(preview.daily_cap.cap) }) }}</span>
-                <span class="ms-2 inline-flex items-center gap-1 text-caption font-semibold" :class="preview.daily_cap.fits ? 'text-success' : 'text-danger'">
-                  <UiIcon :name="preview.daily_cap.fits ? 'check' : 'alert'" :size="14" />{{ t(preview.daily_cap.fits ? 'campaigns.review.capFits' : 'campaigns.review.capOver') }}
+                <span class="ms-2 inline-flex items-center gap-1 text-caption font-semibold" :class="preview.daily_cap.fits ? 'text-success' : 'text-warning'">
+                  <UiIcon :name="preview.daily_cap.fits ? 'check' : 'clock'" :size="14" />{{ t(preview.daily_cap.fits ? 'campaigns.review.capFits' : 'campaigns.review.capOver') }}
                 </span>
+                <span class="mt-0.5 block text-caption text-muted">{{ capSource }} · {{ t('campaigns.review.capResets', { at: formatDateTime(preview.daily_cap.resets_at, locale, preview.daily_cap.timezone) }) }}</span>
               </dd>
             </div>
           </dl>
@@ -477,6 +481,9 @@ watch(() => session.workspaceId, (now, before) => {
           </p>
         </UiCard>
 
+        <UiAlert v-if="split" tone="info" icon="calendar" :title="t('campaigns.review.split.title', { parts: num(split.parts) })">
+          {{ t('campaigns.review.split.body', { first: num(split.first), perDay: num(split.perDay), at: formatDateTime(split.lastAt, locale, preview.daily_cap.timezone) }) }}
+        </UiAlert>
         <UiAlert v-for="b in blockers" :key="b" tone="danger" :title="t(`campaigns.review.blocker.${b}.title`)">
           {{ t(`campaigns.review.blocker.${b}.body`, { n: num(preview.audience_count), left: num(preview.daily_cap.remaining), cap: num(preview.daily_cap.cap) }) }}
           <template v-if="b === 'campaign-audience-empty' && preview.purpose === 'marketing' && can('contacts.consent.manage')" #action>

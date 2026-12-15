@@ -70,7 +70,7 @@ maintenance mode (see [2026-12-cache-generations.md](2026-12-cache-generations.m
 |---|---|---|
 | `max_workspaces_per_organization` | 10 (`MAX_WORKSPACES_PER_ORGANIZATION`) | 50 (`LIMIT_CEILING_WORKSPACES_PER_ORGANIZATION`) |
 | `max_open_invitations` | 100 (`MAX_OPEN_INVITATIONS`) | 500 (`LIMIT_CEILING_OPEN_INVITATIONS`) |
-| `broadcast_daily_cap` | 10,000 (`BROADCAST_DAILY_CAP`) | 100,000 (`LIMIT_CEILING_BROADCAST_DAILY_CAP`) |
+| `broadcast_daily_cap` | 50,000 (`BROADCAST_DAILY_CAP`; where billing is on, the plan's daily broadcast limit instead) | 100,000 (`LIMIT_CEILING_BROADCAST_DAILY_CAP`) |
 
 `Invitations::MAX_OPEN` is deleted. Absolute range 0..1,000,000; 0 turns the thing off.
 
