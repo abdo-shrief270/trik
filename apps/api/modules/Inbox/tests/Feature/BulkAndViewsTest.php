@@ -122,3 +122,24 @@ it('keeps at most 20 views per person', function (): void {
     }
     inboxAs($this->agent['headers'])->postJson('/v1/inbox/views', ['name' => 'v21', 'filters' => []])->assertUnprocessable()->assertJsonPath('code', 'too-many-views');
 });
+
+it('moves many conversations to a team, with the one-at-a-time rules (#553)', function (): void {
+    $team = inboxAs($this->inbox['headers'])->postJson('/v1/team/teams', ['name' => 'Returns'])->assertCreated()->json('data.id');
+    bulk($this->supervisor['headers'], ['action' => 'assign', 'conversation_ids' => [$this->ids[0]], 'assignee_id' => $this->supervisor['user']->id])->assertOk();
+
+    // an agent moves the unassigned ones; moving a colleague's conversation is assigning it (cannot-assign)
+    $results = bulk($this->agent['headers'], ['action' => 'team', 'conversation_ids' => $this->ids, 'team_id' => $team])->assertOk()->json('data');
+    expect(array_column($results, 'result', 'conversation_id'))->toBe([$this->ids[0] => 'error', $this->ids[1] => 'ok', $this->ids[2] => 'ok'])
+        ->and($results[0]['code'])->toBe('cannot-assign')
+        ->and(inboxAs($this->agent['headers'])->getJson("/v1/inbox/conversations?team={$team}")->json('data'))->toHaveCount(2);
+    bulk($this->agent['headers'], ['action' => 'team', 'conversation_ids' => [$this->ids[1]], 'team_id' => $team])->assertOk()->assertJsonPath('data.0.result', 'unchanged');
+    bulk($this->supervisor['headers'], ['action' => 'team', 'conversation_ids' => $this->ids, 'team_id' => null])->assertOk()->assertJsonPath('data.*.result', ['unchanged', 'ok', 'ok']);
+
+    // checked once for the whole request: a team of another workspace, a missing field, someone who can't reply
+    $elsewhere = inboxWithConversation('Other Store', '201099999999');
+    $otherTeam = inboxAs($elsewhere['headers'])->postJson('/v1/team/teams', ['name' => 'Theirs'])->assertCreated()->json('data.id');
+    bulk($this->agent['headers'], ['action' => 'team', 'conversation_ids' => $this->ids, 'team_id' => $otherTeam])->assertUnprocessable()->assertJsonStructure(['errors' => ['team_id']]);
+    bulk($this->agent['headers'], ['action' => 'team', 'conversation_ids' => $this->ids])->assertUnprocessable();
+    bulk(teammate($this->ws, WorkspaceRole::ReadOnly)['headers'], ['action' => 'team', 'conversation_ids' => $this->ids, 'team_id' => $team])->assertForbidden();
+    expect(inboxAs($this->inbox['headers'])->getJson('/v1/workspace/audit?per_page=50')->json('data.*.action'))->toContain('inbox.bulk_team');
+});

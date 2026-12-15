@@ -23,6 +23,7 @@ use Modules\Team\Domain\WeeklyHours;
  * @property string $assignment_strategy
  * @property bool $reassign_offline
  * @property bool $reassign_manual
+ * @property int|null $default_capacity open conversations an agent without their own capacity may have (null = no limit)
  * @property int|null $auto_away_minutes
  * @property bool $welcome_enabled
  * @property array<string, string|null> $welcome_text
@@ -76,6 +77,7 @@ final class TeamSettings extends Model
             'closures' => 'array',
             'reassign_offline' => 'boolean',
             'reassign_manual' => 'boolean',
+            'default_capacity' => 'integer',
             'auto_away_minutes' => 'integer',
             'welcome_enabled' => 'boolean',
             'welcome_text' => 'array',

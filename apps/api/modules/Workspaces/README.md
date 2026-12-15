@@ -52,7 +52,7 @@ every registered `.view` permission, so a new one must be added to `WorkspaceRol
 `contacts.pii.view`, full phone numbers, #85).
 
 Teams and the inbox rules (#84, Team module): `workspace.teams.manage` for owners and admins, `workspace.teams.view` also
-for supervisors and read-only. `contacts.pii.view` (unmasked customer phones) is granted to owners, admins, supervisors,
+for supervisors, agents, confirmation agents and read-only (#553: agents see the teams to move a conversation to one). `contacts.pii.view` (unmasked customer phones) is granted to owners, admins, supervisors,
 agents and confirmation agents; marketers, read-only and custom roles without it see `+2010••••5678`.
 `Application\WorkspaceMembers::all($ws)` gives every member's access (built-in or custom role) in one query, for
 assignment.

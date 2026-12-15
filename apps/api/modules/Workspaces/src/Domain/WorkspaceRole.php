@@ -41,6 +41,8 @@ enum WorkspaceRole: string
         'contacts.contacts.block',
         'contacts.consent.view',
         'contacts.pii.view',
+        // the teams and the inbox's rules (hours, assignment), to read only (#553): who to move a conversation to
+        'workspace.teams.view',
     ];
 
     /**
@@ -81,7 +83,6 @@ enum WorkspaceRole: string
                 'inbox.conversations.assign',
                 'inbox.quick_replies.manage',
                 'inbox.tags.manage',
-                'workspace.teams.view',
                 'analytics.reports.view',
                 'campaigns.campaigns.view',
                 'commerce.stores.view',
@@ -101,6 +102,7 @@ enum WorkspaceRole: string
                 'orders.orders.confirm',
                 'contacts.contacts.view',
                 'contacts.pii.view',
+                'workspace.teams.view',
             ],
             // campaigns and the consent they rely on; orders only to look at
             self::Marketer => [

@@ -2002,7 +2002,7 @@ paths:
           type: string
           minLength: 2
           maxLength: 100
-        description: Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`,
+        description: 'Search the customer''s name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548).'
       - in: query
         name: team
         schema:
@@ -5234,7 +5234,7 @@ paths:
       - Realtime
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
-      description: 'A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at; #86), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.'
+      description: 'A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at, open_count, capacity; #86, #553), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.'
       responses:
         '200':
           description: The token
@@ -5362,1028 +5362,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /whatsapp/numbers/{number}/health:
-    get:
-      operationId: numberHealth
-      summary: Number health panel
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: number
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: whatsapp.numbers.view
-      description: Quality rating, messaging tier and its use in the last 24 hours, throughput, display name and account status, policy flags and the latest alerts (#54). Refreshed hourly (`whatsapp:health`) and by Meta's webhooks; alerts (in the app and by email to owners) at 80% of the tier, on a quality drop, a restriction or a declined name. Requires the `whatsapp.numbers.view` permission in the workspace.
-      responses:
-        '200':
-          description: Health
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/NumberHealth'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      operationId: refreshNumberHealth
-      summary: Refresh a number's health now
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: number
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: whatsapp.numbers.manage
-      description: Asks the provider now (where it reports number info) and answers the panel. Once a minute per number (429 `rate-limited` with Retry-After). Requires the `whatsapp.numbers.manage` permission in the workspace.
-      responses:
-        '200':
-          description: Health
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/NumberHealth'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /whatsapp/numbers/{number}/test-message:
-    post:
-      operationId: sendTestMessage
-      summary: Send a test message from a number
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: number
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - to
-              properties:
-                to:
-                  type: string
-                  maxLength: 32
-      x-permission: whatsapp.numbers.manage
-      description: 'Sends a short text to `to` (the seller''s own phone) to check the number sends and its webhook answers: the first delivery back sets `webhook_verified_at` (#48). Fake and test numbers simulate that delivery. Counts against the `template-sends` limit (429). 409 `number-disconnected`. Requires the `whatsapp.numbers.manage` permission in the workspace.'
-      responses:
-        '202':
-          description: Queued
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      message_id:
-                        type: string
-                        format: uuid
-                      status:
-                        type: string
-                      test:
-                        type: boolean
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /whatsapp/onboarding:
-    post:
-      operationId: startOnboarding
-      summary: Start connecting a number (in-app signup)
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                provider:
-                  type: string
-                  enum:
-                  - 360dialog
-                  - meta_cloud
-                  - fake
-      x-permission: whatsapp.numbers.manage
-      description: 'Starts the provider''s signup (#48, #330): 360dialog integrated onboarding, Meta Embedded Signup, or the Fake provider outside production. `provider` defaults to `whatsapp.onboarding.provider`. Answers the onboarding, its `state` (shown once; send it back to complete) and `launch`. Expires after `whatsapp.onboarding.expires_minutes` (60). 402 `plan-number-limit` / 409 `number-limit` when the workspace has no room for a number; 503 `onboarding-unavailable` until the provider''s partner or app credentials are set. Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.'
-      responses:
-        '201':
-          description: Started
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    allOf:
-                    - $ref: '#/components/schemas/WhatsAppOnboarding'
-                    type: object
-                    properties:
-                      state:
-                        type: string
-                      launch:
-                        $ref: '#/components/schemas/WhatsAppOnboardingLaunch'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '402':
-          description: 'Over the plan''s numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554)'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: '`number-limit` (Trik''s ceiling, `whatsapp.max_numbers`), and the other conflicts named above'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`onboarding-unavailable`: the provider is not set up here yet'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /whatsapp/onboarding/{onboarding}:
-    get:
-      operationId: showOnboarding
-      summary: An onboarding
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: onboarding
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: whatsapp.numbers.manage
-      description: Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
-      responses:
-        '200':
-          description: Onboarding
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/WhatsAppOnboarding'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /whatsapp/onboarding/{onboarding}/complete:
-    post:
-      operationId: completeOnboarding
-      summary: Complete connecting a number
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: onboarding
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - state
-              additionalProperties: true
-              properties:
-                state:
-                  type: string
-                error:
-                  type: string
-                  enum:
-                  - cancelled
-                client_id:
-                  type: string
-                  description: 360dialog
-                channel_id:
-                  type: string
-                  description: 360dialog
-                code:
-                  type: string
-                  description: Meta
-                waba_id:
-                  type: string
-                  description: Meta
-                phone_number_id:
-                  type: string
-                  description: Meta
-                outcome:
-                  type: string
-                  enum:
-                  - success
-                  - cancelled
-                  - rejected
-                  - number_registered
-                  - token_invalid
-                  description: Fake
-                phone:
-                  type: string
-                  description: Fake
-      x-permission: whatsapp.numbers.manage
-      description: 'Sends back what the provider returned: always `state` (403 `onboarding-state-invalid` when it isn''t this onboarding''s: nothing changes), then 360dialog `client_id` + `channel_id`, Meta `code` + `waba_id` + `phone_number_id`, or Fake `outcome` (success, cancelled, rejected, number_registered, token_invalid) and `phone`; or `error: cancelled` when the seller closed the signup. Trik checks the ids belong to that signup, stores the WABA id, phone number id and token (encrypted), subscribes the webhooks and reads the number''s health. 201 with the number; 200 when it was completed already (idempotent). Failures, stable codes: 409 `onboarding-cancelled`, 422 `onboarding-rejected`, 409 `number-registered-elsewhere` (on WhatsApp elsewhere), 422 `onboarding-token-invalid`, 409 `number-connected-elsewhere` (another Trik workspace), 410 `onboarding-expired`, 409 `onboarding-closed` (already failed, with `failure_code`), 402 `plan-number-limit`, 409 `number-limit`; 503 `onboarding-provider-unavailable` (the provider did not answer: it stays pending, try again). Audited (`whatsapp.number_connected`, `whatsapp.onboarding_failed`). Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.'
-      responses:
-        '200':
-          description: Completed already
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      onboarding:
-                        $ref: '#/components/schemas/WhatsAppOnboarding'
-                      number:
-                        $ref: '#/components/schemas/WhatsAppNumber'
-        '201':
-          description: Connected
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      onboarding:
-                        $ref: '#/components/schemas/WhatsAppOnboarding'
-                      number:
-                        $ref: '#/components/schemas/WhatsAppNumber'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '402':
-          description: 'Over the plan''s numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554)'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '410':
-          description: '`onboarding-expired`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`onboarding-provider-unavailable` (Retry-After) or `onboarding-unavailable`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /whatsapp/test-number:
-    post:
-      operationId: createTestNumber
-      summary: Create the workspace's test number
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      x-permission: whatsapp.numbers.manage
-      description: 'A sandbox number on the Lab provider (#268): nothing it sends reaches WhatsApp, templates on it are approved at once, it doesn''t count against the number limit and is never the default number. One per workspace: 201 when created, 200 with the existing one. Audited (`whatsapp.test_number_created`). Requires the `whatsapp.numbers.manage` permission in the workspace.'
-      responses:
-        '200':
-          description: Exists
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/WhatsAppNumber'
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/WhatsAppNumber'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-  /whatsapp/test-number/inbound:
-    post:
-      operationId: testNumberInbound
-      summary: A customer writes to the test number
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - from
-              - text
-              properties:
-                from:
-                  type: string
-                  maxLength: 32
-                text:
-                  type: string
-                  maxLength: 4096
-                name:
-                  type:
-                  - string
-                  - 'null'
-                  maxLength: 100
-      x-permission: whatsapp.numbers.manage
-      description: 'Simulates a customer''s message to the test number through the real webhook intake (#268): the inbox, auto-replies and confirmation replies run as they would. 404 `test-number-not-found` until the test number exists. Requires the `whatsapp.numbers.manage` permission in the workspace.'
-      responses:
-        '202':
-          description: Accepted
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      number_id:
-                        type: string
-                        format: uuid
-                      message_id:
-                        type: string
-                      test:
-                        type: boolean
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /whatsapp/templates:
-    get:
-      operationId: listManagedTemplates
-      summary: Templates made and tracked in Trik
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: query
-        name: number_id
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: status
-        schema:
-          type: string
-          enum:
-          - draft
-          - pending
-          - approved
-          - rejected
-          - paused
-          - disabled
-          - flagged
-          - in_appeal
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/PerPage'
-      x-permission: whatsapp.templates.view
-      description: Drafts and submitted templates across the workspace's numbers, newest first (#52), with their status (from the provider's webhooks), rejection reason and suggested fix. Cursor pagination. Requires the `whatsapp.templates.view` permission in the workspace.
-      responses:
-        '200':
-          description: Templates
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                - meta
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ManagedTemplate'
-                  meta:
-                    $ref: '#/components/schemas/CursorMeta'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-    post:
-      operationId: createManagedTemplate
-      summary: Create a template (draft or submitted)
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - number_id
-              - name
-              - language
-              - category
-              - body
-              properties:
-                number_id:
-                  type: string
-                  format: uuid
-                name:
-                  type: string
-                  pattern: ^[a-z0-9_]{1,512}$
-                language:
-                  type: string
-                  pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
-                  description: Meta's code, matched exactly (ar, en, en_US…)
-                category:
-                  type: string
-                  enum:
-                  - utility
-                  - marketing
-                  - authentication
-                header:
-                  type:
-                  - object
-                  - 'null'
-                  required:
-                  - format
-                  properties:
-                    format:
-                      type: string
-                      enum:
-                      - text
-                      - image
-                      - video
-                      - document
-                    text:
-                      type:
-                      - string
-                      - 'null'
-                      maxLength: 60
-                      description: 'Text headers: at most one variable, {{1}}'
-                    example:
-                      type:
-                      - string
-                      - 'null'
-                      description: The variable's example (text), or a media sample (an upload handle or URL)
-                body:
-                  type: string
-                  maxLength: 1024
-                  description: Variables {{1}}…{{n}} in order, never first or last
-                examples:
-                  type: array
-                  maxItems: 20
-                  items:
-                    type: string
-                    maxLength: 200
-                  description: One example per body variable
-                footer:
-                  type:
-                  - string
-                  - 'null'
-                  maxLength: 60
-                buttons:
-                  type: array
-                  maxItems: 10
-                  items:
-                    type: object
-                    required:
-                    - type
-                    - text
-                    properties:
-                      type:
-                        type: string
-                        enum:
-                        - quick_reply
-                        - url
-                        - phone_number
-                      text:
-                        type: string
-                        maxLength: 25
-                      url:
-                        type:
-                        - string
-                        - 'null'
-                        description: https; may end with {{1}} (then give `example`)
-                      phone_number:
-                        type:
-                        - string
-                        - 'null'
-                      example:
-                        type:
-                        - string
-                        - 'null'
-                submit:
-                  type: boolean
-                  description: Submit to WhatsApp now (else it stays a draft, or keeps its status)
-      x-permission: whatsapp.templates.manage
-      description: Header (text or a media placeholder), body with variables and examples, footer and buttons, per number and language (#52). With `submit`, it goes to the provider for review (the test number approves at once). 422 `template-invalid` with `problems` when WhatsApp would reject it (a draft is only refused beyond the fields' limits); 409 `template-exists` (same number, name and language) or `number-disconnected`; 422 `template-refused` when the provider refuses it; 503 `templates-unavailable` when the provider is down. Requires the `whatsapp.templates.manage` permission in the workspace.
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ManagedTemplate'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`templates-unavailable`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /whatsapp/templates/{template}:
-    get:
-      operationId: showManagedTemplate
-      summary: A template
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: template
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: whatsapp.templates.view
-      description: Requires the `whatsapp.templates.view` permission in the workspace.
-      responses:
-        '200':
-          description: Template
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ManagedTemplate'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    patch:
-      operationId: updateManagedTemplate
-      summary: Edit a template (and resubmit)
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: template
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                  pattern: ^[a-z0-9_]{1,512}$
-                language:
-                  type: string
-                  pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
-                  description: Meta's code, matched exactly (ar, en, en_US…)
-                category:
-                  type: string
-                  enum:
-                  - utility
-                  - marketing
-                  - authentication
-                header:
-                  type:
-                  - object
-                  - 'null'
-                  required:
-                  - format
-                  properties:
-                    format:
-                      type: string
-                      enum:
-                      - text
-                      - image
-                      - video
-                      - document
-                    text:
-                      type:
-                      - string
-                      - 'null'
-                      maxLength: 60
-                      description: 'Text headers: at most one variable, {{1}}'
-                    example:
-                      type:
-                      - string
-                      - 'null'
-                      description: The variable's example (text), or a media sample (an upload handle or URL)
-                body:
-                  type: string
-                  maxLength: 1024
-                  description: Variables {{1}}…{{n}} in order, never first or last
-                examples:
-                  type: array
-                  maxItems: 20
-                  items:
-                    type: string
-                    maxLength: 200
-                  description: One example per body variable
-                footer:
-                  type:
-                  - string
-                  - 'null'
-                  maxLength: 60
-                buttons:
-                  type: array
-                  maxItems: 10
-                  items:
-                    type: object
-                    required:
-                    - type
-                    - text
-                    properties:
-                      type:
-                        type: string
-                        enum:
-                        - quick_reply
-                        - url
-                        - phone_number
-                      text:
-                        type: string
-                        maxLength: 25
-                      url:
-                        type:
-                        - string
-                        - 'null'
-                        description: https; may end with {{1}} (then give `example`)
-                      phone_number:
-                        type:
-                        - string
-                        - 'null'
-                      example:
-                        type:
-                        - string
-                        - 'null'
-                submit:
-                  type: boolean
-                  description: Submit to WhatsApp now (else it stays a draft, or keeps its status)
-      x-permission: whatsapp.templates.manage
-      description: 'Only the fields sent change. A draft changes freely; a rejected, paused, approved or disabled one keeps its name and language and, with `submit`, is edited at the provider and reviewed again (422 `template-edit-unsupported` where the provider can''t: 360dialog). 409 `template-not-editable` while it is pending review. Requires the `whatsapp.templates.manage` permission in the workspace.'
-      responses:
-        '200':
-          description: Template
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ManagedTemplate'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`templates-unavailable`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-    delete:
-      operationId: deleteManagedTemplate
-      summary: Delete a template
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: template
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: whatsapp.templates.manage
-      description: 'A draft goes at once. A submitted one is deleted at the provider too: WhatsApp deletes every language of that name, so Trik drops them all. Audited (`whatsapp.template_deleted`). Requires the `whatsapp.templates.manage` permission in the workspace.'
-      responses:
-        '204':
-          description: Deleted
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`templates-unavailable`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /whatsapp/templates/{template}/submit:
-    post:
-      operationId: submitManagedTemplate
-      summary: Submit a template for review
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: template
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: whatsapp.templates.manage
-      description: A draft is created at the provider; a rejected, paused, approved or disabled one is edited and reviewed again. Status becomes `pending` (`approved` at once on the test number). 422 `template-invalid` with `problems`. Audited (`whatsapp.template_submitted`). Requires the `whatsapp.templates.manage` permission in the workspace.
-      responses:
-        '200':
-          description: Submitted
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ManagedTemplate'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`templates-unavailable`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /whatsapp/template-library:
-    get:
-      operationId: templateLibrary
-      summary: Ready templates
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: query
-        name: use_case
-        schema:
-          type: string
-          enum:
-          - confirmation
-          - address_request
-          - shipping_update
-          - review_request
-          - reorder
-          - abandoned_cart
-      - in: query
-        name: dialect
-        schema:
-          type: string
-          enum:
-          - ar_eg
-          - ar_gulf
-          - en
-      x-permission: whatsapp.templates.view
-      description: Templates in Egyptian Arabic, Gulf Arabic and English for confirmation, address requests, shipping updates, review requests, re-orders and abandoned carts (#53), with the variables Trik's flows fill in. Requires the `whatsapp.templates.view` permission in the workspace.
-      responses:
-        '200':
-          description: Library
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LibraryTemplate'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /whatsapp/template-library/{key}/use:
-    post:
-      operationId: useLibraryTemplate
-      summary: Use a ready template
-      tags:
-      - WhatsApp
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: key
-        required: true
-        schema:
-          type: string
-          pattern: ^[a-z_]{1,60}\.(ar_eg|ar_gulf|en)$
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - number_id
-              properties:
-                number_id:
-                  type: string
-                  format: uuid
-                name:
-                  type: string
-                  pattern: ^[a-z0-9_]{1,512}$
-                submit:
-                  type: boolean
-      x-permission: whatsapp.templates.manage
-      description: Copies the library template to a number as a draft (or submits it with `submit`), optionally under another `name`. 404 `library-template-not-found`; 409 `template-exists`. Requires the `whatsapp.templates.manage` permission in the workspace.
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ManagedTemplate'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '503':
-          description: '`templates-unavailable`'
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
   /admin/overview:
     get:
       operationId: adminOverview
@@ -12036,7 +11014,7 @@ paths:
   /contacts:
     get:
       operationId: listContacts
-      summary: Contacts (customers), newest first, with a phone search (#91)
+      summary: 'Contacts (customers), newest first, with their value and flags, filters and search (#91, #555)'
       tags:
       - Contacts
       parameters:
@@ -12054,8 +11032,55 @@ paths:
           type: string
           maxLength: 40
         description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can''t search by number): 403 `pii-required` without it.'
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: 'A name (Arabic letter forms and diacritics ignored), or the start of a phone number for people with `contacts.pii.view` (#85): the 200 newest matches, then the other filters.'
+      - in: query
+        name: tier
+        schema:
+          type: string
+          enum:
+          - new
+          - regular
+          - vip
+        description: Value tier, from delivered orders (as on the profile; `new` includes customers who never ordered).
+      - in: query
+        name: flag
+        schema:
+          type: string
+          enum:
+          - manual
+          - refusals
+          - high_risk_order
+          - any
+        description: 'Flagged customers: by a person, for refusals at the door, for an open order at or above the risk threshold (none while the risk feature is off), or any of them.'
+      - in: query
+        name: consent
+        style: deepObject
+        explode: true
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            marketing:
+              type: string
+              enum:
+              - granted
+              - revoked
+              - none
+            utility:
+              type: string
+              enum:
+              - granted
+              - revoked
+              - none
+        description: 'The latest WhatsApp consent entry per purpose, e.g. `consent[marketing]=granted` (`none`: no entry).'
       x-permission: contacts.contacts.view
-      description: Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked` and its inbox `conversation_id`.
+      description: Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked`, its inbox `conversation_id`, a compact `value` (orders, delivery success and refusal rates, tier) and its `flags`, computed for the page in a fixed number of queries. Filters combine (and); `tier`, `flag` and `consent` are evaluated over the workspace's orders and consent ledger in one pass per request (#555). Phones and emails are masked without `contacts.pii.view` (#85).
       responses:
         '200':
           description: Contacts
@@ -12618,8 +11643,43 @@ paths:
                   type: string
                   maxLength: 40
                   description: A phone number or its start, as in the contacts list
+                q:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                  description: A name search, as in the list (its matches are found when the export is requested)
+                tier:
+                  type: string
+                  enum:
+                  - new
+                  - regular
+                  - vip
+                flag:
+                  type: string
+                  enum:
+                  - manual
+                  - refusals
+                  - high_risk_order
+                  - any
+                consent:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    marketing:
+                      type: string
+                      enum:
+                      - granted
+                      - revoked
+                      - none
+                    utility:
+                      type: string
+                      enum:
+                      - granted
+                      - revoked
+                      - none
+                  description: Latest consent per purpose, as in the list
       x-permission: contacts.contacts.export
-      description: 'Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list. The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).'
+      description: 'Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list (`blocked`, `phone`, `q`, `tier`, `flag`, `consent`; #555). The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).'
       responses:
         '202':
           description: Queued
@@ -12753,7 +11813,7 @@ paths:
                     type: string
                     format: uuid
       x-permission: inbox.notes.create
-      description: Requires the `inbox.notes.create` permission in the workspace. Never sent to WhatsApp. `mentions` are team members who can see conversations (422 `mention-not-member` otherwise); each gets `mention.created` on their channel `user:{id}`, and the team gets `note.created` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: 'Requires the `inbox.notes.create` permission in the workspace. Never sent to WhatsApp. `mentions` are team members who can see conversations (422 `mention-not-member` otherwise); each gets `mention.created` (with `author_name` and `customer_name`, #548) on their channel `user:{id}`, and the team gets `note.created` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '201':
           description: The note
@@ -13542,7 +12602,7 @@ paths:
                   - tomorrow
                   - next_week
       x-permission: inbox.conversations.reply
-      description: 'Requires the `inbox.conversations.reply` permission in the workspace. `until` (ISO 8601; without an offset it is read in the workspace''s time zone; 1 minute to 90 days ahead) or `preset`: `tomorrow` or `next_week` (09:00 in the workspace''s time zone). The conversation leaves the open list until then or until the customer writes; when it wakes, the team gets `conversation.updated` and whoever snoozed it `conversation.snooze_ended` on `user:{id}`. A closed conversation can''t be snoozed (409 `conversation-closed`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. `until` (ISO 8601; without an offset it is read in the workspace''s time zone; 1 minute to 90 days ahead) or `preset`: `tomorrow` or `next_week` (09:00 in the workspace''s time zone). The conversation leaves the open list until then or until the customer writes; when it wakes, the team gets `conversation.updated` and whoever snoozed it `conversation.snooze_ended` (with `customer_name`, #548) on `user:{id}`. A closed conversation can''t be snoozed (409 `conversation-closed`). Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '200':
           description: The conversation
@@ -13628,6 +12688,7 @@ paths:
                   - snooze
                   - unsnooze
                   - priority
+                  - team
                 conversation_ids:
                   type: array
                   minItems: 1
@@ -13661,8 +12722,14 @@ paths:
                   - low
                   - high
                   - urgent
+                team_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: '`team`: the team (null: no team); 422 when it is not one of the workspace''s teams.'
       x-permission: inbox.conversations.reply
-      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Up to 100 conversations: `assign` (`assignee_id`, null to unassign; the same rules as one at a time, per conversation), `close`, `reopen`, `tag` / `untag` (`tag_ids`), `snooze` (`until` or `preset`), `unsnooze`, `priority` (`priority`). Each conversation is handled on its own and reported back; the action is written to the audit log (`inbox.bulk_<action>`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace. Up to 100 conversations: `assign` (`assignee_id`, null to unassign; the same rules as one at a time, per conversation), `close`, `reopen`, `tag` / `untag` (`tag_ids`), `snooze` (`until` or `preset`), `unsnooze`, `priority` (`priority`), `team` (`team_id`, the same rules as moving one conversation; #553). Each conversation is handled on its own and reported back; the action is written to the audit log (`inbox.bulk_<action>`). Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '200':
           description: One result per conversation
@@ -14081,7 +13148,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: workspace.members.view
-      description: Requires the `workspace.members.view` permission in the workspace. Every member who can answer conversations. Updates arrive as `agent.status_changed` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `workspace.members.view` permission in the workspace. Every member who can answer conversations. Updates arrive as `agent.status_changed` (user_id, status, source, at, `open_count`, `capacity`) on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Agents
@@ -14096,6 +13163,33 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Agent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/agents/me:
+    get:
+      operationId: getMyAgent
+      summary: One's own status, load, capacity and shift (#553)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      description: 'Any member of the workspace (no permission beyond membership): the same fields as the team panel, for oneself. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: Oneself
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -14293,6 +13387,1028 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /whatsapp/numbers/{number}/health:
+    get:
+      operationId: numberHealth
+      summary: Number health panel
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.numbers.view
+      description: Quality rating, messaging tier and its use in the last 24 hours, throughput, display name and account status, policy flags and the latest alerts (#54). Refreshed hourly (`whatsapp:health`) and by Meta's webhooks; alerts (in the app and by email to owners) at 80% of the tier, on a quality drop, a restriction or a declined name. Requires the `whatsapp.numbers.view` permission in the workspace.
+      responses:
+        '200':
+          description: Health
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NumberHealth'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: refreshNumberHealth
+      summary: Refresh a number's health now
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.numbers.manage
+      description: Asks the provider now (where it reports number info) and answers the panel. Once a minute per number (429 `rate-limited` with Retry-After). Requires the `whatsapp.numbers.manage` permission in the workspace.
+      responses:
+        '200':
+          description: Health
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NumberHealth'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /whatsapp/numbers/{number}/test-message:
+    post:
+      operationId: sendTestMessage
+      summary: Send a test message from a number
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - to
+              properties:
+                to:
+                  type: string
+                  maxLength: 32
+      x-permission: whatsapp.numbers.manage
+      description: 'Sends a short text to `to` (the seller''s own phone) to check the number sends and its webhook answers: the first delivery back sets `webhook_verified_at` (#48). Fake and test numbers simulate that delivery. Counts against the `template-sends` limit (429). 409 `number-disconnected`. Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      message_id:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                      test:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /whatsapp/onboarding:
+    post:
+      operationId: startOnboarding
+      summary: Start connecting a number (in-app signup)
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider:
+                  type: string
+                  enum:
+                  - 360dialog
+                  - meta_cloud
+                  - fake
+      x-permission: whatsapp.numbers.manage
+      description: 'Starts the provider''s signup (#48, #330): 360dialog integrated onboarding, Meta Embedded Signup, or the Fake provider outside production. `provider` defaults to `whatsapp.onboarding.provider`. Answers the onboarding, its `state` (shown once; send it back to complete) and `launch`. Expires after `whatsapp.onboarding.expires_minutes` (60). 402 `plan-number-limit` / 409 `number-limit` when the workspace has no room for a number; 503 `onboarding-unavailable` until the provider''s partner or app credentials are set. Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/WhatsAppOnboarding'
+                    type: object
+                    properties:
+                      state:
+                        type: string
+                      launch:
+                        $ref: '#/components/schemas/WhatsAppOnboardingLaunch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          description: 'Over the plan''s numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554)'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`number-limit` (Trik''s ceiling, `whatsapp.max_numbers`), and the other conflicts named above'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`onboarding-unavailable`: the provider is not set up here yet'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /whatsapp/onboarding/{onboarding}:
+    get:
+      operationId: showOnboarding
+      summary: An onboarding
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: onboarding
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.numbers.manage
+      description: Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
+      responses:
+        '200':
+          description: Onboarding
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsAppOnboarding'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /whatsapp/onboarding/{onboarding}/complete:
+    post:
+      operationId: completeOnboarding
+      summary: Complete connecting a number
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: onboarding
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - state
+              additionalProperties: true
+              properties:
+                state:
+                  type: string
+                error:
+                  type: string
+                  enum:
+                  - cancelled
+                client_id:
+                  type: string
+                  description: 360dialog
+                channel_id:
+                  type: string
+                  description: 360dialog
+                code:
+                  type: string
+                  description: Meta
+                waba_id:
+                  type: string
+                  description: Meta
+                phone_number_id:
+                  type: string
+                  description: Meta
+                outcome:
+                  type: string
+                  enum:
+                  - success
+                  - cancelled
+                  - rejected
+                  - number_registered
+                  - token_invalid
+                  description: Fake
+                phone:
+                  type: string
+                  description: Fake
+      x-permission: whatsapp.numbers.manage
+      description: 'Sends back what the provider returned: always `state` (403 `onboarding-state-invalid` when it isn''t this onboarding''s: nothing changes), then 360dialog `client_id` + `channel_id`, Meta `code` + `waba_id` + `phone_number_id`, or Fake `outcome` (success, cancelled, rejected, number_registered, token_invalid) and `phone`; or `error: cancelled` when the seller closed the signup. Trik checks the ids belong to that signup, stores the WABA id, phone number id and token (encrypted), subscribes the webhooks and reads the number''s health. 201 with the number; 200 when it was completed already (idempotent). Failures, stable codes: 409 `onboarding-cancelled`, 422 `onboarding-rejected`, 409 `number-registered-elsewhere` (on WhatsApp elsewhere), 422 `onboarding-token-invalid`, 409 `number-connected-elsewhere` (another Trik workspace), 410 `onboarding-expired`, 409 `onboarding-closed` (already failed, with `failure_code`), 402 `plan-number-limit`, 409 `number-limit`; 503 `onboarding-provider-unavailable` (the provider did not answer: it stays pending, try again). Audited (`whatsapp.number_connected`, `whatsapp.onboarding_failed`). Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '200':
+          description: Completed already
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      onboarding:
+                        $ref: '#/components/schemas/WhatsAppOnboarding'
+                      number:
+                        $ref: '#/components/schemas/WhatsAppNumber'
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      onboarding:
+                        $ref: '#/components/schemas/WhatsAppOnboarding'
+                      number:
+                        $ref: '#/components/schemas/WhatsAppNumber'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          description: 'Over the plan''s numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554)'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: '`onboarding-expired`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`onboarding-provider-unavailable` (Retry-After) or `onboarding-unavailable`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /whatsapp/test-number:
+    post:
+      operationId: createTestNumber
+      summary: Create the workspace's test number
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: whatsapp.numbers.manage
+      description: 'A sandbox number on the Lab provider (#268): nothing it sends reaches WhatsApp, templates on it are approved at once, it doesn''t count against the number limit and is never the default number. One per workspace: 201 when created, 200 with the existing one. Audited (`whatsapp.test_number_created`). Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '200':
+          description: Exists
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsAppNumber'
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsAppNumber'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /whatsapp/test-number/inbound:
+    post:
+      operationId: testNumberInbound
+      summary: A customer writes to the test number
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - from
+              - text
+              properties:
+                from:
+                  type: string
+                  maxLength: 32
+                text:
+                  type: string
+                  maxLength: 4096
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 100
+      x-permission: whatsapp.numbers.manage
+      description: 'Simulates a customer''s message to the test number through the real webhook intake (#268): the inbox, auto-replies and confirmation replies run as they would. 404 `test-number-not-found` until the test number exists. Requires the `whatsapp.numbers.manage` permission in the workspace.'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      number_id:
+                        type: string
+                        format: uuid
+                      message_id:
+                        type: string
+                      test:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /whatsapp/templates:
+    get:
+      operationId: listManagedTemplates
+      summary: Templates made and tracked in Trik
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: number_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - draft
+          - pending
+          - approved
+          - rejected
+          - paused
+          - disabled
+          - flagged
+          - in_appeal
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PerPage'
+      x-permission: whatsapp.templates.view
+      description: Drafts and submitted templates across the workspace's numbers, newest first (#52), with their status (from the provider's webhooks), rejection reason and suggested fix. Cursor pagination. Requires the `whatsapp.templates.view` permission in the workspace.
+      responses:
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ManagedTemplate'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createManagedTemplate
+      summary: Create a template (draft or submitted)
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - number_id
+              - name
+              - language
+              - category
+              - body
+              properties:
+                number_id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                  pattern: ^[a-z0-9_]{1,512}$
+                language:
+                  type: string
+                  pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
+                  description: Meta's code, matched exactly (ar, en, en_US…)
+                category:
+                  type: string
+                  enum:
+                  - utility
+                  - marketing
+                  - authentication
+                header:
+                  type:
+                  - object
+                  - 'null'
+                  required:
+                  - format
+                  properties:
+                    format:
+                      type: string
+                      enum:
+                      - text
+                      - image
+                      - video
+                      - document
+                    text:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 60
+                      description: 'Text headers: at most one variable, {{1}}'
+                    example:
+                      type:
+                      - string
+                      - 'null'
+                      description: The variable's example (text), or a media sample (an upload handle or URL)
+                body:
+                  type: string
+                  maxLength: 1024
+                  description: Variables {{1}}…{{n}} in order, never first or last
+                examples:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: One example per body variable
+                footer:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 60
+                buttons:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: object
+                    required:
+                    - type
+                    - text
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                        - quick_reply
+                        - url
+                        - phone_number
+                      text:
+                        type: string
+                        maxLength: 25
+                      url:
+                        type:
+                        - string
+                        - 'null'
+                        description: https; may end with {{1}} (then give `example`)
+                      phone_number:
+                        type:
+                        - string
+                        - 'null'
+                      example:
+                        type:
+                        - string
+                        - 'null'
+                submit:
+                  type: boolean
+                  description: Submit to WhatsApp now (else it stays a draft, or keeps its status)
+      x-permission: whatsapp.templates.manage
+      description: Header (text or a media placeholder), body with variables and examples, footer and buttons, per number and language (#52). With `submit`, it goes to the provider for review (the test number approves at once). 422 `template-invalid` with `problems` when WhatsApp would reject it (a draft is only refused beyond the fields' limits); 409 `template-exists` (same number, name and language) or `number-disconnected`; 422 `template-refused` when the provider refuses it; 503 `templates-unavailable` when the provider is down. Requires the `whatsapp.templates.manage` permission in the workspace.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ManagedTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`templates-unavailable`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /whatsapp/templates/{template}:
+    get:
+      operationId: showManagedTemplate
+      summary: A template
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: template
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.templates.view
+      description: Requires the `whatsapp.templates.view` permission in the workspace.
+      responses:
+        '200':
+          description: Template
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ManagedTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateManagedTemplate
+      summary: Edit a template (and resubmit)
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: template
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  pattern: ^[a-z0-9_]{1,512}$
+                language:
+                  type: string
+                  pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
+                  description: Meta's code, matched exactly (ar, en, en_US…)
+                category:
+                  type: string
+                  enum:
+                  - utility
+                  - marketing
+                  - authentication
+                header:
+                  type:
+                  - object
+                  - 'null'
+                  required:
+                  - format
+                  properties:
+                    format:
+                      type: string
+                      enum:
+                      - text
+                      - image
+                      - video
+                      - document
+                    text:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 60
+                      description: 'Text headers: at most one variable, {{1}}'
+                    example:
+                      type:
+                      - string
+                      - 'null'
+                      description: The variable's example (text), or a media sample (an upload handle or URL)
+                body:
+                  type: string
+                  maxLength: 1024
+                  description: Variables {{1}}…{{n}} in order, never first or last
+                examples:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: One example per body variable
+                footer:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 60
+                buttons:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: object
+                    required:
+                    - type
+                    - text
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                        - quick_reply
+                        - url
+                        - phone_number
+                      text:
+                        type: string
+                        maxLength: 25
+                      url:
+                        type:
+                        - string
+                        - 'null'
+                        description: https; may end with {{1}} (then give `example`)
+                      phone_number:
+                        type:
+                        - string
+                        - 'null'
+                      example:
+                        type:
+                        - string
+                        - 'null'
+                submit:
+                  type: boolean
+                  description: Submit to WhatsApp now (else it stays a draft, or keeps its status)
+      x-permission: whatsapp.templates.manage
+      description: 'Only the fields sent change. A draft changes freely; a rejected, paused, approved or disabled one keeps its name and language and, with `submit`, is edited at the provider and reviewed again (422 `template-edit-unsupported` where the provider can''t: 360dialog). 409 `template-not-editable` while it is pending review. Requires the `whatsapp.templates.manage` permission in the workspace.'
+      responses:
+        '200':
+          description: Template
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ManagedTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`templates-unavailable`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: deleteManagedTemplate
+      summary: Delete a template
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: template
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.templates.manage
+      description: 'A draft goes at once. A submitted one is deleted at the provider too: WhatsApp deletes every language of that name, so Trik drops them all. Audited (`whatsapp.template_deleted`). Requires the `whatsapp.templates.manage` permission in the workspace.'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`templates-unavailable`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /whatsapp/templates/{template}/submit:
+    post:
+      operationId: submitManagedTemplate
+      summary: Submit a template for review
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: template
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: whatsapp.templates.manage
+      description: A draft is created at the provider; a rejected, paused, approved or disabled one is edited and reviewed again. Status becomes `pending` (`approved` at once on the test number). 422 `template-invalid` with `problems`. Audited (`whatsapp.template_submitted`). Requires the `whatsapp.templates.manage` permission in the workspace.
+      responses:
+        '200':
+          description: Submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ManagedTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`templates-unavailable`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /whatsapp/template-library:
+    get:
+      operationId: templateLibrary
+      summary: Ready templates
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: use_case
+        schema:
+          type: string
+          enum:
+          - confirmation
+          - address_request
+          - shipping_update
+          - review_request
+          - reorder
+          - abandoned_cart
+      - in: query
+        name: dialect
+        schema:
+          type: string
+          enum:
+          - ar_eg
+          - ar_gulf
+          - en
+      x-permission: whatsapp.templates.view
+      description: Templates in Egyptian Arabic, Gulf Arabic and English for confirmation, address requests, shipping updates, review requests, re-orders and abandoned carts (#53), with the variables Trik's flows fill in. Requires the `whatsapp.templates.view` permission in the workspace.
+      responses:
+        '200':
+          description: Library
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LibraryTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /whatsapp/template-library/{key}/use:
+    post:
+      operationId: useLibraryTemplate
+      summary: Use a ready template
+      tags:
+      - WhatsApp
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z_]{1,60}\.(ar_eg|ar_gulf|en)$
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - number_id
+              properties:
+                number_id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                  pattern: ^[a-z0-9_]{1,512}$
+                submit:
+                  type: boolean
+      x-permission: whatsapp.templates.manage
+      description: Copies the library template to a number as a draft (or submits it with `submit`), optionally under another `name`. 404 `library-template-not-found`; 409 `template-exists`. Requires the `whatsapp.templates.manage` permission in the workspace.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ManagedTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: '`templates-unavailable`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
   securitySchemes:
     bearerAuth:
@@ -14976,6 +15092,9 @@ components:
         content:
           type: object
           description: 'What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name). Outbound: the Cloud API content object (text, template, interactive or media).'
+        automatic:
+          type: boolean
+          description: 'Sent by Trik on its own (a welcome or away message, #132), not typed by a person (#553).'
     OrganizationRole:
       type:
       - string
@@ -15338,6 +15457,8 @@ components:
           - string
           - 'null'
           format: uuid
+        match:
+          $ref: '#/components/schemas/ConversationSearchMatch'
     WorkspaceBadges:
       title: WorkspaceBadges
       type: object
@@ -22389,6 +22510,10 @@ components:
       required:
       - id
       - phone
+      - value
+      - flags
+      - blocked
+      - conversation_id
       properties:
         id:
           type: string
@@ -22418,6 +22543,13 @@ components:
           - 'null'
           format: uuid
           description: The contact's inbox conversation (one per customer), null when they never wrote
+        value:
+          $ref: '#/components/schemas/ContactValueSummary'
+        flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactFlag'
+          description: Manual and derived flags, as on the profile.
     InboxTag:
       title: InboxTag
       type: object
@@ -22524,6 +22656,16 @@ components:
         created_at:
           type: string
           format: date-time
+        contact_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        customer_name:
+          type:
+          - string
+          - 'null'
+          description: The conversation's customer (#548).
     InboxPresence:
       title: InboxPresence
       type: object
@@ -23174,6 +23316,35 @@ components:
               type: integer
             opted_out:
               type: integer
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the import was sent (saved imports; absent from a dry run).
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: Why a queued import failed (a problem code, e.g. `import-too-large`), null otherwise.
+        progress:
+          type: object
+          required:
+          - processed
+          - total
+          description: 'Saved imports: contacts written so far (per 1,000; a queued import runs in one all-or-nothing transaction, so they appear together when it is done). `total` is null until the file is read.'
+          properties:
+            processed:
+              type: integer
+            total:
+              type:
+              - integer
+              - 'null'
     ContactExport:
       type: object
       required:
@@ -23366,6 +23537,13 @@ components:
             reassign_manual:
               type: boolean
               description: 'Include conversations a person assigned (off: those stay).'
+            default_capacity:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 1000
+              description: 'Most open conversations the assignment gives an agent without their own capacity (null: no limit) (#553).'
         auto_away_minutes:
           type:
           - integer
@@ -23468,6 +23646,13 @@ components:
             reassign_manual:
               type: boolean
               description: 'Include conversations a person assigned (off: those stay).'
+            default_capacity:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 1000
+              description: 'Most open conversations the assignment gives an agent without their own capacity (null: no limit) (#553).'
         auto_away_minutes:
           type:
           - integer
@@ -23656,6 +23841,11 @@ components:
           items:
             type: string
             format: uuid
+        effective_capacity:
+          type:
+          - integer
+          - 'null'
+          description: '`capacity`, or the workspace''s `default_capacity` (null: no limit) (#553).'
     AssignmentEvent:
       title: AssignmentEvent
       type: object
@@ -23701,6 +23891,7 @@ components:
           - reopened
           - team
           - agent_offline
+          - backlog
           - null
         actor_id:
           type:
@@ -23789,6 +23980,7 @@ components:
       - current
       - total
       - remaining_recipients
+      - skipped_recipients
       - next_at
       - remaining_cancelled_at
       properties:
@@ -23813,6 +24005,71 @@ components:
           - 'null'
           format: date-time
           description: When the seller cancelled the remaining parts.
+        skipped_recipients:
+          type: integer
+          description: 'Recipients frozen at the start but left out of a later part: opted out, blocked or deleted since (#554).'
+    ContactValueSummary:
+      title: ContactValueSummary
+      type: object
+      description: The customer's value in a list (#555); the profile has the full figures.
+      required:
+      - orders
+      - delivery_success_rate
+      - refusal_rate
+      - tier
+      properties:
+        orders:
+          type: integer
+          description: All orders, open and finished.
+        delivery_success_rate:
+          type:
+          - number
+          - 'null'
+          description: Delivered over orders that reached the door (0–1); null before any.
+        refusal_rate:
+          type:
+          - number
+          - 'null'
+          description: Refused at the door over orders that reached it (0–1); null before any.
+        tier:
+          type: string
+          enum:
+          - new
+          - regular
+          - vip
+    ConversationSearchMatch:
+      title: ConversationSearchMatch
+      type: object
+      description: 'Only with a search (`q`): where the conversation matched (#548). Plain text: show it as text, never as HTML.'
+      required:
+      - in
+      properties:
+        in:
+          type: string
+          enum:
+          - contact
+          - message
+          description: '`contact`: the name or phone; `message`: a message in the last 180 days.'
+        message_id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        snippet:
+          type: object
+          required:
+          - before
+          - text
+          - after
+          description: Up to 40 characters before and 80 after the match (… where cut); `text` is the match as written.
+          properties:
+            before:
+              type: string
+            text:
+              type: string
+            after:
+              type: string
     NumberHealthSummary:
       type: object
       description: What WhatsApp reports about the number (#54), Meta's values as they come.

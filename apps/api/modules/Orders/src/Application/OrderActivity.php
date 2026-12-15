@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * A customer's order milestones for the contact timeline (#77): created, then confirmed, shipped, delivered, returned or
- * cancelled, from the orders' own timelines. One query per page, newest first, keyset on (created_at, id).
+ * cancelled, from the orders' own timelines. One query per page, newest first, keyset on (created_at, id). Both tables
+ * are filtered by the active workspace too (defence in depth over row-level security, and the leading column of
+ * orders_orders_contact_idx).
  */
 final class OrderActivity
 {
+    public function __construct(private readonly TenantContext $tenant) {}
+
     /** status_changed `to` => timeline type */
     private const array MILESTONES = [
         'confirmed' => 'order_confirmed',
@@ -31,10 +36,10 @@ final class OrderActivity
         $rows = DB::select(
             "select e.id, e.type, e.data->>'to' as to_status, e.actor_id, e.created_at, o.id as order_id, o.number"
             .' from orders_orders o join orders_events e on e.order_id = o.id'
-            ." where o.contact_id = ?::uuid and (e.type = 'created' or (e.type = 'status_changed' and e.data->>'to' = any(?::text[])))"
+            ." where o.workspace_id = ?::uuid and e.workspace_id = ?::uuid and o.contact_id = ?::uuid and (e.type = 'created' or (e.type = 'status_changed' and e.data->>'to' = any(?::text[])))"
             .($before !== null ? ' and (e.created_at, e.id) < (?::timestamptz, ?::uuid)' : '')
             .' order by e.created_at desc, e.id desc limit ?',
-            [$contactId, '{'.implode(',', array_keys(self::MILESTONES)).'}', ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
+            [$workspace = $this->tenant->require(), $workspace, $contactId, '{'.implode(',', array_keys(self::MILESTONES)).'}', ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
         );
 
         return array_values(array_map(function (object $row): array {

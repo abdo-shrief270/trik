@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Inbox\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Inbox\TeamDirectory;
 use App\Support\Tenancy\TenantContext;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
@@ -21,23 +22,24 @@ use Modules\Workspaces\Application\AuditLog;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
- * Bulk actions (#71): assign, close, reopen, tag, untag, snooze, unsnooze or set the priority of up to 100
- * conversations at once. Each conversation is handled on its own (one failure never stops the rest) with the same rules
+ * Bulk actions (#71): assign, move to a team (#553), close, reopen, tag, untag, snooze, unsnooze or set the priority of
+ * up to 100 conversations at once. Each conversation is handled on its own (one failure never stops the rest) with the same rules
  * as one at a time, and reported back; the action goes to the workspace audit log.
  */
 final class BulkController
 {
     public const int MAX = 100;
 
-    public const array ACTIONS = ['assign', 'close', 'reopen', 'tag', 'untag', 'snooze', 'unsnooze', 'priority'];
+    public const array ACTIONS = ['assign', 'team', 'close', 'reopen', 'tag', 'untag', 'snooze', 'unsnooze', 'priority'];
 
-    public function store(Request $request, ManageConversation $manage, ConversationTags $tags, AuditLog $audit, TenantContext $tenant, WorkspaceLocale $locale): JsonResponse
+    public function store(Request $request, ManageConversation $manage, ConversationTags $tags, AuditLog $audit, TenantContext $tenant, WorkspaceLocale $locale, TeamDirectory $teams): JsonResponse
     {
         $data = $request->validate([
             'action' => ['required', Rule::in(self::ACTIONS)],
             'conversation_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX],
             'conversation_ids.*' => ['uuid', 'distinct'],
             'assignee_id' => ['required_if:action,assign', 'present_if:action,assign', 'nullable', 'uuid'],
+            'team_id' => ['present_if:action,team', 'nullable', 'uuid'],
             'tag_ids' => ['required_if:action,tag,untag', 'array', 'min:1', 'max:'.ConversationTags::MAX_PER_CONVERSATION],
             'tag_ids.*' => ['uuid', 'distinct'],
             'until' => ['nullable', 'string', 'max:40'],
@@ -56,6 +58,10 @@ final class BulkController
             $tagIds = $tags->known($tagIds);
         }
         $until = $action === 'snooze' ? SnoozeController::until($data, $locale->timezone($workspace)) : null;
+        $teamId = $action === 'team' && isset($data['team_id']) ? (string) $data['team_id'] : null;
+        if ($teamId !== null && ! $teams->exists($teamId)) {
+            throw Problem::invalid(['team_id' => ['No such team in this workspace.']]);
+        }
 
         $results = [];
         foreach ($data['conversation_ids'] as $id) {
@@ -68,6 +74,7 @@ final class BulkController
             'succeeded' => count($done),
             'conversation_ids' => array_column($done, 'conversation_id'),
             'assignee_id' => $action === 'assign' ? ($data['assignee_id'] ?? null) : null,
+            'team_id' => $teamId,
             'tag_ids' => $tagIds !== [] ? $tagIds : null,
             'priority' => $action === 'priority' ? $data['priority'] : null,
             'until' => $until?->format(DATE_ATOM),
@@ -91,6 +98,7 @@ final class BulkController
                 }
                 $changed = match ($action) {
                     'assign' => $manage->assign($c, isset($data['assignee_id']) ? (string) $data['assignee_id'] : null, $actor, $canAssign),
+                    'team' => $manage->setTeam($c, isset($data['team_id']) ? (string) $data['team_id'] : null, $actor, $canAssign),
                     'close' => $manage->setStatus($c, ConversationStatus::Closed),
                     'reopen' => $manage->setStatus($c, ConversationStatus::Open),
                     'tag' => $manage->addTags($c, $tagIds),

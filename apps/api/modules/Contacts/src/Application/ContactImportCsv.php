@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Modules\Contacts\Domain\AttributeType;
 use Modules\Contacts\Domain\ContactLanguage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use RuntimeException;
 use UConverter;
 
 /**
@@ -44,22 +45,24 @@ final class ContactImportCsv
      */
     public static function read(string $contents, string $defaultCountryCode, array $schema, int $maxRows): array
     {
-        $contents = self::utf8($contents);
-        $lines = preg_split('/\r\n|\r|\n/', $contents) ?: [];
+        // one line ending, so a quoted cell's own line break (an address over two lines) stays inside its cell
+        $contents = (string) preg_replace("/\r\n?/", "\n", self::utf8($contents));
+        // the delimiter from the first line with something in it
+        $delimiter = self::delimiter(preg_match('/^.*\S.*$/m', $contents, $m) === 1 ? $m[0] : '');
+        $records = self::records($contents, $delimiter);
         $first = null;
-        foreach ($lines as $i => $line) {
-            if (trim($line) !== '') {
+        foreach ($records as $i => $record) {
+            if (! self::blank($record['cells'])) {
                 $first = $i;
                 break;
             }
         }
-        $delimiter = self::delimiter($first === null ? '' : $lines[$first]);
         $map = ['phone' => 0, 'name' => 1, 'email' => null, 'language' => null, 'attributes' => []];
         $columns = ['phone' => null, 'name' => null, 'email' => null, 'language' => null, 'attributes' => [], 'ignored' => []];
         $headerLine = null;
 
         if ($first !== null) {
-            $cells = array_map(fn (?string $c): string => trim((string) $c), str_getcsv($lines[$first], $delimiter, '"', ''));
+            $cells = array_map(fn (?string $c): string => trim((string) $c), $records[$first]['cells']);
             if (self::isHeader($cells)) {
                 $headerLine = $first;
                 [$map, $columns] = self::mapHeader($cells, $schema);
@@ -77,14 +80,15 @@ final class ContactImportCsv
             }
         };
 
-        foreach ($lines as $index => $line) {
-            if ($index === $headerLine || trim(str_replace($delimiter, '', $line), " \t\"") === '') {
+        foreach ($records as $i => $record) {
+            if ($i === $headerLine || self::blank($record['cells'])) {
                 continue; // blank, or only separators (a spreadsheet's empty row)
             }
             if (++$rows > $maxRows) {
                 throw new InvalidArgumentException("More than {$maxRows} rows: split the file.");
             }
-            $cells = str_getcsv($line, $delimiter, '"', '');
+            $index = $record['line'];
+            $cells = $record['cells'];
             $cell = fn (?int $i): string => $i === null ? '' : trim((string) ($cells[$i] ?? ''));
 
             $phoneText = $cell($map['phone']);
@@ -138,6 +142,48 @@ final class ContactImportCsv
         }
 
         return ['contacts' => array_values($contacts), 'rows' => $rows, 'duplicates' => $duplicates, 'rejected' => $rejected, 'errors' => $errors, 'columns' => $columns];
+    }
+
+    /**
+     * The file's records, read by a real CSV reader (fgetcsv on a memory stream): a quoted cell may hold the delimiter,
+     * quotes ("") and line breaks (an address over two lines) and still be one cell of one row. Each record keeps the
+     * file line it starts on (0-based, for the errors).
+     * Newlines are "\n" here (read() normalises them).
+     *
+     * @return list<array{line: int, cells: list<string>}>
+     */
+    public static function records(string $contents, string $delimiter): array
+    {
+        $stream = fopen('php://temp', 'r+b');
+        if ($stream === false) {
+            throw new RuntimeException('No temporary stream for the CSV file.');
+        }
+        fwrite($stream, $contents);
+        rewind($stream);
+        $records = [];
+        $line = 0;
+        $at = 0;
+        while (($cells = fgetcsv($stream, null, $delimiter, '"', '')) !== false) {
+            $end = (int) ftell($stream);
+            $records[] = ['line' => $line, 'cells' => array_map(fn (?string $c): string => (string) $c, $cells)];
+            $line += max(1, substr_count($contents, "\n", $at, $end - $at));
+            $at = $end;
+        }
+        fclose($stream);
+
+        return $records;
+    }
+
+    /** @param list<string> $cells only empty cells, quotes and spaces: a blank line or a spreadsheet's empty row */
+    private static function blank(array $cells): bool
+    {
+        foreach ($cells as $cell) {
+            if (trim($cell, " \t\"") !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

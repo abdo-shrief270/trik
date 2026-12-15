@@ -36,9 +36,10 @@ final class CancelCampaign
             }
 
             $stopped = $campaign->status === CampaignStatus::Sending ? $this->broadcasts->handle($campaign->id) : 0;
-            $dropped = $campaign->remaining_count > 0 ? $this->recipients->clear($campaign->id) : 0;
+            // the parts not sent yet, or the audience a start in steps has written so far (#554)
+            $dropped = $campaign->remaining_count > 0 || $campaign->prepare_state !== null ? $this->recipients->clear($campaign->id) : 0;
             $this->lifecycle->move($campaign, CampaignStatus::Cancelled, 'cancelled', ['cancelled_at' => now(), 'updated_by' => $actorId,
-                'remaining_count' => 0, 'next_part_at' => null], $actorId, ['sends_cancelled' => $stopped, 'remaining_cancelled' => $dropped]);
+                'remaining_count' => 0, 'next_part_at' => null, 'prepare_state' => null], $actorId, ['sends_cancelled' => $stopped, 'remaining_cancelled' => $dropped]);
 
             return $campaign;
         });

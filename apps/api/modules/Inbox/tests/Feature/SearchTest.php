@@ -135,3 +135,22 @@ describe('on a second shard', function (): void {
             ->and(searchInbox($two['headers'], 'المدرسة'))->toBe([]);
     });
 });
+
+it('says where each result matched, with a plain-text snippet of the message (#548)', function (): void {
+    $rows = collect(inboxAs($this->inbox['headers'])->getJson('/v1/inbox/conversations?q='.urlencode('المدرسه'))->assertOk()->json('data'));
+    $match = $rows->firstWhere('contact.phone', '201012345678')['match'];
+    expect($match['in'])->toBe('message')->and($match['message_id'])->toBeString()->and($match['at'])->toBeString()
+        ->and($match['snippet'])->toBe(['before' => 'عايز أغيّر عنوان ', 'text' => 'المدرسة', 'after' => '']);
+
+    // found by name: no message to show
+    $byName = collect(inboxAs($this->inbox['headers'])->getJson('/v1/inbox/conversations?q='.urlencode('sara'))->json('data'));
+    expect($byName->firstWhere('contact.phone', '966501234567')['match'])->toBe(['in' => 'contact']);
+
+    // the newest matching message, and none of another customer's
+    deliver($this->inbox['number'], customerWrites(from: '201012345678', text: 'المدرسة الجديدة <script>', id: 'wamid.s4', pnid: $this->inbox['number']->external_id));
+    $match = collect(inboxAs($this->inbox['headers'])->getJson('/v1/inbox/conversations?q='.urlencode('المدرسة'))->json('data'))->firstWhere('contact.phone', '201012345678')['match'];
+    expect($match['snippet'])->toBe(['before' => '', 'text' => 'المدرسة', 'after' => ' الجديدة <script>']);
+
+    // without a search, no match field
+    expect(inboxAs($this->inbox['headers'])->getJson('/v1/inbox/conversations')->json('data.0'))->not->toHaveKey('match');
+});

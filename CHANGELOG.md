@@ -9,6 +9,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Contacts list with value, flags and filters** ([#557](https://github.com/abdo-shrief270/trik/pull/557), API): each contact in `GET /v1/contacts` carries a compact
+  value (orders, delivery success and refusal rates, tier) and its flags; the list and the export filter by `tier`,
+  `flag`, `consent[marketing|utility]` and a name search `q`. Masking unchanged. Import reports carry `progress`.
+- **Backlog assignment** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): with assignment on, `team:tick` gives waiting unassigned conversations to online agents,
+  oldest first, within capacity and shifts; conversations a person assigned are never touched.
+- **Team and inbox API gaps** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): `GET /v1/team/agents/me` for any member; agents and confirmation agents can see
+  teams and the inbox rules (`workspace.teams.view`); a workspace default capacity; a `team` bulk action; `automatic` on
+  messages; search results say where they matched with a plain-text snippet; mentions and their real-time events carry
+  the customer's name.
 - **WhatsApp onboarding and number management** (API part of #48, #52, #53, #54, #267, #268, #330): connect a number
   in the app through the provider's signup (360dialog integrated onboarding, Meta Embedded Signup, Fake outside
   production; a one-time state against CSRF, stable failure codes, idempotent, audited; flag `whatsapp_onboarding`,
@@ -69,6 +78,11 @@ Nothing here is live until the next release is published.
   the author edits a note ([#552](https://github.com/abdo-shrief270/trik/pull/552)).
 
 ### Changed
+- Campaigns over today's limit start in steps ([#557](https://github.com/abdo-shrief270/trik/pull/557)): the audience is written a chunk per transaction while the
+  campaign stays scheduled, then today's part is queued in one short transaction, so other campaigns no longer wait on
+  a big start. A campaign shows how many recipients were left out of later parts (`parts.skipped_recipients`).
+- After a subscription is cancelled or expires, the daily broadcast limit is the lower of the default and the last
+  plan's limit ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
 - Owner decisions of 2026-12-14 ([#552](https://github.com/abdo-shrief270/trik/pull/552)):
   - a STOP now ends every broadcast, marketing and utility ([#127](https://github.com/abdo-shrief270/trik/issues/127));
     order confirmations, address requests and shipping updates for the customer's own orders still go out; review
@@ -82,6 +96,13 @@ Nothing here is live until the next release is published.
   - WhatsApp webhooks accept up to 5 MiB, at the edge and in the app (Meta batches changes); the other webhooks stay
     at 1 MiB;
   - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
+
+### Fixed
+- Contact and consent CSV imports read quoted cells over several lines as one row ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+- The timeline's order, contact-activity and notes queries name the workspace, not only through row-level security
+  ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
+- Importing 50,000 consent numbers took minutes on stale statistics; it now reads the latest consents in one pass
+  ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
 
 ## [1.6.0] - 2026-12-14
 

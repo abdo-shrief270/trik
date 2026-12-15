@@ -34,6 +34,7 @@ use Modules\WhatsApp\Domain\MessageStatus;
  * @property Carbon|null $received_at
  * @property Carbon|null $created_at
  * @property string|null $sent_by
+ * @property bool $automatic sent by Trik on its own (welcome and away messages)
  */
 final class Message extends Model
 {
@@ -53,6 +54,7 @@ final class Message extends Model
             'body' => 'array',
             'error' => 'array',
             'attempts' => 'integer',
+            'automatic' => 'boolean',
             'sent_at' => 'datetime',
             'delivered_at' => 'datetime',
             'read_at' => 'datetime',
@@ -79,6 +81,7 @@ final class Message extends Model
             'received_at' => $this->received_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'sent_by' => $this->sent_by,
+            'automatic' => (bool) $this->automatic,
             'content' => $this->content(),
         ];
     }

@@ -41,8 +41,11 @@ final class StartCampaignJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(StartCampaign $start): void
     {
-        if ($start->handle($this->campaignId) === StartOutcome::Retry) {
+        $outcome = $start->handle($this->campaignId);
+        if ($outcome === StartOutcome::Retry) {
             $this->release(60);
+        } elseif ($outcome === StartOutcome::Preparing) {
+            $this->release(1); // a big audience written in steps (#554): go on (the job stays unique meanwhile)
         }
     }
 }

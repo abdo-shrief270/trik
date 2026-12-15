@@ -54,6 +54,35 @@ final class ConversationRouting
     }
 
     /**
+     * The queue (#544): open, unassigned conversations that aren't snoozed, the longest wait first (`awaiting_since`,
+     * else the last message), for the backlog sweep. Only the queues asked for: those without a team when
+     * `$withoutTeam`, and those of `$teamIds`. Read on the primary (the caller holds the assignment lock).
+     *
+     * @param  list<string>  $teamIds
+     * @return list<array{id: string, team_id: string|null}>
+     */
+    public function backlog(int $limit, bool $withoutTeam = true, array $teamIds = []): array
+    {
+        if (! $withoutTeam && $teamIds === []) {
+            return [];
+        }
+        $rows = Conversation::query()->whereNull('assignee_id')->where('status', ConversationStatus::Open->value)
+            ->where(fn ($q) => $q->whereNull('snoozed_until')->orWhere('snoozed_until', '<=', now()))
+            ->where(function ($q) use ($withoutTeam, $teamIds): void {
+                if ($withoutTeam) {
+                    $q->whereNull('team_id');
+                }
+                if ($teamIds !== []) {
+                    $q->orWhereIn('team_id', $teamIds);
+                }
+            })
+            ->orderByRaw('coalesce(awaiting_since, last_message_at), id')->limit(max(1, $limit))
+            ->useWritePdo()->get(['id', 'team_id']);
+
+        return array_values($rows->map(fn (Conversation $c): array => ['id' => $c->id, 'team_id' => $c->team_id])->all());
+    }
+
+    /**
      * Take an agent's open conversations back to the queue (they went offline). A person's choice stays unless
      * `$includeManual`. Returns the conversations released.
      *

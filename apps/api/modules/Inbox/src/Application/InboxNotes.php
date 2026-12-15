@@ -7,9 +7,11 @@ namespace Modules\Inbox\Application;
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Http\Problem;
+use App\Support\Identity\UserLookup;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Mention;
 use Modules\Inbox\Infrastructure\Models\Note;
@@ -31,6 +33,8 @@ final class InboxNotes
         private readonly PermissionRegistry $registry,
         private readonly Realtime $realtime,
         private readonly AuditLog $audit,
+        private readonly ContactDirectory $contacts,
+        private readonly UserLookup $users,
     ) {}
 
     /** @param list<string> $mentions */
@@ -134,6 +138,13 @@ final class InboxNotes
     private function mention(Note $note, array $userIds): array
     {
         $events = [];
+        if ($userIds === []) {
+            return $events;
+        }
+        // names for the toast ("Sara mentioned you on Mona's conversation", #548): no request back for them
+        $contactId = (string) Conversation::query()->whereKey($note->conversation_id)->value('contact_id');
+        $customer = $this->contacts->find([$contactId])[$contactId]['name'] ?? null;
+        $author = $this->users->find([$note->author_id])[$note->author_id]['name'] ?? null;
         foreach ($userIds as $userId) {
             $mention = Mention::query()->create([
                 'note_id' => $note->id,
@@ -149,6 +160,8 @@ final class InboxNotes
                 'note_id' => $note->id,
                 'conversation_id' => $note->conversation_id,
                 'author_id' => $note->author_id,
+                'author_name' => $author,
+                'customer_name' => $customer,
             ]];
         }
 

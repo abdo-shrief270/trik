@@ -30,6 +30,8 @@ use Modules\Campaigns\Domain\CampaignStatus;
  * @property Carbon|null $next_part_at
  * @property Carbon|null $remaining_cancelled_at
  * @property bool $deferred_for_daily_limit
+ * @property array{purpose: string, after: string|null, count: int, done: bool, at?: string}|null $prepare_state a start writing its audience in steps (#554)
+ * @property int $skipped_count recipients frozen at the start, left out of a later part (consent re-checked)
  * @property array{code: string, detail: string}|null $failure
  * @property Carbon|null $scheduled_at
  * @property Carbon|null $started_at
@@ -68,6 +70,8 @@ final class Campaign extends Model
             'next_part_at' => 'datetime',
             'remaining_cancelled_at' => 'datetime',
             'deferred_for_daily_limit' => 'boolean',
+            'prepare_state' => 'array',
+            'skipped_count' => 'integer',
             'schedule_at' => 'datetime',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',

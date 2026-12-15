@@ -59,6 +59,9 @@ cursor), so each note shows once, between the messages by `created_at`. Only the
 2026-12-14) for anyone's note. Both go to the workspace audit log (a deletion with the note's `author_id`). Permission
 `inbox.notes.create` (agents, supervisors, confirmation agents; read-only members read notes but don't write them).
 
+Mention items carry `contact_id` and `customer_name`; `mention.created` carries `author_name` and `customer_name`,
+and `conversation.snooze_ended` the `customer_name`, so a notification needs no extra request (#548).
+
 ## Collision detection (#63)
 
 - **Presence:** `POST /conversations/{id}/presence {state: viewing|typing|left}` every 10 seconds while open. A Redis
@@ -106,6 +109,12 @@ function (`contacts_search_names`, `whatsapp_search_message_phones`) that takes 
 `app.workspace_id` (which must also be readable), never from a parameter, and returns ids or phones only.
 `SearchTest` checks the plans and the isolation.
 
+With `q`, each result carries `match` (#548): `{in: contact}` (the name or phone), or `{in: message, message_id, at,
+snippet}` for the newest matching message (`whatsapp_search_message_matches`, the same definer pattern: one query for
+the page's phones). `snippet` is plain text in three parts (`before`, `text` as written, `after`; 40 and 80 characters
+around, `…` where cut), found by `Domain\SearchSnippet`, which folds the text like `trik_search_normalize` and maps the
+match back to the original characters. No HTML: the client shows it as text.
+
 Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|include`, `mentioned=1` (a note mentions me),
 `team` and `overdue` (Team), with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
 for anyone else), up to 20, checked like the list's filters.
@@ -113,7 +122,7 @@ for anyone else), up to 20, checked like the list's filters.
 ## Bulk actions (#71)
 
 `POST /conversations/bulk` (Idempotency-Key): `assign`, `close`, `reopen`, `tag`, `untag`, `snooze`, `unsnooze`,
-`priority` on up to 100 conversations. Each one runs on its own transaction with the one-at-a-time rules (an agent
+`priority`, `team` (`team_id`, null for none; an unknown team is 422 once, #553) on up to 100 conversations. Each one runs on its own transaction with the one-at-a-time rules (an agent
 can't take a colleague's conversation: `error` + `cannot-assign`), reported as `ok`, `unchanged`, `not_found` (another
 workspace's id is just not found) or `error` + `code`. One audit entry per request (`inbox.bulk_<action>`, with the
 conversations that changed).

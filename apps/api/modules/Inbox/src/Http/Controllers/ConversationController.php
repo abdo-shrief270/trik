@@ -12,14 +12,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Application\ConversationFilters;
 use Modules\Inbox\Application\ConversationPresenter;
+use Modules\Inbox\Application\ConversationSearch;
 use Modules\Inbox\Application\ConversationTags;
 use Modules\Inbox\Application\InboxLimits;
 use Modules\Inbox\Application\ManageConversation;
 use Modules\Inbox\Domain\ConversationStatus;
 use Modules\Inbox\Domain\Priority;
+use Modules\Inbox\Domain\SearchSnippet;
 use Modules\Inbox\Infrastructure\Models\Conversation;
+use Modules\WhatsApp\Application\MessageHistory;
 
 final class ConversationController
 {
@@ -28,7 +32,7 @@ final class ConversationController
      * assignee=me|unassigned|{user id}, unread=1, tag, priority, snoozed=exclude|only|include, mentioned=1, q,
      * team={team id}|none (#84), overdue=1 (#231).
      */
-    public function index(Request $request, ConversationPresenter $presenter, ConversationFilters $filters, InboxLimits $limits, TenantContext $tenant): JsonResponse
+    public function index(Request $request, ConversationPresenter $presenter, ConversationFilters $filters, InboxLimits $limits, TenantContext $tenant, ContactDirectory $contacts, MessageHistory $messages): JsonResponse
     {
         /** @var array<string, mixed> $data */
         $data = $request->validate(ConversationFilters::rules());
@@ -50,8 +54,38 @@ final class ConversationController
         foreach ($presenter->many($items) as $i => $row) {
             $shown[$items[$i]->id] = $row;
         }
+        $q = isset($data['q']) ? trim((string) $data['q']) : '';
+        if ($q !== '') {
+            $shown = $this->withMatches($shown, $items, $q, $contacts, $messages);
+        }
 
         return CursorPage::response($page, fn (Conversation $c): array => $shown[$c->id]);
+    }
+
+    /**
+     * A search's results say why each one matched (#548): `match.in` is `message` with the newest matching message and
+     * a plain-text snippet around the match (before, text, after), or `contact` (the name or the phone matched).
+     *
+     * @param  array<string, array<string, mixed>>  $rows
+     * @param  list<Conversation>  $items
+     * @return array<string, array<string, mixed>>
+     */
+    private function withMatches(array $rows, array $items, string $q, ContactDirectory $contacts, MessageHistory $messages): array
+    {
+        $people = $contacts->find(array_values(array_unique(array_map(fn (Conversation $c): string => $c->contact_id, $items))));
+        $phones = array_values(array_unique(array_map(fn (array $p): string => $p['phone'], $people)));
+        $found = $messages->latestMatches($q, $phones, ConversationSearch::MESSAGE_DAYS);
+        foreach ($items as $c) {
+            $hit = $found[$people[$c->contact_id]['phone'] ?? ''] ?? null;
+            $rows[$c->id]['match'] = $hit === null ? ['in' => 'contact'] : [
+                'in' => 'message',
+                'message_id' => $hit['message_id'],
+                'at' => $hit['at'],
+                'snippet' => SearchSnippet::around($hit['text'], $q) ?? ['before' => mb_substr($hit['text'], 0, 120), 'text' => '', 'after' => ''],
+            ];
+        }
+
+        return $rows;
     }
 
     public function show(string $conversation, ConversationPresenter $presenter): JsonResponse

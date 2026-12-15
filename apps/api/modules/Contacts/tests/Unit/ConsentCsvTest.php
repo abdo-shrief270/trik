@@ -40,3 +40,10 @@ it('survives bytes that are not UTF-8', function (): void {
 
     expect($read['phones'])->toBe(['201012345678'])->and($read['rejected'])->toBe(1);
 });
+
+it('keeps a quoted address with line breaks in its row (#547)', function (): void {
+    $read = ConsentCsv::read("name,address,phone\r\nMona,\"12 Tahrir St\r\nCairo\",01012345678\r\nAli,\"a\nb\",bad\r\n", '20');
+
+    expect($read['phones'])->toBe(['201012345678'])->and($read['rows'])->toBe(2)
+        ->and($read['errors'])->toBe([['line' => 4, 'value' => 'bad', 'reason' => 'invalid-phone']]);
+});
