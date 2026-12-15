@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Analytics\Application;
+
+use Illuminate\Support\Facades\DB;
+use Modules\Campaigns\Application\CampaignDirectory;
+use Modules\MessageCosts\Application\CostReport;
+use Modules\MessageCosts\Application\LocalEstimate;
+use Modules\WhatsApp\Application\BroadcastCounts;
+use Modules\WhatsApp\Application\BroadcastStats;
+use Modules\Workspaces\Application\WorkspaceLocale;
+
+/**
+ * Campaign results (#144): WhatsApp's counters per broadcast, the cost from the cost meter, and for one campaign what
+ * its recipients did within N days after their message: replied (an inbound message), opted out (marketing consent
+ * withdrawn) and ordered (orders placed, last touch, not exclusive). The attribution is a read-only report query over
+ * other modules' tables (sends, messages, consents, orders), bounded to the campaign's window so partitions prune.
+ */
+final class CampaignResults
+{
+    public function __construct(
+        private readonly CampaignDirectory $campaigns,
+        private readonly BroadcastStats $stats,
+        private readonly CostReport $costs,
+        private readonly WorkspaceLocale $locale,
+    ) {}
+
+    /** @return list<array<string, mixed>> the `CampaignResultSummary` rows */
+    public function list(ReportRange $range): array
+    {
+        $campaigns = $this->campaigns->startedBetween($range->fromUtc, $range->toUtc, 100);
+        $ids = array_column($campaigns, 'id');
+        $stats = $this->stats->many($ids);
+        $costs = $this->costs->broadcasts($ids);
+
+        return array_map(fn (array $c): array => $this->summary($c, $stats, $costs), $campaigns);
+    }
+
+    /** @return array<string, mixed>|null the `CampaignResult`, null when there is no such campaign */
+    public function one(string $workspaceId, string $campaignId, int $days): ?array
+    {
+        $campaign = $this->campaigns->find($campaignId);
+        if ($campaign === null) {
+            return null;
+        }
+        $summary = $this->summary($campaign, $this->stats->many([$campaignId]), $this->costs->broadcasts([$campaignId]));
+        $currency = $this->locale->get($workspaceId)['currency'];
+        $a = $campaign['started_at'] === null ? null : DB::selectOne(self::ATTRIBUTION, [$campaignId, $days, $days, $currency, $days, $days]);
+        $orders = (int) ($a->orders ?? 0);
+
+        return [
+            ...$summary,
+            'attribution_days' => $days,
+            'replied' => (int) ($a->replied ?? 0),
+            'opted_out' => (int) ($a->opted_out ?? 0),
+            'orders' => $orders,
+            'revenue_minor' => (int) ($a->revenue ?? 0),
+            'currency' => $currency,
+            'cost_per_order_micros' => $orders > 0 ? intdiv($summary['cost_micros'], $orders) : null,
+            'local_estimate' => LocalEstimate::egp($summary['cost_micros']),
+        ];
+    }
+
+    /**
+     * @param  array{id: string, name: string, status: string, template_category: string|null, started_at: string|null}  $c
+     * @param  array<string, BroadcastCounts>  $stats
+     * @param  array<string, array{billable: int, free: int, cost_micros: int}>  $costs
+     * @return array<string, mixed>
+     */
+    private function summary(array $c, array $stats, array $costs): array
+    {
+        $s = $stats[$c['id']] ?? null;
+        $cost = $costs[$c['id']] ?? ['billable' => 0, 'free' => 0, 'cost_micros' => 0];
+
+        return [
+            'campaign_id' => $c['id'],
+            'name' => $c['name'],
+            'status' => $c['status'],
+            'template_category' => $c['template_category'],
+            'started_at' => $c['started_at'],
+            'sent' => $s === null ? 0 : $s->sent + $s->delivered + $s->read,
+            'delivered' => $s === null ? 0 : $s->delivered + $s->read,
+            'read' => $s === null ? 0 : $s->read,
+            'failed' => $s === null ? 0 : $s->failed,
+            'cost_micros' => $cost['cost_micros'],
+            'billable' => $cost['billable'],
+            'free' => $cost['free'],
+        ];
+    }
+
+    /**
+     * Per recipient the first moment their message went out; then, inside [that moment, + N days): an inbound message,
+     * a marketing opt-out, orders. Each join is bounded by the window's first and last moments (partition pruning on
+     * the messages, index ranges elsewhere). Row-level security keeps it in the workspace.
+     */
+    private const string ATTRIBUTION = <<<'SQL'
+        with s as materialized (
+            select contact_phone, min(coalesce(sent_at, created_at)) as at
+            from whatsapp_broadcast_sends where broadcast_id = ?::uuid and status in ('sent', 'delivered', 'read')
+            group by contact_phone
+        ),
+        w as (select min(at) as lo, max(at) + make_interval(days => ?) as hi from s),
+        replied as (
+            select count(distinct s.contact_phone) as n from s
+            join whatsapp_messages m on m.contact_phone = s.contact_phone and m.direction = 'in'
+             and m.created_at >= s.at and m.created_at < s.at + make_interval(days => ?)
+            where m.created_at >= (select lo from w) and m.created_at < (select hi from w)
+        ),
+        orders as (
+            select count(*) as n, coalesce(sum(o.total) filter (where o.currency = ?), 0) as revenue from (
+                select distinct o.id, o.total, o.currency from s
+                join orders_orders o on o.customer_phone = s.contact_phone and o.placed_at >= s.at and o.placed_at < s.at + make_interval(days => ?)
+                where o.placed_at >= (select lo from w) and o.placed_at < (select hi from w)
+            ) o
+        ),
+        opted as (
+            select count(distinct c.id) as n from s
+            join contacts_contacts c on c.phone = s.contact_phone
+            join contacts_consents k on k.contact_id = c.id and k.purpose = 'marketing' and k.status = 'revoked'
+             and k.created_at >= s.at and k.created_at < s.at + make_interval(days => ?)
+            where k.created_at >= (select lo from w) and k.created_at < (select hi from w)
+        )
+        select (select n from replied) as replied, (select n from orders) as orders, (select revenue from orders) as revenue, (select n from opted) as opted_out
+        SQL;
+}

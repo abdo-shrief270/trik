@@ -12,6 +12,7 @@ use Modules\Campaigns\Domain\StartOutcome;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\MessageCosts\Application\BudgetGate;
 use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
@@ -46,6 +47,7 @@ final class StartCampaign
         private readonly SendBroadcast $broadcasts,
         private readonly DailyBroadcastLimit $limits,
         private readonly CampaignRecipients $recipients,
+        private readonly BudgetGate $budget,
     ) {}
 
     public function handle(string $campaignId): StartOutcome
@@ -71,6 +73,14 @@ final class StartCampaign
         $count = $this->consents->audienceCount($purpose);
         if ($count === 0) {
             $this->lifecycle->fail($campaignId, 'campaign-audience-empty', (string) SendCampaign::emptyAudience($purpose->value)->detail);
+
+            return StartOutcome::Failed;
+        }
+
+        // the message budget's hard stop (#136): a marketing campaign doesn't start once the month's budget is spent
+        $blocked = $purpose === ConsentPurpose::Marketing ? $this->budget->marketingBlocked($campaign->workspace_id) : null;
+        if ($blocked !== null) {
+            $this->lifecycle->fail($campaignId, 'message-budget-reached', (string) BudgetGate::problem($blocked)->detail);
 
             return StartOutcome::Failed;
         }

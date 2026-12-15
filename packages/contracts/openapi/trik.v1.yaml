@@ -45,6 +45,8 @@ tags:
   description: 'Plans, the usage meter, the trial, invoices, payments and the data export on exit (#147–#153, #149, #292, #371). Money is in integer piastres (1 EGP = 100). Behind the feature flag `billing` until released; the plan catalogue is public. Gateway webhooks arrive at `POST /webhooks/billing/{gateway}` (`fake` signs with `X-Fake-Signature`).'
 - name: Channels
   description: 'Click-to-chat (#139, #128, #129, #243): tracked chat links and their QR codes, the website chat button, the source of each new conversation (a chat link or a Click-to-WhatsApp ad), and orders attributed to their last touch (a chat link, an ad, a campaign message or click), which the reports read (the window is the campaign results report''s, `ANALYTICS_ATTRIBUTION_DAYS`, 7 days). The public side is outside `/v1` on the API domain: `GET /c/{code}` (a chat link: records the click, then 302 to `https://wa.me/<the workspace''s number>?text=<message + ref>`), `GET /r/{code}` (a campaign''s tracked link: records who clicked, then 302 to the link''s URL), `GET /w/{key}.js` (the website button''s script). Unknown or disabled codes answer a small HTML 404 page; all three are rate limited per IP.'
+- name: MessageCosts
+  description: 'What WhatsApp messages cost: the live meter, the rates, the budget and its alerts (#133–#136).'
 paths:
   /auth/register:
     post:
@@ -9477,7 +9479,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
-          description: 'Missing the permission, or `broadcast-daily-cap` (with `cap`): the workspace''s daily broadcast limit is 0, so nothing can ever be sent. A campaign bigger than what is left today is not refused: it continues tomorrow, in parts.'
+          description: 'Missing the permission, or `broadcast-daily-cap` (with `cap`): the workspace''s daily broadcast limit is 0, so nothing can ever be sent. A campaign bigger than what is left today is not refused: it continues tomorrow, in parts. Or `message-budget-reached` (with `scope`, `limit_micros`, `spent_micros`, `estimate_micros`): the message budget stops marketing at 100% and this campaign would pass it (#136).'
           content:
             application/problem+json:
               schema:
@@ -14927,6 +14929,802 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /message-costs/meter:
+    get:
+      tags:
+      - MessageCosts
+      operationId: messageCostMeter
+      summary: Live cost meter
+      x-permission: analytics.reports.view
+      description: 'Spend today and this month by category, number and source, the free service tier per number, and the budget (#133, #134). Behind the `reports` feature.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageCostMeter'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /message-costs/rates:
+    get:
+      tags:
+      - MessageCosts
+      operationId: messageCostRates
+      summary: Meta's rates in use
+      x-permission: analytics.reports.view
+      description: 'The rate card the costs use: per delivered message by market and category, the newest rate in effect (`as_of`, default today). Seeded from Meta''s list rates effective 2026-10-01; edited with `php artisan message-costs:rate`. Behind the `reports` feature.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: as_of
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MessageCostRate'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /message-costs/budget:
+    get:
+      tags:
+      - MessageCosts
+      operationId: messageCostBudget
+      summary: Message budget
+      x-permission: analytics.reports.view
+      description: The monthly budget, what is spent and the alerts sent (#136). Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageCostBudget'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    put:
+      tags:
+      - MessageCosts
+      operationId: messageCostBudgetUpdate
+      summary: Set the message budget
+      x-permission: message_costs.budget.manage
+      description: Owners and admins. Alerts at 50, 80 and 100% (in the app and by email to the owners and admins, once each per month); `hard_stop_marketing` refuses campaign starts and later parts at 100%. Lowering a budget below what is spent raises the missed alerts at the next delivery. Audited (`message_costs.budget_updated`). Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                monthly_micros:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 1000000000000
+                categories:
+                  type: object
+                  properties:
+                    marketing:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 0
+                      maximum: 1000000000000
+                    utility:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 0
+                      maximum: 1000000000000
+                    authentication:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 0
+                      maximum: 1000000000000
+                    service:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 0
+                      maximum: 1000000000000
+                  additionalProperties: false
+                hard_stop_marketing:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageCostBudget'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/dashboard:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsDashboard
+      summary: Owner dashboard
+      x-permission: analytics.reports.view
+      description: 'Today, the last 7 and the last 30 days (the workspace''s days): orders, confirmation and refusal rates, revenue confirmed and delivered, conversations and first responses, message costs; and the inbox now (#140). Behind the `reports` feature.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: source
+        schema:
+          type: string
+          maxLength: 20
+        description: Only orders from this source (shopify, easyorders, chat, manual…).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AnalyticsDashboard'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/funnel:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsFunnel
+      summary: Order funnel
+      x-permission: analytics.reports.view
+      description: Placed → contacted → confirmed → shipped → delivered or refused, optionally split by source, governorate, courier or agent (the order's owner) (#141). A year at most. Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: by
+        schema:
+          type: string
+          enum:
+          - source
+          - governorate
+          - courier
+          - agent
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderFunnel'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/agents:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsAgents
+      summary: Agent performance
+      x-permission: analytics.performance.view
+      description: 'Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. 92 days at most. Behind the `reports` feature.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentPerformanceReport'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/campaigns:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsCampaigns
+      summary: Campaign results
+      x-permission: analytics.reports.view
+      description: 'Campaigns started in the period, newest first (at most 100): sent, delivered, read, failed and cost (#144). Behind the `reports` feature.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CampaignResultSummary'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/campaigns/{campaign}/results:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsCampaignResults
+      summary: One campaign's results
+      x-permission: analytics.reports.view
+      description: Counters and cost, plus replies, opt-outs and orders attributed within `days` (1–30, default 7) after each recipient's message (#144). Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: days
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CampaignResult'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/costs:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsCosts
+      summary: Message cost report
+      x-permission: analytics.reports.view
+      description: Spend by category, number, source and market, and per day (#145). A year at most. Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CostReport'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/exports/{report}:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsExport
+      summary: Download a report
+      x-permission: analytics.reports.view
+      description: A report as CSV (UTF-8 with a BOM, cells that look like formulas neutralised), with the same filters as the report (`from`, `to`, `by`, `source`) (#227). `agents` needs `analytics.reports.view` (all rows). 20 a minute. Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: report
+        required: true
+        schema:
+          type: string
+          enum:
+          - dashboard
+          - funnel
+          - agents
+          - campaigns
+          - costs
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day (the workspace''s time zone). Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: by
+        schema:
+          type: string
+          enum:
+          - source
+          - governorate
+          - courier
+          - agent
+      - in: query
+        name: source
+        schema:
+          type: string
+          maxLength: 20
+      responses:
+        '200':
+          description: CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /analytics/digest:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsDigest
+      summary: My daily digest
+      x-permission: analytics.reports.view
+      description: Whether you get the daily digest for this workspace (#226). Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DigestPreference'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    put:
+      tags:
+      - Analytics
+      operationId: analyticsDigestUpdate
+      summary: Turn my daily digest on or off
+      x-permission: analytics.reports.view
+      description: For you, in this workspace. Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - enabled
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DigestPreference'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /analytics/digest/unsubscribe:
+    post:
+      tags:
+      - Analytics
+      operationId: analyticsDigestUnsubscribe
+      summary: Unsubscribe from the digest
+      description: 'Signed (no sign-in): the email links to the web app''s `/unsubscribe` page with this query, and the page confirms with this call, so a link prefetcher can''t unsubscribe anyone. Turns that member''s digest off for that workspace. Also the one-click `List-Unsubscribe-Post` target (RFC 8058). Invalid or changed signature: 403 `invalid-signature`. 10 a minute.'
+      security: []
+      parameters:
+      - in: query
+        name: u
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: w
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: signature
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - enabled
+                    properties:
+                      enabled:
+                        type: boolean
+                        enum:
+                        - false
+                required:
+                - data
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /analytics/schedules:
+    get:
+      tags:
+      - Analytics
+      operationId: analyticsSchedules
+      summary: Scheduled reports
+      x-permission: analytics.reports.manage
+      description: Owners and admins (#227). Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportSchedule'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags:
+      - Analytics
+      operationId: analyticsScheduleCreate
+      summary: Schedule a report
+      x-permission: analytics.reports.manage
+      description: Recipients must be members who may see reports (422 otherwise). At most 20 schedules a workspace (409 `report-schedule-limit`). Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - report
+              - frequency
+              - recipients
+              properties:
+                report:
+                  type: string
+                  enum:
+                  - dashboard
+                  - funnel
+                  - agents
+                  - campaigns
+                  - costs
+                frequency:
+                  type: string
+                  enum:
+                  - weekly
+                  - monthly
+                recipients:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: string
+                    format: uuid
+                enabled:
+                  type: boolean
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportSchedule'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /analytics/schedules/{schedule}:
+    patch:
+      tags:
+      - Analytics
+      operationId: analyticsScheduleUpdate
+      summary: Change a scheduled report
+      x-permission: analytics.reports.manage
+      description: Report, frequency, recipients or enabled. Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: schedule
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                report:
+                  type: string
+                  enum:
+                  - dashboard
+                  - funnel
+                  - agents
+                  - campaigns
+                  - costs
+                frequency:
+                  type: string
+                  enum:
+                  - weekly
+                  - monthly
+                recipients:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: string
+                    format: uuid
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportSchedule'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Analytics
+      operationId: analyticsScheduleDelete
+      summary: Delete a scheduled report
+      x-permission: analytics.reports.manage
+      description: Stops it. Behind the `reports` feature.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: schedule
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -15805,6 +16603,9 @@ components:
       - closes_at
       - free_until
       - entry
+      - free_reply
+      - free_reason
+      - free_tier_remaining
       description: 'Free-form messages are allowed only while open (24 hours after the customer last wrote); templates always are. free_until: Meta free entry point (72 h after answering a customer who came from an ad); it makes messages free, it does not extend the window.'
       properties:
         open:
@@ -15826,6 +16627,22 @@ components:
           enum:
           - ad
           - null
+        free_reply:
+          type: boolean
+          description: 'A reply now costs nothing: inside a free entry point, or inside the 24-hour window while the number has free service messages left this month (#135).'
+        free_reason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - entry_point
+          - free_tier
+          - null
+        free_tier_remaining:
+          type:
+          - integer
+          - 'null'
+          description: Free service messages the conversation's number has left this month.
     Contact:
       title: Contact
       type: object
@@ -21962,6 +22779,7 @@ components:
       - starts_at
       - deferred_for_quiet_hours
       - problems
+      - cost_estimate
       properties:
         campaign_id:
           type: string
@@ -22085,7 +22903,10 @@ components:
             enum:
             - campaign-audience-empty
             - broadcast-daily-cap
+            - message-budget-reached
           description: 'What "send now" would be refused for (`broadcast-daily-cap`: the daily limit is 0).'
+        cost_estimate:
+          $ref: '#/components/schemas/CampaignCostEstimate'
     BillingPlan:
       type: object
       properties:
@@ -25360,3 +26181,963 @@ components:
           - string
           - 'null'
           maxLength: 500
+    CostTotals:
+      type: object
+      required:
+      - messages
+      - billable
+      - free
+      - cost_micros
+      properties:
+        messages:
+          type: integer
+          description: Delivered outgoing messages (Meta bills on delivery).
+        billable:
+          type: integer
+        free:
+          type: integer
+          description: 'Delivered free: inside a free entry point, the monthly free service tier, or marked free by Meta.'
+        cost_micros:
+          type: integer
+          description: 'Cost in millionths of the currency (USD): 0.0036 USD is 3600. Integer, never a float.'
+      description: Message counts and their cost. Costs are computed from Meta's rate card (`/message-costs/rates`) per delivered message by its category, the recipient's market and whether it was free.
+    LocalCostEstimate:
+      type: object
+      required:
+      - currency
+      - amount_minor
+      - rate_per_usd
+      - estimate
+      properties:
+        currency:
+          type: string
+          enum:
+          - EGP
+        amount_minor:
+          type: integer
+          description: Piastres.
+        rate_per_usd:
+          type: number
+          description: The configured exchange rate (`MESSAGE_COSTS_EGP_PER_USD`).
+        estimate:
+          type: boolean
+          enum:
+          - true
+      description: 'The USD cost in Egyptian pounds at a configured rate: an estimate, Meta bills in USD.'
+    CostBreakdown:
+      allOf:
+      - type: object
+        required:
+        - key
+        properties:
+          key:
+            type: string
+            description: The category, number id, source or market.
+      - $ref: '#/components/schemas/CostTotals'
+    MessageCostRate:
+      type: object
+      required:
+      - market
+      - category
+      - currency
+      - rate_micros
+      - effective_from
+      - source
+      properties:
+        market:
+          type: string
+          enum:
+          - egypt
+          - saudi_arabia
+          - uae
+          - rest_of_middle_east
+          - other
+          description: 'Meta''s pricing market of the recipient''s number (by its country code; `rest_of_middle_east`: Bahrain, Jordan, Kuwait, Lebanon, Oman, Qatar, Yemen).'
+        category:
+          type: string
+          enum:
+          - marketing
+          - utility
+          - authentication
+          - service
+        currency:
+          type: string
+          enum:
+          - USD
+        rate_micros:
+          type: integer
+          description: Per delivered message, in millionths of a USD.
+        effective_from:
+          type: string
+          format: date
+        source:
+          type: string
+    FreeTierUsage:
+      type: object
+      required:
+      - number_id
+      - allowance
+      - service_messages
+      - used
+      - remaining
+      properties:
+        number_id:
+          type: string
+          format: uuid
+        allowance:
+          type: integer
+          description: 'Free service messages a number gets each month (Meta: 1,000 since 2026-10-01).'
+        service_messages:
+          type: integer
+          description: Service (non-template) messages delivered this month.
+        used:
+          type: integer
+          description: Of them, counted in the free tier.
+        remaining:
+          type: integer
+      description: The free service tier of a number this month (#134).
+    MessageCostBudget:
+      type: object
+      required:
+      - currency
+      - monthly_micros
+      - categories
+      - hard_stop_marketing
+      - month
+      - spent_micros
+      - spent_by_category
+      - percent
+      - alerts
+      - updated_at
+      properties:
+        currency:
+          type: string
+          enum:
+          - USD
+        monthly_micros:
+          type:
+          - integer
+          - 'null'
+          description: 'The monthly budget for all messages (millionths of a USD), or null: none.'
+        categories:
+          type: object
+          description: Optional caps per category (millionths of a USD).
+          properties:
+            marketing:
+              type:
+              - integer
+              - 'null'
+            utility:
+              type:
+              - integer
+              - 'null'
+            authentication:
+              type:
+              - integer
+              - 'null'
+            service:
+              type:
+              - integer
+              - 'null'
+        hard_stop_marketing:
+          type: boolean
+          description: At 100% (of the monthly budget or the marketing cap), campaigns refuse to start and stop their next parts (`message-budget-reached`).
+        month:
+          type: string
+          example: 2026-12
+          description: The current month, in the workspace's time zone.
+        spent_micros:
+          type: integer
+        spent_by_category:
+          type: object
+          additionalProperties:
+            type: integer
+        percent:
+          type:
+          - integer
+          - 'null'
+          description: Spent out of the monthly budget, rounded down; null without a budget.
+        alerts:
+          type: array
+          description: Alerts sent this month (50, 80 and 100%, once each per scope).
+          items:
+            type: object
+            required:
+            - scope
+            - level
+            - at
+            properties:
+              scope:
+                type: string
+                description: '`total` or a category.'
+              level:
+                type: integer
+                enum:
+                - 50
+                - 80
+                - 100
+              at:
+                type: string
+                format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      description: The workspace's message budget (#136).
+    MessageCostMeter:
+      type: object
+      required:
+      - currency
+      - timezone
+      - today
+      - month
+      - local_estimate
+      - by_category
+      - by_number
+      - by_source
+      - free_tier
+      - budget
+      properties:
+        currency:
+          type: string
+          enum:
+          - USD
+        timezone:
+          type: string
+        today:
+          allOf:
+          - type: object
+            required:
+            - date
+            properties:
+              date:
+                type: string
+                format: date
+          - $ref: '#/components/schemas/CostTotals'
+        month:
+          allOf:
+          - type: object
+            required:
+            - month
+            properties:
+              month:
+                type: string
+                example: 2026-12
+          - $ref: '#/components/schemas/CostTotals'
+        local_estimate:
+          type: object
+          required:
+          - today
+          - month
+          properties:
+            today:
+              $ref: '#/components/schemas/LocalCostEstimate'
+            month:
+              $ref: '#/components/schemas/LocalCostEstimate'
+        by_category:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - today
+            - month
+            properties:
+              key:
+                type: string
+                enum:
+                - marketing
+                - utility
+                - authentication
+                - service
+              today:
+                $ref: '#/components/schemas/CostTotals'
+              month:
+                $ref: '#/components/schemas/CostTotals'
+        by_number:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - today
+            - month
+            properties:
+              key:
+                type: string
+                format: uuid
+              today:
+                $ref: '#/components/schemas/CostTotals'
+              month:
+                $ref: '#/components/schemas/CostTotals'
+        by_source:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - today
+            - month
+            properties:
+              key:
+                type: string
+                enum:
+                - campaign
+                - automatic
+                - agent
+                - api
+                description: '`campaign`: a broadcast; `automatic`: sent by Trik on its own (confirmations, automations, auto-replies); `agent`: sent by a person in the inbox; `api`: anything else.'
+              today:
+                $ref: '#/components/schemas/CostTotals'
+              month:
+                $ref: '#/components/schemas/CostTotals'
+        free_tier:
+          type: array
+          items:
+            $ref: '#/components/schemas/FreeTierUsage'
+        budget:
+          oneOf:
+          - $ref: '#/components/schemas/MessageCostBudget'
+          - type: 'null'
+      description: 'Spend today and this month (#133), read from counters kept as messages are delivered. Real time: `message_costs.changed` on `inbox:{workspace}` (no amounts) after each webhook batch that delivered messages.'
+    CostReport:
+      type: object
+      required:
+      - from
+      - to
+      - timezone
+      - currency
+      - totals
+      - local_estimate
+      - by_category
+      - by_number
+      - by_source
+      - by_market
+      - daily
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        currency:
+          type: string
+          enum:
+          - USD
+        totals:
+          $ref: '#/components/schemas/CostTotals'
+        local_estimate:
+          $ref: '#/components/schemas/LocalCostEstimate'
+        by_category:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostBreakdown'
+        by_number:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostBreakdown'
+        by_source:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostBreakdown'
+        by_market:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostBreakdown'
+        daily:
+          type: array
+          items:
+            allOf:
+            - type: object
+              required:
+              - date
+              properties:
+                date:
+                  type: string
+                  format: date
+            - $ref: '#/components/schemas/CostTotals'
+      description: The message cost report (#145).
+    DashboardPeriod:
+      type: object
+      required:
+      - key
+      - from
+      - to
+      - orders
+      - confirmation_rate
+      - refusal_rate
+      - revenue
+      - conversations
+      - message_costs
+      properties:
+        key:
+          type: string
+          enum:
+          - today
+          - 7d
+          - 30d
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        orders:
+          type: object
+          required:
+          - placed
+          - open
+          - confirmed
+          - cancelled
+          - shipped
+          - delivered
+          - refused
+          properties:
+            placed:
+              type: integer
+            open:
+              type: integer
+            confirmed:
+              type: integer
+            cancelled:
+              type: integer
+            shipped:
+              type: integer
+            delivered:
+              type: integer
+            refused:
+              type: integer
+        confirmation_rate:
+          type:
+          - number
+          - 'null'
+          description: Confirmed out of confirmed plus cancelled (0–1); null with nothing decided.
+        refusal_rate:
+          type:
+          - number
+          - 'null'
+          description: Refused at the door out of delivered plus refused.
+        revenue:
+          type: object
+          required:
+          - currency
+          - confirmed_minor
+          - delivered_minor
+          properties:
+            currency:
+              type: string
+            confirmed_minor:
+              type: integer
+              description: Totals of the orders confirmed or beyond, in the store currency's minor unit.
+            delivered_minor:
+              type: integer
+              description: Of them, delivered (cash collected on delivery).
+        conversations:
+          type: object
+          required:
+          - started
+          - first_responses
+          - first_response_avg_seconds
+          - targets_missed
+          properties:
+            started:
+              type: integer
+            first_responses:
+              type: integer
+            first_response_avg_seconds:
+              type:
+              - integer
+              - 'null'
+            targets_missed:
+              type: integer
+        message_costs:
+          $ref: '#/components/schemas/CostTotals'
+    AnalyticsDashboard:
+      type: object
+      required:
+      - timezone
+      - generated_at
+      - source
+      - now
+      - periods
+      properties:
+        timezone:
+          type: string
+        generated_at:
+          type: string
+          format: date-time
+        source:
+          type:
+          - string
+          - 'null'
+          description: The order source filter, if any.
+        now:
+          type: object
+          required:
+          - open_conversations
+          - unread_conversations
+          - overdue_conversations
+          properties:
+            open_conversations:
+              type: integer
+            unread_conversations:
+              type: integer
+            overdue_conversations:
+              type: integer
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardPeriod'
+      description: 'The owner dashboard (#140): cash-on-delivery orders placed in each period, by their status now.'
+    OrderFunnel:
+      type: object
+      required:
+      - from
+      - to
+      - timezone
+      - by
+      - stages
+      - rates
+      - groups
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        by:
+          type:
+          - string
+          - 'null'
+          enum:
+          - source
+          - governorate
+          - courier
+          - agent
+          - null
+        stages:
+          type: object
+          required:
+          - placed
+          - contacted
+          - confirmed
+          - shipped
+          - delivered
+          - refused
+          - cancelled
+          properties:
+            placed:
+              type: integer
+            contacted:
+              type: integer
+            confirmed:
+              type: integer
+            shipped:
+              type: integer
+            delivered:
+              type: integer
+            refused:
+              type: integer
+            cancelled:
+              type: integer
+        rates:
+          type: object
+          required:
+          - contacted
+          - confirmed
+          - delivered
+          - refused
+          properties:
+            contacted:
+              type:
+              - number
+              - 'null'
+            confirmed:
+              type:
+              - number
+              - 'null'
+            delivered:
+              type:
+              - number
+              - 'null'
+            refused:
+              type:
+              - number
+              - 'null'
+          description: contacted ÷ placed, confirmed ÷ (confirmed + cancelled), delivered ÷ shipped, refused ÷ (delivered + refused).
+        groups:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - stages
+            properties:
+              key:
+                type:
+                - string
+                - 'null'
+              stages:
+                type: object
+                required:
+                - placed
+                - contacted
+                - confirmed
+                - shipped
+                - delivered
+                - refused
+                - cancelled
+                properties:
+                  placed:
+                    type: integer
+                  contacted:
+                    type: integer
+                  confirmed:
+                    type: integer
+                  shipped:
+                    type: integer
+                  delivered:
+                    type: integer
+                  refused:
+                    type: integer
+                  cancelled:
+                    type: integer
+      description: 'The order funnel (#141) for cash-on-delivery orders placed in the period: placed → contacted (a confirmation was sent, or the order moved past new) → confirmed → shipped → delivered or refused.'
+    AgentPerformance:
+      type: object
+      required:
+      - user_id
+      - name
+      - conversations_handled
+      - messages_sent
+      - first_responses
+      - first_response_median_seconds
+      - resolved
+      - resolution_median_seconds
+      - targets_missed
+      - confirmations
+      - confirmed_revenue_minor
+      - satisfaction
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        conversations_handled:
+          type: integer
+          description: Customers the agent wrote to in the period (messages sent by them, not automatic).
+        messages_sent:
+          type: integer
+        first_responses:
+          type: integer
+          description: Conversations assigned to them that got their first answer in the period.
+        first_response_median_seconds:
+          type:
+          - integer
+          - 'null'
+        resolved:
+          type: integer
+          description: Conversations assigned to them closed in the period.
+        resolution_median_seconds:
+          type:
+          - integer
+          - 'null'
+        targets_missed:
+          type: integer
+        confirmations:
+          type: integer
+          description: Orders they moved to confirmed in the period.
+        confirmed_revenue_minor:
+          type: integer
+        satisfaction:
+          type:
+          - number
+          - 'null'
+          description: 'Not measured yet: always null.'
+    AgentPerformanceReport:
+      type: object
+      required:
+      - from
+      - to
+      - timezone
+      - scope
+      - agents
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        scope:
+          type: string
+          enum:
+          - all
+          - own
+          description: '`own`: only your row (without `analytics.reports.view`).'
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentPerformance'
+      description: Agent performance (#143).
+    CampaignResultSummary:
+      type: object
+      required:
+      - campaign_id
+      - name
+      - status
+      - template_category
+      - started_at
+      - sent
+      - delivered
+      - read
+      - failed
+      - cost_micros
+      - billable
+      - free
+      properties:
+        campaign_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/CampaignStatus'
+        template_category:
+          type:
+          - string
+          - 'null'
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sent:
+          type: integer
+        delivered:
+          type: integer
+        read:
+          type: integer
+        failed:
+          type: integer
+        cost_micros:
+          type: integer
+        billable:
+          type: integer
+        free:
+          type: integer
+    CampaignResult:
+      allOf:
+      - $ref: '#/components/schemas/CampaignResultSummary'
+      - type: object
+        required:
+        - attribution_days
+        - replied
+        - opted_out
+        - orders
+        - revenue_minor
+        - currency
+        - cost_per_order_micros
+        - local_estimate
+        properties:
+          attribution_days:
+            type: integer
+          replied:
+            type: integer
+            description: Recipients who wrote back within the attribution window.
+          opted_out:
+            type: integer
+            description: Recipients who withdrew marketing consent within the window.
+          orders:
+            type: integer
+            description: Orders placed by recipients within the window after their message (last touch, not exclusive).
+          revenue_minor:
+            type: integer
+          currency:
+            type: string
+          cost_per_order_micros:
+            type:
+            - integer
+            - 'null'
+          local_estimate:
+            $ref: '#/components/schemas/LocalCostEstimate'
+      description: A campaign's results (#144).
+    DigestPreference:
+      type: object
+      required:
+      - enabled
+      - default
+      - hour
+      - timezone
+      properties:
+        enabled:
+          type: boolean
+        default:
+          type: boolean
+          description: 'True while you haven''t chosen: owners and admins get it by default.'
+        hour:
+          type: integer
+          description: Sent at this hour of the workspace's time zone.
+        timezone:
+          type: string
+      description: 'The daily digest (#226): yesterday''s key numbers by email.'
+    ReportSchedule:
+      type: object
+      required:
+      - id
+      - report
+      - frequency
+      - recipients
+      - enabled
+      - next_run_at
+      - last_sent_at
+      - created_by
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        report:
+          type: string
+          enum:
+          - dashboard
+          - funnel
+          - agents
+          - campaigns
+          - costs
+        frequency:
+          type: string
+          enum:
+          - weekly
+          - monthly
+        recipients:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Members (user ids) who get it; each still needs `analytics.reports.view` when it is sent.
+        enabled:
+          type: boolean
+        next_run_at:
+          type: string
+          format: date-time
+        last_sent_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      description: 'A report emailed on a schedule (#227) as a CSV attachment: weekly (Monday 09:00, the last Monday–Sunday) or monthly (the 1st, 09:00, the last month), in the workspace''s time zone.'
+    CampaignCostEstimate:
+      type: object
+      required:
+      - currency
+      - category
+      - recipients
+      - free
+      - by_market
+      - cost_micros
+      - local_estimate
+      - budget
+      properties:
+        currency:
+          type: string
+          enum:
+          - USD
+        category:
+          type: string
+          enum:
+          - marketing
+          - utility
+          - authentication
+          - service
+        recipients:
+          type: integer
+        free:
+          type: integer
+          description: Recipients inside a free entry point now (free if it is still open when they get it).
+        by_market:
+          type: array
+          items:
+            type: object
+            required:
+            - market
+            - recipients
+            - free
+            - rate_micros
+            - cost_micros
+            properties:
+              market:
+                type: string
+                enum:
+                - egypt
+                - saudi_arabia
+                - uae
+                - rest_of_middle_east
+                - other
+                description: 'Meta''s pricing market of the recipient''s number (by its country code; `rest_of_middle_east`: Bahrain, Jordan, Kuwait, Lebanon, Oman, Qatar, Yemen).'
+              recipients:
+                type: integer
+              free:
+                type: integer
+              rate_micros:
+                type: integer
+              cost_micros:
+                type: integer
+        cost_micros:
+          type: integer
+        local_estimate:
+          $ref: '#/components/schemas/LocalCostEstimate'
+        budget:
+          oneOf:
+          - type: 'null'
+          - type: object
+            required:
+            - monthly_micros
+            - category_micros
+            - spent_micros
+            - remaining_after_micros
+            - exceeds
+            - hard_stop
+            properties:
+              monthly_micros:
+                type:
+                - integer
+                - 'null'
+              category_micros:
+                type:
+                - integer
+                - 'null'
+              spent_micros:
+                type: integer
+              remaining_after_micros:
+                type:
+                - integer
+                - 'null'
+              exceeds:
+                type: boolean
+                description: The send would pass the monthly budget or the category cap.
+              hard_stop:
+                type: boolean
+                description: 'And the budget stops marketing at 100%: sending is refused (`message-budget-reached`).'
+          description: The month's budget after this send; null without a budget.
+      description: 'What the campaign would cost (#125): its recipients by market at Meta''s rate for the template''s category, less those inside a free entry point. An estimate.'

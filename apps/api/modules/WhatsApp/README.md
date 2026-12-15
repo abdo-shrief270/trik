@@ -51,6 +51,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `MessagesLogged` (conversation messages written, either direction; **inside** the transaction, for set-based listeners: the inbox, and stop words in Contacts) | — |
 | `MessageReceived` (once per message; redeliveries dropped) | — |
 | `MessageStatusChanged` (sent → delivered → read, or failed; never backwards) | — |
+| `MessagesDelivered` (every message and broadcast send that **became** delivered or read in a batch, with Meta's `pricing`; **inside** the transaction, once per batch: MessageCosts prices them in one statement) | — |
 
 ## Storage (shaped for [ADR 0010](../../../../docs/architecture/adr/0010-scale-path-30k-messages-per-second.md))
 

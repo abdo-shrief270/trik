@@ -43,6 +43,8 @@ enum WorkspaceRole: string
         'contacts.pii.view',
         // the teams and the inbox's rules (hours, assignment), to read only (#553): who to move a conversation to
         'workspace.teams.view',
+        // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
+        'analytics.performance.view',
     ];
 
     /**
@@ -51,6 +53,7 @@ enum WorkspaceRole: string
      * permissions, so a new `.view` permission has to be added here.
      */
     private const array READ_ONLY = [
+        'analytics.performance.view',
         'analytics.reports.view',
         'billing.subscription.view',
         'campaigns.campaigns.view',
@@ -105,6 +108,7 @@ enum WorkspaceRole: string
                 'contacts.contacts.view',
                 'contacts.pii.view',
                 'workspace.teams.view',
+                'analytics.performance.view',
             ],
             // campaigns and the consent they rely on; orders only to look at
             self::Marketer => [

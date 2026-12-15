@@ -36,7 +36,7 @@ return [
         'platform_lab_environments', 'platform_lab_runs', 'platform_lab_checks', 'platform_lab_loads', 'platform_limit_overrides',
         'support_tickets', 'support_ticket_events', 'support_access_grants', 'support_access_requests',
         // reference data, the same for every workspace (each database has a copy: the migration seeds every one)
-        'addresses_districts',
+        'addresses_districts', 'message_costs_rates',
         // billing across workspaces: partner codes, the organization's billing contact (#292, #371)
         'billing_coupons', 'billing_coupon_redemptions', 'billing_contacts',
         // the plan catalogue, edited in Trik HQ (each subscription keeps a copy of its plan's terms)
@@ -60,6 +60,8 @@ return [
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',
         'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',
         'billing_credits', 'billing_data_exports',
+        'message_costs_daily', 'message_costs_broadcasts', 'message_costs_budgets', 'message_costs_alerts',
+        'analytics_digest_preferences', 'analytics_digest_runs', 'analytics_digest_sends', 'analytics_report_schedules',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

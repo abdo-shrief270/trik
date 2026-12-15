@@ -12,6 +12,8 @@ use Modules\Campaigns\Application\Jobs\StartCampaignJob;
 use Modules\Campaigns\Domain\CampaignStatus;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Contacts\Application\ContactConsents;
+use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\MessageCosts\Application\BudgetGate;
 use Modules\WhatsApp\Application\BroadcastStats;
 
 /**
@@ -29,6 +31,8 @@ final class SendCampaign
         private readonly ContactConsents $consents,
         private readonly BroadcastStats $stats,
         private readonly BillingGate $billing,
+        private readonly BudgetGate $budget,
+        private readonly CampaignCost $cost,
     ) {}
 
     /**
@@ -36,7 +40,8 @@ final class SendCampaign
      *                 or the subscription was cancelled: #150, #149); 409 campaign-state (not a draft) / number-disconnected; 422 template-not-approved,
      *                 template-category-not-allowed, campaign-audience-empty; 403 broadcast-daily-cap (the daily limit
      *                 is 0: bigger than what is left today is fine, the rest continues tomorrow);
-     *                 503 templates-unavailable
+     *                 403 message-budget-reached (marketing, the budget's hard stop: the month's spend plus this
+     *                 campaign's estimate would pass the budget, #136); 503 templates-unavailable
      */
     public function handle(string $campaignId, ?CarbonImmutable $scheduleAt, ?string $actorId): Campaign
     {
@@ -63,6 +68,10 @@ final class SendCampaign
         $limit = $this->stats->dailyUsage($campaign->number_id);
         if ($limit['cap'] <= 0) {
             throw self::neverFits($limit['cap']);
+        }
+        // the message budget's hard stop (#136): only priced when the workspace turned it on
+        if ($purpose === ConsentPurpose::Marketing && $this->budget->hardStop($campaign->workspace_id)) {
+            $this->budget->assertMarketingAllowed($campaign->workspace_id, (int) $this->cost->estimate($campaign->workspace_id, $purpose)['cost_micros']);
         }
 
         $campaign = DB::transaction(function () use ($campaignId, $at, $deferred, $category, $count, $actorId, $limit): Campaign {

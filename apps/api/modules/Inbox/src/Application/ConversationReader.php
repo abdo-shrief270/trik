@@ -133,4 +133,16 @@ final class ConversationReader
                 'data' => ['conversation_id' => (string) $r['conversation_id'], 'preview' => (string) $r['preview']], ];
         }, $rows));
     }
+
+    /**
+     * Contacts inside a free entry point now (Meta's free window after answering a customer who came from an ad), for
+     * a campaign's cost estimate (#125). At most $limit, newest windows first.
+     *
+     * @return list<string> contact ids
+     */
+    public function freeEntryContacts(int $limit = 5000): array
+    {
+        return array_values(Conversation::query()->where('free_until', '>', now())->orderByDesc('free_until')->limit($limit)
+            ->pluck('contact_id')->map(fn (mixed $id): string => (string) $id)->unique()->all());
+    }
 }
