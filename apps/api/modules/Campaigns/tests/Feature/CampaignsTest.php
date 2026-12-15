@@ -719,16 +719,19 @@ describe('sending in parts (over the daily broadcast limit)', function (): void 
             ->and(inWs($this->ws, fn () => app(BroadcastStats::class)->dailyUsage()))->toMatchArray(['cap' => 2, 'used' => 1, 'remaining' => 1]);
     });
 
-    it('re-checks consent for each later part: a customer who opted out after the start gets nothing more', function (): void {
-        $phones = campaignOptIns($this->ws, 3);
+    it('re-checks consent for each later part: a customer who opted out or was blocked after the start gets nothing more', function (): void {
+        $phones = campaignOptIns($this->ws, 4);
         $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
         campaignSend($this->owner['headers'], $id)->assertStatus(202);
-        inWs($this->ws, fn () => app(ContactConsents::class)->revokePhones([$phones[2]], ConsentPurpose::Marketing, ConsentSource::StopWord));
+        $later = array_values(array_diff($phones, campaignSentTo()));
+        expect($later)->toHaveCount(2);
+        inWs($this->ws, fn () => app(ContactConsents::class)->revokePhones([$later[0]], ConsentPurpose::Marketing, ConsentSource::StopWord));
+        inWs($this->ws, fn () => DB::table('contacts_contacts')->where('phone', $later[1])->update(['blocked_at' => now()]));
 
         $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
         campaignTick($this->ws);
         campaignTick($this->ws);
-        expect(campaignSentTo())->toHaveCount(2)->not->toContain($phones[2]);
+        expect(campaignSentTo())->toHaveCount(2)->not->toContain($later[0])->not->toContain($later[1]);
         expect(campaignGet($this->owner['headers'], $id))->toMatchArray(['status' => 'completed'])
             ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 2, 'remaining_recipients' => 0]);
     });

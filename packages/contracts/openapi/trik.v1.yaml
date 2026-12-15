@@ -1975,12 +1975,23 @@ paths:
           type: boolean
         description: Only conversations where a note mentions you (the Mentions view)
       - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+        description: The contact's conversation (blocked or not)
+      - in: query
+        name: blocked
+        schema:
+          type: boolean
+        description: Only the conversations of blocked contacts (#72); by default they are left out
+      - in: query
         name: q
         schema:
           type: string
           minLength: 2
           maxLength: 100
-        description: Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and message text (at least 3 letters, the last 180 days). Arabic letter forms (أ إ آ ا, ى ي, ة ه), diacritics and tatweel are ignored. Up to 200 matching customers; 30 searches a minute per person (429 `rate-limited`).
+        description: Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`,
       - in: query
         name: team
         schema:
@@ -2824,6 +2835,40 @@ paths:
                           - address
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/customer:
+    get:
+      operationId: getConversationCustomer
+      summary: The customer panel beside a chat
+      tags:
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: 'Requires `inbox.conversations.view` and `contacts.contacts.view` (403 otherwise). The profile (`GET /contacts/{id}`: value, flags, consent, conversations) and the 5 newest orders (with `orders.orders.view`) in one call (#61). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The panel
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InboxCustomer'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -10903,13 +10948,18 @@ paths:
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
       - in: query
+        name: blocked
+        schema:
+          type: boolean
+        description: Only blocked contacts (#72)
+      - in: query
         name: phone
         schema:
           type: string
           maxLength: 40
         description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can''t search by number): 403 `pii-required` without it.'
       x-permission: contacts.contacts.view
-      description: Requires the `contacts.contacts.view` permission in the workspace.
+      description: Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked` and its inbox `conversation_id`.
       responses:
         '200':
           description: Contacts
@@ -10935,6 +10985,603 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /contacts/{contact}:
+    get:
+      operationId: getContact
+      summary: 'A contact: the unified profile'
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: contacts.contacts.view
+      description: 'Requires `contacts.contacts.view`. The unified profile (#73): fields, custom attributes, first and last seen, block, risk flags (#79), conversations, customer value (#74, with `orders.orders.view`) and consent (with `contacts.consent.view`). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).'
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateContact
+      summary: Edit a contact's name, email, language or custom attributes
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                email:
+                  type:
+                  - string
+                  - 'null'
+                  format: email
+                  maxLength: 254
+                language:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+                attributes:
+                  type: object
+                  additionalProperties:
+                    type:
+                    - string
+                    - number
+                    - 'null'
+                  maxProperties: 50
+      x-permission: contacts.contacts.update
+      description: Requires `contacts.contacts.update` (owners, admins, supervisors, agents). Only the fields sent change; `attributes` is merged (a null value removes a key) and every key must be in the workspace schema with a value of its type (422). The phone never changes. Recorded on the contact's timeline and in the audit log (field names only). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: The profile after the change
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/{contact}/block:
+    put:
+      operationId: blockContact
+      summary: Block a contact (spam, abuse)
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      x-permission: contacts.contacts.block
+      description: 'Requires `contacts.contacts.block` (owners, admins, supervisors, agents). The customer''s messages are still received and logged, but nothing automatic goes to them (confirmations, auto-replies, courier updates, campaigns: they leave every audience), and their conversation leaves the default inbox list (`?blocked=1` lists them). A team member can still reply by hand. Blocking again updates the reason. Recorded on the timeline and in the audit log. WhatsApp itself is not told (provider-level blocking is not supported yet). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).'
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: unblockContact
+      summary: Unblock a contact
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: contacts.contacts.block
+      description: Requires `contacts.contacts.block`. Unblocking a contact that is not blocked changes nothing. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/{contact}/flag:
+    put:
+      operationId: flagContact
+      summary: Flag a contact as risky, with a reason
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      x-permission: contacts.contacts.update
+      description: Requires `contacts.contacts.update`. A manual risk flag (#79), shown on the profile and in the inbox (`contact.flags`). Flagging again updates the reason. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: unflagContact
+      summary: Remove the manual flag
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: contacts.contacts.update
+      description: Requires `contacts.contacts.update`. Derived flags (refusals, high-risk orders) stay while their cause does. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/{contact}/timeline:
+    get:
+      operationId: listContactTimeline
+      summary: A contact's activity, newest first
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: contacts.contacts.view
+      description: 'Requires `contacts.contacts.view`. One list across modules (#77): conversation opened and closed, orders (created, confirmed, shipped, delivered, returned, cancelled), consent changes, campaign messages, profile edits, block and flag changes. A fixed number of queries per page whatever the history (one per source). Inbox notes (#62) are included for those with `inbox.conversations.view`. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).'
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactTimelineEvent'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/attributes:
+    get:
+      operationId: listContactAttributes
+      summary: The workspace's custom contact attributes
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.contacts.view
+      description: Requires `contacts.contacts.view`. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: Definitions, in order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactAttributeDefinition'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: replaceContactAttributes
+      summary: Replace the custom contact attributes
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - attributes
+              properties:
+                attributes:
+                  type: array
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/ContactAttributeDefinition'
+      x-permission: contacts.attributes.manage
+      description: Requires `contacts.attributes.manage` (owners and admins). The whole list, in display order (at most 50; keys unique, lowercase). Values already stored for a removed key stay hidden and come back if the key is added again. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: The definitions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactAttributeDefinition'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contacts/imports:
+    get:
+      operationId: listContactImports
+      summary: Recent contact imports
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.contacts.import
+      description: Requires `contacts.contacts.import`. The last 20 imports saved by this workspace, newest first, with their report (queued ones fill it when done). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: Imports
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactImportReport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: importContacts
+      summary: Import contacts from a CSV file
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV (UTF-8, UTF-16 or Windows-1256), at most 5 MB
+                dry_run:
+                  type: boolean
+                  default: false
+                overwrite:
+                  type: boolean
+                  default: false
+                  description: Replace existing names, emails, languages and attributes with the file's (non-empty) cells
+                marketing_consent:
+                  type: boolean
+                  default: false
+                attested:
+                  type: boolean
+                  description: 'Required and true with `marketing_consent`: "I have opt-in proof for every number".'
+      x-permission: contacts.contacts.import
+      description: 'Requires `contacts.contacts.import` (owners, admins, marketers). A CSV (comma, semicolon or tab; UTF-8, UTF-16 or Windows-1256; at most 5 MB and 50,000 rows) with a header row: phone (required: phone, mobile, whatsapp, رقم, موبايل…), name (name, الاسم), email (email, البريد, ايميل), language (language, اللغة: ar/en, عربي/English) and custom attributes (their key or label). Phones are normalised like the rest of Trik (default country code, Arabic-Indic digits) and deduplicated: one contact per phone, existing contacts updated. Empty cells never clear a value; existing values are kept unless `overwrite` is true (it needs `contacts.contacts.update` too, the permission to edit a contact: 403 otherwise). A file that is not UTF-8 is read as UTF-16 (with its byte-order mark) or Windows-1256 (Excel''s Arabic CSV). `dry_run` answers the report and a preview without saving. Up to 2,000 rows are imported in the request (200); bigger files are queued (202, follow it in `GET /contacts/imports`). `marketing_consent: true` also grants marketing consent to every imported number, with the consent import''s rules: it needs `contacts.consent.manage`, the `campaigns` feature and `attested: true`, and it never grants again a number that opted out. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).'
+      responses:
+        '200':
+          description: The report (dry run or done)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactImportReport'
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactImportReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /contacts/exports:
+    get:
+      operationId: listContactExports
+      summary: Recent contact exports
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: contacts.contacts.export
+      description: Requires `contacts.contacts.export` (owners and admins). The last 20. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: Exports
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactExport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestContactExport
+      summary: Export contacts as CSV
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                blocked:
+                  type: boolean
+                  description: Only blocked (true) or only not blocked (false) contacts
+                phone:
+                  type: string
+                  maxLength: 40
+                  description: A phone number or its start, as in the contacts list
+      x-permission: contacts.contacts.export
+      description: 'Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list. The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).'
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContactExport'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /contacts/exports/{export}/download:
+    get:
+      operationId: downloadContactExport
+      summary: Download a contact export
+      tags:
+      - Contacts
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: export
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: contacts.contacts.export
+      description: Requires `contacts.contacts.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+      responses:
+        '200':
+          description: The CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Not ready or expired
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /inbox/conversations/{conversation}/notes:
     get:
       operationId: listConversationNotes
@@ -13430,6 +14077,14 @@ components:
           - string
           - 'null'
           description: Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
+        blocked:
+          type: boolean
+          description: 'Blocked (#72): no automatic messages, hidden from the default inbox list'
+        flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactFlag'
+          description: Risk flags (#79), derived and manual
     Conversation:
       title: Conversation
       type: object
@@ -20622,6 +21277,19 @@ components:
           - string
           - 'null'
           format: date-time
+        email:
+          type:
+          - string
+          - 'null'
+          description: Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85).
+        blocked:
+          type: boolean
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The contact's inbox conversation (one per customer), null when they never wrote
     InboxTag:
       title: InboxTag
       type: object
@@ -20886,6 +21554,564 @@ components:
         code:
           type: string
           description: The problem code when `result` is `error` (e.g. `cannot-assign`)
+    ContactFlag:
+      type: object
+      required:
+      - code
+      - source
+      - reason
+      - data
+      - at
+      - by
+      description: 'A risk flag on a customer (#79). `refusals`: refused at the door at least `contacts.flags.refusals` times, or a refusal rate of `contacts.flags.refusal_rate` or more over at least `contacts.flags.min_finished` finished orders (always on: it is the seller''s own history). `high_risk_order`: an open order scores at or above the seller''s risk threshold (only where the risk feature is on). `manual`: set by the team, with a reason.'
+      properties:
+        code:
+          type: string
+          enum:
+          - refusals
+          - high_risk_order
+          - manual
+        source:
+          type: string
+          enum:
+          - risk
+          - manual
+        reason:
+          type:
+          - string
+          - 'null'
+          description: The reason the team gave (manual flags)
+        data:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+          description: 'refusals: `refused`, `finished`, `rate`; high_risk_order: `order_id`, `score`, `threshold`'
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The team member (manual flags)
+    ContactBlock:
+      type: object
+      required:
+      - at
+      - by
+      - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reason:
+          type:
+          - string
+          - 'null'
+    CustomerValue:
+      type: object
+      description: 'The customer''s orders with this seller (#74). Money in minor units (piastres) of `currency` (the latest order''s). `refused`: returned without ever being delivered (refused at the door); `returned`: returned after delivery; `open`: not delivered, returned or cancelled yet. Rates are over orders that reached the door (delivered + returned + refused), null before any.'
+      required:
+      - counts
+      - values
+      - average_order_value
+      - currency
+      - first_order_at
+      - last_order_at
+      - delivery_success_rate
+      - refusal_rate
+      - tier
+      properties:
+        counts:
+          type: object
+          required:
+          - orders
+          - open
+          - delivered
+          - returned
+          - refused
+          - cancelled
+          properties:
+            orders:
+              type: integer
+              minimum: 0
+            open:
+              type: integer
+              minimum: 0
+            delivered:
+              type: integer
+              minimum: 0
+            returned:
+              type: integer
+              minimum: 0
+            refused:
+              type: integer
+              minimum: 0
+            cancelled:
+              type: integer
+              minimum: 0
+        values:
+          type: object
+          required:
+          - orders
+          - delivered
+          - returned
+          - refused
+          description: '`orders`: every order but the cancelled ones; `delivered` is the lifetime value'
+          properties:
+            orders:
+              type: integer
+              minimum: 0
+            delivered:
+              type: integer
+              minimum: 0
+            returned:
+              type: integer
+              minimum: 0
+            refused:
+              type: integer
+              minimum: 0
+        average_order_value:
+          type:
+          - integer
+          - 'null'
+          description: Delivered value / delivered orders, rounded
+        currency:
+          type:
+          - string
+          - 'null'
+        first_order_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_order_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        delivery_success_rate:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 1
+        refusal_rate:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 1
+        tier:
+          type: string
+          enum:
+          - new
+          - regular
+          - vip
+          description: '`vip`: at least `contacts.value.vip_orders` delivered orders or `contacts.value.vip_value` delivered; `regular`: at least `contacts.value.regular_orders` delivered; else `new`'
+    ContactProfile:
+      type: object
+      description: The unified customer profile (#73).
+      required:
+      - id
+      - name
+      - phone
+      - email
+      - language
+      - attributes
+      - first_seen_at
+      - last_seen_at
+      - updated_at
+      - blocked
+      - flags
+      - conversations
+      - value
+      - consent
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        phone:
+          type: string
+          description: Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
+        email:
+          type:
+          - string
+          - 'null'
+          description: Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85).
+        language:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ar
+          - en
+          - null
+          description: The language to write to the customer in
+        attributes:
+          type: object
+          additionalProperties:
+            type:
+            - string
+            - number
+          description: 'Custom attributes (key → value) of the workspace schema (`GET /contacts/attributes`): text and select as strings, numbers as numbers, dates as YYYY-MM-DD'
+        first_seen_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the contact was created (first message or first order)
+        last_seen_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The customer's last message
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        blocked:
+          oneOf:
+          - $ref: '#/components/schemas/ContactBlock'
+          - type: 'null'
+        flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactFlag'
+        conversations:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - status
+            - unread_count
+            - last_message_at
+            properties:
+              id:
+                type: string
+                format: uuid
+              status:
+                type: string
+                enum:
+                - open
+                - closed
+              unread_count:
+                type: integer
+                minimum: 0
+              last_message_at:
+                type: string
+                format: date-time
+        value:
+          oneOf:
+          - $ref: '#/components/schemas/CustomerValue'
+          - type: 'null'
+          description: Null without `orders.orders.view`
+        consent:
+          type:
+          - object
+          - 'null'
+          description: Null without `contacts.consent.view`
+          required:
+          - states
+          - may_receive
+          properties:
+            states:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConsentState'
+            may_receive:
+              type: object
+              required:
+              - marketing
+              - utility
+              properties:
+                marketing:
+                  type: boolean
+                utility:
+                  type: boolean
+    ContactAttributeDefinition:
+      type: object
+      required:
+      - key
+      - label
+      - type
+      - options
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,39}$
+        label:
+          type: string
+          maxLength: 80
+        type:
+          type: string
+          enum:
+          - text
+          - number
+          - date
+          - select
+        options:
+          type: array
+          items:
+            type: string
+            maxLength: 80
+          maxItems: 50
+          description: The choices of a `select` (empty for the other types)
+    ContactTimelineEvent:
+      type: object
+      required:
+      - id
+      - type
+      - at
+      - data
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - conversation_opened
+          - conversation_closed
+          - order_created
+          - order_confirmed
+          - order_shipped
+          - order_delivered
+          - order_returned
+          - order_cancelled
+          - consent_granted
+          - consent_revoked
+          - campaign_message
+          - contact_updated
+          - contact_blocked
+          - contact_unblocked
+          - contact_flagged
+          - contact_unflagged
+          - contact_imported
+          - note
+        at:
+          type: string
+          format: date-time
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        data:
+          type: object
+          additionalProperties: true
+          description: 'conversation_*: `conversation_id`; order_*: `order_id`, `number`; consent_*: `purpose`, `source`; campaign_message: `broadcast_id`, `status`; contact_updated: `fields` (names only); contact_blocked / contact_flagged: nothing (the reason is free text about the person: it stays on the profile, where privacy redaction clears it, never in the append-only log); contact_imported: `import_id`, `created`; note: `conversation_id`, `preview` (200 characters)'
+    ContactImportReport:
+      type: object
+      required:
+      - id
+      - status
+      - dry_run
+      - rows
+      - valid
+      - created
+      - updated
+      - duplicates
+      - rejected
+      - errors
+      - columns
+      - preview
+      - consent
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The queued import (big files), null when done in the request
+        status:
+          type: string
+          enum:
+          - preview
+          - queued
+          - running
+          - done
+          - failed
+        dry_run:
+          type: boolean
+        rows:
+          type: integer
+        valid:
+          type: integer
+          description: Distinct valid phone numbers
+        created:
+          type: integer
+        updated:
+          type: integer
+          description: Existing contacts the import changed
+        duplicates:
+          type: integer
+        rejected:
+          type: integer
+        errors:
+          type: array
+          description: The first 100 refused rows or cells. A phone or email `value` is masked for people without `contacts.pii.view` (#85).
+          items:
+            type: object
+            required:
+            - line
+            - reason
+            properties:
+              line:
+                type: integer
+              column:
+                type:
+                - string
+                - 'null'
+              value:
+                type: string
+              reason:
+                type: string
+                enum:
+                - missing-phone
+                - invalid-phone
+                - invalid-email
+                - invalid-language
+                - invalid-attribute
+        columns:
+          type: object
+          required:
+          - phone
+          - name
+          - email
+          - language
+          - attributes
+          - ignored
+          properties:
+            phone:
+              type:
+              - string
+              - 'null'
+            name:
+              type:
+              - string
+              - 'null'
+            email:
+              type:
+              - string
+              - 'null'
+            language:
+              type:
+              - string
+              - 'null'
+            attributes:
+              type: object
+              additionalProperties:
+                type: string
+              description: attribute key → header
+            ignored:
+              type: array
+              items:
+                type: string
+        preview:
+          type: array
+          description: The first 20 valid rows as they would be saved (dry run). Phones and emails masked for people without `contacts.pii.view` (#85).
+          items:
+            type: object
+            additionalProperties: true
+        consent:
+          type:
+          - object
+          - 'null'
+          description: When the import granted marketing consent
+          properties:
+            granted:
+              type: integer
+            already_granted:
+              type: integer
+            opted_out:
+              type: integer
+    ContactExport:
+      type: object
+      required:
+      - id
+      - status
+      - rows
+      - size
+      - filters
+      - error
+      - created_at
+      - ready_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - ready
+          - failed
+          - expired
+        rows:
+          type:
+          - integer
+          - 'null'
+        size:
+          type:
+          - integer
+          - 'null'
+        filters:
+          type: object
+          additionalProperties: true
+        error:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ready_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    InboxCustomer:
+      type: object
+      description: 'Everything the inbox customer panel shows (#61), in one call: the profile (value, flags, consent, conversations) and the latest orders.'
+      required:
+      - contact
+      - latest_orders
+      properties:
+        contact:
+          $ref: '#/components/schemas/ContactProfile'
+        latest_orders:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/Order'
+          description: The 5 newest orders; null without `orders.orders.view`
     WeeklyHours:
       title: WeeklyHours
       type: object

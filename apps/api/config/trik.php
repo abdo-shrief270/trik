@@ -205,5 +205,8 @@ return [
         'campaigns' => env('FEATURE_CAMPAIGNS', 'none'),
         // Billing (#147–#153): the seller's billing API, trial emails, the cycle and its limits. The usage meter always runs.
         'billing' => env('FEATURE_BILLING', 'none'),
+        // Contacts core (#73–#79, #55, #78): profile, edits, block list, timeline, import and export. On everywhere: the
+        // inbox customer panel reads it; set to none to hide the endpoints (the block list keeps working).
+        'contacts' => env('FEATURE_CONTACTS', 'all'),
     ],
 ];

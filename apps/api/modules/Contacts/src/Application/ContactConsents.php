@@ -165,7 +165,7 @@ final class ContactConsents
     /**
      * The contacts that may receive a message for this purpose (ConsentRules), streamed in chunks: one query per
      * chunk, memory flat whatever the audience size. Iterate it inside the workspace (each chunk is read when asked
-     * for). Revoked contacts are never in it. Order: unspecified (stable for one run).
+     * for). Revoked and blocked (#72) contacts are never in it. Order: unspecified (stable for one run).
      *
      * Each query works on one page (materialized, at most $chunk rows) and reaches the other table through an array
      * of ids, so a chunk costs at most one pass over each table even when the planner's statistics are stale (a big
@@ -187,18 +187,18 @@ final class ContactConsents
                     .'select distinct on (contact_id) contact_id, status from contacts_consents'
                     .' where workspace_id = ?::uuid and channel = ? and purpose = ? and contact_id > ?::uuid order by contact_id, id desc'
                     .") s where status = 'granted' order by contact_id limit ?)"
-                    .' select c.id, c.phone, null as m, null as u from contacts_contacts c'
+                    .' select c.id, c.phone, c.blocked_at is not null as blocked, null as m, null as u from contacts_contacts c'
                     .' where c.workspace_id = ?::uuid and c.id = any(array(select contact_id from page)) order by c.id',
                     [$workspace, $channel->value, ConsentPurpose::Marketing->value, $after, $chunk, $workspace],
                 );
             } else {
                 $rows = DB::select(
-                    'with page as materialized (select id, phone from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
+                    'with page as materialized (select id, phone, blocked_at is not null as blocked from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
                     .' latest as materialized (select contact_id, '.$this->pivot().' from ('
                     .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
                     .' where workspace_id = ?::uuid and channel = ? and contact_id = any(array(select id from page)) order by contact_id, purpose, id desc'
                     .') l group by contact_id)'
-                    .' select p.id, p.phone, latest.m, latest.u from page p left join latest on latest.contact_id = p.id order by p.phone',
+                    .' select p.id, p.phone, p.blocked, latest.m, latest.u from page p left join latest on latest.contact_id = p.id order by p.phone',
                     [$workspace, $after, $chunk, $workspace, $channel->value],
                 );
             }
@@ -209,6 +209,9 @@ final class ContactConsents
 
             $members = [];
             foreach ($rows as $row) {
+                if ($row->blocked) {
+                    continue; // blocked contacts (#72) get no campaign; filtered here so a page keeps its size
+                }
                 if ($purpose === ConsentPurpose::Marketing || ConsentRules::mayReceive($purpose, self::status($row->m), self::status($row->u))) {
                     $members[] = ['contact_id' => (string) $row->id, 'phone' => (string) $row->phone];
                 }
@@ -228,7 +231,7 @@ final class ContactConsents
 
     /**
      * Which of these contacts may still receive a message for this purpose (ConsentRules, now): a campaign sent in parts
-     * re-checks each later part's recipients, so a customer who opted out (or was deleted) after the start gets
+     * re-checks each later part's recipients, so a customer who opted out, was blocked (#72) or deleted after the start gets
      * nothing more. One query; at most 10,000 ids at a time.
      *
      * @param  list<string>  $contactIds
@@ -250,7 +253,7 @@ final class ContactConsents
             .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
             .' where workspace_id = ?::uuid and channel = ? and contact_id = any(?::uuid[]) order by contact_id, purpose, id desc'
             .') l group by contact_id) latest on latest.contact_id = c.id'
-            .' where c.workspace_id = ?::uuid and c.id = any(?::uuid[])',
+            .' where c.workspace_id = ?::uuid and c.id = any(?::uuid[]) and c.blocked_at is null',
             [$workspace, $channel->value, $array, $workspace, $array],
         );
 
@@ -270,18 +273,20 @@ final class ContactConsents
         $workspace = $this->tenant->require();
         $row = $purpose === ConsentPurpose::Marketing
             ? DB::selectOne(
-                'select count(*) as n from (select distinct on (contact_id) status from contacts_consents'
-                ." where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s where status = 'granted'",
-                [$workspace, $channel->value, ConsentPurpose::Marketing->value],
+                'select count(*) as n from (select distinct on (contact_id) contact_id, status from contacts_consents'
+                ." where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s where status = 'granted'"
+                .' and s.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and blocked_at is not null))',
+                [$workspace, $channel->value, ConsentPurpose::Marketing->value, $workspace],
             )
             // everyone, less the opt-outs (ConsentRules: utility revoked, or nothing for utility and marketing revoked)
             : DB::selectOne(
-                'select (select count(*) from contacts_contacts where workspace_id = ?::uuid)'
-                .' - (select count(*) from (select '.$this->pivot().' from ('
+                'select (select count(*) from contacts_contacts where workspace_id = ?::uuid and blocked_at is null)'
+                .' - (select count(*) from (select contact_id, '.$this->pivot().' from ('
                 .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
                 .' where workspace_id = ?::uuid and channel = ? order by contact_id, purpose, id desc'
-                .") l group by contact_id) st where st.u = 'revoked' or (st.u is null and st.m = 'revoked')) as n",
-                [$workspace, $workspace, $channel->value],
+                .") l group by contact_id) st where (st.u = 'revoked' or (st.u is null and st.m = 'revoked'))"
+                .' and st.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and blocked_at is not null))) as n',
+                [$workspace, $workspace, $channel->value, $workspace],
             );
 
         return (int) ($row->n ?? 0);
