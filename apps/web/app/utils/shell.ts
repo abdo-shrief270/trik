@@ -199,6 +199,8 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
       { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
       { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
+      // the workspace's own fields on a customer's profile (#73)
+      { id: 'customFields', to: '/settings/custom-fields', permission: 'contacts.attributes.manage' },
     ],
   },
   {

@@ -254,4 +254,5 @@ again, call the customer.
 - [Quick replies](./quick-replies.md)
 - [The confirmation board](./confirmation-board.md)
 - [Orders](./orders.md)
+- [Customers](./customers.md)
 - [Team and roles](./team-and-roles.md)

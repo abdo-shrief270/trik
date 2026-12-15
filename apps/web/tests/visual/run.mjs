@@ -148,6 +148,18 @@ async function act(page, job) {
     if (await search.count()) await search.fill('+3')
     await page.waitForTimeout(300)
   }
+  // customers: the edit form, the block dialog, a new custom field, and a file checked by the import wizard
+  if (job.name === 'contact-edit') await click('main [data-edit]')
+  if (job.name === 'contact-block') await click('main [data-block]')
+  if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
+  if (job.name === 'contacts-import-check') {
+    const file = page.locator('main input[type=file]').first()
+    if (await file.count()) {
+      await file.setInputFiles({ name: 'customers.csv', mimeType: 'text/csv', buffer: Buffer.from('موبايل,الاسم\n01012345678,منى أحمد\n') })
+      await click('main form button[type=submit]')
+      await page.waitForTimeout(500)
+    }
+  }
   if (job.name === 'contacts-search') {
     const search = page.locator('main input[type=search]').first()
     if (await search.count()) await search.fill('٠١٠')

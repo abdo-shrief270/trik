@@ -240,4 +240,5 @@ updated: 2026-12-14
 - [الردود الجاهزة](./quick-replies.md)
 - [لوحة التأكيدات](./confirmation-board.md)
 - [الطلبات](./orders.md)
+- [العملاء](./customers.md)
 - [الفريق والأدوار](./team-and-roles.md)

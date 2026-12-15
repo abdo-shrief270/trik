@@ -151,15 +151,113 @@ function inboxTools(pathname, method, state) {
   }
   return null
 }
+
 export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
 /** The id every generated list starts with: the conversation, order and ticket the detail pages open. */
 export const FIRST_ID = uuid('id', 0)
+
+// ---------- customers (#73, #74, #79, #72, #77, #55, #78, #61): one customer's story, the same on every screen ----------
+const CUSTOM_FIELDS = [
+  { key: 'birthday', label: 'تاريخ الميلاد', type: 'date', options: [] },
+  { key: 'size', label: 'المقاس', type: 'select', options: ['S', 'M', 'L', 'XL'] },
+  { key: 'city', label: 'City', type: 'text', options: [] },
+  { key: 'children', label: 'عدد الأطفال', type: 'number', options: [] },
+]
+const VALUE = {
+  counts: { orders: 9, open: 1, delivered: 6, returned: 0, refused: 2, cancelled: 0 },
+  values: { orders: 612000, delivered: 418500, returned: 0, refused: 131000 },
+  average_order_value: 69750, currency: 'EGP', first_order_at: ago(24 * 190), last_order_at: ago(30),
+  delivery_success_rate: 0.75, refusal_rate: 0.25, tier: 'vip',
+}
+function contactProfile(state) {
+  const blocked = state === 'blocked'
+  return {
+    id: FIRST_ID, name: 'منى أحمد', phone: '201012345678', email: 'mona@example.test', language: 'ar',
+    attributes: { birthday: '1994-03-21', size: 'M', city: 'المعادي', children: 2 },
+    first_seen_at: ago(24 * 200), last_seen_at: ago(1.5), updated_at: ago(20),
+    blocked: blocked ? { at: ago(50), by: uuid('user', 1), reason: 'رفضت 3 طلبات ورا بعض ومابتردش على التأكيد' } : null,
+    flags: [
+      { code: 'refusals', source: 'risk', reason: null, data: { refused: 2, finished: 8, rate: 0.25 }, at: ago(300), by: null },
+      { code: 'manual', source: 'manual', reason: 'بتغيّر العنوان بعد الشحن، راجع معاها قبل ما تأكد', at: ago(90), by: member(2) },
+    ],
+    conversations: [{ id: FIRST_ID, status: 'open', unread_count: 3, last_message_at: ago(1.5) }],
+    value: VALUE,
+    consent: {
+      states: [
+        { channel: 'whatsapp', purpose: 'marketing', status: 'granted', source: 'csv_import', attested: true, actor_id: uuid('user', 1), changed_at: ago(400) },
+        { channel: 'whatsapp', purpose: 'utility', status: 'none', source: null, attested: false, actor_id: null, changed_at: null },
+      ],
+      may_receive: { marketing: true, utility: true },
+    },
+  }
+}
+const TIMELINE = [
+  ['note', 1.6, 1, { conversation_id: FIRST_ID, preview: 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.' }],
+  ['conversation_opened', 6, null, { conversation_id: FIRST_ID }],
+  ['order_shipped', 20, null, { order_id: FIRST_ID, number: '#1048' }],
+  ['order_confirmed', 28, null, { order_id: FIRST_ID, number: '#1048' }],
+  ['order_created', 30, null, { order_id: FIRST_ID, number: '#1048' }],
+  ['contact_flagged', 90, 2, {}],
+  ['campaign_message', 130, null, { broadcast_id: uuid('campaign', 1), status: 'read' }],
+  ['contact_updated', 170, 2, { fields: ['name', 'attributes'] }],
+  ['order_returned', 300, null, { order_id: uuid('id', 3), number: '#1031' }],
+  ['order_delivered', 380, null, { order_id: uuid('id', 4), number: '#1019' }],
+  ['consent_granted', 400, 1, { purpose: 'marketing', source: 'csv_import' }],
+  ['contact_imported', 400, 1, { import_id: uuid('import', 1), created: true }],
+].map(([type, hours, actor, data], i) => ({ id: uuid('event', i), type, at: ago(hours), actor_id: actor === null ? null : actor === 1 ? uuid('user', 1) : member(actor), data }))
+const IMPORT_COLUMNS = { phone: 'موبايل', name: 'الاسم', email: 'البريد', language: null, attributes: { size: 'المقاس' }, ignored: ['ملاحظات'] }
+const importReport = (over) => ({
+  id: null, status: 'preview', dry_run: true, rows: 1250, valid: 1212, created: 0, updated: 0, duplicates: 26, rejected: 12,
+  errors: [
+    { line: 14, column: 'موبايل', value: '0101234', reason: 'invalid-phone' },
+    { line: 57, column: 'موبايل', value: '', reason: 'missing-phone' },
+    { line: 203, column: 'البريد', value: 'sara@@example', reason: 'invalid-email' },
+    { line: 388, column: 'المقاس', value: 'XXXL', reason: 'invalid-attribute' },
+  ],
+  columns: IMPORT_COLUMNS,
+  preview: NAMES.slice(0, 5).map((name, i) => ({ phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}`, name, email: i % 2 ? null : `customer${i + 1}@example.test`, language: null, attributes: { size: pick(['M', 'L', 'S'], i) } })),
+  consent: null, ...over,
+})
+const IMPORTS = [
+  importReport({ id: uuid('import', 3), status: 'running', dry_run: false, rows: 18400, valid: 18211, preview: [], errors: [], created_at: ago(0.05), finished_at: null }),
+  importReport({ id: uuid('import', 2), status: 'done', dry_run: false, created: 1180, updated: 32, preview: [], created_at: ago(26), finished_at: ago(26) }),
+  importReport({ id: uuid('import', 1), status: 'failed', dry_run: false, rows: 40210, valid: 0, duplicates: 0, rejected: 0, errors: [], preview: [], error: 'import-failed', created_at: ago(400), finished_at: ago(400) }),
+]
+const CONTACT_EXPORTS = [
+  { id: uuid('cexport', 3), status: 'running', rows: null, size: null, filters: {}, error: null, created_at: ago(0.03), ready_at: null, expires_at: null },
+  { id: uuid('cexport', 2), status: 'ready', rows: 9120, size: 1_284_300, filters: {}, error: null, created_at: ago(20), ready_at: ago(19.9), expires_at: new Date(Date.now() + 52 * 3_600_000).toISOString() },
+  { id: uuid('cexport', 1), status: 'expired', rows: 64, size: null, filters: { blocked: true }, error: null, created_at: ago(300), ready_at: ago(299.9), expires_at: ago(228) },
+]
+/**
+ * The customers screens. `masked`: a member without contacts.pii.view (phones and emails come masked, the phone
+ * search is refused); `blocked`: the customer is blocked; `empty`: a workspace with no fields, imports or exports.
+ */
+function contactsPack(pathname, method, state) {
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  const blank = state === 'empty' || state === 'firstrun'
+  const mask = (p) => (state === 'masked' ? { ...p, phone: `+${p.phone.slice(0, 4)}••••${p.phone.slice(-4)}`, email: p.email ? `${p.email[0]}•••@${p.email.split('@')[1]}` : null } : p)
+  if (pathname === '/contacts/attributes') return ok(blank ? [] : CUSTOM_FIELDS)
+  if (pathname === '/contacts/imports') return method === 'GET' ? ok(blank ? [] : IMPORTS) : ok(importReport({}))
+  if (pathname === '/contacts/exports') return method === 'GET' ? ok(blank ? [] : CONTACT_EXPORTS) : ok(CONTACT_EXPORTS[0], 202)
+  if (/^\/contacts\/[^/]+\/timeline$/.test(pathname)) return { status: 200, body: { data: blank ? [] : TIMELINE, meta: { per_page: 20, next_cursor: blank ? null : 'next', prev_cursor: null } } }
+  if (/^\/contacts\/[^/]+(\/(block|flag))?$/.test(pathname) && !/\/(attributes|imports|exports)$/.test(pathname)) return ok(mask(contactProfile(state)))
+  if (/^\/inbox\/conversations\/[^/]+\/customer$/.test(pathname)) return ok({ contact: mask(contactProfile(state)), latest_orders: [] })
+  if (pathname === '/contacts' && method === 'GET' && !blank) {
+    return { status: 200, body: { data: NAMES.map((name, i) => mask({
+      id: uuid('id', i), name: i === 4 ? null : name, phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}`, email: i % 3 === 0 ? `customer${i + 1}@example.test` : null,
+      blocked: i === 2 || i === 7, conversation_id: i % 4 === 3 ? null : uuid('id', i), created_at: ago(2 + i * 31),
+    })), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
+  }
+  return null
+}
 
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
 const SETTINGS_PERMS = ['workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
+/** Customers (#73…#78): what an owner holds. `contacts.pii.view` is left out in the `masked` state (#85). */
+const CONTACT_PERMS = ['contacts.contacts.update', 'contacts.contacts.block', 'contacts.contacts.import', 'contacts.contacts.export', 'contacts.attributes.manage']
 const ORGANISATION = uuid('org', 1)
 /** Billing (#147–#153): an owner sees and manages it. */
 const BILLING_PERMS = ['billing.subscription.view', 'billing.subscription.manage', 'billing.exports.create']
@@ -177,7 +275,7 @@ function sellerHandlers(state, locale = 'ar') {
       workspaces,
       organizations: [{ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', workspaces }],
     }),
-    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS] } }),
+    '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...(state === 'masked' ? [] : ['contacts.pii.view'])] } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
     '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true } } }),
     // No real-time server here: the app falls back to polling.
@@ -518,6 +616,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     }
     const tools = app === 'web' ? inboxTools(pathname, req.method(), state) : null
     if (tools) return json(tools.status, tools.body)
+    const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
+    if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())
     if (!gen) return json(404, { code: 'not-found', status: 404, title: 'Not found' })
     let body = gen.body

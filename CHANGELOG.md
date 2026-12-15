@@ -9,6 +9,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Customers screens** (the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
+  customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
+  the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
+  can be imported from a CSV (checked first, Arabic or English column names) and exported. New Customers guide.
 - **Inbox tools screens** ([#548](https://github.com/abdo-shrief270/trik/pull/548)): a Note mode in the composer,
   `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
   priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and

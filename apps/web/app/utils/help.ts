@@ -19,6 +19,7 @@ export const HELP_GUIDES = [
   'inbox',
   'quick-replies',
   'orders',
+  'customers',
   'shipping-updates',
   'team-and-roles',
   'audit-log',
@@ -58,6 +59,13 @@ export const HELP_TOPICS = {
   orders: { guide: 'orders' },
   'change-requests': { guide: 'orders', anchor: 'change-requests' },
   'order-shipping': { guide: 'orders', anchor: 'shipping' },
+  customers: { guide: 'customers' },
+  'customer-value': { guide: 'customers', anchor: 'value' },
+  'customer-flags': { guide: 'customers', anchor: 'flags' },
+  'customer-block': { guide: 'customers', anchor: 'block' },
+  'customer-fields': { guide: 'customers', anchor: 'custom-fields' },
+  'customer-import': { guide: 'customers', anchor: 'import' },
+  'customer-export': { guide: 'customers', anchor: 'export' },
   'shipping-updates': { guide: 'shipping-updates' },
   'review-request': { guide: 'shipping-updates', anchor: 'review-request' },
   'team-and-roles': { guide: 'team-and-roles' },
@@ -114,6 +122,9 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/privacy')) return 'privacy-requests'
   if (under('/settings/quick-replies')) return 'quick-replies'
   if (under('/settings/tags')) return 'inbox-tags'
+  if (under('/settings/custom-fields')) return 'customer-fields'
+  if (under('/contacts/import')) return 'customer-import'
+  if (under('/contacts')) return 'customers'
   if (under('/inbox')) return 'inbox'
   if (under('/confirmations')) return 'confirmation-board'
   if (under('/orders')) return 'orders'
