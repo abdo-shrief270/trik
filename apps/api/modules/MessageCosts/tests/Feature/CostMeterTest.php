@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Events\EventPublisher;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -248,4 +249,23 @@ it('lists the rates in effect and takes new ones on every database', function ()
     $this->artisan('message-costs:rate', ['market' => 'mars', 'category' => 'marketing', 'micros' => 1])->assertExitCode(2);
     $this->artisan('message-costs:rate', ['market' => 'egypt', 'category' => 'sms', 'micros' => 1])->assertExitCode(2);
     $this->artisan('message-costs:rate', ['market' => 'egypt', 'category' => 'marketing', 'micros' => -5])->assertExitCode(2);
+});
+
+it('audits each rate it sets, with the rate it replaced', function (): void {
+    $where = ['market' => 'uae', 'category' => 'utility', 'effective_from' => '2099-01-01'];
+    try {
+        $this->artisan('message-costs:rate', ['market' => 'uae', 'category' => 'utility', 'micros' => 1234, '--from' => '2099-01-01', '--source' => 'test card'])->assertExitCode(0);
+        $this->artisan('message-costs:rate', ['market' => 'uae', 'category' => 'utility', 'micros' => 2345, '--from' => '2099-01-01', '--source' => 'test card'])->assertExitCode(0);
+
+        $events = DB::table('platform_audit_events')->where('action', 'message_costs.rate_set')->where('target_id', 'uae/utility/2099-01-01')
+            ->pluck('data')->map(fn ($d) => json_decode((string) $d, true))->sortBy('to')->values()->all(); // the clock is frozen: same `at`
+        expect($events)->toHaveCount(2)
+            ->and($events[0])->toMatchArray(['from' => null, 'to' => '1234', 'source' => 'test card'])
+            ->and($events[1])->toMatchArray(['from' => '1234', 'to' => '2345']);
+    } finally {
+        // the command wrote on the owner connections, outside the test's transaction
+        foreach (app(Shards::class)->ownerConnections() as $connection) {
+            DB::connection($connection)->table('message_costs_rates')->where($where)->delete();
+        }
+    }
 });

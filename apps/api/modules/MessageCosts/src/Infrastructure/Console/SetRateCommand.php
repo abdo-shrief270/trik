@@ -9,11 +9,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\MessageCosts\Domain\Market;
 use Modules\MessageCosts\Domain\PricingCategory;
+use Modules\Platform\Application\PlatformAudit;
 
 /**
  * Adds (or corrects) one of Meta's rates in the catalog, on every database (the catalog's reference data has a copy on
  * each). A new rate card is a new `--from` date: costs of days before it keep the old rate. Run by the owner when Meta
- * publishes a card (until HQ has a screen for it).
+ * publishes a card (until HQ has a screen for it). Each change is in the platform audit log (`message_costs.rate_set`,
+ * with the rate it replaced).
  */
 final class SetRateCommand extends Command
 {
@@ -22,7 +24,7 @@ final class SetRateCommand extends Command
 
     protected $description = "Set one of Meta's message rates (every database)";
 
-    public function handle(Shards $shards): int
+    public function handle(Shards $shards, PlatformAudit $audit): int
     {
         $market = Market::tryFrom((string) $this->argument('market'));
         $category = PricingCategory::tryFrom((string) $this->argument('category'));
@@ -35,13 +37,21 @@ final class SetRateCommand extends Command
             return self::INVALID;
         }
 
+        $source = mb_substr((string) $this->option('source'), 0, 255);
+        $previous = DB::connection($shards->catalogOwner())->table('message_costs_rates')
+            ->where(['market' => $market->value, 'category' => $category->value, 'effective_from' => $from])->value('rate_micros');
+
         foreach ($shards->ownerConnections() as $connection) {
             DB::connection($connection)->statement(
                 'insert into message_costs_rates (market, category, effective_from, currency, rate_micros, source) values (?, ?, ?::date, ?, ?, ?)'
                 .' on conflict (market, category, effective_from) do update set rate_micros = excluded.rate_micros, source = excluded.source',
-                [$market->value, $category->value, $from, 'USD', (int) $micros, mb_substr((string) $this->option('source'), 0, 255)],
+                [$market->value, $category->value, $from, 'USD', (int) $micros, $source],
             );
         }
+        $audit->record('message_costs.rate_set', 'system', ['message_costs_rate', "{$market->value}/{$category->value}/{$from}"], reason: $source, data: [
+            'market' => $market->value, 'category' => $category->value, 'effective_from' => $from,
+            'from' => $previous === null ? null : (string) $previous, 'to' => (string) (int) $micros, 'source' => $source,
+        ]);
         $this->info("{$market->value} {$category->value} from {$from}: {$micros} micros (USD) on ".count($shards->ownerConnections()).' database(s).');
 
         return self::SUCCESS;
