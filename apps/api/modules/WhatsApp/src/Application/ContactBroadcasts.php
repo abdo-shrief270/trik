@@ -40,4 +40,23 @@ final class ContactBroadcasts
                 'data' => ['broadcast_id' => (string) $r['broadcast_id'], 'status' => (string) $r['status']], ];
         }, $rows));
     }
+
+    /**
+     * The newest broadcast message (a campaign's: its broadcast id is the campaign's id) WhatsApp accepted for this phone
+     * between the two times, for attribution (#129); queued, cancelled and failed ones don't count.
+     *
+     * @return array{broadcast_id: string, at: CarbonImmutable}|null
+     */
+    public function lastSentTo(string $phone, CarbonImmutable $from, CarbonImmutable $to): ?array
+    {
+        // the moment it went out, as the campaign results report (#144) counts it: coalesce(sent_at, created_at)
+        $row = DB::selectOne(
+            "select broadcast_id, coalesce(sent_at, created_at) as at from whatsapp_broadcast_sends where workspace_id = ?::uuid and contact_phone = ? and status in ('sent', 'delivered', 'read')"
+            // created_at bounds the partitions and the contact index (a send is queued at most hours before it goes)
+            .' and created_at between ?::timestamptz and ?::timestamptz and coalesce(sent_at, created_at) between ?::timestamptz and ?::timestamptz order by 2 desc limit 1',
+            [$this->tenant->require(), $phone, $from->subDay()->format('Y-m-d H:i:s.uP'), $to->format('Y-m-d H:i:s.uP'), $from->format('Y-m-d H:i:s.uP'), $to->format('Y-m-d H:i:s.uP')],
+        );
+
+        return $row === null ? null : ['broadcast_id' => (string) $row->broadcast_id, 'at' => CarbonImmutable::parse((string) $row->at)->utc()];
+    }
 }

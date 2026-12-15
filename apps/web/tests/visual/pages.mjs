@@ -36,6 +36,8 @@ export const WEB = [
   ['settings-whatsapp-templates', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-template-new', '/settings/whatsapp?tab=templates&template=new'], ['settings-whatsapp-template-invalid', '/settings/whatsapp?tab=templates&template=new'],
   ['settings-whatsapp-template-rejected', `/settings/whatsapp?tab=templates&template=${waTemplateId('winter_offer_ar')}`],
   ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
+  // click-to-chat (#139, #243): the links with their numbers, a new link, a QR code, the website button
+  ['settings-chat-links', '/settings/chat-links'], ['settings-chat-links-new', '/settings/chat-links'], ['settings-chat-links-qr', '/settings/chat-links'], ['settings-chat-links-button', '/settings/chat-links?tab=button'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
@@ -61,7 +63,7 @@ export const WEB_STATES = {
   // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
   masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
   blocked: ['contact', 'inbox-customer'],
-  empty: ['settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  empty: ['settings-chat-links', 'settings-chat-links-button', 'settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   error: ['settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
   loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],

@@ -9,6 +9,14 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Click-to-chat tools** (#139, #128, #129, #243): tracked chat links (Settings › Chat links) that open a WhatsApp chat
+  with the workspace's own number and a prefilled Arabic or English message carrying a short reference; a QR code per
+  link; clicks without bots or previews and without storing IPs; the conversations each link brought (tagged from the
+  reference) and their orders and delivered revenue within 7 days, last touch. A website chat button (`/w/{key}.js`,
+  no cookies) with a configurator and live preview. Click-to-WhatsApp ads recorded from Meta's `referral`, and the
+  inbox customer panel shows where a conversation came from. Campaigns can track their template's links per
+  recipient (`tracked_links`, contact id only) with `GET /v1/campaigns/{id}/clicks`, and the analytics read
+  per-link and per-campaign numbers from `Channels\Application\ClickToChatResults`. New guide.
 - **Message costs and reports API** ([#560](https://github.com/abdo-shrief270/trik/pull/560), behind the `reports` flag; the counters always run): every
   delivered message is priced from Meta's `pricing` (category, recipient market, free or not) into per-day counters, one
   statement per webhook batch; a live cost meter (today and month to date, by category, number and source, USD micros

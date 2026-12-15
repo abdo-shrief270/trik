@@ -27,6 +27,7 @@ export const HELP_GUIDES = [
   'workspace-settings',
   'results',
   'campaigns',
+  'chat-links',
   'billing',
   'privacy-requests',
   'get-support',
@@ -90,6 +91,9 @@ export const HELP_TOPICS = {
   'results-measured': { guide: 'results', anchor: 'measured' },
   campaigns: { guide: 'campaigns' },
   'campaign-consent': { guide: 'campaigns', anchor: 'consent' },
+  'chat-links': { guide: 'chat-links' },
+  'website-button': { guide: 'chat-links', anchor: 'website-button' },
+  'conversation-source': { guide: 'chat-links', anchor: 'conversation-source' },
   billing: { guide: 'billing' },
   'billing-trial': { guide: 'billing', anchor: 'trial' },
   'billing-usage': { guide: 'billing', anchor: 'usage' },
@@ -128,6 +132,7 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/billing') || under('/settings/organisation/billing')) return 'billing'
   if (under('/settings/organisation')) return 'organisation'
   if (under('/settings/whatsapp')) return 'connect-whatsapp'
+  if (under('/settings/chat-links')) return 'chat-links'
   if (under('/settings/stores')) return 'connect-store'
   if (under('/settings/risk')) return 'refusal-risk'
   if (under('/settings/shipping')) return 'shipping-updates'

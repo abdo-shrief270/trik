@@ -122,6 +122,13 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 | POST | `/campaigns/{id}/send` | `campaigns.campaigns.send` | `schedule_at?`; `Idempotency-Key` required; 202 |
 | POST | `/campaigns/{id}/cancel` | `campaigns.campaigns.cancel` | |
 | POST | `/campaigns/{id}/cancel-remaining` | `campaigns.campaigns.cancel` | a sending campaign's parts not sent yet; 409 `campaign-no-remaining-parts` |
+| GET | `/campaigns/{id}/clicks` | `campaigns.campaigns.view` | clicks on its tracked links, newest first (cursor): link, contact id and name, when (#128) |
+
+**Tracked links (#128):** `tracked_links` on create and on a draft's update (up to 3: `url` https, `place` `button` or
+`body`, `position`) are checked against the approved template: a button must be a URL button whose URL is
+`<CHAT_LINKS_URL>/r/{{1}}`, a body link a `{{n}}` variable of the template's body. At send time every recipient gets
+their own link (the Channels module personalises the message through `App\Support\Messaging\PersonalLinks`); a click
+records the contact id, never the phone. Clicks and attributed orders come from `Channels\Application\ClickToChatResults`.
 
 `stats` (null until started) are WhatsApp's counters per broadcast: `queued`, `sent`, `delivered`, `read`, `failed`,
 `cancelled` (where each message is now), `total`, and `reached` (at least sent / delivered / read).

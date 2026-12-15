@@ -73,6 +73,21 @@ final class NumberTemplates
         return $templates;
     }
 
+    /**
+     * The template with its components, from the provider (the cache keeps none): for checks on a draft (a campaign's
+     * tracked links, #128), never on a send. Null when the number has no such template.
+     *
+     * @throws Problem 503 templates-unavailable
+     */
+    public function withComponents(string $numberId, TemplateMessage $message): ?Template
+    {
+        try {
+            return self::find($this->fresh(WhatsAppNumber::query()->findOrFail($numberId), now()->addSeconds(self::SEND_BUDGET_SECONDS)), $message);
+        } catch (ProviderRequestFailed) {
+            throw self::unavailable();
+        }
+    }
+
     /** Forgets the number's entry and those of the workspace's other numbers on the same WABA (they share templates). */
     public function forget(WhatsAppNumber $number): void
     {
