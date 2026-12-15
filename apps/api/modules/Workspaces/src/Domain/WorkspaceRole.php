@@ -35,6 +35,9 @@ enum WorkspaceRole: string
         'orders.orders.update',
         'orders.orders.confirm',
         'confirmation.settings.view',
+        // the call queue (#193) and deposits' proofs (#192)
+        'confirmation.calls.work',
+        'payments.deposits.record',
         'couriers.settings.view',
         'contacts.contacts.view',
         'contacts.contacts.update',
@@ -92,6 +95,10 @@ enum WorkspaceRole: string
                 'channels.links.view',
                 'commerce.stores.view',
                 'risk.settings.view',
+                // runs the confirmation team: its settings (ladder, risk actions, deposits, checks, upsell, calls), holds, waivers
+                'confirmation.settings.manage',
+                'confirmation.holds.release',
+                'payments.deposits.waive',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders
@@ -105,6 +112,8 @@ enum WorkspaceRole: string
                 'orders.orders.view',
                 'orders.orders.update',
                 'orders.orders.confirm',
+                'confirmation.calls.work',
+                'payments.deposits.record',
                 'contacts.contacts.view',
                 'contacts.pii.view',
                 'workspace.teams.view',

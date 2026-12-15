@@ -114,13 +114,13 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 
 | Contract | Purpose |
 |---|---|
-| `WorkingHours` | `isOpen(at)`, the workspace's or an agent's `BusinessCalendar` |
+| `WorkingHours` | `isOpen(at)`, the workspace's or an agent's `BusinessCalendar` (also when the call queue may call, #193) |
 | `AgentPresence` | set status, heartbeat, expire (auto-away/offline), capacity and shift |
 | `Assigner` | assign one conversation by the rules |
 | `AutoReplies` | the welcome or away message for a customer message |
 | `ResponseTargets` | the due time of a wait; record and count breaches |
 | `Teams`, `AgentRoster`, `InboxRules` | teams, the team panel, the rules as the API shows them |
-| `TeamDirectory` (implements `App\Support\Inbox\TeamDirectory`) | lets the inbox check a team id |
+| `TeamDirectory` (implements `App\Support\Inbox\TeamDirectory`) | lets the inbox check a team id; `isMember()` for Confirmation's call team (#193) |
 
 ## Events
 

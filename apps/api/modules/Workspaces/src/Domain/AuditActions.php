@@ -33,6 +33,11 @@ final class AuditActions
         'orders.bulk_confirm' => ['ar' => 'تأكيد طلبات بالجملة', 'en' => 'Orders confirmed in bulk'],
         'orders.bulk_cancel' => ['ar' => 'إلغاء طلبات بالجملة', 'en' => 'Orders cancelled in bulk'],
         'orders.bulk_remind' => ['ar' => 'تذكير طلبات بالجملة', 'en' => 'Order reminders sent in bulk'],
+        // the confirmation power-ups (#190–#193)
+        'orders.call_dialled' => ['ar' => 'اتصال برقم مخفي من طابور المكالمات', 'en' => 'Hidden number dialled from the call queue'],
+        'orders.hold_released' => ['ar' => 'فك إيقاف طلب', 'en' => 'Order hold released'],
+        'orders.deposit_received' => ['ar' => 'تسجيل وصول عربون', 'en' => 'Deposit recorded as received'],
+        'orders.deposit_waived' => ['ar' => 'إلغاء عربون', 'en' => 'Deposit waived'],
         'inbox.note_edited' => ['ar' => 'تعديل ملاحظة داخلية', 'en' => 'Internal note edited'],
         'inbox.note_deleted' => ['ar' => 'حذف ملاحظة داخلية', 'en' => 'Internal note deleted'],
         'inbox.quick_reply_created' => ['ar' => 'إضافة رد سريع للفريق', 'en' => 'Team quick reply added'],

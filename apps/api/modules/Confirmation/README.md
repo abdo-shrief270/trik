@@ -82,6 +82,46 @@ escalates it after `escalate_after_minutes`, `change_no_reply`). `ChangeFlow`:
 
 Texts in `lang/{ar,en}/change.php`.
 
+## Power-ups (WP19: #188, #190, #193, #194, #198)
+
+Each part has its own feature flag (`none` in production, `all` elsewhere) and its own section of the settings
+(`ladder`, `risk_actions`, `deposits`, `checks`, `upsell`, `calls`, jsonb on `confirmation_settings`; what a workspace
+never set comes from `ConfirmationSettings::DEFAULTS`, all off or empty).
+
+- **Risk actions (`risk_actions`, #190):** `RiskActions::apply()` reads the refusal-risk score (Risk's reader, scored now
+  on the first send) against three lines. Hold and call act when the first message goes out (`escalate('risk_hold'|
+  'risk_call')`; a hold also sets `held_at` through Orders); the deposit line acts on the customer's Confirm.
+- **Deposits (`deposits`, #192 / #191):** `DepositFlow` decides whether a Confirm needs a deposit (a risk line, or the
+  seller's rule), closes the run with `deposit_requested` and asks Payments for it; an expired deposit
+  (`Payments\DepositExpired`) becomes a call with reason `deposit_expired`.
+- **Call queue (`call_queue`, #193):** `confirmation_calls`, one row per order. `CallQueue` enqueues (from `escalate()`,
+  so every "needs a person" reason lands there), orders by priority in SQL (`CallPriority` is the same rule in PHP, and a
+  test keeps them equal: due call-backs, risk, value, age), claims with `select … for update skip locked` for
+  `CLAIM_MINUTES` (10), and records outcomes (`CallOutcome`): confirmed and cancelled go through Orders; no answer
+  retries after `calls.retry_minutes` up to `calls.max_attempts`, then closes as unreachable; call-backs wait for their
+  time; everything is pushed into the workspace's working hours (Team's calendar). `dial` reveals the number only to
+  the claim holder, rate-limited (30 per 10 minutes per agent) and audited (`orders.call_dialled`) when their view is
+  masked. An optional `calls.team_id` limits the queue to that team's members.
+- **Ladder (`confirmation_ladder`, #194):** reminders wait for the end of `ladder.quiet_hours` (workspace time zone);
+  with `stop_on_reply`, a typed message from a customer with an open run stops the reminders and escalates with
+  `customer_replied` (`Jobs\CustomerAnswered`, after the inbox's own routing: address capture and change requests
+  keep their replies); a failed send (`WhatsApp\MessageStatusChanged`) escalates with `not_on_whatsapp` (Meta
+  131026, and the order is marked) or `send_failed` (`Jobs\HandleFailedSend`); with `checks.sms_fallback`, an SMS
+  through `App\Support\Messaging\SmsSender` (only `FakeSmsSender` is bound). `Attempts` records every step (first,
+  reminder, re-ask, upsell, call, SMS) with its estimated cost (MessageCosts' rate card, USD micros with an EGP estimate):
+  `GET /v1/orders/{id}/attempts`.
+- **Checks (`order_checks`, #198):** `OrderChecks::atStart` on the first send: the same phone with another open order
+  within `checks.duplicate_window_hours` (Orders' `DuplicateOrders`), an impossible number (`PhoneRules`), then
+  `duplicate_action` flag / call / hold. The checks are kept on the order (`orders_orders.checks`) and the timeline.
+- **Add-on (`upsell`, #188):** after a WhatsApp Confirm, `Upsell::offer` sends one offer (the first configured one not
+  already in the order) with Add / No buttons (`trik:c1:upsell_add|upsell_no:<run>`); Add puts the item on the order
+  through `ManageOrder::addItem` (store orders: `store_synced = false`, no write-back yet). `UpsellStats` counts
+  offered, accepted, declined and added value per currency.
+
+Permissions: `confirmation.calls.work` (agent, confirmation agent; owners and admins through `*`) works the queue;
+`confirmation.settings.manage` (owner, admin, supervisor) configures; `confirmation.holds.release` (supervisor, owner,
+admin) releases a held order (audited as `orders.hold_released`).
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
@@ -89,6 +129,9 @@ Texts in `lang/{ar,en}/change.php`.
 | `ConfirmationEngine` | start, advance (send / remind / escalate), reply, settled |
 | `AddressCapture` | ask for the address (from a run, a change or an agent), read replies, expire |
 | `ChangeFlow` | the change menu, the customer's choice and words, telling them after approval (#111) |
+| `CallQueue` | enqueue, list (due / all / mine), next, claim, release, dial, outcome, close (#193) |
+| `Attempts` | every step of an order's confirmation with its estimated cost (#194) |
+| `RiskActions`, `OrderChecks`, `DepositFlow`, `Upsell`, `UpsellStats` | the power-ups above |
 
 ## Events
 
@@ -98,6 +141,8 @@ Texts in `lang/{ar,en}/change.php`.
 | real time: `confirmation.escalated`, `address_request.updated` on `inbox:{workspace}` | `WhatsApp\MessageReceived` (button replies) |
 | | `WhatsApp\MessagesLogged` (address replies and change requests' words, in-transaction, set-based) |
 | | `Orders\OrderChangeDecided` (tell the customer, queued) |
+| real time: `call.updated` on `inbox:{workspace}` | `WhatsApp\MessageStatusChanged` (failed sends, ladder flag) |
+| | `Payments\DepositExpired` (a call with `deposit_expired`) |
 
 ## HTTP API
 
@@ -107,8 +152,14 @@ Texts in `lang/{ar,en}/change.php`.
 | GET | `/v1/orders/{id}/confirmation` | `orders.orders.view` |
 | GET / POST | `/v1/orders/{id}/address-request` | `orders.orders.view` / `orders.orders.update` |
 | POST | `/v1/confirmation/bulk` (`confirm`, `cancel`, `remind`; up to 100; per-order results; audit log) | `orders.orders.confirm` |
+| GET | `/v1/orders/{id}/attempts` | `orders.orders.view` |
+| POST | `/v1/orders/{id}/hold/release` | `confirmation.holds.release` |
+| POST | `/v1/orders/{id}/deposit` (`deposits` flag; idempotent) | `payments.deposits.record` |
+| GET | `/v1/calls?scope=due\|all\|mine` (`call_queue` flag, as the rest) | `confirmation.calls.work` |
+| POST | `/v1/calls/next`, `/v1/calls/{id}/claim`, `…/release`, `…/dial`, `…/outcome` | `confirmation.calls.work` |
 
 ## Not yet
 
 - Writing the confirmed / cancelled status back to the store (with the connectors, #332 #117).
-- The call queue and SMS steps of the ladder (M5).
+- A real SMS provider for the ladder's SMS step (only the fake sender exists).
+- Writing an accepted add-on back to the store.

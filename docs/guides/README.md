@@ -114,6 +114,7 @@ When a screen changes, update its guide in the same PR (and the `updated` date).
 | 4 | `connect-store` | Connect your store |
 | 5 | `confirmation-rules` | Confirmation rules |
 | 6 | `confirmation-board` | The confirmation board |
+| 6.5 | `call-queue` | The call queue |
 | 7 | `address-capture` | Asking customers for their address |
 | 8 | `refusal-risk` | Refusal risk |
 | 9 | `inbox` | The inbox |

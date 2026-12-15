@@ -35,6 +35,17 @@ final readonly class OrderSnapshot
         public ?string $trackingNumber = null,
         public ?string $trackingUrl = null,
         public ?DeliveryStatus $deliveryStatus = null,
+        public ?int $riskScore = null,
+        /** held by a risk action or a check (#190, #198): no confirmation until a person releases it */
+        public bool $held = false,
+        /** requested, paid, waived or null (#191) */
+        public ?string $depositStatus = null,
+        public int $codAmount = 0,
+        /** @var list<string> what the duplicate and fake checks found (#198) */
+        public array $checks = [],
+        public ?string $riskAction = null,
+        public ?string $ownerId = null,
+        public ?string $governorate = null,
     ) {}
 
     /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */

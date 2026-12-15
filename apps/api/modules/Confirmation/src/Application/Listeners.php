@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use App\Http\Middleware\EnsureFeatureEnabled;
+use App\Support\Tenancy\TenantContext;
 use Modules\Confirmation\Application\Jobs\HandleReply;
 use Modules\Confirmation\Domain\ReplyAction;
+use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Contacts\Domain\StopWords;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;
+use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
+use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Domain\Direction;
+use Modules\WhatsApp\Domain\MessageStatus;
 
 /** Wires the engine to orders and to WhatsApp replies (both events arrive inside the workspace). */
 final class Listeners
@@ -50,8 +56,32 @@ final class Listeners
                 $inbound[] = ['message_id' => $m->messageId, 'phone' => $m->contactPhone, 'type' => $m->type];
             }
         }
-        $this->capture->routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
-        $this->changes->routeReplies($inbound); // the words of a change request (#111)
+        $taken = $this->capture->routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
+        $taken = [...$taken, ...$this->changes->routeReplies($inbound)]; // the words of a change request (#111)
+        $this->engine->routeCustomerTexts($inbound, $taken); // any other text stops the ladder's reminders (#194)
+    }
+
+    /**
+     * A message failed (#194, #198). Only failures are looked at (rare), and only a run's last message counts: one
+     * indexed query, then a job after commit, inside the message's workspace.
+     */
+    public function messageStatusChanged(MessageStatusChanged $event): void
+    {
+        if ($event->status !== MessageStatus::Failed || ! EnsureFeatureEnabled::enabled('confirmation_ladder', $event->workspaceId)) {
+            return;
+        }
+        app(TenantContext::class)->run($event->workspaceId, function () use ($event): void {
+            $runId = ConfirmationRun::query()->where('last_message_id', $event->messageId)->value('id');
+            if ($runId !== null) {
+                Jobs\HandleFailedSend::dispatch((string) $runId, $event->messageId)->afterCommit();
+            }
+        });
+    }
+
+    /** Nobody paid a deposit in time (Payments): a person calls (#191, #193). */
+    public function depositExpired(DepositExpired $event): void
+    {
+        app(TenantContext::class)->run($event->workspaceId, fn () => $this->engine->depositExpired($event->orderId));
     }
 
     public function messageReceived(MessageReceived $event): void

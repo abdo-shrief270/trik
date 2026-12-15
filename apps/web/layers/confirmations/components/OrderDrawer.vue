@@ -17,6 +17,8 @@ const open = computed({ get: () => !!props.order, set: (v) => !v && emit('close'
   <UiModal v-model="open" side :title="order ? t('order.title', { n: `#${orderNo(order.number)}` }) : ''">
     <template v-if="order">
       <OrderCard :order="order" :can-confirm="canConfirm" :can-update="canUpdate" :busy="busy" @confirm="emit('confirm', order)" @cancel="emit('cancel', order)" @resend="emit('resend', order)" />
+      <OrderFlags :order="order" class="mt-3" />
+      <OrderPowerups :order="order" compact class="mt-4" @changed="asked++; emit('changed', order)" />
       <UiButton :to="`/orders/${order.id}`" variant="ghost" size="sm" class="mt-3">{{ t('orders.openPage') }}<UiIcon name="chevronRight" :size="16" /></UiButton>
 
       <!-- The address needs fixing: how sure Trik is, ask the customer, or fix it by hand -->

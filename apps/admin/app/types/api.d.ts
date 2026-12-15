@@ -5233,6 +5233,274 @@ export interface paths {
         patch: operations["analyticsScheduleUpdate"];
         trace?: never;
     };
+    "/orders/{order}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every step of the order's confirmation, with its cost
+         * @description Requires the `orders.orders.view` permission in the workspace. Messages, calls, SMS, deposit links and upsell offers, oldest first (#194). `meta.cost_micros` sums the estimated message costs; `meta.cost_egp` is its estimate in pounds.
+         */
+        get: operations["listOrderAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/hold/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a held order
+         * @description Requires the `confirmation.holds.release` permission in the workspace. The order can be confirmed again (a person decides; nothing is sent). Audited (`orders.hold_released`). 409 `order-not-held`.
+         */
+        post: operations["releaseOrderHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The call queue
+         * @description Requires the `confirmation.calls.work` permission in the workspace. `scope=due` (default): open calls due now, highest priority first; `all`: every open call; `mine`: the one I hold. Phones are masked for people without `contacts.pii.view`. 403 `not-in-call-team` when the queue belongs to a team you are not in. Returns 404 where `call_queue` is off (feature flag).
+         */
+        get: operations["listCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calls/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the next call
+         * @description Requires the `confirmation.calls.work` permission in the workspace. Claims the highest-priority due call for 10 minutes (`claimed_until`) and releases any other call you hold: two agents never get the same customer (row locks, `skip locked`). 204 when nothing is due. Returns 404 where `call_queue` is off (feature flag).
+         */
+        post: operations["claimNextCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calls/{call}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a chosen call
+         * @description Requires the `confirmation.calls.work` permission in the workspace. For 10 minutes; releases any other call you hold. 409 `call-claimed` (someone else holds it) or `call-closed`. Returns 404 where `call_queue` is off (feature flag).
+         */
+        post: operations["claimCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calls/{call}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a call back to the queue
+         * @description Requires the `confirmation.calls.work` permission in the workspace. 409 `call-not-claimed` when you don't hold it. Returns 404 where `call_queue` is off (feature flag).
+         */
+        post: operations["releaseCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calls/{call}/dial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The number to dial
+         * @description Requires the `confirmation.calls.work` permission in the workspace. Only while you hold the call. Returns the customer's number as a `tel:` link: this is how people without `contacts.pii.view` call a hidden number. Each dial is logged on the order (`dialled`), and a dial by someone without that permission is in the workspace audit log (`orders.call_dialled`). 30 dials in 10 minutes per person (429). 409 `call-not-claimed`. Returns 404 where `call_queue` is off (feature flag).
+         */
+        post: operations["dialCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calls/{call}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record how the call went
+         * @description Requires the `confirmation.calls.work` permission in the workspace. `no_answer`: back in the queue after `calls.retry_minutes` (closed as `unreachable` after `calls.max_attempts`); `call_back`: due again at `callback_at` (within 14 days); `wrong_number`: the call closes and the order stays for a person to decide; `confirmed`: the order is confirmed by call (a required deposit moves it to `awaiting_deposit` instead); `cancelled`: cancelled (`reason_code`, default `changed_mind`); `refused`: the customer says they never ordered (cancelled as `fake`). Only while you hold it (409 `call-not-claimed`); the order's own conflicts (`address-needs-fix`, `order-on-hold`) come back as they are. Returns 404 where `call_queue` is off (feature flag).
+         */
+        post: operations["recordCallOutcome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/deposit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order's latest deposit (null if none)
+         * @description Requires the `orders.orders.view` permission in the workspace. Returns 404 where `deposits` is off (feature flag).
+         */
+        get: operations["getOrderDeposit"];
+        put?: never;
+        /**
+         * Ask the customer for a deposit
+         * @description Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can't be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag).
+         */
+        post: operations["requestOrderDeposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/deposit/received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the deposit received, with its proof
+         * @description Requires the `payments.deposits.record` permission in the workspace. For InstaPay, a wallet or a bank transfer (#192). Multipart: `proof` (JPEG, PNG or WebP, up to 5 MB; required), `via`, optional `amount` (piastres, default the amount asked, at most the order's total) and `note`. The cash-on-delivery amount goes down by what was paid, and the order is confirmed when the deposit was all that was missing (reload the order to see it). Audited (`orders.deposit_received`). 409 `deposit-not-open`. Returns 404 where `deposits` is off (feature flag).
+         */
+        post: operations["markDepositReceived"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/deposit/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The proof image of the order's deposit
+         * @description Requires the `orders.orders.view` permission in the workspace. Served as an attachment with its own content type. 404 when there is none. Returns 404 where `deposits` is off (feature flag).
+         */
+        get: operations["getDepositProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/deposit/waive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Waive the deposit
+         * @description Requires the `payments.deposits.waive` permission in the workspace. The order can be confirmed without it. Audited (`orders.deposit_waived`). 409 `deposit-not-open`. Returns 404 where `deposits` is off (feature flag).
+         */
+        post: operations["waiveDeposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pay/fake/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fake gateway's payment page (not in production)
+         * @description **Fake gateway, for local work, tests and demos only** (refused in production; behind `deposit_links`). The payment link of a deposit opens this page: Pay or Fail. A real gateway (Paymob, Fawry, on the seller's own account) replaces it and reports through `POST /webhooks/payments/{gateway}`. 404 for an unknown or closed link.
+         */
+        get: operations["fakeDepositCheckout"];
+        put?: never;
+        /**
+         * Pay or fail on the fake gateway (not in production)
+         * @description Form post from the fake page (`result=paid|failed`). 10 a minute per address.
+         */
+        post: operations["fakeDepositComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5456,6 +5724,27 @@ export interface components {
             items_edited_at?: string | null;
             /** @description The open change request (collecting or pending), if any (#111) */
             change_request?: components["schemas"]["ChangeRequest"] | null;
+            /** @description Held by a risk action or a check (#190, #198): it can't be confirmed until a person releases it. */
+            hold?: {
+                /** Format: date-time */
+                since?: string;
+                /** @description risk_hold, duplicate */
+                reason?: string;
+            } | null;
+            /** @description A deposit asked for this order (#191, #192); details at `GET /orders/{id}/deposit`. */
+            deposit?: {
+                /** @enum {string} */
+                status?: "requested" | "paid" | "waived";
+                due?: components["schemas"]["Money"];
+                paid?: components["schemas"]["Money"] | null;
+            } | null;
+            /** @description What the duplicate and fake checks found (#198) */
+            checks?: ("duplicate_phone" | "duplicate_address" | "invalid_number" | "not_on_whatsapp")[];
+            /**
+             * @description The risk action this order got (#190)
+             * @enum {string|null}
+             */
+            risk_action?: "deposit" | "call" | "hold" | null;
         };
         /** WhatsAppMessage */
         WhatsAppMessage: {
@@ -5789,6 +6078,95 @@ export interface components {
              * @default true
              */
             change_options: boolean;
+            /** @description The confirmation ladder (#194): the template, reminders after `reminder_after_minutes` (up to `max_reminders`), then the call queue after `escalate_after_minutes`. Behind `confirmation_ladder`. */
+            ladder?: {
+                /** @description No reminder goes out in these hours (the workspace's time zone), e.g. `22:00-09:00`; the reminder waits for them to end. The first message is never held (the customer just ordered). Null: off. */
+                quiet_hours?: string | null;
+                /**
+                 * @description A customer who writes (text) while the ladder waits stops the reminders: the order goes to a person (`customer_replied`).
+                 * @default true
+                 */
+                stop_on_reply: boolean;
+            };
+            /** @description Risk actions (#190): at or above a score (0–100, the risk score of #115), the order gets an action automatically when its confirmation starts and again when the customer confirms. The strongest one met wins: hold, then call, then deposit. Null turns one off. Only for COD orders the confirmation engine handles. Behind `risk_actions` (and needs `risk`). */
+            risk_actions?: {
+                /** @description Ask for a deposit before confirming */
+                deposit_at?: number | null;
+                /** @description No WhatsApp: straight to the call queue */
+                call_at?: number | null;
+                /** @description Hold the order: nothing is sent and it can't be confirmed until a person releases it */
+                hold_at?: number | null;
+            };
+            /** @description Deposits (#191, #192). Behind `deposits`. */
+            deposits?: {
+                /**
+                 * @default percent
+                 * @enum {string}
+                 */
+                mode: "fixed" | "percent";
+                /**
+                 * @description Piastres when fixed (at least 100); 1–100 when a percent of the cash-on-delivery amount (rounded up to a whole pound, never more than the order).
+                 * @default 20
+                 */
+                value: number;
+                /**
+                 * @description `link`: a payment link from the seller's gateway (today the fake gateway only, behind `deposit_links`; never in production). `manual`: InstaPay or a wallet transfer that an agent marks received with a proof.
+                 * @default [
+                 *       "manual"
+                 *     ]
+                 */
+                methods: ("link" | "manual")[];
+                /** @description What the customer reads for a manual deposit (InstaPay address, wallet number) */
+                instructions?: string | null;
+                /**
+                 * @description An unpaid deposit expires after this; the order goes to the call queue (`deposit_expired`). One reminder at half the time, inside the 24-hour window.
+                 * @default 24
+                 */
+                expiry_hours: number;
+            };
+            /** @description Duplicate and fake order checks (#198), when the confirmation starts. Behind `order_checks`. */
+            checks?: {
+                /** @default false */
+                enabled: boolean;
+                /** @default 24 */
+                duplicate_window_hours: number;
+                /**
+                 * @description A repeated phone or address: only flag it, send it to the call queue, or hold it
+                 * @default flag
+                 * @enum {string}
+                 */
+                duplicate_action: "flag" | "call" | "hold";
+                /**
+                 * @description A number not on WhatsApp also gets a short SMS (no SMS provider yet: the fake provider records it).
+                 * @default false
+                 */
+                sms_fallback: boolean;
+            };
+            /** @description Upsell at confirmation (#188): after the customer confirms on WhatsApp, one add-on is offered with Add / No thanks buttons; Add puts it on the same order. Behind `upsell`. */
+            upsell?: {
+                /** @default false */
+                enabled: boolean;
+                /** @description The first offer whose SKU is not already on the order is sent */
+                offers?: components["schemas"]["UpsellOffer"][];
+            };
+            /** @description The call queue (#193). Behind `call_queue`. */
+            calls?: {
+                /**
+                 * @description No answer: back in the queue after this
+                 * @default 30
+                 */
+                retry_minutes: number;
+                /**
+                 * @description Unanswered calls before the call closes (`unreachable`); the order stays in "needs a call"
+                 * @default 3
+                 */
+                max_attempts: number;
+                /**
+                 * Format: uuid
+                 * @description Only this team's members (and people who manage the confirmation settings) work the queue
+                 */
+                team_id?: string | null;
+            };
         };
         /** ConfirmationRun */
         ConfirmationRun: {
@@ -5801,7 +6179,7 @@ export interface components {
              * @enum {string}
              */
             status?: "pending" | "sent" | "resolved" | "escalated" | "awaiting_address" | "awaiting_change" | "failed" | "skipped";
-            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply */
+            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, unreachable */
             outcome?: string | null;
             messages_sent?: number;
             reminders_sent?: number;
@@ -9839,6 +10217,128 @@ export interface components {
                 /** @description And the budget stops marketing at 100%: sending is refused (`message-budget-reached`). */
                 hard_stop: boolean;
             };
+        };
+        /** UpsellOffer */
+        UpsellOffer: {
+            title: string;
+            sku?: string | null;
+            /** @description Piastres, in the order's currency */
+            price: number;
+        };
+        /**
+         * ConfirmationAttempt
+         * @description One step of the confirmation ladder (#194): a WhatsApp message, a call, an SMS, a deposit link or an upsell offer.
+         */
+        ConfirmationAttempt: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            channel?: "whatsapp" | "call" | "sms";
+            /** @enum {string} */
+            step?: "first" | "reminder" | "reask" | "queued" | "call" | "sms" | "deposit" | "upsell";
+            /** @description calls: no_answer, wrong_number, call_back, confirmed, cancelled, refused, dialled; queued: the reason; messages: null */
+            outcome?: string | null;
+            /** Format: uuid */
+            message_id?: string | null;
+            /** @description The message's estimated cost in micros of USD (Meta's utility rate for the customer's market, #560); 0 for session messages; null for calls */
+            cost_micros?: number | null;
+            /** Format: uuid */
+            agent_id?: string | null;
+            note?: string | null;
+            /** Format: date-time */
+            callback_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        /**
+         * Call
+         * @description An order in the call queue (#193).
+         */
+        Call: {
+            /** Format: uuid */
+            id?: string;
+            order?: {
+                /** Format: uuid */
+                id?: string;
+                number?: string;
+                status?: string;
+                customer_name?: string | null;
+                /** @description Masked for people without `contacts.pii.view`: they dial through `POST /calls/{id}/dial` */
+                phone?: string;
+                total?: components["schemas"]["Money"];
+                cod_amount?: components["schemas"]["Money"];
+                risk_score?: number | null;
+                governorate?: string | null;
+                /** Format: date-time */
+                placed_at?: string;
+                /** Format: uuid */
+                contact_id?: string;
+            };
+            /** @enum {string} */
+            status?: "queued" | "claimed" | "done";
+            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed… */
+            reason?: string;
+            /** @description Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due */
+            priority?: number;
+            attempts?: number;
+            last_outcome?: string | null;
+            /**
+             * Format: date-time
+             * @description Not before this (a callback time, the next try after no answer, or the next opening time when working hours are set)
+             */
+            due_at?: string;
+            /** Format: date-time */
+            queued_at?: string;
+            /** Format: uuid */
+            claimed_by?: string | null;
+            /** Format: date-time */
+            claimed_until?: string | null;
+            mine?: boolean;
+            /** Format: date-time */
+            closed_at?: string | null;
+        };
+        /**
+         * Deposit
+         * @description A deposit asked of the customer before a risky order is confirmed (#191, #192). Trik never holds the money: it goes to the seller's gateway or account.
+         */
+        Deposit: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            order_id?: string;
+            amount?: components["schemas"]["Money"];
+            /** @enum {string} */
+            status?: "requested" | "paid" | "waived" | "expired" | "cancelled";
+            /** @enum {string} */
+            method?: "link" | "manual";
+            /** @description `fake` until a real gateway (Paymob, Fawry) is connected */
+            gateway?: string | null;
+            /** Format: uri */
+            link_url?: string | null;
+            instructions?: string | null;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: date-time */
+            paid_at?: string | null;
+            /** @enum {string|null} */
+            received_via?: "link" | "instapay" | "wallet" | "bank" | "cash" | "other" | null;
+            received_amount?: components["schemas"]["Money"] | null;
+            /** Format: uuid */
+            received_by?: string | null;
+            has_proof?: boolean;
+            note?: string | null;
+            /** Format: uuid */
+            waived_by?: string | null;
+            waive_reason?: string | null;
+            /** Format: uuid */
+            requested_by?: string | null;
+            /**
+             * @description Whether the customer was told in chat (only inside the 24-hour window)
+             * @enum {string}
+             */
+            message?: "sent" | "skipped";
+            /** Format: date-time */
+            created_at?: string;
         };
     };
     responses: {
@@ -23187,6 +23687,535 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listOrderAttempts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConfirmationAttempt"][];
+                        meta: {
+                            cost_micros?: number;
+                            cost_egp?: {
+                                currency?: string;
+                                amount_minor?: number;
+                                estimate?: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    releaseOrderHold: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Order"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCalls: {
+        parameters: {
+            query?: {
+                scope?: "due" | "all" | "mine";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Call"][];
+                        meta: {
+                            due?: number;
+                            open?: number;
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    claimNextCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Call"];
+                    };
+                };
+            };
+            /** @description Nothing is due */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    claimCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Call"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    releaseCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Call"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    dialCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @example tel:+201012345678 */
+                            tel?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    recordCallOutcome: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                call: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    outcome: "no_answer" | "wrong_number" | "call_back" | "confirmed" | "cancelled" | "refused";
+                    note?: string;
+                    /** Format: date-time */
+                    callback_at?: string;
+                    /** @description A cancellation reason (Orders CancelReason) */
+                    reason_code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Call"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getOrderDeposit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deposit"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    requestOrderDeposit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    method?: "link" | "manual";
+                    /** @enum {string} */
+                    mode?: "fixed" | "percent";
+                    value?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Requested */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deposit"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    markDepositReceived: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    via: "instapay" | "wallet" | "bank" | "cash" | "other";
+                    amount?: number;
+                    note?: string;
+                    /** Format: binary */
+                    proof: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deposit"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getDepositProof: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    waiveDeposit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deposit"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    fakeDepositCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A small HTML page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    fakeDepositComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    /** @enum {string} */
+                    result: "paid" | "failed";
+                };
+            };
+        };
+        responses: {
+            /** @description A small HTML page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

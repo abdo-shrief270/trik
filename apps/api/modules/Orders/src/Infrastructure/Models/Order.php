@@ -57,6 +57,13 @@ use Modules\Orders\Domain\OrderStatus;
  * @property Carbon|null $items_edited_at
  * @property DeliveryStatus|null $delivery_status
  * @property Carbon|null $delivery_status_at
+ * @property Carbon|null $held_at
+ * @property string|null $hold_reason
+ * @property 'requested'|'paid'|'waived'|null $deposit_status
+ * @property int|null $deposit_due
+ * @property int|null $deposit_paid
+ * @property list<string>|null $checks
+ * @property 'deposit'|'call'|'hold'|null $risk_action
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -100,6 +107,10 @@ final class Order extends Model
             'items_edited_at' => 'datetime',
             'delivery_status' => DeliveryStatus::class,
             'delivery_status_at' => 'datetime',
+            'held_at' => 'datetime',
+            'deposit_due' => 'integer',
+            'deposit_paid' => 'integer',
+            'checks' => 'array',
         ];
     }
 
@@ -120,5 +131,11 @@ final class Order extends Model
         $confidence = $this->address_fixed_at === null ? $this->address_confidence : null;
 
         return NextAction::for($this->status, $this->deliveryAddress(), $this->address_needs_fix, $confidence, AddressNormaliser::lowBelow());
+    }
+
+    /** A deposit was asked and is neither paid nor waived (#191): the order can't be confirmed yet. */
+    public function depositOutstanding(): bool
+    {
+        return $this->deposit_status === 'requested';
     }
 }

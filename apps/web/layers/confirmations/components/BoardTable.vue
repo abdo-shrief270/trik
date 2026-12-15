@@ -95,6 +95,7 @@ const confidence = (o: BoardOrder) => (o.next_action === 'fix_address' ? address
     <template #cell-amount="{ row: o }">
       <bdi class="font-medium">{{ formatMoney(o.total, locale) }}</bdi>
       <span v-if="o.payment_method === 'prepaid'" class="block text-caption text-success">{{ t('board.prepaid') }}</span>
+      <OrderFlags :order="o" class="mt-1 stacked:justify-end" />
     </template>
     <template #cell-risk="{ row: o }">
       <span v-if="o.risk_score !== null && o.risk_score !== undefined" class="inline-flex items-center gap-2">

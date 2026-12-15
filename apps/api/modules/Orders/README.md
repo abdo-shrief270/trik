@@ -107,6 +107,15 @@ filters (one grouped query).
   cleared when the order is confirmed or cancelled.
 - Bulk confirm / cancel / remind: `POST /v1/confirmation/bulk` (Confirmation module), audited.
 
+## Holds, deposits and checks (WP19)
+
+Set by Confirmation's power-ups, through `ManageOrder` (each on the timeline): `hold` / `releaseHold` (`held_at`,
+`hold_reason`; a held order can't be confirmed: 409 `order-on-hold`), `requireDeposit` / `depositPaid` /
+`depositWaived` (`deposit_status`, `deposit_due`, `deposit_paid` in piastres; confirming with a deposit still requested
+is 409 `deposit-required`), `addChecks` (`checks`: `duplicate`, `invalid_number`, `not_on_whatsapp`), `setRiskAction`
+(`risk_action`) and `addItem` (an accepted add-on). `DuplicateOrders::find` lists the same phone's other open orders
+within a window. The order's API shape carries `hold`, `deposit`, `checks` and `risk_action` for the board's chips.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
@@ -115,7 +124,8 @@ filters (one grouped query).
 | `ManageOrder` | confirm / cancel / move status, fix or flag the address, note, owner, needs-a-call, change items, record delivery, set tracking (all on the timeline) |
 | `ChatOrders` | the draft and the creation of an order from a conversation (#112) |
 | `OrderChangeRequests` | customers' change requests: open, collect their words, approve (apply) or reject (#111) |
-| `OrderPresenter` | API shape; `forContact()` for the order card |
+| `OrderPresenter` | API shape; `forContact()` for the order card; `byId()` |
+| `DuplicateOrders` | the same phone's other open orders within a window (#198) |
 
 ## Events
 

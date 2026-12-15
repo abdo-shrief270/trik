@@ -54,3 +54,9 @@ Owners and admins manage the settings; agents see each order's risk.
 | `Domain\RiskScorer` | Pure rules: `RiskInput` + `RiskWeights` → `RiskScore` |
 | `Application\ScoreOrder` | Scores an order inside its workspace and stores the result |
 | `Application\RiskReasons` | Reason codes → Arabic / English text |
+
+## Acting on the score (#190)
+
+Confirmation's `RiskActions` reads the score (scoring the order then if it has none) against the seller's three lines in
+Settings › Confirmation (`risk_actions`: deposit, call, hold; flag `risk_actions`, and `risk` must be on). The score
+itself is unchanged.

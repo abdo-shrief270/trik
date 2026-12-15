@@ -47,6 +47,8 @@ tags:
   description: 'Click-to-chat (#139, #128, #129, #243): tracked chat links and their QR codes, the website chat button, the source of each new conversation (a chat link or a Click-to-WhatsApp ad), and orders attributed to their last touch (a chat link, an ad, a campaign message or click), which the reports read (the window is the campaign results report''s, `ANALYTICS_ATTRIBUTION_DAYS`, 7 days). The public side is outside `/v1` on the API domain: `GET /c/{code}` (a chat link: records the click, then 302 to `https://wa.me/<the workspace''s number>?text=<message + ref>`), `GET /r/{code}` (a campaign''s tracked link: records who clicked, then 302 to the link''s URL), `GET /w/{key}.js` (the website button''s script). Unknown or disabled codes answer a small HTML 404 page; all three are rate limited per IP.'
 - name: MessageCosts
   description: 'What WhatsApp messages cost: the live meter, the rates, the budget and its alerts (#133–#136).'
+- name: Payments
+  description: 'Deposits for risky cash-on-delivery orders (#191, #192): a payment link on the seller''s own gateway (the fake gateway until Paymob or Fawry is connected) or a manual transfer with its proof. Trik never receives or holds funds (ADR 0005).'
 paths:
   /auth/register:
     post:
@@ -15725,6 +15727,672 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/attempts:
+    get:
+      operationId: listOrderAttempts
+      summary: Every step of the order's confirmation, with its cost
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Messages, calls, SMS, deposit links and upsell offers, oldest first (#194). `meta.cost_micros` sums the estimated message costs; `meta.cost_egp` is its estimate in pounds.
+      responses:
+        '200':
+          description: Attempts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConfirmationAttempt'
+                  meta:
+                    type: object
+                    properties:
+                      cost_micros:
+                        type: integer
+                      cost_egp:
+                        type: object
+                        properties:
+                          currency:
+                            type: string
+                          amount_minor:
+                            type: integer
+                          estimate:
+                            type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders/{order}/hold/release:
+    post:
+      operationId: releaseOrderHold
+      summary: Release a held order
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: confirmation.holds.release
+      description: Requires the `confirmation.holds.release` permission in the workspace. The order can be confirmed again (a person decides; nothing is sent). Audited (`orders.hold_released`). 409 `order-not-held`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /calls:
+    get:
+      operationId: listCalls
+      summary: The call queue
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: scope
+        schema:
+          type: string
+          enum:
+          - due
+          - all
+          - mine
+          default: due
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: confirmation.calls.work
+      description: 'Requires the `confirmation.calls.work` permission in the workspace. `scope=due` (default): open calls due now, highest priority first; `all`: every open call; `mine`: the one I hold. Phones are masked for people without `contacts.pii.view`. 403 `not-in-call-team` when the queue belongs to a team you are not in. Returns 404 where `call_queue` is off (feature flag).'
+      responses:
+        '200':
+          description: Calls
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Call'
+                  meta:
+                    type: object
+                    properties:
+                      due:
+                        type: integer
+                      open:
+                        type: integer
+                      next_cursor:
+                        type:
+                        - string
+                        - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /calls/next:
+    post:
+      operationId: claimNextCall
+      summary: Take the next call
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: confirmation.calls.work
+      description: 'Requires the `confirmation.calls.work` permission in the workspace. Claims the highest-priority due call for 10 minutes (`claimed_until`) and releases any other call you hold: two agents never get the same customer (row locks, `skip locked`). 204 when nothing is due. Returns 404 where `call_queue` is off (feature flag).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Call'
+        '204':
+          description: Nothing is due
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /calls/{call}/claim:
+    post:
+      operationId: claimCall
+      summary: Take a chosen call
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: call
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: confirmation.calls.work
+      description: Requires the `confirmation.calls.work` permission in the workspace. For 10 minutes; releases any other call you hold. 409 `call-claimed` (someone else holds it) or `call-closed`. Returns 404 where `call_queue` is off (feature flag).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Call'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /calls/{call}/release:
+    post:
+      operationId: releaseCall
+      summary: Give a call back to the queue
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: call
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: confirmation.calls.work
+      description: Requires the `confirmation.calls.work` permission in the workspace. 409 `call-not-claimed` when you don't hold it. Returns 404 where `call_queue` is off (feature flag).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Call'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /calls/{call}/dial:
+    post:
+      operationId: dialCall
+      summary: The number to dial
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: call
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: confirmation.calls.work
+      description: 'Requires the `confirmation.calls.work` permission in the workspace. Only while you hold the call. Returns the customer''s number as a `tel:` link: this is how people without `contacts.pii.view` call a hidden number. Each dial is logged on the order (`dialled`), and a dial by someone without that permission is in the workspace audit log (`orders.call_dialled`). 30 dials in 10 minutes per person (429). 409 `call-not-claimed`. Returns 404 where `call_queue` is off (feature flag).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      tel:
+                        type: string
+                        example: tel:+201012345678
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /calls/{call}/outcome:
+    post:
+      operationId: recordCallOutcome
+      summary: Record how the call went
+      tags:
+      - Confirmation
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: call
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: confirmation.calls.work
+      description: 'Requires the `confirmation.calls.work` permission in the workspace. `no_answer`: back in the queue after `calls.retry_minutes` (closed as `unreachable` after `calls.max_attempts`); `call_back`: due again at `callback_at` (within 14 days); `wrong_number`: the call closes and the order stays for a person to decide; `confirmed`: the order is confirmed by call (a required deposit moves it to `awaiting_deposit` instead); `cancelled`: cancelled (`reason_code`, default `changed_mind`); `refused`: the customer says they never ordered (cancelled as `fake`). Only while you hold it (409 `call-not-claimed`); the order''s own conflicts (`address-needs-fix`, `order-on-hold`) come back as they are. Returns 404 where `call_queue` is off (feature flag).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - outcome
+              properties:
+                outcome:
+                  type: string
+                  enum:
+                  - no_answer
+                  - wrong_number
+                  - call_back
+                  - confirmed
+                  - cancelled
+                  - refused
+                note:
+                  type: string
+                  maxLength: 500
+                callback_at:
+                  type: string
+                  format: date-time
+                reason_code:
+                  type: string
+                  description: A cancellation reason (Orders CancelReason)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Call'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/deposit:
+    get:
+      operationId: getOrderDeposit
+      summary: The order's latest deposit (null if none)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where `deposits` is off (feature flag).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/Deposit'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestOrderDeposit
+      summary: Ask the customer for a deposit
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: payments.deposits.record
+      description: 'Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can''t be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                method:
+                  type: string
+                  enum:
+                  - link
+                  - manual
+                mode:
+                  type: string
+                  enum:
+                  - fixed
+                  - percent
+                value:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deposit'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/deposit/received:
+    post:
+      operationId: markDepositReceived
+      summary: Mark the deposit received, with its proof
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.deposits.record
+      description: 'Requires the `payments.deposits.record` permission in the workspace. For InstaPay, a wallet or a bank transfer (#192). Multipart: `proof` (JPEG, PNG or WebP, up to 5 MB; required), `via`, optional `amount` (piastres, default the amount asked, at most the order''s total) and `note`. The cash-on-delivery amount goes down by what was paid, and the order is confirmed when the deposit was all that was missing (reload the order to see it). Audited (`orders.deposit_received`). 409 `deposit-not-open`. Returns 404 where `deposits` is off (feature flag).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deposit'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - via
+              - proof
+              properties:
+                via:
+                  type: string
+                  enum:
+                  - instapay
+                  - wallet
+                  - bank
+                  - cash
+                  - other
+                amount:
+                  type: integer
+                  minimum: 1
+                note:
+                  type: string
+                  maxLength: 500
+                proof:
+                  type: string
+                  format: binary
+  /orders/{order}/deposit/proof:
+    get:
+      operationId: getDepositProof
+      summary: The proof image of the order's deposit
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Served as an attachment with its own content type. 404 when there is none. Returns 404 where `deposits` is off (feature flag).
+      responses:
+        '200':
+          description: The image
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders/{order}/deposit/waive:
+    post:
+      operationId: waiveDeposit
+      summary: Waive the deposit
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.deposits.waive
+      description: Requires the `payments.deposits.waive` permission in the workspace. The order can be confirmed without it. Audited (`orders.deposit_waived`). 409 `deposit-not-open`. Returns 404 where `deposits` is off (feature flag).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 2
+                  maxLength: 500
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Deposit'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /pay/fake/{token}:
+    get:
+      operationId: fakeDepositCheckout
+      summary: The fake gateway's payment page (not in production)
+      tags:
+      - Payments
+      security: []
+      description: '**Fake gateway, for local work, tests and demos only** (refused in production; behind `deposit_links`). The payment link of a deposit opens this page: Pay or Fail. A real gateway (Paymob, Fawry, on the seller''s own account) replaces it and reports through `POST /webhooks/payments/{gateway}`. 404 for an unknown or closed link.'
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A small HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: fakeDepositComplete
+      summary: Pay or fail on the fake gateway (not in production)
+      tags:
+      - Payments
+      security: []
+      description: Form post from the fake page (`result=paid|failed`). 10 a minute per address.
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - result
+              properties:
+                result:
+                  type: string
+                  enum:
+                  - paid
+                  - failed
+      responses:
+        '200':
+          description: A small HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -16344,6 +17012,56 @@ components:
           - $ref: '#/components/schemas/ChangeRequest'
           - type: 'null'
           description: The open change request (collecting or pending), if any (#111)
+        hold:
+          type:
+          - object
+          - 'null'
+          description: 'Held by a risk action or a check (#190, #198): it can''t be confirmed until a person releases it.'
+          properties:
+            since:
+              type: string
+              format: date-time
+            reason:
+              type: string
+              description: risk_hold, duplicate
+        deposit:
+          type:
+          - object
+          - 'null'
+          description: 'A deposit asked for this order (#191, #192); details at `GET /orders/{id}/deposit`.'
+          properties:
+            status:
+              type: string
+              enum:
+              - requested
+              - paid
+              - waived
+            due:
+              $ref: '#/components/schemas/Money'
+            paid:
+              oneOf:
+              - $ref: '#/components/schemas/Money'
+              - type: 'null'
+        checks:
+          type: array
+          items:
+            type: string
+            enum:
+            - duplicate_phone
+            - duplicate_address
+            - invalid_number
+            - not_on_whatsapp
+          description: What the duplicate and fake checks found (#198)
+        risk_action:
+          type:
+          - string
+          - 'null'
+          enum:
+          - deposit
+          - call
+          - hold
+          - null
+          description: The risk action this order got (#190)
     WhatsAppMessage:
       title: WhatsAppMessage
       type: object
@@ -17048,6 +17766,143 @@ components:
           type: boolean
           default: true
           description: After Change, offer the customer what to change (address, items, something else) in a session message instead of handing every Change to a person (#111).
+        ladder:
+          type: object
+          description: 'The confirmation ladder (#194): the template, reminders after `reminder_after_minutes` (up to `max_reminders`), then the call queue after `escalate_after_minutes`. Behind `confirmation_ladder`.'
+          properties:
+            quiet_hours:
+              type:
+              - string
+              - 'null'
+              pattern: ^\d{2}:\d{2}-\d{2}:\d{2}$
+              description: 'No reminder goes out in these hours (the workspace''s time zone), e.g. `22:00-09:00`; the reminder waits for them to end. The first message is never held (the customer just ordered). Null: off.'
+            stop_on_reply:
+              type: boolean
+              default: true
+              description: 'A customer who writes (text) while the ladder waits stops the reminders: the order goes to a person (`customer_replied`).'
+        risk_actions:
+          type: object
+          description: 'Risk actions (#190): at or above a score (0–100, the risk score of #115), the order gets an action automatically when its confirmation starts and again when the customer confirms. The strongest one met wins: hold, then call, then deposit. Null turns one off. Only for COD orders the confirmation engine handles. Behind `risk_actions` (and needs `risk`).'
+          properties:
+            deposit_at:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 100
+              description: Ask for a deposit before confirming
+            call_at:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 100
+              description: 'No WhatsApp: straight to the call queue'
+            hold_at:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+              maximum: 100
+              description: 'Hold the order: nothing is sent and it can''t be confirmed until a person releases it'
+        deposits:
+          type: object
+          description: 'Deposits (#191, #192). Behind `deposits`.'
+          properties:
+            mode:
+              type: string
+              enum:
+              - fixed
+              - percent
+              default: percent
+            value:
+              type: integer
+              minimum: 1
+              description: Piastres when fixed (at least 100); 1–100 when a percent of the cash-on-delivery amount (rounded up to a whole pound, never more than the order).
+              default: 20
+            methods:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items:
+                type: string
+                enum:
+                - link
+                - manual
+              default:
+              - manual
+              description: '`link`: a payment link from the seller''s gateway (today the fake gateway only, behind `deposit_links`; never in production). `manual`: InstaPay or a wallet transfer that an agent marks received with a proof.'
+            instructions:
+              type:
+              - string
+              - 'null'
+              maxLength: 500
+              description: What the customer reads for a manual deposit (InstaPay address, wallet number)
+            expiry_hours:
+              type: integer
+              minimum: 1
+              maximum: 168
+              default: 24
+              description: An unpaid deposit expires after this; the order goes to the call queue (`deposit_expired`). One reminder at half the time, inside the 24-hour window.
+        checks:
+          type: object
+          description: Duplicate and fake order checks (#198), when the confirmation starts. Behind `order_checks`.
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            duplicate_window_hours:
+              type: integer
+              minimum: 1
+              maximum: 720
+              default: 24
+            duplicate_action:
+              type: string
+              enum:
+              - flag
+              - call
+              - hold
+              default: flag
+              description: 'A repeated phone or address: only flag it, send it to the call queue, or hold it'
+            sms_fallback:
+              type: boolean
+              default: false
+              description: 'A number not on WhatsApp also gets a short SMS (no SMS provider yet: the fake provider records it).'
+        upsell:
+          type: object
+          description: 'Upsell at confirmation (#188): after the customer confirms on WhatsApp, one add-on is offered with Add / No thanks buttons; Add puts it on the same order. Behind `upsell`.'
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            offers:
+              type: array
+              maxItems: 3
+              items:
+                $ref: '#/components/schemas/UpsellOffer'
+              description: The first offer whose SKU is not already on the order is sent
+        calls:
+          type: object
+          description: The call queue (#193). Behind `call_queue`.
+          properties:
+            retry_minutes:
+              type: integer
+              minimum: 5
+              maximum: 1440
+              default: 30
+              description: 'No answer: back in the queue after this'
+            max_attempts:
+              type: integer
+              minimum: 1
+              maximum: 10
+              default: 3
+              description: Unanswered calls before the call closes (`unreachable`); the order stays in "needs a call"
+            team_id:
+              type:
+              - string
+              - 'null'
+              format: uuid
+              description: Only this team's members (and people who manage the confirmation settings) work the queue
     ConfirmationRun:
       title: ConfirmationRun
       type: object
@@ -17074,7 +17929,7 @@ components:
           type:
           - string
           - 'null'
-          description: confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply
+          description: confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, unreachable
         messages_sent:
           type: integer
         reminders_sent:
@@ -27141,3 +27996,266 @@ components:
                 description: 'And the budget stops marketing at 100%: sending is refused (`message-budget-reached`).'
           description: The month's budget after this send; null without a budget.
       description: 'What the campaign would cost (#125): its recipients by market at Meta''s rate for the template''s category, less those inside a free entry point. An estimate.'
+    UpsellOffer:
+      title: UpsellOffer
+      type: object
+      required:
+      - title
+      - price
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 60
+        sku:
+          type:
+          - string
+          - 'null'
+          maxLength: 64
+        price:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+          description: Piastres, in the order's currency
+    ConfirmationAttempt:
+      title: ConfirmationAttempt
+      type: object
+      description: 'One step of the confirmation ladder (#194): a WhatsApp message, a call, an SMS, a deposit link or an upsell offer.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+          - whatsapp
+          - call
+          - sms
+        step:
+          type: string
+          enum:
+          - first
+          - reminder
+          - reask
+          - queued
+          - call
+          - sms
+          - deposit
+          - upsell
+        outcome:
+          type:
+          - string
+          - 'null'
+          description: 'calls: no_answer, wrong_number, call_back, confirmed, cancelled, refused, dialled; queued: the reason; messages: null'
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        cost_micros:
+          type:
+          - integer
+          - 'null'
+          description: 'The message''s estimated cost in micros of USD (Meta''s utility rate for the customer''s market, #560); 0 for session messages; null for calls'
+        agent_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+        callback_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    Call:
+      title: Call
+      type: object
+      description: An order in the call queue (#193).
+      properties:
+        id:
+          type: string
+          format: uuid
+        order:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
+            status:
+              type: string
+            customer_name:
+              type:
+              - string
+              - 'null'
+            phone:
+              type: string
+              description: 'Masked for people without `contacts.pii.view`: they dial through `POST /calls/{id}/dial`'
+            total:
+              $ref: '#/components/schemas/Money'
+            cod_amount:
+              $ref: '#/components/schemas/Money'
+            risk_score:
+              type:
+              - integer
+              - 'null'
+            governorate:
+              type:
+              - string
+              - 'null'
+            placed_at:
+              type: string
+              format: date-time
+            contact_id:
+              type: string
+              format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - claimed
+          - done
+        reason:
+          type: string
+          description: 'Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed…'
+        priority:
+          type: integer
+          description: Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due
+        attempts:
+          type: integer
+        last_outcome:
+          type:
+          - string
+          - 'null'
+        due_at:
+          type: string
+          format: date-time
+          description: Not before this (a callback time, the next try after no answer, or the next opening time when working hours are set)
+        queued_at:
+          type: string
+          format: date-time
+        claimed_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        claimed_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        mine:
+          type: boolean
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Deposit:
+      title: Deposit
+      type: object
+      description: 'A deposit asked of the customer before a risky order is confirmed (#191, #192). Trik never holds the money: it goes to the seller''s gateway or account.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum:
+          - requested
+          - paid
+          - waived
+          - expired
+          - cancelled
+        method:
+          type: string
+          enum:
+          - link
+          - manual
+        gateway:
+          type:
+          - string
+          - 'null'
+          description: '`fake` until a real gateway (Paymob, Fawry) is connected'
+        link_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+        instructions:
+          type:
+          - string
+          - 'null'
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        received_via:
+          type:
+          - string
+          - 'null'
+          enum:
+          - link
+          - instapay
+          - wallet
+          - bank
+          - cash
+          - other
+          - null
+        received_amount:
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        received_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        has_proof:
+          type: boolean
+        note:
+          type:
+          - string
+          - 'null'
+        waived_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        waive_reason:
+          type:
+          - string
+          - 'null'
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        message:
+          type: string
+          enum:
+          - sent
+          - skipped
+          description: Whether the customer was told in chat (only inside the 24-hour window)
+        created_at:
+          type: string
+          format: date-time
