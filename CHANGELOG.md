@@ -8,9 +8,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 Nothing here is live until the next release is published.
 
-### Since v1.7.0 (ed34aca)
+## [1.7.0] - 2026-12-15
 
-#### Added
+The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).
+
+### Added
 - **Store connectors: WooCommerce, Google Sheets, a custom store API and outbound webhooks; Shopify completed**
   (#116, #118, #120, #121; each new connector behind its own flag, off in production). A shared connector layer
   (capabilities, mapping, versioning, backfill, per-store call budgets, health with plain-language errors).
@@ -39,9 +41,6 @@ Nothing here is live until the next release is published.
   call or hold). One add-on offer after Confirm. Settings › Confirmation sections, chips on the board and order page,
   and the deposit, hold and attempts cards. Agents and confirmation agents work the queue and record deposits;
   supervisors now also change the confirmation settings. New guide: Call queue; the confirmation guides updated.
-  Release notes: `docs/releases/v1.8.0.md`.
-
-### Added
 - **Reports and WhatsApp cost screens** ([#562](https://github.com/abdo-shrief270/trik/pull/562), web, behind the `reports` flag): a Reports area
   (overview for today, 7 and 30 days; order funnel by store, governorate, courier or team member; team performance, where
   an agent sees only their own numbers; campaign results with orders and cost per order; WhatsApp costs by kind, number,
