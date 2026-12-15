@@ -25,6 +25,14 @@ export function featureEnabled(features: Readonly<Record<string, boolean>> | nul
   return features[feature] ?? true
 }
 
+/**
+ * Is an opt-in feature on (a screen Trik turns on per workspace, such as `whatsapp_onboarding`)? Unlike
+ * `featureEnabled`, off until the list says `true`: the new screen must not flash where it is not turned on.
+ */
+export function optInEnabled(features: Readonly<Record<string, boolean>> | null | undefined, feature: string): boolean {
+  return features?.[feature] === true
+}
+
 const FEATURES_KEY = (workspaceId: string) => `trik.features.${workspaceId}`
 
 /** The last list of features read for a workspace (this tab's sessionStorage), or null. Used when the API cannot be reached. */

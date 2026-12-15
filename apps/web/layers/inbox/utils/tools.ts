@@ -25,9 +25,9 @@ export function parsePriorities(v: unknown): Priority[] {
 
 /**
  * What the list shows: a queue, narrowed by a tag, priorities, "unread only", a team (`none`: conversations of no
- * team, #84) and "past the response target" (#231).
+ * team, #84), "past the response target" (#231) and one WhatsApp number (#267).
  */
-export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean; team?: string | null; overdue?: boolean }
+export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean; team?: string | null; overdue?: boolean; number?: string | null }
 
 /** The list filters of GET /inbox/conversations (and what a saved view keeps). */
 export interface ViewFilters {
@@ -42,6 +42,8 @@ export interface ViewFilters {
   /** A team id, or `none`. */
   team?: string
   overdue?: boolean
+  /** A WhatsApp number's id (#267). */
+  number?: string
 }
 
 /**
@@ -59,6 +61,7 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   if (state.unread) f.unread = true
   if (state.team) f.team = state.team
   if (state.overdue) f.overdue = true
+  if (state.number) f.number = state.number
   if (q) {
     f.q = q
     if (state.queue === 'open') Object.assign(f, { status: 'all', snoozed: 'include' })
@@ -70,7 +73,7 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
 export function stateFromFilters(f: ViewFilters | null | undefined): { state: InboxViewState; q: string } {
   const v = f ?? {}
   const queue: InboxQueue = v.mentioned ? 'mentions' : v.snoozed === 'only' ? 'snoozed' : v.status === 'closed' ? 'closed' : v.assignee === 'me' ? 'mine' : v.assignee === 'unassigned' ? 'unassigned' : 'open'
-  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true }, q: v.q ?? '' }
+  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true, number: v.number || null }, q: v.q ?? '' }
 }
 
 /** Two filter sets ask for the same list (key order and empty values aside). */
@@ -80,7 +83,7 @@ export function sameFilters(a: ViewFilters, b: ViewFilters): boolean {
 }
 
 /** How many narrowing filters are on (the number on the "Filters" button). */
-export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0)
+export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0) + (s.number ? 1 : 0)
 
 // ---------- response targets (#231) ----------
 

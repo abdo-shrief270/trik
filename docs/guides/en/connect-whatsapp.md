@@ -33,15 +33,35 @@ never sends anything to WhatsApp.
 
 ## Connect with Connect WhatsApp
 
-1. Go to **Settings** › **WhatsApp** and choose **Connect WhatsApp**.
-2. A window from your WhatsApp provider opens. Sign in, choose your business, then choose the number (or add a new
-   one and enter the code WhatsApp sends to it).
-3. Accept the permissions Trik asks for. The window closes by itself.
-4. Trik checks the number, sets up the messages from WhatsApp to Trik and checks the number's quality. When it shows
-   **Number connected.**, the number is in the list as **Connected**, with a tick next to **Messages arrive**.
+This is the guided way. It shows where Trik has turned it on for your workspace; if **Settings** › **WhatsApp** has no
+**Connect WhatsApp** button, use one of the two sections after this one.
 
-If you close the window halfway, nothing is connected: start again with **Connect WhatsApp**. A started connection
-expires after an hour.
+**Step 1: What you need.** Have these ready:
+
+- **A phone number that is not on the WhatsApp app.** A number can't be on the WhatsApp or WhatsApp Business app and
+  on Trik at once. Use a new number, or delete its WhatsApp account from the phone first (in WhatsApp: Settings ›
+  Account › Delete account). It must be able to receive an SMS or a call for the code.
+- **A Facebook account for your business.** You sign in with Facebook and choose your business. If you don't have
+  one, the window creates it with you.
+- **Your business details**: the name customers will see, your website or store page, and about 10 minutes.
+
+**Step 2: Sign in and pick the number.**
+
+1. Go to **Settings** › **WhatsApp**. On the **Numbers** tab choose **Connect WhatsApp** (with a number connected
+   already, choose **Add a number** first).
+2. Trik takes you to your WhatsApp provider. Sign in, choose your business, then choose the number (or add a new one
+   and enter the code WhatsApp sends to it).
+3. Accept the permissions Trik asks for. The provider sends you back to Trik by itself.
+4. Trik shows **Connecting your number…** while it checks the number, sets up the messages from WhatsApp to Trik and
+   reads the number's quality. Then it shows **Number connected.**
+
+**Step 3: Check that messages arrive.** Type your own phone number and choose **Send a test message** (see
+"Check that messages arrive" below). Then choose **Next: message templates**, or **Done**.
+
+If something goes wrong, Trik says what happened, why, and what to do next, with one button for that step:
+**Start again**, **Try again**, **See plans** or **Contact support**. Every message is explained in
+"Common problems" below. Nothing is connected until Trik shows **Number connected.**, and a started connection is
+valid for 60 minutes.
 
 ## Connect a number with 360dialog
 
@@ -68,47 +88,78 @@ expires after an hour.
 
 ## Check that messages arrive
 
-Next to a connected number, choose **Send a test message** and type your own phone number. The message arrives on
-your phone, and when WhatsApp reports it delivered, Trik shows **Messages arrive** next to the number. If it doesn't
-after a few minutes, see "Customers write but nothing shows in the Inbox" below.
+A connected number shows **Messages not checked yet** until WhatsApp has reported to Trik for it once.
+
+1. Next to the number, choose **Send a test message** (the last step of **Connect WhatsApp** has the same form).
+2. In **Your phone number**, type your own number with the country code. It must have WhatsApp.
+3. Choose **Send a test message**. Trik shows "Sent. Waiting for WhatsApp to report it delivered…".
+4. When WhatsApp reports the message delivered, the number shows **Messages arrive**.
+
+If Trik shows **Nothing came back yet** after two minutes, check that the message reached your phone. If it did,
+WhatsApp's reports aren't reaching Trik: see "Customers write but nothing shows in the Inbox" below, or contact
+support.
+
+<a id="test-number"></a>
 
 ## Your test number
 
-Choose **Create a test number** in **Settings** › **WhatsApp**. Each workspace has one. It is marked **Test** wherever
-it appears.
+On the **Numbers** tab, under your numbers, choose **Create a test number**. Each workspace has one. It is marked
+**Test** wherever it appears: in the numbers list, on its templates, in the Inbox filter and on its conversations.
 
 - Nothing it sends reaches WhatsApp or a customer, so you can try confirmations, replies and templates safely.
-- Choose **A customer writes** to play a customer: type a phone number and a message, and the conversation appears in
-  the **Inbox** as if a customer sent it. Automatic replies and confirmation buttons work as they would.
+- To play a customer, fill in **Customer's phone** (any number: nothing is sent to it), optionally
+  **Customer's name (optional)**, and the **Message**, then choose **A customer writes**. Trik shows
+  **Message received.** and the conversation appears in the **Inbox** as if a customer sent it. Automatic replies and
+  confirmation buttons work as they would.
 - Templates on the test number are approved at once.
 - It doesn't count towards the numbers your plan allows, and it is never the default number for sending.
 
 ## Several numbers
 
-You can connect more than one number, for example one for sales and one for support. Your plan sets how many
-(**Settings** › **WhatsApp** shows how many you use). For each number, choose **Edit** to set:
+You can connect more than one number, for example one for sales and one for support. Your plan sets how many: above
+the list Trik shows, for example, "2 of 2 numbers on Growth". When the plan is full, **Connect WhatsApp** is replaced
+by a link to **See plans**; the test number doesn't count. To add one, choose **Add a number**.
 
-- **Label**: a name your team understands, for example "Sales".
-- **Colour**: shown next to the number in the Inbox.
-- **Default team**: new conversations on this number go to that team's queue.
+For each number, choose **Edit** to set:
 
-In the **Inbox**, filter by number to see one number's conversations; you can save that filter as a view.
+- **Label**: a name your team understands, for example "Sales". Customers never see it.
+- **Colour**: shown next to this number's conversations in the Inbox.
+- **Default team**: new conversations on this number start in that team's queue (teams are made in **Settings** ›
+  **Team & hours**).
+
+In the **Inbox**, once two numbers are connected, each conversation carries a small coloured marker with its number's
+label, and **Filters** has a **WhatsApp number** filter to see one number's conversations. You can save that filter as
+a view.
+
+<a id="number-health"></a>
 
 ## Number health
 
-Choose a number to see its health, as WhatsApp reports it:
+Every connected number has a **Number health** card on the **Numbers** tab, showing what WhatsApp reports about it:
 
 | What | What it means |
 |---|---|
-| **Quality** | Green (good), yellow (customers are blocking or reporting you more) or red (at risk of limits). |
-| **Messaging limit** | How many different customers you can start conversations with in 24 hours (250, 1,000, 10,000, 100,000 or unlimited). It rises as you send good messages. |
-| **Used in the last 24 hours** | Customers you started conversations with from this number (templates and campaigns). |
-| **Display name** | Whether WhatsApp approved the business name customers see. |
-| **Account** | Connected, flagged, restricted or disabled, with WhatsApp's reasons. |
+| **Quality** | **Green** (customers are happy with your messages), **Yellow** (more customers are blocking or reporting you) or **Red** (at risk of limits). **Not rated yet** until the number has sent some messages. |
+| **Messaging limit** | How many different customers you can start conversations with in 24 hours (250, 1,000, 10,000, 100,000 or **No limit**). It rises as you send good messages. |
+| **Used in the last 24 hours** | Customers you started conversations with from this number (templates and campaigns), against the limit. The bar turns amber from 80% and red at the limit. |
+| **Sending speed** | How many messages a second Trik sends from this number (80, or 1,000 when WhatsApp allows it). |
+| **Display name** | Whether WhatsApp approved the business name customers see: **Approved**, **In review** or **Declined**. |
+| **Account** | **Connected**, **Flagged**, **Restricted** or **Disabled**, with WhatsApp's reasons. |
 
-Trik checks it every hour and as soon as WhatsApp tells it something changed. Owners get an email, and everyone sees a
-notice in Trik, when the quality drops, the number is flagged or restricted, the display name is declined, or the
-number reaches 80% of its messaging limit. Campaigns never send more in a day than the number's limit.
+Trik checks it every hour and as soon as WhatsApp tells it something changed; "Checked 5 minutes ago" shows when.
+Owners and admins can choose **Check now** (once a minute).
+
+**Alerts.** Owners get an email, and the card shows an alert, when:
+
+- **Quality dropped**: send only messages customers expect, and pause campaigns until it recovers.
+- **Close to the messaging limit**: the number has reached 80% of its limit. Campaigns never send more in a day than
+  the number's limit, so the rest waits for tomorrow.
+- **WhatsApp flagged this number** or **WhatsApp restricted this number**: check Meta Business for the reason, or
+  contact support.
+- **Display name declined**: change the name with your provider to match your business name.
+
+Close an alert with its **Dismiss** button once you have read it. It is hidden for you in this browser; a new alert
+always shows.
 
 ## Disconnect a number
 
@@ -130,6 +181,10 @@ approved template. See [Message templates](./message-templates.md).
 | **Connected** | Trik sends and receives on this number. |
 | **Disconnected** | Someone disconnected it. Nothing is sent or received; old chats stay. |
 | **Test** | Your test number: nothing leaves Trik. |
+| **Messages arrive** | WhatsApp has reported to Trik for this number: customer messages and delivery reports reach Trik. |
+| **Messages not checked yet** | Nothing has come back from WhatsApp for this number yet. Send a test message. |
+
+<a id="problems"></a>
 
 ## Common problems
 
@@ -145,12 +200,14 @@ menu) and disconnect it there, or ask its owner to.
 
 ### "You closed the WhatsApp window before finishing."
 
-Nothing was connected. Choose **Connect WhatsApp** again and go to the end in the window.
+Nothing was connected and nothing changed on your number. Choose **Start again** and go to the end of the window,
+until it sends you back to Trik.
 
 ### "WhatsApp didn't accept this number."
 
-The provider refused the number or the business, often because the business isn't verified or the number can't be
-used on the WhatsApp Business API. Check the details in the provider's window, or ask the provider.
+The provider refused the number or the business, often because the business details are incomplete or the number
+can't be used on the WhatsApp Business API. Check the business name and details in the provider's window, then choose
+**Start again**. If it is refused again, choose **Contact support**.
 
 ### "This number is registered on WhatsApp somewhere else."
 
@@ -159,12 +216,47 @@ the phone (or ask the other provider to release it), wait a few minutes, then tr
 
 ### "The sign-in with WhatsApp expired or was refused."
 
-The window took too long or the permission was removed. Choose **Connect WhatsApp** and try again.
+The window took too long, or the permission Trik needs was removed. Choose **Start again** and accept the permissions
+in the window.
+
+### "This connection took more than an hour."
+
+For your safety a started connection is valid for 60 minutes. Choose **Start again**. Nothing you did at the provider
+is lost: pick the same number.
+
+### "This link doesn't match the connection you started."
+
+Trik only finishes a connection that was started from this browser, so nothing was connected. Choose **Start again**
+from Trik. If you didn't open that link yourself, ignore it.
+
+### "We couldn't find the connection you started."
+
+The page was opened without a connection started from this browser: another browser, a private window, or cleared
+browsing data. Nothing was connected. Choose **Start again** and finish in the same browser window.
+
+### "The WhatsApp provider isn't answering right now."
+
+Your connection is saved and nothing is lost. Wait a minute, then choose **Try again**. You don't need to sign in at
+the provider again.
+
+### "Connect WhatsApp isn't set up here yet."
+
+Trik hasn't finished setting up the provider. Choose **Contact support** and we'll connect your number with you.
+
+### "The WhatsApp signup window couldn't open."
+
+An ad blocker or your network stopped the signup window from loading. Turn off the ad blocker for Trik or try another
+browser, then choose **Start again**.
 
 ### "Your plan allows N WhatsApp numbers."
 
-You have connected all the numbers your plan includes. Disconnect one you don't use, or choose a bigger plan in
-**Settings** › **Billing**. The test number doesn't count.
+You have connected all the numbers your plan includes. Disconnect one you don't use, or choose **See plans** to pick a
+bigger plan in **Settings** › **Billing**. The test number doesn't count.
+
+### "You have reached the limit of N WhatsApp numbers."
+
+A workspace can have that many connected numbers. Disconnect one you don't use, or choose **Contact support** to ask
+for more.
 
 ### "This number is already connected here."
 
@@ -174,6 +266,12 @@ It is already in the list. Nothing to do.
 
 The callback URL is missing or wrong in your Meta app. Set it again in **WhatsApp** › **Configuration** of your Meta app.
 If you lost the URL, disconnect the number and connect it again: Trik shows it again after connecting.
+
+### "Nothing came back yet"
+
+The test message was sent, but WhatsApp hasn't reported it delivered after two minutes. Check the message reached
+your phone and that the number you typed has WhatsApp, then choose **Send again**. If the message arrives but this
+still shows, contact support.
 
 ### I can't see the Connect a number button
 

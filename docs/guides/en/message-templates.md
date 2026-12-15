@@ -21,6 +21,9 @@ footer and buttons (quick replies, a link or a phone number).
 
 Trik fills in a ready template for you.
 
+Where **Settings** › **WhatsApp** has the **Templates** and **Template library** tabs, the order confirmation is the
+first template in the library: see "Start from a ready template" below. Otherwise:
+
 1. Go to **Settings** › **WhatsApp**. The **Message templates** section appears once a number is connected.
 2. If you have more than one number, pick it in **Number**. Templates belong to one number.
 3. Choose **Add the order confirmation template**. Trik fills in:
@@ -36,46 +39,62 @@ Trik fills in a ready template for you.
 Meta usually answers within minutes, sometimes within a day. The template shows **Waiting for approval** until then.
 When it says **Approved**, choose it in [Confirmation rules](./confirmation-rules.md).
 
+<a id="library"></a>
+
 ## Start from a ready template
 
-**Settings** › **WhatsApp** › **Template library** has ready templates for what Trik sends: order confirmation,
+**Settings** › **WhatsApp** › **Template library** has 33 ready templates for what Trik sends: order confirmation,
 asking for the address, shipping updates (picked up, on the way, out for delivery, delivery attempt failed,
-delivered, returned), asking for a review, a re-order reminder and an abandoned cart. Each one comes in Egyptian
-Arabic, Gulf Arabic and English, and shows what each value is (customer name, order number, tracking link…).
+delivered, returned), asking for a review, a re-order reminder and an abandoned cart. Each one comes in
+**Egyptian Arabic**, **Gulf Arabic** and **English**.
 
-1. Filter by use or by dialect, and open a template to read it.
-2. Choose **Use this**, pick the **Number**, and change the name if you want another one.
-3. Trik saves it as a **Draft**. Change the wording if you like, then choose **Send for approval**.
+1. Pick the **Dialect**, and filter by use if you like (**Order confirmation**, **Shipping updates**…).
+2. Each card shows the message as the customer sees it, with examples in place of the values, and under it what each
+   value is (customer name, order number, tracking link…).
+3. Choose **Use this**. If you have more than one number, pick the **Number**; change the **Name** if you want another
+   one. Choose **Use this** again.
+4. Trik saves it as a **Draft** and opens it in the editor. Change the wording if you like, then choose
+   **Send for approval**.
 
 ## Create another template
 
 Use **New template** for any other message, for example a reminder or a message to write to a customer after 24 hours.
 
-1. **Settings** › **WhatsApp** › **New template**.
+1. **Settings** › **WhatsApp** › **Templates** › **New template**. The editor opens with a **Preview** beside it: the
+   message as the customer sees it, with your examples. An Arabic template reads right to left in the preview, whatever
+   language you use Trik in.
 2. **Name**: lowercase letters, numbers and _ only, for example order_reminder_ar.
 3. Choose the **Language** and the **Category**. Order updates are **Utility (orders, delivery)**; offers are
    **Marketing (offers)** (Meta charges more for marketing and is stricter about it).
-4. Write the **Message**. Put {{1}}, {{2}}… where the customer name, order number or amount go. For each value, fill in
-   **Example for {{1}}** and so on: Meta reviews the examples.
-5. Optional: a **Header** (a short title with at most one value, or a picture, video or document with a sample),
-   a **Footer (optional)** and **Buttons**: up to ten in all, quick replies, links (https, with one value at the end
-   if needed) or a phone number.
-6. Choose **Save as draft** to finish later, or **Send for approval**.
+4. Optional: a **Header**. **Text** is a short title, up to 60 characters, with at most one value. **Picture**,
+   **Video** or **Document** shows a placeholder: give a **Sample file link** for WhatsApp to review; the real file is
+   chosen when the message is sent.
+5. Write the **Message**. Put {{1}}, {{2}}… where the customer name, order number or amount go (**Add value** inserts
+   the next one). For each value, fill in **Example for {{1}}** and so on: Meta reviews the examples.
+6. Optional: a **Footer (optional)** (up to 60 characters) and buttons: **Quick reply**, **Link** (a full https link,
+   which can end with one value) or **Phone number**. Up to 10 in all, with at most 2 links and 1 phone number.
+7. Choose **Save as draft** to finish later, or **Send for approval**.
 
-Rules Meta enforces (Trik checks them before sending):
+Rules Meta enforces (Trik checks them as you type and before sending):
 
 - Number the values {{1}}, {{2}}, {{3}} without gaps, and give an example for each.
 - The message can't start or end with a value, and is at most 1,024 characters.
-- A marketing template should tell customers how to stop the messages (for example "Send STOP to stop"): Trik warns
-  you when it doesn't.
+- A link button must start with https://.
+- A marketing template should tell customers how to stop the messages (for example a "Stop" button or footer): Trik
+  warns you under the preview when it doesn't.
 
-If something would be refused, Trik shows what and where before anything is sent to WhatsApp.
+If something would be refused, Trik lists what to fix above the form and marks the field, before anything is sent to
+WhatsApp. Warnings ("WhatsApp often rejects this") don't stop you. When nothing is wrong, the preview says
+**Ready to send for approval.**
 
 ## Edit and send again
 
-You can edit a draft at any time. A **Rejected**, **Paused** or **Approved** template can be changed and sent for
-approval again (keeping its name and language): with the Meta Cloud API it is edited in place; with 360dialog create a
-new template instead (Trik says so). While a template is **Waiting for approval** it can't be changed.
+Choose **Edit** next to a draft at any time. Next to a **Rejected**, **Paused** or **Approved** template, choose
+**Edit and send again**: change the text and choose **Send for approval again**. The name and language stay as they
+are. With the Meta Cloud API the template is edited in place; with 360dialog Trik tells you to save it under a new name
+and send that one. While a template is **Waiting for approval** it can't be changed.
+
+A rejected template shows **WhatsApp's reason** and **What to change** in the list and at the top of the editor.
 
 ## Delete a template
 
@@ -114,6 +133,8 @@ plain messages: they are allowed because the tap itself opens the window.
 | **Rejected** | Meta refused it. Trik shows Meta's reason and what to change; edit it and send it again. |
 | **Paused** | Customers reported or blocked it too often. Meta pauses it for a few hours; improve the wording. |
 | **Disabled** | Meta turned it off after repeated pauses. Create a new one with different wording. |
+| **Flagged** | Customers are reporting it. Improve the wording before Meta pauses it. |
+| **Test** | The template is on your test number: approved at once, never sent to WhatsApp. |
 | **Unknown** | WhatsApp returned a status Trik doesn't know yet. Ask support if it stays. |
 
 ## Common problems
@@ -124,6 +145,18 @@ Open it: Trik shows Meta's reason and a suggested fix. Common reasons: the categ
 offer sent as **Utility (orders, delivery)**: change the category to **Marketing (offers)**), the examples are empty or
 unrealistic, the message is mostly values, or it looks like an existing template. Edit it and send it again, or create
 a new one with a new name (for example order_confirmation_ar_2).
+
+### "This number already has a template with this name and language. Use another name."
+
+Names are unique per number and language. Change the name (for example add _2), or edit the existing template.
+
+### "WhatsApp is reviewing this template. Wait for its decision before you change it."
+
+A template that is **Waiting for approval** can't be changed. Wait for the decision, usually minutes.
+
+### "This number's provider can't change a template after it was sent. Save it under a new name and send that one."
+
+360dialog doesn't edit a sent template. Create a new template with the new wording and a new name.
 
 ### "Lowercase letters, numbers and _ only, e.g. order_confirmation_ar."
 

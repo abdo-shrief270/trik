@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { audit, failures } from './audit.mjs'
-import { FIRST_ID, mockApi, WORKSPACES } from './mock.mjs'
+import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
 import { jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -165,6 +165,33 @@ async function act(page, job) {
   }
   // customers: the edit form, the block dialog, a new custom field, and a file checked by the import wizard
   if (job.name === 'contact-edit') await click('main [data-edit]')
+  // WhatsApp setup
+  // with room on the plan, start the signup: the mock answers the demo provider (no real provider in a mock)
+  if (job.name === 'settings-whatsapp-connect' && job.state === 'wasingle') await click('main [data-connect-start]:not([disabled])')
+  if (job.name === 'settings-whatsapp-edit') await click('main [data-edit-number]')
+  if (job.name === 'settings-whatsapp-test-message') await click('main [data-test-message]')
+  if (job.name === 'settings-whatsapp-library-use') await click('main [data-use-template]')
+  if (job.name === 'settings-whatsapp-template-new' || job.name === 'settings-whatsapp-template-invalid') {
+    const invalid = job.name.endsWith('invalid')
+    const body = page.locator('main [data-template-editor] textarea').first()
+    if (await body.count()) {
+      await page.locator('main [data-template-editor] input[autocomplete=off]').first().fill(invalid ? 'Order Reminder' : 'order_reminder_ar')
+      await body.fill(invalid ? '{{1}} طلبك رقم {{3}} لسه مستني تأكيدك' : 'أهلاً {{1}} 👋 طلبك رقم {{2}} لسه مستني تأكيدك. تحب نكمّل ونشحنه؟')
+      await page.waitForTimeout(200)
+      const examples = page.locator('main [data-template-editor] form fieldset:nth-of-type(3) .grid input')
+      if (!invalid) for (const [i, v] of ['منى', '1048'].entries()) if ((await examples.count()) > i) await examples.nth(i).fill(v)
+      await click('main [data-add-button=quick_reply]')
+      await click('main [data-add-button=url]')
+      const texts = page.locator('main [data-editor-button]')
+      if ((await texts.count()) > 1) {
+        await texts.nth(0).locator('input').first().fill('أكّد الطلب')
+        await texts.nth(1).locator('input').nth(0).fill('تابع الطلب')
+        await texts.nth(1).locator('input').nth(1).fill(invalid ? 'http://store.example.test/orders' : 'https://store.example.test/orders')
+      }
+      if (invalid) await click('main [data-submit-template]')
+      await page.waitForTimeout(300)
+    }
+  }
   if (job.name === 'contact-block') await click('main [data-block]')
   if (job.name === 'settings-custom-fields-new') await click('main [data-add-field]')
   if (job.name === 'contacts-import-check') {
@@ -216,7 +243,7 @@ async function shoot(browser, base, job) {
   page.on('pageerror', (e) => errors.push(`page error: ${String(e).slice(0, 160)}`))
   if (app !== 'landing') {
     await mockApi(page, app, state, locale)
-    await page.addInitScript(([workspace, lang, isAdmin, signedIn, fake]) => {
+    await page.addInitScript(([workspace, lang, isAdmin, signedIn, fake, pending]) => {
       if (isAdmin) {
         if (signedIn) sessionStorage.setItem('trik.admin.token', 'demo-token')
         document.cookie = `trik_admin_locale=${lang}; path=/`
@@ -226,7 +253,9 @@ async function shoot(browser, base, job) {
       }
       // the fake checkout page shows only for a payment the API said went through its fake gateway (this tab)
       if (fake) sessionStorage.setItem('trik.billing.checkout', JSON.stringify({ payment_id: fake, gateway: 'fake' }))
-    }, [WORKSPACES[0], locale, app === 'admin', state !== 'signedout', job.name === 'billing-fake-checkout' ? FIRST_ID : null])
+      // the WhatsApp signup this browser "started" before the provider sent it back (the return pages)
+      if (pending) localStorage.setItem(`trik.wa.onboarding.${workspace}`, JSON.stringify(pending))
+    }, [WORKSPACES[0], locale, app === 'admin', state !== 'signedout', job.name === 'billing-fake-checkout' ? FIRST_ID : null, /^settings-whatsapp-(return|forged)$/.test(job.name) ? { id: uuid('onboarding', 0), state: WA_STATE, provider: '360dialog', expiresAt: new Date(Date.now() + 3_000_000).toISOString() } : null])
   }
   let result
   try {
