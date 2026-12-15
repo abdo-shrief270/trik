@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Conversation } from '../composables/useInbox'
-import { PRIORITY_STYLE, dueState, highlightParts, untilLabel, waitParts, type Priority } from '../utils/tools'
+import { PRIORITY_STYLE, dueState, highlightParts, snippetParts, untilLabel, waitParts, type Priority } from '../utils/tools'
 
 const props = defineProps<{
   conversation: Conversation
@@ -33,6 +33,8 @@ const preview = computed(() => {
   // a welcome or away message Trik sent on its own (#132) is not "You"
   return last.direction === 'out' ? `${t(last.automatic ? 'inbox.automatic' : 'inbox.you')}: ${text}` : text
 })
+// A search that matched a message (#548): the words around the match, as plain text, instead of the last message.
+const snippet = computed(() => (props.highlight && props.conversation.match?.in === 'message' ? snippetParts(props.conversation.match.snippet) : []))
 // The response target (#231): past it, or 15 minutes or less away. Open conversations only.
 const now = useMinuteClock()
 const due = computed(() => {
@@ -75,7 +77,8 @@ const phoneHit = computed(() => !!props.highlight && !!props.conversation.contac
         </span>
         <span v-if="phoneHit" class="block truncate text-xs text-muted" dir="ltr">{{ formatPhone(conversation.contact?.phone) }}</span>
         <span class="mt-0.5 flex items-center justify-between gap-2">
-          <span class="truncate text-sm" :class="unread ? 'text-ink' : 'text-muted'" dir="auto"><template v-for="(p, i) in highlightParts(preview, highlight)" :key="i"><mark v-if="p.hit" class="rounded-sm bg-warning-bg text-inherit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
+          <span v-if="snippet.length" class="truncate text-sm text-muted" dir="auto" data-search-snippet><UiIcon name="search" :size="12" class="me-1 inline-block align-[-1px]" :label="t('inbox.search.inMessage')" /><template v-for="(p, i) in snippet" :key="i"><mark v-if="p.hit" class="rounded-sm bg-warning-bg font-semibold text-ink">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
+          <span v-else class="truncate text-sm" :class="unread ? 'text-ink' : 'text-muted'" dir="auto"><template v-for="(p, i) in highlightParts(preview, highlight)" :key="i"><mark v-if="p.hit" class="rounded-sm bg-warning-bg text-inherit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
           <UiBadge v-if="unread" tone="indigo" :count="unread" />
         </span>
         <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">

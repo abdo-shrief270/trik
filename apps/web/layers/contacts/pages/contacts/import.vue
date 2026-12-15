@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { idempotencyKeeper } from '../../../inbox/utils/templates'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
-import { canRunImport, ignoredColumns, importActive, importFileProblem, importOptions, importTone, mappingRows, shownPhone, type ImportReport } from '../../utils/customers'
+import { canRunImport, ignoredColumns, importActive, importFileProblem, importOptions, importProgress, importTone, mappingRows, shownPhone, type ImportReport } from '../../utils/customers'
 
 /**
  * Import contacts from a CSV file (#55), in three steps: choose the file, check it (a dry run: which columns Trik
@@ -13,6 +13,7 @@ const toast = useToast()
 const { can, loaded } = usePermissions()
 const { enabled } = useFeatures()
 const { defs, reload: reloadDefs } = useContactAttributes()
+const { timeZone } = useWorkspaceSettings()
 useHead({ title: () => `${t('customers.import.title')} · ${t('brand.name')}` })
 
 const mayImport = computed(() => can('contacts.contacts.import'))
@@ -154,7 +155,8 @@ const live = computed<ImportReport | null>(() => {
 
 const mapping = computed(() => mappingRows(checked.value?.columns, defs.value))
 const ignored = computed(() => ignoredColumns(checked.value?.columns))
-const preview = computed(() => (checked.value?.preview ?? []).slice(0, 5))
+// keyed by its place in the file: two rows may hold the same phone (#555)
+const preview = computed(() => (checked.value?.preview ?? []).slice(0, 5).map((row, i) => ({ ...row, _row: i })))
 const cell = (row: Record<string, unknown>, key: string) => (typeof row[key] === 'string' || typeof row[key] === 'number' ? String(row[key]) : '')
 const mappingColumns = computed<TableColumn[]>(() => [
   { id: 'field', label: t('customers.import.mapping.field'), primary: true },
@@ -257,7 +259,7 @@ const TILE = { success: 'bg-success-bg text-success', danger: 'bg-danger-bg text
 
           <template v-if="preview.length">
             <h3 class="mt-6 mb-2 text-sm font-semibold">{{ t('customers.import.previewTitle') }}</h3>
-            <UiTable :caption="t('customers.import.previewTitle')" :columns="previewColumns" :rows="preview" :row-key="(r) => cell(r, 'phone')" stack density="compact">
+            <UiTable :caption="t('customers.import.previewTitle')" :columns="previewColumns" :rows="preview" :row-key="(r) => String(r._row)" stack density="compact">
               <template #cell-phone="{ row }"><bdi dir="ltr" class="tabular-nums">{{ shownPhone(cell(row, 'phone'), formatPhone) }}</bdi></template>
               <template #cell-name="{ row }"><bdi>{{ cell(row, 'name') || '—' }}</bdi></template>
               <template #cell-email="{ row }"><bdi dir="ltr" class="break-all">{{ cell(row, 'email') || '—' }}</bdi></template>
@@ -324,14 +326,21 @@ const TILE = { success: 'bg-success-bg text-success', danger: 'bg-danger-bg text
           <li v-for="(h, i) in history" :key="h.id ?? i" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 sm:px-6">
             <div class="min-w-0 flex-1">
               <p class="flex flex-wrap items-center gap-2 text-body">
-                <bdi class="font-semibold">{{ h.created_at ? formatDateTime(h.created_at, locale) : t('customers.import.history.item') }}</bdi>
+                <bdi class="font-semibold">{{ h.created_at ? formatDateTime(h.created_at, locale, timeZone) : t('customers.import.history.item') }}</bdi>
                 <UiBadge :tone="importTone(h.status)">{{ t(`customers.import.status.${h.status}`) }}</UiBadge>
               </p>
               <p class="mt-0.5 text-caption text-muted">
-                <template v-if="importActive(h.status)">{{ t('customers.import.history.working', { n: num(h.rows) }) }}</template>
-                <template v-else-if="h.status === 'failed'">{{ t('customers.import.failedBody') }}</template>
+                <template v-if="importActive(h.status)">
+                  <template v-if="h.progress?.total">{{ t('customers.import.history.progress', { done: num(h.progress.processed), total: num(h.progress.total) }) }}</template>
+                  <template v-else>{{ t('customers.import.history.working', { n: num(h.rows) }) }}</template>
+                </template>
+                <template v-else-if="h.status === 'failed'">{{ t(h.error === 'import-too-large' ? 'customers.import.errors.tooManyRows' : 'customers.import.failedBody') }}</template>
                 <template v-else>{{ t('customers.import.history.summary', { created: num(h.created), updated: num(h.updated), rejected: num(h.rejected) }) }}</template>
+                <template v-if="h.finished_at && !importActive(h.status)"> · {{ t('customers.import.history.finished', { when: formatDateTime(h.finished_at, locale, timeZone) }) }}</template>
               </p>
+              <span v-if="importActive(h.status) && importProgress(h.progress) !== null" class="mt-1.5 block h-1.5 w-full max-w-64 overflow-hidden rounded-chip bg-line" role="progressbar" :aria-label="t('customers.import.history.progressLabel')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(importProgress(h.progress)! * 100)">
+                <span class="block h-full rounded-chip bg-indigo" :style="{ width: `${Math.round(importProgress(h.progress)! * 100)}%` }" />
+              </span>
             </div>
             <UiSpinner v-if="importActive(h.status)" />
           </li>

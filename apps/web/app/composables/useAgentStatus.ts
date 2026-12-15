@@ -4,8 +4,10 @@
  *
  * `useAgentPresence(on)` (called once, by the app shell) sends the heartbeat about once a minute while the app is
  * visible and the person can answer conversations; it stops when the tab is hidden, on sign-out and when the shell
- * goes away. The heartbeat's answer is where the status comes from (it also brings back someone the server marked
- * away on its own). `useAgentStatus()` reads it anywhere and changes it.
+ * goes away. The status itself is read once from `GET /team/agents/me` (so the control shows at once, also in a tab
+ * opened in the background, where no heartbeat is sent), then follows `agent.status_changed`; a heartbeat's answer
+ * keeps it right without real time (it also brings back someone the server marked away on its own).
+ * `useAgentStatus()` reads it anywhere and changes it.
  */
 import { createAgentHeartbeat, isAgentStatus, type AgentStatus } from '../utils/agentStatus'
 
@@ -51,6 +53,20 @@ export function useAgentPresence(on: Ref<boolean>, onAutoOffline?: () => void) {
       }
     }
   }
+  /** Who am I here: the status as the server has it. Asked when the shell starts, the workspace changes or real time reconnects. */
+  async function me() {
+    const workspace = session.workspaceId
+    if (!workspace || !session.user) return
+    try {
+      const res = await call(useApi().GET('/team/agents/me', { params: { header: { 'X-Workspace-Id': workspace } } }), { quiet401: true })
+      if (workspace !== session.workspaceId || !on.value || !isAgentStatus(res.data?.status)) return
+      status.value = res.data.status
+      source.value = res.data.status_source ?? 'manual'
+      available.value = true
+    } catch {
+      // the heartbeat decides whether to stop asking; until one answers, the control stays hidden
+    }
+  }
   const heartbeat = createAgentHeartbeat(() => void beat())
   const onVisibility = () => heartbeat.setVisible(document.visibilityState === 'visible')
 
@@ -60,8 +76,10 @@ export function useAgentPresence(on: Ref<boolean>, onAutoOffline?: () => void) {
       status.value = null
       source.value = null
       available.value = false
-      if (enabled && user && workspace) heartbeat.start()
-      else heartbeat.stop()
+      if (enabled && user && workspace) {
+        void me()
+        heartbeat.start()
+      } else heartbeat.stop()
     },
     { immediate: true },
   )
@@ -80,5 +98,7 @@ export function useAgentPresence(on: Ref<boolean>, onAutoOffline?: () => void) {
       status.value = e.status
       source.value = e.source
     }
+    // events were missed while real time was down
+    if (e.type === 'resync' && on.value) void me()
   })
 }

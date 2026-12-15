@@ -12,6 +12,11 @@ Nothing here is live until the next release is published.
 - **Contacts list with value, flags and filters** ([#557](https://github.com/abdo-shrief270/trik/pull/557), API): each contact in `GET /v1/contacts` carries a compact
   value (orders, delivery success and refusal rates, tier) and its flags; the list and the export filter by `tier`,
   `flag`, `consent[marketing|utility]` and a name search `q`. Masking unchanged. Import reports carry `progress`.
+- **Web follow-ups** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the contacts list shows each customer's tier, orders, delivered and refused shares and
+  flags, with filters (tier, flag, consent), a name search for everyone and the same filters on the export; past
+  imports show their progress. In the inbox, a search shows the matching part of a message, mentions name the
+  customer, automatic messages are labelled, and many conversations can be moved to a team at once. Team & hours gets
+  a workspace default capacity, and the team panel follows status changes without refetching.
 - **Backlog assignment** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): with assignment on, `team:tick` gives waiting unassigned conversations to online agents,
   oldest first, within capacity and shifts; conversations a person assigned are never touched.
 - **Team and inbox API gaps** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): `GET /v1/team/agents/me` for any member; agents and confirmation agents can see
@@ -98,6 +103,9 @@ Nothing here is live until the next release is published.
   - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
 
 ### Fixed
+- **Review nits** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the Team & hours title showed twice on a phone; "Copy to all days" now asks first; "Later today"
+  is never offered at or after 22:00; a reply sent anyway stays forced when retried; import preview rows with the same
+  phone no longer share a key.
 - Contact and consent CSV imports read quoted cells over several lines as one row ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
 - The timeline's order, contact-activity and notes queries name the workspace, not only through row-level security
   ([#557](https://github.com/abdo-shrief270/trik/pull/557)).

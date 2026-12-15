@@ -2,7 +2,7 @@
 title: The inbox
 description: Answer your customers' WhatsApp chats as a team, with search, notes and mentions, quick replies, tags, snooze, bulk actions, templates and orders from the chat.
 order: 9
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # The inbox
@@ -32,8 +32,9 @@ The list on the left (on a phone, the first screen) shows the newest activity fi
 Type in **Search conversations**: a name, a phone number (Arabic digits work too) or words from a message. While you
 type, the loaded conversations are narrowed at once; when you pause, Trik searches every conversation: "Searching
 names, phone numbers and messages from the last 180 days." Two letters search names only; type three or more to
-search messages too, and at least 4 digits for a phone number. The match is marked in the result. A search from
-**All open** also finds closed and snoozed conversations.
+search messages too, and at least 4 digits for a phone number. The match is marked in the result; when the words
+were found in a message, the row shows that part of the message instead of the last one. A search from **All open**
+also finds closed and snoozed conversations.
 
 ### Filters and saved views
 
@@ -58,6 +59,9 @@ ticks it for bulk actions, **/** goes to the search box, and **?** lists every s
 
 Under the reply box, Trik shows how long the 24-hour window stays open, for example "24h window: 3:20 left". WhatsApp
 only allows free text while the window is open. See [The 24-hour window](./message-templates.md#24-hour-window).
+
+A message marked **Automatic** was sent by Trik on its own (a welcome or away message, see
+[Team and working hours](./team-and-hours.md)); nobody on your team typed it.
 
 Each of your messages shows its status: **Queued**, **Sending**, **Sent**, **Delivered**, **Read** or **Not sent**.
 
@@ -126,8 +130,8 @@ doesn't count in the unread number until it comes back.
 
 1. Choose **Select** above the list (or press **X** on a conversation), then tick the conversations. Shift+click
    ticks everything in between; **Select the … shown** ticks the loaded ones (up to 100).
-2. Choose what to do: **Assign**, **Close** (or **Reopen**), **Tags** (**Add tags…** / **Remove tags…**), **Snooze**
-   or **Priority**.
+2. Choose what to do: **Assign**, **Move to team** (when your workspace has teams), **Close** (or **Reopen**),
+   **Tags** (**Add tags…** / **Remove tags…**), **Snooze** or **Priority**.
 3. Trik reports what happened, for example "18 done, 2 unchanged". A conversation your role may not change is
    counted separately with the reason.
 

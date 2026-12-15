@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  WEEKDAYS, cleanClosures, cleanWeek, closureErrors, closurePast, copyDay, dayErrors, emptyWeek, joinMinutes, loadOf, messageError, nextRange, openNow,
+  WEEKDAYS, applyAgentEvent, cleanClosures, cleanWeek, closureErrors, closurePast, copyChanges, copyDay, dayErrors, emptyWeek, joinMinutes, loadOf, messageError, nextRange, openNow,
   sortAgents, splitMinutes, timeOptions, toMinutes, toWeek, weekEmpty, weekValid, wholeNumber, zoneNow,
 } from '../../layers/settings/utils/teamHours'
 import { dueState, narrowingCount, stateFromFilters, viewFilters, waitParts } from '../../layers/inbox/utils/tools'
@@ -91,6 +91,25 @@ describe('the hours editor: validation', () => {
     for (const d of WEEKDAYS) expect(all[d]).toEqual([{ from: '10:00', to: '18:00' }])
     expect(all.sun[0]).not.toBe(all.sat[0])
     expect(week.sun).toEqual([])
+  })
+
+  it('counts the days a copy would change, so it asks only when it replaces something', () => {
+    const week = toWeek({ sat: [{ from: '10:00', to: '18:00' }], sun: [{ from: '10:00', to: '18:00' }], mon: [{ from: '09:00', to: '17:00' }] })
+    expect(copyChanges(week, 'sat')).toBe(5) // mon differs, four days are closed
+    expect(copyChanges(copyDay(week, 'sat'), 'mon')).toBe(0)
+    expect(copyChanges(week, 'tue')).toBe(3) // a closed day closes the three open ones
+  })
+
+  it('an agent row follows agent.status_changed: status, load and the capacity that applies', () => {
+    const agent = { user_id: 'u1', status: 'online' as 'online' | 'away' | 'offline', status_source: 'manual', status_changed_at: null as string | null, open_conversations: 4, capacity: null, effective_capacity: 10 as number | null }
+    const at = '2026-12-14T10:00:00Z'
+    expect(applyAgentEvent(agent, { status: 'away', source: 'auto', at, open_count: 6, capacity: 8 })).toEqual({ ...agent, status: 'away', status_source: 'auto', status_changed_at: at, open_conversations: 6, effective_capacity: 8 })
+    // no limit any more
+    expect(applyAgentEvent(agent, { status: 'online', source: 'manual', at, open_count: 0, capacity: null }).effective_capacity).toBeNull()
+    // an older API (or a payload we don't trust): the status only
+    expect(applyAgentEvent(agent, { status: 'offline', source: 'manual', at })).toEqual({ ...agent, status: 'offline', status_changed_at: at })
+    expect(applyAgentEvent(agent, { status: 'offline', source: 'manual', at, open_count: '7', capacity: -2 })).toEqual({ ...agent, status: 'offline', status_changed_at: at })
+    expect(agent.status).toBe('online')
   })
 })
 

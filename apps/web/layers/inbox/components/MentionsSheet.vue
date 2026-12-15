@@ -54,6 +54,7 @@ function pick(m: InboxMention) {
                 <span class="truncate" :class="m.read_at ? 'font-medium' : 'font-bold'" dir="auto">{{ nameOf(m.author_id) ?? t('inbox.teammate') }}</span>
                 <time class="shrink-0 text-xs text-muted" :datetime="m.created_at">{{ shortTime(m.created_at, locale) }}</time>
               </span>
+              <span v-if="m.customer_name" class="mt-0.5 flex items-center gap-1 text-xs text-muted" data-mention-customer><UiIcon name="inbox" :size="12" class="shrink-0" /><span class="truncate">{{ t('inbox.mentions.inChat') }} <bdi class="font-semibold">{{ m.customer_name }}</bdi></span></span>
               <span class="mt-0.5 line-clamp-2 text-sm break-words" :class="m.read_at ? 'text-muted' : 'text-ink'" dir="auto">{{ m.excerpt }}</span>
               <span v-if="!m.read_at" class="sr-only">{{ t('inbox.mentions.unreadOne') }}</span>
             </span>
