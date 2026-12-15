@@ -73,6 +73,8 @@ final class AgentRoster
                 'status_changed_at' => $agent?->status_changed_at?->toIso8601String(),
                 'last_seen_at' => $agent?->last_seen_at?->toIso8601String(),
                 'capacity' => $agent?->capacity,
+                // what assignment uses: their own capacity, else the workspace's default (null = no limit)
+                'effective_capacity' => Assigner::capacity($agent, $settings),
                 'open_conversations' => $load[$id] ?? 0,
                 'shift' => $agent?->shift === null ? null : WeeklyHours::fromArray($agent->shift)->toArray(),
                 'on_shift' => $this->hours->agentCalendar($agent?->shift, $settings)->isOpen($now),

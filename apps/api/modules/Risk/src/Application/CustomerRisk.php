@@ -20,6 +20,12 @@ final class CustomerRisk
 {
     public function __construct(private readonly TenantContext $tenant) {}
 
+    /** The score from which an open order flags its customer (`high_risk_order`); null where the risk feature is off. */
+    public function threshold(): ?int
+    {
+        return Features::enabled('risk', $this->tenant->require()) ? RiskSettings::current()->threshold : null;
+    }
+
     /**
      * @param  array<string, CustomerValue>  $values  contact id => value
      * @return array<string, list<array{code: string, source: string, reason: null, data: array<string, mixed>, at: null, by: null}>>
@@ -41,7 +47,7 @@ final class CustomerRisk
                 $flags[] = ['code' => 'refusals', 'source' => 'risk', 'reason' => null, 'data' => $refusals, 'at' => null, 'by' => null];
             }
             if ($v->riskiestOpenScore !== null && $v->riskiestOpenOrderId !== null) {
-                $threshold ??= Features::enabled('risk', $this->tenant->require()) ? RiskSettings::current()->threshold : false;
+                $threshold ??= $this->threshold() ?? false;
                 if ($threshold !== false && $v->riskiestOpenScore >= $threshold) {
                     $flags[] = ['code' => 'high_risk_order', 'source' => 'risk', 'reason' => null, 'data' => [
                         'order_id' => $v->riskiestOpenOrderId, 'score' => $v->riskiestOpenScore, 'threshold' => $threshold,

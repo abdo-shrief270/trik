@@ -10,10 +10,13 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Addresses\Domain\Address;
 use Modules\Confirmation\Application\ConfirmationEngine;
+use Modules\Contacts\Application\ContactActivity;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
+use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderActivity;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Application\RecordOrder;
@@ -293,6 +296,31 @@ it('merges the timeline across modules, a page at a time, newest first', functio
     // notes only for those who see the inbox
     $marketer = teammate($this->ws, WorkspaceRole::Marketer);
     expect(array_column(inboxAs($marketer['headers'])->getJson("/v1/contacts/{$this->contact}/timeline?per_page=100")->json('data'), 'type'))->not->toContain('note');
+});
+
+it('names the workspace in the timeline queries, not only through row-level security (#547)', function (): void {
+    $order = coreOrder($this->ws, '01012345678', 50_000);
+    inWs($this->ws, fn () => app(ManageOrder::class)->moveById($order, OrderStatus::Confirmed, null, 'whatsapp'));
+    inboxAs($this->h)->putJson("/v1/contacts/{$this->contact}/flag", ['reason' => 'x'])->assertOk();
+    inboxAs([...$this->h, 'Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/inbox/conversations/{$this->inbox['conversation']}/notes", ['body' => 'call her'])->assertCreated();
+    $other = ownerWithWorkspace('Other store')['workspace'];
+    $read = fn (): array => [
+        app(OrderActivity::class)->forContact($this->contact, null, 50),
+        app(ContactActivity::class)->forContact($this->contact, null, 50),
+        app(ConversationReader::class)->notesForContact($this->contact, null, 50),
+    ];
+    expect(array_map('count', inWs($this->ws, $read)))->each->toBeGreaterThan(0);
+
+    // as the table owner, row-level security doesn't apply: only the queries' own workspace filter keeps it out
+    $leaked = inWs($other, function () use ($read): array {
+        DB::statement('set local role '.DB::selectOne('select session_user as u')->u);
+        try {
+            return $read();
+        } finally {
+            DB::statement('set local role '.(string) config('database.connections.pgsql.role', 'trik_app'));
+        }
+    });
+    expect($leaked)->toBe([[], [], []]);
 });
 
 it('reads a page of the timeline in a fixed number of queries', function (): void {

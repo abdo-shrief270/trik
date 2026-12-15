@@ -62,7 +62,10 @@ final class CampaignLifecycle
             $campaign = $this->lock($campaignId);
 
             if ($campaign !== null && $campaign->status === CampaignStatus::Scheduled) {
-                $this->move($campaign, CampaignStatus::Failed, 'failed', ['failed_at' => now(), 'failure' => ['code' => $code, 'detail' => $detail]], audit: ['code' => $code]);
+                if ($campaign->prepare_state !== null) {
+                    DB::table('campaigns_pending_recipients')->where('campaign_id', $campaign->id)->delete(); // a start in steps (#554)
+                }
+                $this->move($campaign, CampaignStatus::Failed, 'failed', ['failed_at' => now(), 'failure' => ['code' => $code, 'detail' => $detail], 'prepare_state' => null], audit: ['code' => $code]);
             }
         });
     }

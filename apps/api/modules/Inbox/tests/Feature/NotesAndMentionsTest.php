@@ -46,7 +46,12 @@ it('writes a note that never goes to WhatsApp, and tells the people it mentions'
     $feed = inboxAs($this->supervisor['headers'])->getJson('/v1/inbox/mentions')->assertOk()->json('data');
     expect($feed)->toHaveCount(1)
         ->and($feed[0])->toMatchArray(['note_id' => $n['id'], 'conversation_id' => $this->c, 'author_id' => $this->agent['user']->id, 'read_at' => null])
-        ->and($feed[0]['excerpt'])->toContain('العنوان');
+        ->and($feed[0]['excerpt'])->toContain('العنوان')
+        // the customer, so the feed reads without a request per item (#548)
+        ->and($feed[0]['contact_id'])->toBe(inWs($this->ws, fn () => (string) DB::table('inbox_conversations')->where('id', $this->c)->value('contact_id')))
+        ->and($feed[0]['customer_name'])->toBe('Mona');
+    $event = collect($this->realtime->sent)->firstWhere('data.type', 'mention.created')['data'];
+    expect($event)->toMatchArray(['author_name' => $this->agent['user']->name, 'customer_name' => 'Mona']);
     inboxAs($this->supervisor['headers'])->getJson('/v1/inbox/mentions/unread-count')->assertJsonPath('data.unread', 1);
     inboxAs($this->agent['headers'])->getJson('/v1/inbox/mentions/unread-count')->assertJsonPath('data.unread', 0);
     expect(inboxAs($this->supervisor['headers'])->getJson('/v1/inbox/conversations?mentioned=1')->json('data.*.id'))->toBe([$this->c])

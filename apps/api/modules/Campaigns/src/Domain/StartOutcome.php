@@ -15,4 +15,6 @@ enum StartOutcome: string
     case Failed = 'failed';
     /** The provider couldn't say whether the template is approved: try again. */
     case Retry = 'retry';
+    /** A big audience is being written in steps (#554): run again to go on. */
+    case Preparing = 'preparing';
 }

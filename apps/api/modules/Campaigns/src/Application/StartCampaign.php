@@ -14,6 +14,7 @@ use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\SendBroadcast;
+use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 
 /**
  * Starts a due campaign: freezes its audience and queues it in WhatsApp (SendBroadcast::stream).
@@ -78,11 +79,23 @@ final class StartCampaign
             return StartOutcome::Deferred;
         }
 
+        // the audience fits in what is left today (checked unlocked, again under the lock): one transaction, as ever.
+        // Bigger: written in steps first, then today's part from what was written (#554)
+        $usage = $this->limits->usage($campaign->workspace_id, $campaign->number_id);
+        if ($campaign->prepare_state !== null || ($usage['remaining'] > 0 && $count > $usage['remaining'])) {
+            return $this->inSteps($campaignId, $message, $purpose, $category);
+        }
+
         try {
             $outcome = DB::transaction(function () use ($campaignId, $message, $purpose, $category, $count): StartOutcome {
                 $campaign = $this->lifecycle->lock($campaignId);
                 if ($campaign === null || $campaign->status !== CampaignStatus::Scheduled || $campaign->schedule_at?->isFuture() !== false) {
                     return StartOutcome::Skipped; // started, cancelled or moved meanwhile
+                }
+                if ($campaign->prepare_state !== null) {
+                    // another run (a second job once the unique lock lapsed) began writing in steps meanwhile: go on
+                    // that way, never queue the audience twice beside its rows
+                    return StartOutcome::Preparing;
                 }
 
                 // the workspace's broadcast lock until this commits: what is left today can't shrink under us
@@ -126,6 +139,151 @@ final class StartCampaign
         }
 
         return $outcome;
+    }
+
+    /**
+     * The start in steps (#554). A big audience written in one transaction held the workspace's broadcast lock (every
+     * other campaign and part of the workspace waited) and the campaign's row for minutes, and a failure near the end
+     * threw all of it away. Instead:
+     *
+     * 1. prepare(): the audience is written to campaigns_pending_recipients a chunk per transaction, outside the
+     *    broadcast lock, with the cursor in `prepare_state`. The campaign stays "scheduled" meanwhile, and only a
+     *    "sending" campaign's rows are ever taken (CampaignParts), so a half-written audience is never sent; a crash
+     *    resumes from the cursor; a preparation older than `campaigns.start.prepare_minutes` starts over (the audience
+     *    is frozen when the start happens, not hours before). Each job run works for at most
+     *    `campaigns.start.budget_seconds`, then the job runs again (StartOutcome::Preparing).
+     * 2. One short transaction, under the row lock and the broadcast lock: today's part is taken from the written rows
+     *    (consent re-checked, as a later part does) and queued in WhatsApp, and the campaign moves to "sending" with
+     *    the rest as its next parts. Nothing left today: the start moves to tomorrow and the rows written are dropped.
+     *
+     * All or nothing as before: the campaign sends nothing until step 2 commits, and a cancel or a failure drops the rows.
+     */
+    private function inSteps(string $campaignId, TemplateMessage $message, ConsentPurpose $purpose, string $category): StartOutcome
+    {
+        $prepared = $this->prepare($campaignId, $purpose);
+        if ($prepared !== StartOutcome::Started) {
+            return $prepared;
+        }
+
+        try {
+            $outcome = DB::transaction(function () use ($campaignId, $message, $purpose, $category): StartOutcome {
+                $campaign = $this->lifecycle->lock($campaignId);
+                $state = $campaign?->prepare_state;
+                if ($campaign === null || ! self::due($campaign) || $state === null || ! $state['done'] || $state['purpose'] !== $purpose->value) {
+                    return StartOutcome::Skipped;
+                }
+                $count = $state['count'];
+                $usage = $this->limits->reserve($campaign->workspace_id, $campaign->number_id);
+                if ($usage['cap'] <= 0) {
+                    throw SendCampaign::neverFits($usage['cap']);
+                }
+                if ($usage['remaining'] <= 0) {
+                    return StartOutcome::Deferred; // moved to tomorrow below, once the broadcast lock is let go
+                }
+
+                $progress = ['consumed' => 0, 'ordinal' => 0, 'skipped' => 0];
+                $queued = $this->broadcasts->stream($campaign->number_id, $campaign->id, $message,
+                    $this->recipients->take($campaign->id, $purpose, $usage['remaining'], $progress));
+                $this->recipients->forget($campaign->id, $progress['ordinal']);
+                $rest = max(0, $count - $progress['consumed']);
+                if ($queued === 0) {
+                    throw SendCampaign::emptyAudience($purpose->value);
+                }
+
+                $this->lifecycle->move($campaign, CampaignStatus::Sending, 'started', [
+                    'started_at' => now(),
+                    'audience_count' => $count - $progress['skipped'],
+                    'template_category' => $category,
+                    'part' => 1,
+                    'remaining_count' => $rest,
+                    'skipped_count' => $progress['skipped'],
+                    'parts_estimated' => 1 + (int) ceil($rest / $usage['cap']),
+                    'next_part_at' => $rest > 0 ? $this->clock->nextDayStart($purpose, min($rest, $usage['cap']), $campaign->workspace_id) : null,
+                    'prepare_state' => null,
+                ], audit: ['audience_count' => $count - $progress['skipped'], 'part' => 1, 'queued' => $queued, 'remaining' => $rest,
+                    'limit' => $usage['cap'], 'limit_source' => $usage['source'], 'prepared_in_steps' => true]);
+
+                return StartOutcome::Started;
+            });
+        } catch (Problem $p) {
+            $this->lifecycle->fail($campaignId, $p->problemCode, (string) $p->detail);
+
+            return StartOutcome::Failed;
+        }
+
+        if ($outcome === StartOutcome::Deferred) {
+            $this->deferWritten($campaignId, $purpose);
+        }
+
+        return $outcome;
+    }
+
+    /**
+     * Step 1: writes the audience a chunk per transaction (each under the campaign's row lock: two runs take turns,
+     * and a cancel waits for at most one chunk). Started: all written; Preparing: the time budget ran out, run again;
+     * Skipped: started, cancelled or moved meanwhile.
+     */
+    private function prepare(string $campaignId, ConsentPurpose $purpose): StartOutcome
+    {
+        $chunk = max(1, (int) config('campaigns.start.chunk', 5_000));
+        $budget = max(0.0, (float) config('campaigns.start.budget_seconds', 40));
+        $fresh = max(1, (int) config('campaigns.start.prepare_minutes', 60));
+        $started = microtime(true);
+
+        while (true) {
+            $step = DB::transaction(function () use ($campaignId, $purpose, $chunk, $fresh): ?StartOutcome {
+                $campaign = $this->lifecycle->lock($campaignId);
+                if ($campaign === null || ! self::due($campaign)) {
+                    return StartOutcome::Skipped;
+                }
+                $state = $campaign->prepare_state;
+                $stale = $state !== null && ($state['purpose'] !== $purpose->value || ! isset($state['at'])
+                    || CarbonImmutable::parse((string) $state['at'])->addMinutes($fresh)->isPast());
+                if ($state === null || $stale) {
+                    $this->recipients->clear($campaign->id); // a stale or interrupted earlier start's rows
+                    $state = ['purpose' => $purpose->value, 'after' => null, 'count' => 0, 'done' => false, 'at' => now()->toIso8601String()];
+                }
+                if ($state['done']) {
+                    return StartOutcome::Started;
+                }
+
+                $page = $this->consents->audiencePage($purpose, $state['after'], $chunk);
+                $state['count'] += $this->recipients->store($campaign->workspace_id, $campaign->id, [$page['members']], $state['count']);
+                $state['after'] = $page['next'];
+                $state['done'] = $page['next'] === null;
+                $campaign->forceFill(['prepare_state' => $state, 'updated_at' => now()])->save();
+
+                return $state['done'] ? StartOutcome::Started : null;
+            });
+            if ($step !== null) {
+                return $step;
+            }
+            if (microtime(true) - $started >= $budget) {
+                return StartOutcome::Preparing;
+            }
+        }
+    }
+
+    /** Nothing left today: the start moves to tomorrow, and what was written is dropped (written again then). */
+    private function deferWritten(string $campaignId, ConsentPurpose $purpose): void
+    {
+        DB::transaction(function () use ($campaignId, $purpose): void {
+            $campaign = $this->lifecycle->lock($campaignId);
+            if ($campaign === null || $campaign->status !== CampaignStatus::Scheduled || $campaign->prepare_state === null) {
+                return;
+            }
+            $usage = $this->limits->usage($campaign->workspace_id, $campaign->number_id);
+            $count = $campaign->prepare_state['count'];
+            $this->recipients->clear($campaign->id);
+            $at = $this->clock->nextDayStart($purpose, min($count, max(1, $usage['cap'])), $campaign->workspace_id);
+            $this->lifecycle->move($campaign, CampaignStatus::Scheduled, 'deferred', ['schedule_at' => $at, 'deferred_for_daily_limit' => true, 'prepare_state' => null],
+                audit: ['schedule_at' => $at->toIso8601String(), 'reason' => 'daily_limit', 'used_today' => $usage['used'], 'limit' => $usage['cap']]);
+        });
+    }
+
+    private static function due(Campaign $campaign): bool
+    {
+        return $campaign->status === CampaignStatus::Scheduled && $campaign->schedule_at?->isFuture() === false;
     }
 
     /** Quiet hours came (or the send would run into them): moves the start to when they end. */

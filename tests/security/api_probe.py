@@ -413,6 +413,11 @@ r = call("GET", "/v1/contacts?phone=" + requests.utils.quote("0100' or '1'='1"),
 check("quotes in a phone search are dropped, not run", r.status_code == 200 and all(c["phone"].startswith("20100111") for c in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
 r = call("GET", "/v1/contacts", editor["token"], A["ws"])
 check("a custom role without contacts.contacts.view cannot list contacts", r.status_code == 403, r.status_code)
+for query in ["tier=' or 1=1 --", "flag=%25", "consent[marketing]=granted' --", "consent[sms]=granted", "consent=granted"]:
+    r = call("GET", "/v1/contacts?" + query, A["token"], A["ws"])
+    check(f"the contacts list filters are validated ({query[:16]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/contacts?tier=new&flag=any&consent[marketing]=none", B["token"], B["ws"])
+check("the contacts list filters stay in the workspace (#555)", r.status_code == 200 and "201000000001" not in r.text, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- teams, working hours, assignment, response targets, data masking (#84 #86 #59 #58 #132 #231 #85)
 forged = str(uuid.uuid4())
@@ -427,9 +432,23 @@ for method, path, body in [("PATCH", f"/v1/team/teams/{TEAM}", {"name": "stolen"
     check(f"IDOR {method} {path.replace(str(TEAM), '{A-team}').replace(CON, '{A-conversation}').replace(agent['id'], '{A-agent}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 r = call("PATCH", f"/v1/inbox/conversations/{CON}", A["token"], A["ws"], {"team_id": BT})
 check("a conversation cannot join another workspace's team", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/inbox/conversations/bulk", A["token"], A["ws"], {"action": "team", "conversation_ids": [CON], "team_id": BT}, IDEM())
+check("bulk team refuses another workspace's team (#553)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/inbox/conversations/bulk", B["token"], B["ws"], {"action": "team", "conversation_ids": [CON], "team_id": BT}, IDEM())
+check("bulk team never reaches another workspace's conversations", r.status_code == 200 and r.json()["data"][0]["result"] == "not_found", f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/team/teams", B["token"], B["ws"])
 check("another workspace's teams stay hidden", r.status_code == 200 and [t["id"] for t in r.json()["data"]] == [BT], r.text[:160])
-for method, path, body in [("GET", "/v1/team/rules", None), ("PATCH", "/v1/team/rules", {"assignment": {"strategy": "round_robin"}}),
+r = call("GET", "/v1/team/rules", agent["token"], A["ws"])
+check("an agent reads the inbox rules (workspace.teams.view, #553)", r.status_code == 200, r.status_code)
+r = call("GET", "/v1/team/agents/me", agent["token"], A["ws"])
+check("an agent reads their own status and load (#553)", r.status_code == 200 and r.json()["data"]["user_id"] == agent["id"], f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/team/agents/me", B["token"], A["ws"])
+check("another workspace's owner cannot read /team/agents/me here", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/team/agents/me", None, A["ws"])
+check("/team/agents/me needs a session", r.status_code == 401, r.status_code)
+r = call("PATCH", "/v1/team/rules", A["token"], A["ws"], {"assignment": {"default_capacity": "1; drop table team_settings"}})
+check("the default capacity is validated", r.status_code == 422, r.status_code)
+for method, path, body in [("PATCH", "/v1/team/rules", {"assignment": {"strategy": "round_robin"}}),
                            ("POST", "/v1/team/teams", {"name": "sneak"}), ("PATCH", f"/v1/team/agents/{agent['id']}", {"capacity": 999, "status": "online"})]:
     r = call(method, path, agent["token"], A["ws"], body)
     check(f"an agent cannot {method} {path.replace(agent['id'], '{self}')}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
@@ -451,6 +470,8 @@ check("read-only sees customers' phones masked (#85)", all("•" in p and "20100
 for path in ["/v1/contacts?phone=2010000", "/v1/orders?phone=01000000001"]:
     r = call("GET", path, agent["token"], A["ws"])
     check(f"read-only cannot search by phone (would unmask digit by digit): {path}", r.status_code == 403 and r.json().get("code") == "pii-required", f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/contacts?q=" + requests.utils.quote("2010000"), agent["token"], A["ws"])
+check("read-only: the contacts name search never matches phones (#555)", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:120]}")
 prof = call("GET", f"/v1/contacts/{CA}", agent["token"], A["ws"]).json().get("data", {})
 panel = call("GET", f"/v1/inbox/conversations/{CON}/customer", agent["token"], A["ws"]).json().get("data", {}).get("contact", {})
 check("read-only sees the contact profile and the inbox side panel masked (#85)",

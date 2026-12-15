@@ -79,6 +79,28 @@ final class ContactProfile
         ];
     }
 
+    /**
+     * The compact value for lists (#555): orders, delivery success and refusal rates (0–1 over orders that reached the
+     * door, null before any), the tier.
+     *
+     * @return array{orders: int, delivery_success_rate: float|null, refusal_rate: float|null, tier: string}
+     */
+    public static function summary(CustomerValue $v): array
+    {
+        return ['orders' => $v->orders, 'delivery_success_rate' => $v->deliverySuccessRate(), 'refusal_rate' => $v->refusalRate(), 'tier' => self::tier($v)];
+    }
+
+    public static function tier(CustomerValue $v): string
+    {
+        return ValueTier::of(
+            $v->delivered,
+            $v->deliveredValue,
+            (int) config('contacts.value.regular_orders', 2),
+            (int) config('contacts.value.vip_orders', 5),
+            (int) config('contacts.value.vip_value', 500_000),
+        )->value;
+    }
+
     /** @return array<string, mixed> */
     public static function value(CustomerValue $v): array
     {
@@ -91,13 +113,7 @@ final class ContactProfile
             'last_order_at' => $v->lastOrderAt?->toIso8601String(),
             'delivery_success_rate' => $v->deliverySuccessRate(),
             'refusal_rate' => $v->refusalRate(),
-            'tier' => ValueTier::of(
-                $v->delivered,
-                $v->deliveredValue,
-                (int) config('contacts.value.regular_orders', 2),
-                (int) config('contacts.value.vip_orders', 5),
-                (int) config('contacts.value.vip_value', 500_000),
-            )->value,
+            'tier' => self::tier($v),
         ];
     }
 

@@ -60,6 +60,8 @@ final class CampaignPresenter
                 'current' => $c->part,
                 'total' => max($c->part, (int) ($c->parts_estimated ?? $c->part)),
                 'remaining_recipients' => $c->remaining_count,
+                // frozen at the start, left out of a later part: opted out, blocked or deleted since (#554)
+                'skipped_recipients' => $c->skipped_count,
                 'next_at' => $at($c->next_part_at),
                 'remaining_cancelled_at' => $at($c->remaining_cancelled_at),
             ],

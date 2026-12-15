@@ -70,6 +70,16 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
     it sends once. A limit used up by other campaigns moves the part to the next day (`campaign.part_deferred`).
   - A disconnected number, a template no longer approved or a limit of 0 stops the remaining parts
     (`campaign.remaining_stopped`, `failure` set; what was sent stays) and the campaign completes.
+  - **A big start goes in steps (#554):** when the audience is bigger than what is left today, `StartCampaign`
+    writes it to `campaigns_pending_recipients` a chunk per transaction (`campaigns.start.chunk`, 5,000), outside the
+    broadcast lock, with the cursor in `prepare_state`; the campaign stays `scheduled` (parts are only taken from a
+    `sending` campaign, so a half-written audience never goes out). Each job run works `campaigns.start.budget_seconds`
+    (40) and is released to go on (`StartOutcome::Preparing`); a preparation older than `campaigns.start.prepare_minutes`
+    (60) starts over. Then one short transaction under the row and broadcast locks takes today's part from the written
+    rows (consent re-checked) and moves to `sending`. Nothing left today: deferred to tomorrow and the rows dropped.
+    Cancel and failure drop them too. An audience that fits today still starts in one transaction.
+  - `parts.skipped_recipients` (`skipped_count`): recipients frozen at the start but left out of a later part (opted
+    out, blocked or deleted since).
   - `POST /campaigns/{id}/cancel-remaining` drops the parts not sent yet (`campaign.remaining_cancelled`); cancelling
     the campaign drops them too. The campaign completes once nothing is queued and nothing is waiting.
   - The preview shows the limit (`daily_cap`: cap, used, remaining, `source` override / plan / default / meta_tier,

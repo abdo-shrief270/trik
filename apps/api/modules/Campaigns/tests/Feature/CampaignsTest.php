@@ -12,10 +12,13 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Billing\Application\AccessCache;
 use Modules\Campaigns\Application\CampaignParts;
 use Modules\Campaigns\Application\CampaignTick;
+use Modules\Campaigns\Application\Jobs\StartCampaignJob;
 use Modules\Campaigns\Application\StartCampaign;
 use Modules\Campaigns\Domain\StartOutcome;
+use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Domain\ConsentPurpose;
@@ -676,7 +679,7 @@ describe('sending in parts (over the daily broadcast limit)', function (): void 
         campaignSend($this->owner['headers'], $id)->assertStatus(202);
         $c = campaignGet($this->owner['headers'], $id);
         expect($c['status'])->toBe('sending')->and($c['audience']['count'])->toBe(5)
-            ->and($c['parts'])->toBe(['current' => 1, 'total' => 3, 'remaining_recipients' => 3, 'next_at' => campaignCairo('2026-12-16 09:00'), 'remaining_cancelled_at' => null])
+            ->and($c['parts'])->toBe(['current' => 1, 'total' => 3, 'remaining_recipients' => 3, 'skipped_recipients' => 0, 'next_at' => campaignCairo('2026-12-16 09:00'), 'remaining_cancelled_at' => null])
             ->and(campaignSentTo())->toHaveCount(2)->and(campaignPending($this->ws, $id))->toBe(3);
 
         // late in the evening and after midnight inside quiet hours: nothing more, and it is not completed
@@ -744,7 +747,7 @@ describe('sending in parts (over the daily broadcast limit)', function (): void 
         campaignTick($this->ws);
         expect(campaignSentTo())->toHaveCount(2)->not->toContain($later[0])->not->toContain($later[1]);
         expect(campaignGet($this->owner['headers'], $id))->toMatchArray(['status' => 'completed'])
-            ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 2, 'remaining_recipients' => 0]);
+            ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 2, 'remaining_recipients' => 0, 'skipped_recipients' => 2]);
     });
 
     it('lets the seller cancel the remaining parts between parts: today\'s part stays, the rest never goes', function (): void {
@@ -846,5 +849,161 @@ describe('sending in parts (over the daily broadcast limit)', function (): void 
         Catalog::table('platform_limit_overrides')->where('workspace_id', $this->ws)->delete();
         PlatformAccountLimits::invalidate(LimitScope::Workspace, $this->ws);
         expect($preview())->toMatchArray(['cap' => 2, 'source' => 'default', 'plan' => null]);
+    });
+
+    it('keeps the lower of the default and the last terms\' limit once the subscription is cancelled or expired (#554)', function (): void {
+        config(['trik.features.billing' => 'all']);
+        inboxAs($this->owner['headers'])->getJson('/v1/billing/subscription')->assertOk(); // the trial (Growth, 50,000)
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        $preview = fn () => inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()->json('data.daily_cap');
+        $status = function (string $status): void {
+            inWs($this->ws, function () use ($status): void {
+                DB::table('billing_subscriptions')->where('workspace_id', $this->ws)->update(['status' => $status]);
+                AccessCache::invalidate($this->ws);
+            });
+        };
+
+        foreach (['cancelled', 'expired'] as $ended) {
+            $status($ended);
+            // the default (2 in these tests) is lower than Growth's 50,000: it applies, never more
+            expect($preview())->toMatchArray(['cap' => 2, 'source' => 'plan', 'plan' => 'growth']);
+            // a default higher than the plan's limit doesn't lift it either
+            config(['trik.limits.broadcast_daily_cap.default' => 80_000]);
+            expect($preview())->toMatchArray(['cap' => 50_000, 'source' => 'plan', 'plan' => 'growth']);
+            config(['trik.limits.broadcast_daily_cap.default' => 2]);
+        }
+        $status('active');
+        expect($preview())->toMatchArray(['cap' => 50_000, 'source' => 'plan']);
+    });
+});
+
+/** `$count` contacts with marketing consent, written in two statements (201300000001…). */
+function campaignSeed(string $ws, int $count): void
+{
+    inWs($ws, function () use ($ws, $count): void {
+        DB::statement('insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at)
+            select uuidv7(), ?::uuid, (201300000000 + g)::text, now(), now() from generate_series(1, ?) g', [$ws, $count]);
+        DB::statement("insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, created_at)
+            select uuidv7(), workspace_id, id, 'whatsapp', 'marketing', 'granted', 'csv_import', true, now() from contacts_contacts where workspace_id = ?::uuid", [$ws]);
+    });
+}
+
+function campaignStart(string $ws, string $id): StartOutcome
+{
+    return inWs($ws, fn (): StartOutcome => app(StartCampaign::class)->handle($id));
+}
+
+function campaignState(string $ws, string $id): ?array
+{
+    return inWs($ws, fn (): ?array => Campaign::query()->find($id)?->prepare_state);
+}
+
+describe('starting a big audience in steps (#554)', function (): void {
+    beforeEach(function (): void {
+        Queue::fake([DrainBroadcast::class]);
+        config(['sanctum.expiration' => null, 'campaigns.start.chunk' => 1_000]);
+    });
+
+    it('writes 120,000 recipients a chunk per transaction, then queues today\'s part in one short one', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 20_000, 'campaigns.start.chunk' => 5_000]);
+        campaignSeed($this->ws, 120_000);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+
+        // the budget spent after one chunk: still scheduled, nothing queued, the parts runner leaves it alone
+        config(['campaigns.start.budget_seconds' => 0]);
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Preparing)
+            ->and(campaignPending($this->ws, $id))->toBe(5_000)->and(campaignSends($this->ws, $id))->toBe(0)
+            ->and(campaignState($this->ws, $id))->toMatchArray(['purpose' => 'marketing', 'count' => 5_000, 'done' => false])
+            ->and(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Skipped)
+            ->and(campaignGet($this->owner['headers'], $id)['status'])->toBe('scheduled');
+
+        config(['campaigns.start.budget_seconds' => 600]);
+        $started = microtime(true);
+        $outcome = campaignStart($this->ws, $id);
+        $seconds = microtime(true) - $started;
+        fwrite(STDERR, sprintf('campaign start in steps, 120,000 recipients: %.1f s'.PHP_EOL, $seconds));
+
+        $c = campaignGet($this->owner['headers'], $id);
+        expect($outcome)->toBe(StartOutcome::Started)
+            ->and(campaignSends($this->ws, $id))->toBe(20_000)->and(campaignPending($this->ws, $id))->toBe(100_000)
+            ->and($c['status'])->toBe('sending')->and($c['audience']['count'])->toBe(120_000)
+            ->and($c['parts'])->toMatchArray(['current' => 1, 'total' => 6, 'remaining_recipients' => 100_000, 'skipped_recipients' => 0])
+            ->and(campaignState($this->ws, $id))->toBeNull()
+            ->and($seconds)->toBeLessThan(60);
+        $ordinals = inWs($this->ws, fn () => DB::table('campaigns_pending_recipients')->where('campaign_id', $id)
+            ->selectRaw('count(distinct phone) as phones, min(ordinal) as low, max(ordinal) as high')->first());
+        expect((int) $ordinals->phones)->toBe(100_000)->and((int) $ordinals->low)->toBe(20_001)->and((int) $ordinals->high)->toBe(120_000);
+    });
+
+    it('drops what it wrote when cancelled midway, and a later run does nothing', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 2, 'campaigns.start.budget_seconds' => 0, 'campaigns.start.chunk' => 100]);
+        campaignSeed($this->ws, 500);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Preparing)->and(campaignPending($this->ws, $id))->toBe(100);
+
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
+        expect(campaignPending($this->ws, $id))->toBe(0)->and(campaignState($this->ws, $id))->toBeNull()
+            ->and(campaignStart($this->ws, $id))->toBe(StartOutcome::Skipped)->and(campaignPending($this->ws, $id))->toBe(0)
+            ->and(campaignSends($this->ws, $id))->toBe(0);
+    });
+
+    it('starts over when what was written has gone stale, and fails cleanly', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 2, 'campaigns.start.budget_seconds' => 0, 'campaigns.start.chunk' => 100, 'campaigns.start.prepare_minutes' => 60]);
+        campaignSeed($this->ws, 250);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+        campaignStart($this->ws, $id);
+        campaignStart($this->ws, $id);
+        expect(campaignState($this->ws, $id)['count'])->toBe(200);
+
+        $this->travel(61)->minutes();
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Preparing)
+            ->and(campaignState($this->ws, $id)['count'])->toBe(100)->and(campaignPending($this->ws, $id))->toBe(100);
+
+        // the template is paused meanwhile: failed, and the rows are gone
+        app(FakeWhatsApp::class)->templates['summer_sale'] = new Template('summer_sale', 'ar', 'PAUSED', 'MARKETING', [['type' => 'BODY', 'text' => 'Sale!']]);
+        $this->travel(2)->hours(); // past the template cache (and stale again: it would start over)
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Failed)
+            ->and(campaignPending($this->ws, $id))->toBe(0)->and(campaignState($this->ws, $id))->toBeNull();
+    });
+
+    it('moves the start to tomorrow when today\'s limit was used up while it was writing', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 2, 'campaigns.start.budget_seconds' => 0, 'campaigns.start.chunk' => 2]);
+        campaignSeed($this->ws, 5);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Preparing);
+
+        inWs($this->ws, fn () => app(SendBroadcast::class)->handle($this->number->id, (string) Str::uuid(), new TemplateMessage('summer_sale', 'ar'), [PhoneNumber::fromString('201277777777'), PhoneNumber::fromString('201277777778')]));
+        config(['campaigns.start.budget_seconds' => 600]);
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Deferred)
+            ->and(campaignGet($this->owner['headers'], $id))->toMatchArray(['status' => 'scheduled', 'deferred_for_daily_limit' => true, 'schedule_at' => campaignCairo('2026-12-16 09:00')])
+            ->and(campaignPending($this->ws, $id))->toBe(0)->and(campaignState($this->ws, $id))->toBeNull()->and(campaignSends($this->ws, $id))->toBe(0);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+        expect(campaignStart($this->ws, $id))->toBe(StartOutcome::Started)->and(campaignSends($this->ws, $id))->toBe(2)
+            ->and(campaignGet($this->owner['headers'], $id)['parts'])->toMatchArray(['current' => 1, 'remaining_recipients' => 3]);
+    });
+
+    it('lets the job go on where the time budget stopped', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 2, 'campaigns.start.budget_seconds' => 0, 'campaigns.start.chunk' => 100]);
+        campaignSeed($this->ws, 150);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinute()->toIso8601String()])->assertStatus(202);
+        $this->travel(2)->minutes();
+
+        $job = (new StartCampaignJob($id))->withFakeQueueInteractions();
+        inWs($this->ws, fn () => $job->handle(app(StartCampaign::class)));
+        $job->assertReleased(1);
+        $job = (new StartCampaignJob($id))->withFakeQueueInteractions();
+        inWs($this->ws, fn () => $job->handle(app(StartCampaign::class)));
+        $job->assertNotReleased();
+        expect(campaignSends($this->ws, $id))->toBe(2)->and(campaignPending($this->ws, $id))->toBe(148);
     });
 });

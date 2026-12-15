@@ -113,7 +113,9 @@ it('enforces each role on representative endpoints', function (string $method, s
     // teams, working hours and the inbox rules (#84, #59, #58, #132, #231)
     'see the inbox rules' => ['GET', '/v1/team/rules', [], ['owner', 'admin', 'supervisor', 'read_only']],
     'change the inbox rules' => ['PATCH', '/v1/team/rules', [], ['owner', 'admin']],
-    'see teams' => ['GET', '/v1/team/teams', [], ['owner', 'admin', 'supervisor', 'read_only']],
+    'see teams' => ['GET', '/v1/team/teams', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent', 'read_only']],
+    'see the inbox rules' => ['GET', '/v1/team/rules', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent', 'read_only']],
+    'see one\'s own status and load' => ['GET', '/v1/team/agents/me', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent', 'marketer', 'read_only']],
     'create a team' => ['POST', '/v1/team/teams', [], ['owner', 'admin']],
     'see the team panel' => ['GET', '/v1/team/agents', [], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent', 'marketer', 'read_only']],
     'set one\'s own status' => ['PUT', '/v1/team/agents/me/status', ['status' => 'away'], ['owner', 'admin', 'supervisor', 'agent', 'confirmation_agent']],

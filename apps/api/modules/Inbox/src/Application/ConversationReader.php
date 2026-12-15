@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
@@ -12,7 +13,7 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
 /** Read access to conversations for other modules (active workspace only). */
 final class ConversationReader
 {
-    public function __construct(private readonly ContactDirectory $contacts) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly TenantContext $tenant) {}
 
     /** @return array{id: string, status: string, unread_count: int, last_message_at: string, last_message_direction: string}|null */
     public function forPhone(string $digits): ?array
@@ -96,7 +97,8 @@ final class ConversationReader
 
     /**
      * The internal notes (#62) on a contact's conversations, for the contact timeline (#77): one query, newest first,
-     * keyset on (created_at, id). The text is cut to a 200-character preview.
+     * keyset on (created_at, id). The text is cut to a 200-character preview. Filtered by the active workspace as well as
+     * row-level security (defence in depth).
      *
      * @param  array{0: CarbonImmutable, 1: string}|null  $before
      * @return list<array{id: string, type: string, at: CarbonImmutable, actor_id: string|null, data: array<string, mixed>}>
@@ -105,10 +107,11 @@ final class ConversationReader
     {
         $rows = DB::select(
             'select n.id, n.conversation_id, n.author_id, left(n.body, 200) as preview, n.created_at from inbox_notes n'
-            .' join inbox_conversations c on c.id = n.conversation_id where c.contact_id = ?::uuid'
+            .' join inbox_conversations c on c.id = n.conversation_id and c.workspace_id = n.workspace_id'
+            .' where n.workspace_id = ?::uuid and c.workspace_id = ?::uuid and c.contact_id = ?::uuid'
             .($before !== null ? ' and (n.created_at, n.id) < (?::timestamptz, ?::uuid)' : '')
             .' order by n.created_at desc, n.id desc limit ?',
-            [$contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
+            [$workspace = $this->tenant->require(), $workspace, $contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
         );
 
         return array_values(array_map(function (object $row): array {

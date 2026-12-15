@@ -40,7 +40,8 @@ final class ContactActivity
     }
 
     /**
-     * The contact's events for the timeline, newest first, keyset on (created_at, id): one query.
+     * The contact's events for the timeline, newest first, keyset on (created_at, id): one query, filtered by the active
+     * workspace as well as row-level security.
      *
      * @param  array{0: CarbonImmutable, 1: string}|null  $before
      * @return list<array{id: string, type: string, at: CarbonImmutable, actor_id: string|null, data: array<string, mixed>}>
@@ -48,10 +49,10 @@ final class ContactActivity
     public function forContact(string $contactId, ?array $before, int $limit): array
     {
         $rows = DB::select(
-            'select id, type, actor_id, data, created_at from contacts_events where contact_id = ?::uuid'
+            'select id, type, actor_id, data, created_at from contacts_events where workspace_id = ?::uuid and contact_id = ?::uuid'
             .($before !== null ? ' and (created_at, id) < (?::timestamptz, ?::uuid)' : '')
             .' order by created_at desc, id desc limit ?',
-            [$contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
+            [$this->tenant->require(), $contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
         );
 
         return array_values(array_map(function (object $row): array {

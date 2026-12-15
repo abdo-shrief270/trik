@@ -46,7 +46,7 @@ it('saves working hours, closures, messages and targets, and audits the change',
         ->assertJsonPath('data.open_now', false)
         ->assertJsonPath('data.hours.days.sun', $day)
         ->assertJsonPath('data.hours.closures', [['from' => '2026-12-25', 'to' => '2026-12-25', 'name' => 'عيد']])
-        ->assertJsonPath('data.assignment', ['strategy' => 'least_busy', 'reassign_offline' => true, 'reassign_manual' => false])
+        ->assertJsonPath('data.assignment', ['strategy' => 'least_busy', 'reassign_offline' => true, 'reassign_manual' => false, 'default_capacity' => null])
         ->assertJsonPath('data.messages.away', ['enabled' => true, 'text' => ['ar' => 'إحنا برّه مواعيد العمل', 'en' => null]])
         ->assertJsonPath('data.messages.cooldown_hours', 6)
         ->assertJsonPath('data.response_targets.first_response_minutes', 15);
@@ -135,12 +135,24 @@ it('lets an agent move only their own or unassigned conversations to a team', fu
     inboxAs($agent['headers'])->patchJson("/v1/inbox/conversations/{$id}", ['team_id' => $sales])->assertOk();
 });
 
-it('keeps teams to owners and admins; supervisors and read-only only look', function (): void {
+it('keeps teams to owners and admins; supervisors, agents, confirmation agents and read-only only look', function (): void {
     $supervisor = teammate($this->ws, WorkspaceRole::Supervisor);
     inboxAs($supervisor['headers'])->getJson('/v1/team/teams')->assertOk();
     inboxAs($supervisor['headers'])->getJson('/v1/team/rules')->assertOk();
     inboxAs($supervisor['headers'])->postJson('/v1/team/teams', ['name' => 'X'])->assertForbidden();
     inboxAs($supervisor['headers'])->patchJson('/v1/team/rules', ['auto_away_minutes' => 5])->assertForbidden();
-    inboxAs(teammate($this->ws, WorkspaceRole::Agent)['headers'])->getJson('/v1/team/rules')->assertForbidden();
+    foreach ([WorkspaceRole::Agent, WorkspaceRole::ConfirmationAgent] as $role) {
+        $member = teammate($this->ws, $role); // #553: who to move a conversation to
+        inboxAs($member['headers'])->getJson('/v1/team/teams')->assertOk();
+        inboxAs($member['headers'])->getJson('/v1/team/rules')->assertOk();
+        inboxAs($member['headers'])->postJson('/v1/team/teams', ['name' => 'X'])->assertForbidden();
+        inboxAs($member['headers'])->patchJson('/v1/team/rules', ['assignment' => ['default_capacity' => 3]])->assertForbidden();
+    }
+    inboxAs(teammate($this->ws, WorkspaceRole::Marketer)['headers'])->getJson('/v1/team/rules')->assertForbidden();
+    // a default capacity for agents without their own: 1–1000 or null
+    inboxAs($this->owner['headers'])->patchJson('/v1/team/rules', ['assignment' => ['default_capacity' => 0]])->assertUnprocessable();
+    inboxAs($this->owner['headers'])->patchJson('/v1/team/rules', ['assignment' => ['default_capacity' => '5x']])->assertUnprocessable();
+    inboxAs($this->owner['headers'])->patchJson('/v1/team/rules', ['assignment' => ['default_capacity' => 4]])->assertOk()->assertJsonPath('data.assignment.default_capacity', 4);
+    inboxAs($this->owner['headers'])->patchJson('/v1/team/rules', ['assignment' => ['default_capacity' => null]])->assertOk()->assertJsonPath('data.assignment.default_capacity', null);
     app(TenantContext::class)->forget();
 });

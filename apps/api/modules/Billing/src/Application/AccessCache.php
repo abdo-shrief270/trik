@@ -7,6 +7,7 @@ namespace Modules\Billing\Application;
 use App\Support\Billing\BillingGate;
 use App\Support\Cache\Generational;
 use App\Support\Features\Features;
+use App\Support\Limits\Limit;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,8 @@ use Throwable;
  * subscription's state (not the verdict: a trial ends without any write) is cached for a minute under a generation
  * (Generational, like suspension and limits). Every write to a subscription calls invalidate() in its transaction.
  * Only where the `billing` feature is on; a workspace without a subscription yet is not limited. Also the plan's daily
- * broadcast limit (from the subscription's copy of its plan's terms).
+ * broadcast limit (from the subscription's copy of its plan's terms; after a cancellation or an expiry, the lower of
+ * that and the default).
  * Reads the workspace's shard, inside the workspace. Stateless (Octane).
  */
 final class AccessCache implements BillingGate
@@ -52,12 +54,16 @@ final class AccessCache implements BillingGate
             return null;
         }
         $state = $this->state($workspaceId);
-        $running = $state['status'] !== null && SubscriptionStatus::from($state['status'])->isRunning();
-        if (! $running || $state['plan'] === null || $state['daily_broadcast_limit'] === null) {
+        if ($state['status'] === null || $state['plan'] === null || $state['daily_broadcast_limit'] === null) {
             return null;
         }
+        if (SubscriptionStatus::from($state['status'])->isRunning()) {
+            return ['plan' => $state['plan'], 'limit' => $state['daily_broadcast_limit']];
+        }
 
-        return ['plan' => $state['plan'], 'limit' => $state['daily_broadcast_limit']];
+        // cancelled or expired: the campaigns already scheduled or sending in parts keep the lower of the default and
+        // the last terms' limit (a Starter workspace whose plan ended doesn't jump to the default's 50,000)
+        return ['plan' => $state['plan'], 'limit' => min(Limit::BroadcastDailyCap->default(), $state['daily_broadcast_limit'])];
     }
 
     public function planNumbers(string $workspaceId): ?array

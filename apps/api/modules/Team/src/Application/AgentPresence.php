@@ -8,6 +8,7 @@ use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Inbox\Application\Channels;
+use Modules\Inbox\Application\ConversationRouting;
 use Modules\Team\Application\Jobs\ReleaseAgent;
 use Modules\Team\Domain\AgentStatus;
 use Modules\Team\Infrastructure\Models\Agent;
@@ -17,14 +18,14 @@ use Modules\Team\Infrastructure\Models\TeamSettings;
  * Agents' status (#86): set by hand (online, away, offline), and automatically: no heartbeat for the workspace's
  * auto-away minutes (default 10) makes an online agent away; an agent away on their own comes back online with the
  * next heartbeat; an hour more without one makes them offline. Every change goes to the inbox in real time
- * (`agent.status_changed`); going offline can send their conversations back to the queue (a setting).
+ * (`agent.status_changed`, with their open conversations and capacity); going offline can send their conversations back to the queue (a setting).
  */
 final class AgentPresence
 {
     /** An agent away automatically goes offline after this much more silence. */
     public const int AUTO_OFFLINE_MINUTES = 60;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime, private readonly ConversationRouting $conversations) {}
 
     public function find(string $userId): Agent
     {
@@ -115,6 +116,9 @@ final class AgentPresence
                 'status' => $agent->status->value,
                 'source' => $agent->status_source,
                 'at' => ($agent->status_changed_at ?? now())->toIso8601String(),
+                // the load, so the team panel updates without asking (capacity: theirs or the workspace's default)
+                'open_count' => $this->conversations->openLoad([$agent->user_id])[$agent->user_id] ?? 0,
+                'capacity' => Assigner::capacity($agent, TeamSettings::current()),
             ],
         ]];
         DB::afterCommit(fn () => $this->realtime->publish($message));

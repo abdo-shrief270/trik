@@ -7,6 +7,7 @@ namespace Modules\Contacts\Application;
 use App\Support\Http\Problem;
 use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -27,6 +28,8 @@ use Throwable;
 final class ContactImports
 {
     public const int CHUNK = 1000;
+
+    private const string PROGRESS_KEY = 'contacts-import-progress:';
 
     public function __construct(
         private readonly TenantContext $tenant,
@@ -128,10 +131,31 @@ final class ContactImports
             'columns' => $report['columns'] ?? ['phone' => null, 'name' => null, 'email' => null, 'language' => null, 'attributes' => (object) [], 'ignored' => []],
             'preview' => [],
             'consent' => $report['consent'] ?? null,
+            'progress' => self::progressOf($import, (int) ($report['valid'] ?? 0)),
             'error' => $import->status === 'failed' ? $import->error : null,
             'created_at' => $import->created_at?->utc()->toIso8601String(),
             'finished_at' => $import->finished_at?->utc()->toIso8601String(),
         ];
+    }
+
+    /**
+     * How far a queued import has got (#555): its rows are saved in one transaction (all or nothing), so the count of
+     * contacts saved so far is kept in the cache (not a security state; a lost entry only shows 0) per 1,000.
+     */
+    private static function progress(string $importId, int $processed, int $total): void
+    {
+        rescue(fn () => Cache::put(self::PROGRESS_KEY.$importId, ['processed' => $processed, 'total' => $total], 7200), report: false);
+    }
+
+    /** @return array{processed: int, total: int|null} */
+    private static function progressOf(ContactImport $import, int $valid): array
+    {
+        if ($import->status === 'done') {
+            return ['processed' => $valid, 'total' => $valid];
+        }
+        $p = $import->status === 'running' ? rescue(fn (): mixed => Cache::get(self::PROGRESS_KEY.$import->id), null, false) : null;
+
+        return is_array($p) ? ['processed' => (int) ($p['processed'] ?? 0), 'total' => isset($p['total']) ? (int) $p['total'] : null] : ['processed' => 0, 'total' => null];
     }
 
     /** @return array{contacts: list<array{phone: string, name: string|null, email: string|null, language: string|null, attributes: array<string, string|int|float>}>, rows: int, duplicates: int, rejected: int, errors: list<array<string, mixed>>, columns: array<string, mixed>} */
@@ -165,6 +189,7 @@ final class ContactImports
         $attributes = $options['overwrite'] ? 'c.attributes || excluded.attributes' : 'excluded.attributes || c.attributes';
         $created = 0;
         $updated = 0;
+        $done = 0;
 
         foreach (array_chunk($contacts, self::CHUNK) as $chunk) {
             $values = [];
@@ -188,6 +213,8 @@ final class ContactImports
             );
             $created += (int) ($row->created ?? 0);
             $updated += (int) ($row->updated ?? 0);
+            $done += count($chunk);
+            self::progress($importId, $done, count($contacts));
         }
 
         $consent = null;
