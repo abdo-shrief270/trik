@@ -130,6 +130,14 @@ async function act(page, job) {
     await page.waitForTimeout(900)
   }
   if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
+  // team and hours
+  if (job.name === 'settings-team-hours-team-new') await click('main [data-new-team]')
+  if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
+  if (job.name === 'inbox-assignment') await click('main [data-assignment-toggle]')
+  if (job.name === 'shell-status') {
+    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]')
+    else await click('[data-agent-status=rail]')
+  }
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')

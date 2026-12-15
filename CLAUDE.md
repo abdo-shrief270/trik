@@ -221,7 +221,8 @@ roles, audit and language screens, ops alerts, Redis queue and cache roles, the 
 and the new UI kit across the seller app, HQ and landing. Behind flags (default `none`): `campaigns`, `billing` (no real
 gateway yet), `commerce`, `risk`. Not done: real payment gateways and couriers (#149, #202),
 the APP_KEY rotation itself, the Redis cutover in production (a locked owner step), Meta templates for address requests,
-shipping and reviews. On `main` since v1.6.0 (in `CHANGELOG.md` [Unreleased]): the inbox tools screens (#548).
+shipping and reviews. On `main` since v1.6.0 (in `CHANGELOG.md` [Unreleased]): the inbox tools screens (#548), the Team module's API (#544: hours, teams, assignment, agent status, response targets,
+masked phones) and its screens (Settings › Team & hours, the status control, the inbox's team and overdue filters).
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in

@@ -21,6 +21,7 @@ export const HELP_GUIDES = [
   'orders',
   'shipping-updates',
   'team-and-roles',
+  'team-and-hours',
   'audit-log',
   'workspace-settings',
   'results',
@@ -62,6 +63,12 @@ export const HELP_TOPICS = {
   'review-request': { guide: 'shipping-updates', anchor: 'review-request' },
   'team-and-roles': { guide: 'team-and-roles' },
   roles: { guide: 'team-and-roles', anchor: 'roles' },
+  'team-and-hours': { guide: 'team-and-hours' },
+  'working-hours': { guide: 'team-and-hours', anchor: 'working-hours' },
+  'auto-messages': { guide: 'team-and-hours', anchor: 'auto-messages' },
+  'auto-assignment': { guide: 'team-and-hours', anchor: 'auto-assignment' },
+  'response-targets': { guide: 'team-and-hours', anchor: 'response-targets' },
+  'agent-status': { guide: 'team-and-hours', anchor: 'agent-status' },
   'audit-log': { guide: 'audit-log' },
   'workspace-settings': { guide: 'workspace-settings' },
   'workspace-switch': { guide: 'workspace-settings', anchor: 'switch-workspace' },
@@ -102,6 +109,7 @@ export function helpUrl(topic: HelpTopic, locale: string): string {
 export function helpTopicForPath(path: string): HelpTopic | null {
   const under = (p: string) => path === p || path.startsWith(`${p}/`)
   if (under('/confirmations/settings')) return 'confirmation-rules'
+  if (under('/settings/team-hours')) return 'team-and-hours'
   if (under('/settings/team')) return 'team-and-roles'
   if (under('/settings/audit')) return 'audit-log'
   if (under('/settings/workspace')) return 'workspace-settings'

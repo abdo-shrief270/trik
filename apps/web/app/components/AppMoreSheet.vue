@@ -12,6 +12,7 @@ const { can } = usePermissions()
 const { enabled } = useFeatures()
 
 const items = computed(() => shellNav(can, enabled).more)
+const agent = useAgentStatus()
 const section = computed(() => shellSection(route.path))
 watch(() => route.fullPath, () => { open.value = false })
 
@@ -40,6 +41,11 @@ const heading = 'px-3 pt-4 pb-1 text-caption font-semibold text-muted'
       <h3 :class="heading">{{ t('nav.help') }}</h3>
       <HelpMenu variant="list" />
     </nav>
+
+    <section v-if="agent.available.value" class="-mx-2" :aria-label="t('agentStatus.label')">
+      <h3 :class="heading">{{ t('agentStatus.label') }}</h3>
+      <AgentStatusMenu variant="list" />
+    </section>
 
     <section class="-mx-2" :aria-label="t('shell.workspace')">
       <h3 :class="heading">{{ t('shell.workspace') }}</h3>

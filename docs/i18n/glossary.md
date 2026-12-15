@@ -69,6 +69,14 @@ Arabic.
 | Supervisor / Confirmation agent / Marketer / Read-only (roles) | مشرف / موظف تأكيد / مسوّق / مشاهدة فقط | The same words as the API's role labels |
 | Feature not turned on | الميزة مش مفعّلة | Not "غير متاحة" |
 | Inbox | الرسايل | The page and the menu entry |
+| Team & hours (settings page) | الفريق والمواعيد | Working hours: مواعيد الشغل. In the guide's title: الفريق ومواعيد الشغل |
+| Team (a group inside the workspace) / Teams | فريق / الفِرق | "الفريق" alone is still the people page (Settings › Team) |
+| Online / Away / Offline (agent status) | متاح / بعيد / مش متاح | Never "أونلاين" |
+| Assign / Automatic assignment | وزّع / التوزيع التلقائي | Take turns: بالدور; least busy: الأقل انشغالاً |
+| Capacity / Shift | الحد الأقصى / الوردية | |
+| Response target / Overdue | هدف وقت الرد / متأخرة | Due soon: باقي {time} |
+| Welcome message / Away message | رسالة الترحيب / رسالة خارج المواعيد | |
+| Closure (holiday) | يوم قفل / إجازة | |
 | Confirmation board / Confirmations | لوحة التأكيدات / التأكيدات | Phone tab: التأكيد |
 | Needs a call (board stage) | محتاجة مكالمة | Feminine, as the other stages (مستنية العميل) |
 | Trik'd (confirmed stage) | اتأكدت (stage) / اتأكد (order status) | Lime only means this |

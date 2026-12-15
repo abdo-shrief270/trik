@@ -78,6 +78,8 @@ const KNOWN = new Set([
   // team (Workspaces module)
   'owner-only', 'beyond-own-permissions', 'already-a-member', 'last-owner', 'cannot-change-own-role', 'invitation-limit',
   'invitation-closed',
+  // phones are masked for this person (#85): no search by number
+  'pii-required',
 ])
 
 /** The i18n key for a toast or form-level message. */

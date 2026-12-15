@@ -23,8 +23,11 @@ export function parsePriorities(v: unknown): Priority[] {
   return PRIORITIES.filter((p) => asked.has(p))
 }
 
-/** What the list shows: a queue, narrowed by a tag, priorities and "unread only". */
-export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean }
+/**
+ * What the list shows: a queue, narrowed by a tag, priorities, "unread only", a team (`none`: conversations of no
+ * team, #84) and "past the response target" (#231).
+ */
+export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean; team?: string | null; overdue?: boolean }
 
 /** The list filters of GET /inbox/conversations (and what a saved view keeps). */
 export interface ViewFilters {
@@ -36,6 +39,9 @@ export interface ViewFilters {
   snoozed?: 'exclude' | 'only' | 'include'
   mentioned?: boolean
   q?: string
+  /** A team id, or `none`. */
+  team?: string
+  overdue?: boolean
 }
 
 /**
@@ -51,6 +57,8 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   if (state.tag) f.tag = state.tag
   if (state.priority.length) f.priority = PRIORITIES.filter((p) => state.priority.includes(p)).join(',')
   if (state.unread) f.unread = true
+  if (state.team) f.team = state.team
+  if (state.overdue) f.overdue = true
   if (q) {
     f.q = q
     if (state.queue === 'open') Object.assign(f, { status: 'all', snoozed: 'include' })
@@ -62,7 +70,7 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
 export function stateFromFilters(f: ViewFilters | null | undefined): { state: InboxViewState; q: string } {
   const v = f ?? {}
   const queue: InboxQueue = v.mentioned ? 'mentions' : v.snoozed === 'only' ? 'snoozed' : v.status === 'closed' ? 'closed' : v.assignee === 'me' ? 'mine' : v.assignee === 'unassigned' ? 'unassigned' : 'open'
-  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true }, q: v.q ?? '' }
+  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true }, q: v.q ?? '' }
 }
 
 /** Two filter sets ask for the same list (key order and empty values aside). */
@@ -72,7 +80,34 @@ export function sameFilters(a: ViewFilters, b: ViewFilters): boolean {
 }
 
 /** How many narrowing filters are on (the number on the "Filters" button). */
-export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0)
+export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0)
+
+// ---------- response targets (#231) ----------
+
+/** A reply is "due soon" in the last 15 minutes before its target. */
+export const DUE_SOON_MS = 15 * 60_000
+
+export interface ResponseWait { awaiting_since?: string | null; due_at?: string | null; overdue?: boolean; breached_at?: string | null }
+
+/**
+ * Where a waiting customer stands against the response target: `overdue` (past it: the API said so, or our clock has
+ * reached `due_at` before the next refresh), `soon` (15 minutes or less left), else nothing to show. `minutes`:
+ * whole minutes late (overdue) or left (soon), at least 1.
+ */
+export function dueState(response: ResponseWait | null | undefined, now: number): { state: 'overdue' | 'soon'; minutes: number } | null {
+  const due = Date.parse(response?.due_at ?? '')
+  if (!response || !Number.isFinite(due)) return response?.overdue ? { state: 'overdue', minutes: 1 } : null
+  const left = due - now
+  if (response.overdue || left <= 0) return { state: 'overdue', minutes: Math.max(1, Math.floor(-left / 60_000)) }
+  return left <= DUE_SOON_MS ? { state: 'soon', minutes: Math.max(1, Math.ceil(left / 60_000)) } : null
+}
+
+/** Minutes as the badge says them: under an hour in minutes, then hours (rounded down), then days. */
+export function waitParts(minutes: number): { n: number; unit: 'min' | 'h' | 'd' } {
+  if (minutes < 60) return { n: Math.max(1, minutes), unit: 'min' }
+  if (minutes < 1440) return { n: Math.floor(minutes / 60), unit: 'h' }
+  return { n: Math.floor(minutes / 1440), unit: 'd' }
+}
 
 // ---------- search ----------
 

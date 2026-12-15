@@ -86,9 +86,14 @@ export function relativeTime(iso: string, locale: string, now: number = Date.now
   return rtf.format(0, 'minute')
 }
 
+/** A phone the API masked (`+2010••••5678`, #85): nothing to search, call or copy. */
+export const isMaskedPhone = (phone: string | null | undefined): boolean => !!phone && /[•*]/.test(phone)
+
 /** "201012345678" → "+20 101 234 5678" (Egyptian mobiles grouped; others just get the +). Show it with dir="ltr". */
 export function formatPhone(digits: string | null | undefined): string {
   if (!digits) return '—'
+  // masked for people without `contacts.pii.view` (#85): shown as the API sent it, never rebuilt from its digits
+  if (isMaskedPhone(digits)) return digits.startsWith('+') ? digits : `+${digits}`
   const d = digits.replace(/\D/g, '')
   const eg = d.match(/^20(1\d)(\d{4})(\d{4})$/)
   return eg ? `+20 ${eg[1]} ${eg[2]} ${eg[3]}` : `+${d}`

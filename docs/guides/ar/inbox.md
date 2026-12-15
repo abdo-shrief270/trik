@@ -241,3 +241,4 @@ updated: 2026-12-14
 - [لوحة التأكيدات](./confirmation-board.md)
 - [الطلبات](./orders.md)
 - [الفريق والأدوار](./team-and-roles.md)
+- [الفريق ومواعيد الشغل](./team-and-hours.md)

@@ -24,10 +24,16 @@ Nothing here is live until the next release is published.
   `@` mentions, `/` quick replies, a warning when a teammate replied first, filters and saved views, snooze, tags,
   priority, bulk actions and new keyboard shortcuts (M, E, S, T, P, X); Settings has Quick replies and Tags pages, and
   a new Quick replies guide.
+- **Team and hours screens** (API in [#544](https://github.com/abdo-shrief270/trik/pull/544)): Settings › Team & hours
+  (working hours and closures, welcome and away messages, automatic assignment, automatic away, response targets,
+  teams, and a live team panel with status, load, shift and capacity), a status control (online, away, offline) with
+  a heartbeat, a team filter, an Overdue filter and badge and "Move to a team" in the inbox, the assignment history
+  of a conversation, a Response times card on Results, masked phone numbers handled for roles that don't see them,
+  and a new Team and working hours guide.
 - **Team, working hours and smart assignment** ([#544](https://github.com/abdo-shrief270/trik/pull/544), API): teams
   (queues) on conversations, agent status (online, away, offline, with auto-away) and capacity, working hours and
   closures, welcome and away messages, assignment by round-robin or least-busy, response-time targets with overdue
-  alerts, and an assignment timeline. Everything automatic is off by default. The screens are still to do.
+  alerts, and an assignment timeline. Everything automatic is off by default.
 - **Data masking** ([#544](https://github.com/abdo-shrief270/trik/pull/544)): customers' phone numbers and emails are
   masked (`+2010••••5678`) for people without `contacts.pii.view` (marketer, read-only and custom roles without it).
 - **Contacts core** ([#547](https://github.com/abdo-shrief270/trik/pull/547), API): a unified customer profile (custom

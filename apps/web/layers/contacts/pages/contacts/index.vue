@@ -26,7 +26,10 @@ const typed = ref(phoneFromQuery(route.query.phone))
 const settled = ref(typed.value)
 const search = computed(() => phoneSearch(typed.value))
 /** What the list is filtered by: a number of 4 digits or more, or nothing. */
-const phone = computed(() => { const s = phoneSearch(settled.value); return s.state === 'ready' ? s.phone : '' })
+// People without `contacts.pii.view` see phones masked (#85) and can't search by number (the API answers 403
+// `pii-required`): no search box for them, and a ?phone= in the address is ignored.
+const seesPhones = computed(() => !permsLoaded.value || can('contacts.pii.view'))
+const phone = computed(() => { const s = phoneSearch(settled.value); return s.state === 'ready' && seesPhones.value ? s.phone : '' })
 watch(phone, (p) => router.replace({ query: { ...route.query, phone: p || undefined } }))
 
 const rows = ref<Contact[]>([])
@@ -94,7 +97,8 @@ const columns = computed<TableColumn[]>(() => [
     </UiCard>
 
     <template v-else>
-      <div class="max-w-md">
+      <p v-if="!seesPhones" class="flex items-start gap-2 text-caption text-muted" data-masked-note><UiIcon name="eyeOff" :size="16" class="mt-0.5 shrink-0" />{{ t('contacts.masked') }}</p>
+      <div v-else class="max-w-md">
         <UiSearchField v-model="typed" :label="t('contacts.search')" :placeholder="t('contacts.searchPlaceholder')" :debounce="350" :hint="search.state === 'short' ? t('contacts.searchShort') : t('contacts.searchHint')" @search="settled = $event" />
       </div>
 
@@ -107,7 +111,7 @@ const columns = computed<TableColumn[]>(() => [
         :loading="loading && !rows.length"
         :error="!!error"
         :skeleton-rows="8"
-        :row-to="mayOrders ? (c) => ({ path: '/orders', query: { phone: c.phone } }) : undefined"
+        :row-to="mayOrders ? (c) => (isMaskedPhone(c.phone) ? undefined : { path: '/orders', query: { phone: c.phone } }) : undefined"
         :row-label="(c) => c.name || formatPhone(c.phone)"
         :loaded="rows.length"
         :has-more="!!next"
@@ -116,7 +120,7 @@ const columns = computed<TableColumn[]>(() => [
       >
         <template #cell-name="{ row: c }">
           <bdi>{{ c.name || t('contacts.noName') }}</bdi>
-          <span v-if="mayOrders" class="sr-only">{{ t('contacts.openOrders') }}</span>
+          <span v-if="mayOrders && !isMaskedPhone(c.phone)" class="sr-only">{{ t('contacts.openOrders') }}</span>
         </template>
         <template #cell-phone="{ row: c }"><bdi dir="ltr" class="tabular-nums">{{ formatPhone(c.phone) }}</bdi></template>
         <template #cell-created_at="{ row: c }"><span class="text-muted">{{ formatDate(c.created_at, locale, 'medium', timeZone) || '—' }}</span></template>

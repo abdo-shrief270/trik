@@ -8,7 +8,7 @@ import {
 import { asEvent } from '../../app/utils/realtime'
 import { toProblem } from '../../app/utils/problem'
 
-const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, ...over })
+const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, team: null, overdue: false, ...over })
 
 describe('views and filters', () => {
   it('maps each queue to the list endpoint', () => {
