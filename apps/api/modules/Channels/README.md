@@ -17,7 +17,8 @@ referrals and order attribution. Instagram, Messenger, SMS and email come later,
   QR scan, `?v=b` the website button; `?l=en` (or the browser's Accept-Language) picks English.
 - **The reference** stays in the customer's message (they see and send it; we don't strip it from the inbox, so what
   the seller reads is what the customer sent). `EntryPoints` listens to `MessageReceived` (after the drain commits)
-  and, when the text holds `ref: <code>` of a link of the same workspace, or the message has Meta's `referral`
+  and, when the text holds `ref: <code>` of a link of the same workspace and of the number the customer wrote to, or
+  the message has Meta's `referral`
   (Click-to-WhatsApp ad: source type and id, URL, headline, ctwa_clid only), queues `RecordEntry`, which writes one
   touch per message (`channels_touches`, unique per message id: redeliveries count once). A link wins over an ad on
   the same message.
@@ -33,7 +34,8 @@ referrals and order attribution. Instagram, Messenger, SMS and email come later,
   `App\Support\Messaging\PersonalLinks` contract (bound here to `PersonalCampaignLinks`). The personal part is 22
   characters: AES-128 of the recipient's phone and a check, under a per-link secret, so nothing is stored per
   recipient. A click on `/r/{code}{token}` decrypts it, finds the contact and stores the contact id (never the phone),
-  writes a `campaign_click` touch, and redirects to the stored https URL. A button link needs a template URL button
+  writes a `campaign_click` touch, and redirects to the stored https URL. A draft's links lead nowhere (404 page) until
+  the campaign starts, so the short domain is never a redirect to any URL before the messages go out. A button link needs a template URL button
   `<CHAT_LINKS_URL>/r/{{1}}`; a body link a `{{n}}` variable of the template.
 - **Attribution** (`channels_attributions`, one row per order): on `OrderChanged` (created) `AttributeOrder` takes the
   newest touch of the order's customer within `ANALYTICS_ATTRIBUTION_DAYS` (7) before the order: a chat link

@@ -266,6 +266,16 @@ describe('where conversations come from', function (): void {
         inboxAs($other['headers'])->getJson("/v1/inbox/conversations/{$conversation}/source")->assertNotFound();
         expect(inWs($other['workspace'], fn (): int => DB::table('channels_touches')->count()))->toBe(0);
     });
+
+    it('counts a ref only on the number the link opens', function (): void {
+        $second = ctcNumber($this->ws, 'PNID-CTC2', '+20 100 000 0002');
+        $link = ctcLink($this->owner['headers'], ['number_id' => $second->id]);
+        deliver($this->number, customerWrites(text: "ref: {$link['code']}", id: 'wamid.N1', pnid: 'PNID-CTC1'));
+        expect(inWs($this->ws, fn (): int => DB::table('channels_touches')->count()))->toBe(0);
+
+        deliver($second, customerWrites(text: "ref: {$link['code']}", id: 'wamid.N2', pnid: 'PNID-CTC2'));
+        expect(inWs($this->ws, fn (): int => DB::table('channels_touches')->where('chat_link_id', $link['id'])->count()))->toBe(1);
+    });
 });
 
 describe('attribution', function (): void {

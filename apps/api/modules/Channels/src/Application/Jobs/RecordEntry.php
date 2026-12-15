@@ -27,10 +27,12 @@ final class RecordEntry implements ShouldQueue
         public readonly int $at,
         public readonly ?string $code,
         public readonly ?array $ad,
+        // the number the customer wrote to: a ref only counts for a link of that number (null in jobs queued before it)
+        public readonly ?string $numberId = null,
     ) {}
 
     public function handle(EntryPoints $entries): void
     {
-        $entries->record($this->messageId, $this->phone, $this->at, $this->code, $this->ad);
+        $entries->record($this->messageId, $this->phone, $this->at, $this->code, $this->ad, $this->numberId);
     }
 }

@@ -37,19 +37,21 @@ final class EntryPoints
             $event->message->timestamp > 0 ? $event->message->timestamp : now()->getTimestamp(),
             $code,
             is_array($referral) ? self::ad($referral) : null,
+            $event->numberId,
         );
     }
 
     /**
      * Records the entry as the contact's newest touch (a chat link wins over an ad on the same message). A ref of
-     * another workspace, or of no link, is ignored.
+     * another workspace, of another number than the one the customer wrote to, or of no link, is ignored.
      *
      * @param  array{source_type: string|null, source_id: string|null, source_url: string|null, headline: string|null, ctwa_clid: string|null}|null  $ad
      */
-    public function record(string $messageId, string $phone, int $at, ?string $code, ?array $ad): void
+    public function record(string $messageId, string $phone, int $at, ?string $code, ?array $ad, ?string $numberId = null): void
     {
         $contactId = $this->contacts->idForPhone($phone);
-        $link = $code === null ? null : ChatLink::query()->where('code', $code)->first();
+        $link = $code === null ? null : ChatLink::query()->where('code', $code)
+            ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId))->first();
         if ($contactId === null || ($link === null && $ad === null)) {
             return;
         }

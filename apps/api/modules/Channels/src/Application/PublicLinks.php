@@ -10,6 +10,7 @@ use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Campaigns\Application\CampaignDirectory;
 use Modules\Channels\Domain\LinkCode;
 use Modules\Channels\Domain\PersonalToken;
 use Modules\Channels\Domain\RefToken;
@@ -35,6 +36,7 @@ final class PublicLinks
         private readonly TenantContext $tenant,
         private readonly NumberDirectory $numbers,
         private readonly ContactDirectory $contacts,
+        private readonly CampaignDirectory $campaigns,
     ) {}
 
     /** The wa.me address of a chat link, after counting the click (`via`: link, qr, button). */
@@ -62,7 +64,11 @@ final class PublicLinks
         });
     }
 
-    /** The URL of a campaign's tracked link (`<code><token>`), after recording who clicked. */
+    /**
+     * The URL of a campaign's tracked link (`<code><token>`), after recording who clicked. Only once the campaign has
+     * started: a draft's links lead nowhere, so the short domain can't be used as a redirect to any URL before
+     * WhatsApp has sent the messages that carry them.
+     */
     public function tracked(string $path, Visit $visit): ?string
     {
         $code = substr($path, 0, LinkCode::LENGTH);
@@ -77,7 +83,7 @@ final class PublicLinks
 
         return $this->tenant->run($route['workspace_id'], function () use ($route, $token, $visit): ?string {
             $link = TrackedLink::query()->find($route['link_id']);
-            if ($link === null) {
+            if ($link === null || ($this->campaigns->find($link->campaign_id)['started_at'] ?? null) === null) {
                 return null;
             }
             if ($visit->person) {

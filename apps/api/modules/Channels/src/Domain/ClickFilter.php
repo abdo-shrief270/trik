@@ -6,11 +6,13 @@ namespace Modules\Channels\Domain;
 
 /**
  * Is a request on a public link a person? Link previews (WhatsApp, Facebook, Telegram…), crawlers, monitors, command
- * line clients, HEAD requests and browser prefetches are redirected like anyone, but never counted.
+ * line clients, HEAD requests and browser prefetches are redirected like anyone, but never counted. Previews that
+ * name themselves a bot (TelegramBot, LinkedInBot, Discordbot) match `bot`; the apps' own in-app browsers
+ * (Telegram-Android, LinkedInApp, Discord) are people.
  */
 final class ClickFilter
 {
-    private const string BOTS = '/bot\b|bot\/|crawl|spider|slurp|preview|facebookexternalhit|facebot|^whatsapp|telegram|twitterbot|slackbot|discord|linkedin|embedly|skypeuripreview|bingpreview|curl|wget|python|go-http-client|java\/|okhttp|axios|node-fetch|headless|phantom|lighthouse|pingdom|uptime|monitor|scanner|httpclient|libwww|postman/i';
+    private const string BOTS = '/bot\b|bot\/|crawl|spider|slurp|preview|facebookexternalhit|facebot|^whatsapp|twitterbot|slackbot|embedly|skypeuripreview|bingpreview|curl|wget|python|go-http-client|java\/|okhttp|axios|node-fetch|headless|phantom|lighthouse|pingdom|uptime|monitor|scanner|httpclient|libwww|postman/i';
 
     /** @param  array<string, string|null>  $headers  lower-case names: purpose, sec-purpose, x-moz, x-purpose */
     public static function isPerson(string $method, ?string $userAgent, array $headers = []): bool

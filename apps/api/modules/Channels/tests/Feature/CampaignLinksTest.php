@@ -82,6 +82,10 @@ it('sends each recipient their own link and records who clicked, by contact, nev
         ['url' => 'https://shop.example/sale2', 'place' => 'button', 'position' => 0], ['url' => 'https://shop.example/new', 'place' => 'body', 'position' => 2],
     ]])->assertOk();
 
+    // a draft's link leads nowhere (the short domain is no redirect to any URL before the campaign goes out)
+    test()->flushHeaders()->withHeaders(['User-Agent' => 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'])
+        ->get('/r/'.$button['code'])->assertNotFound()->assertHeader('Content-Type', 'text/html; charset=utf-8');
+
     inboxAs([...$this->owner['headers'], 'Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/campaigns/{$campaign['id']}/send")->assertStatus(202);
 
     $sent = app(FakeWhatsApp::class)->sent;
