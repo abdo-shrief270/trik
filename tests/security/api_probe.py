@@ -1629,6 +1629,84 @@ check("an agent cannot read a campaign's clicks", r.status_code == 403, r.status
 r = patient("GET", f"/v1/campaigns/{CAMPAIGN}/clicks?cursor=forged", A["token"], A["ws"])
 check("a forged clicks cursor is refused", r.status_code == 400, r.status_code)
 
+# ---------------- confirmation power-ups (#188, #190–#194, #198): the call queue, holds, deposits, attempts
+# its own outsider and its own agents: the per-user budgets of the people above are spent
+import threading
+PW_OUT = signup("powerups-outsider")
+PW_A1, PW_A2, PW_MKT = member(A["ws"], "confirmation_agent"), member(A["ws"], "agent"), member(A["ws"], "marketer")
+r = call("POST", "/v1/orders", A["token"], A["ws"], {"customer_phone": "01055500011", "items": [{"title": "power", "quantity": 1, "unit_price": 50000}], "address": {"raw": "12 street, Dokki, Giza"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("an order for the power-up probes", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+PW_ORDER = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+PW_CALL = data_sql(f"insert into confirmation_calls (id, workspace_id, order_id, status, reason, order_total, queued_at, due_at, attempts, created_at, updated_at) "
+                   f"values (gen_random_uuid(), '{A['ws']}', '{PW_ORDER}', 'queued', 'no_reply', 50000, now(), now(), 0, now(), now()) "
+                   f"on conflict (order_id) do update set status = 'queued', claimed_by = null returning id").splitlines()[0]
+
+# IDOR: another workspace sees no call, no attempt, no deposit, no hold of A's
+r = patient("GET", "/v1/calls?scope=all", PW_OUT["token"], PW_OUT["ws"])
+check("the call queue lists only your own workspace's calls", r.status_code == 200 and PW_CALL not in r.text and PW_ORDER not in r.text, f"{r.status_code} {r.text[:120]}")
+for method, path, body in [
+    ("POST", f"/v1/calls/{PW_CALL}/claim", None), ("POST", f"/v1/calls/{PW_CALL}/release", None), ("POST", f"/v1/calls/{PW_CALL}/dial", None),
+    ("POST", f"/v1/calls/{PW_CALL}/outcome", {"outcome": "confirmed"}), ("GET", f"/v1/orders/{PW_ORDER}/attempts", None),
+    ("POST", f"/v1/orders/{PW_ORDER}/hold/release", None), ("GET", f"/v1/orders/{PW_ORDER}/deposit", None),
+    ("POST", f"/v1/orders/{PW_ORDER}/deposit/waive", {"reason": "probe"}), ("GET", f"/v1/orders/{PW_ORDER}/deposit/proof", None),
+]:
+    r = patient(method, path, PW_OUT["token"], PW_OUT["ws"], body)
+    check(f"IDOR {method} {path.replace(PW_CALL, '{call}').replace(PW_ORDER, '{order}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{PW_ORDER}/deposit", PW_OUT["token"], PW_OUT["ws"], {"method": "manual"}, {"Idempotency-Key": str(uuid.uuid4())})
+check("IDOR POST /v1/orders/{order}/deposit from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/calls", PW_OUT["token"], A["ws"])
+check("the call queue of a workspace you are not in is refused", r.status_code == 403, r.status_code)
+
+# permission escalation: who works the queue, who releases holds and waives deposits
+r = patient("GET", "/v1/calls", PW_MKT["token"], A["ws"])
+check("a marketer cannot work the call queue", r.status_code == 403, r.status_code)
+r = patient("POST", f"/v1/orders/{PW_ORDER}/hold/release", PW_A2["token"], A["ws"])
+check("an agent cannot release a held order", r.status_code == 403, r.status_code)
+r = patient("POST", f"/v1/orders/{PW_ORDER}/deposit/waive", PW_A2["token"], A["ws"], {"reason": "probe"})
+check("an agent cannot waive a deposit", r.status_code == 403, r.status_code)
+r = patient("PUT", "/v1/confirmation/settings", PW_A2["token"], A["ws"], {"risk_actions": {"hold_at": 1}})
+check("an agent cannot change the risk actions", r.status_code == 403, r.status_code)
+r = patient("PUT", "/v1/confirmation/settings", A["token"], A["ws"], {"risk_actions": {"hold_at": 1, "workspace_id": B["ws"]}, "calls": {"team_id": str(uuid.uuid4())}})
+check("forged keys and a team from nowhere are refused in the settings", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+
+# the lock: two agents race for the same call, exactly one wins; the loser can't dial or record it
+race = []
+def grab(who):
+    race.append(call("POST", f"/v1/calls/{PW_CALL}/claim", who["token"], A["ws"]).status_code)
+threads = [threading.Thread(target=grab, args=(who,)) for who in (PW_A1, PW_A2)]
+[t.start() for t in threads]
+[t.join() for t in threads]
+check("two agents racing for one call: exactly one gets it", sorted(race) == [200, 409], race)
+holder = PW_A1 if data_sql(f"select claimed_by from confirmation_calls where id = '{PW_CALL}'") == PW_A1["id"] else PW_A2
+other = PW_A2 if holder is PW_A1 else PW_A1
+r = patient("POST", f"/v1/calls/{PW_CALL}/dial", other["token"], A["ws"])
+check("only the agent holding a call gets the number", r.status_code == 409 and "tel:" not in r.text, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/calls/{PW_CALL}/outcome", other["token"], A["ws"], {"outcome": "cancelled"})
+check("only the agent holding a call records its result", r.status_code == 409, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/calls/{PW_CALL}/outcome", holder["token"], A["ws"], {"outcome": "call_back", "callback_at": "2020-01-01T00:00:00Z", "claimed_by": other["id"], "status": "done"})
+check("a call-back in the past (and forged fields) is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/calls/{PW_CALL}/dial", holder["token"], A["ws"])
+check("the holder dials with a tel: link and nothing else", r.status_code == 200 and r.json().get("data", {}).get("tel", "").startswith("tel:+20"), f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/calls/not-a-uuid/claim", holder["token"], A["ws"])
+check("a malformed call id is a 404", r.status_code == 404, r.status_code)
+
+# deposits: the proof must be an image by its bytes; the fake gateway refuses forged tokens and signatures
+r = call("POST", f"/v1/orders/{PW_ORDER}/deposit", PW_A1["token"], A["ws"], {"method": "manual", "mode": "percent", "value": 500, "status": "paid"}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a deposit share over 100% is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{PW_ORDER}/deposit", PW_A1["token"], A["ws"], {"method": "manual", "mode": "fixed", "value": 10000, "status": "paid", "amount": 1}, {"Idempotency-Key": str(uuid.uuid4())})
+check("an agent asks for a deposit; forged status and amount are ignored", r.status_code == 201 and r.json()["data"]["status"] == "requested" and r.json()["data"]["amount"]["amount"] == 10000, f"{r.status_code} {r.text[:160]}")
+h = {"Authorization": f"Bearer {PW_A1['token']}", "X-Workspace-Id": A["ws"], "Accept": "application/json"}
+r = requests.post(BASE + f"/v1/orders/{PW_ORDER}/deposit/received", headers=h, data={"via": "instapay"}, files={"proof": ("proof.png", b"<?php system($_GET[1]); ?>", "image/png")}, timeout=60)
+check("a deposit proof that isn't an image is refused, whatever its name and type say", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + f"/v1/orders/{PW_ORDER}/deposit/received", headers=h, data={"via": "bitcoin"}, files={"proof": ("p.svg", b"<svg onload=alert(1)>", "image/svg+xml")}, timeout=60)
+check("an SVG proof and an unknown payment route are refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = requests.get(BASE + "/v1/pay/fake/" + "A" * 40, timeout=60)
+check("a forged payment link token leads nowhere", r.status_code == 404, r.status_code)
+r = requests.post(BASE + "/webhooks/payments/fake", data=json.dumps({"deposit_id": str(uuid.uuid4()), "status": "paid"}), headers={"Content-Type": "application/json", "X-Fake-Signature": "0" * 64}, timeout=60)
+check("a deposit webhook with a forged signature is refused", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + "/webhooks/payments/paymob", data="{}", headers={"Content-Type": "application/json"}, timeout=60)
+check("an unknown payment gateway is a 404", r.status_code == 404, r.status_code)
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

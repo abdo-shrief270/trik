@@ -86,6 +86,9 @@ const KNOWN = new Set([
   'invitation-closed',
   // phones are masked for this person (#85): no search by number
   'pii-required',
+  // confirmation power-ups (#190–#193): the call queue, holds and deposits
+  'call-claimed', 'call-closed', 'call-not-claimed', 'not-in-call-team', 'too-many-dials', 'order-on-hold', 'order-not-held',
+  'deposit-required', 'deposit-open', 'deposit-not-open', 'order-not-pending', 'not-cod', 'links-unavailable',
 ])
 
 /** The i18n key for a toast or form-level message. */

@@ -26,6 +26,20 @@ Nothing here is live until the next release is published.
   connection health, last sync, counts, the spreadsheet set-up and, for custom and WooCommerce stores, keys, webhook
   endpoints and the delivery log. Guides: Connect your store (new sections) and The store API for developers (Arabic
   and English).
+- **Confirmation power-ups** (WP19: #188, #190, #191, #192, #193, #194, #198; API and screens; each behind its own flag,
+  `none` in production: `risk_actions`, `deposits`, `deposit_links`, `call_queue`, `confirmation_ladder`,
+  `order_checks`, `upsell`). Risk actions: deposit, call or hold lines on the refusal-risk score, with a hold banner and
+  release (`confirmation.holds.release`). Deposits on COD orders: a share or fixed sum, manual payment with a proof
+  picture checked by its bytes, or a payment link on the fake gateway only (refused in production; Paymob or Fawry plug
+  in later), reminders and expiry (`payments:tick`), waive by a supervisor; new `Payments` module. A phone-first call
+  queue (`/confirmations/calls`): priority, one agent per call (10-minute claim), one-tap dial with the hidden number
+  revealed only to the claim holder (rate-limited and audited), outcomes, retries and call-backs inside working hours,
+  an optional call team. The ladder: quiet hours, stop when the customer writes, "not on WhatsApp" handling with a fake
+  SMS fallback, and every attempt with its estimated cost on the order. Duplicate and impossible-number checks (flag,
+  call or hold). One add-on offer after Confirm. Settings › Confirmation sections, chips on the board and order page,
+  and the deposit, hold and attempts cards. Agents and confirmation agents work the queue and record deposits;
+  supervisors now also change the confirmation settings. New guide: Call queue; the confirmation guides updated.
+  Release notes: `docs/releases/v1.8.0.md`.
 
 ### Added
 - **Reports and WhatsApp cost screens** ([#562](https://github.com/abdo-shrief270/trik/pull/562), web, behind the `reports` flag): a Reports area

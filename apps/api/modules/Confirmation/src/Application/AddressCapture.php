@@ -123,11 +123,12 @@ final class AddressCapture
      * ones from customers we are waiting on get a job each, after commit.
      *
      * @param  list<array{message_id: string, phone: string}>  $inbound
+     * @return list<string> the phones whose replies were taken (they are not a ladder answer)
      */
-    public function routeReplies(array $inbound): void
+    public function routeReplies(array $inbound): array
     {
         if ($inbound === []) {
-            return;
+            return [];
         }
         $phones = array_values(array_unique(array_column($inbound, 'phone')));
         $waiting = AddressRequest::query()
@@ -141,6 +142,8 @@ final class AddressCapture
                 Jobs\HandleAddressReply::dispatch((string) $requestId, $m['message_id'])->afterCommit();
             }
         }
+
+        return array_values(array_map('strval', $waiting->keys()->all()));
     }
 
     /** The customer answered: read it, then save it, ask once more, or hand it to a person. */
@@ -303,7 +306,7 @@ final class AddressCapture
         if ($run !== null && in_array($request->trigger, ['confirmation', 'change'], true)) {
             $this->engine()->escalateRun($run, $order, $reason); // needs a call, and the board hears of it
         } else {
-            $this->manage->markNeedsCall($order->id, $reason);
+            $this->engine()->needsPerson($order, $reason);
         }
         $this->changed($request);
     }

@@ -141,7 +141,24 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'review_requested':
     case 'review_answered':
     case 'review_skipped':
+    case 'order_held': // the confirmation power-ups (#188, #190–#194, #198), to upsell_failed
+    case 'hold_released':
+    case 'deposit_requested':
+    case 'deposit_paid':
+    case 'deposit_waived':
+    case 'deposit_expired':
+    case 'deposit_failed':
+    case 'deposit_reminder':
+    case 'order_checks':
+    case 'upsell_offered':
+    case 'upsell_accepted':
+    case 'upsell_declined':
+    case 'upsell_failed':
       return { key: `board.event.${e.type}`, params: {} }
+    case 'risk_action':
+      return ['deposit', 'call', 'hold'].includes(s(data.action))
+        ? { key: `board.event.risk_action_${s(data.action)}`, params: { score: typeof data.score === 'number' ? String(data.score) : '' } }
+        : { key: 'board.event.other', params: {} }
     case 'confirmation_reply':
       return { key: 'board.event.confirmation_reply', params: { action: s(data.action) } }
     case 'confirmation_failed':
@@ -161,12 +178,12 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
 }
 
 /** Why an order needs a call, as the board's Step column says it (`board.callReason.<reason>`); unknown reasons read "Needs a call". */
-export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply'] as const
+export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired'] as const
 export const isCallReason = (v: unknown): v is (typeof CALL_REASONS)[number] => typeof v === 'string' && (CALL_REASONS as readonly string[]).includes(v)
 
 /** A confirmation run's statuses and outcomes the UI has names for (`board.run.statusName`, `board.run.outcomeName`). */
 export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'awaiting_change', 'failed', 'skipped'] as const
-export const RUN_OUTCOMES = ['confirmed', 'cancelled', 'change_requested', 'no_reply', 'settled_elsewhere', 'address-needs-fix', 'address_requested', 'address_unclear', 'address_no_reply', 'no_number', 'send_failed'] as const
+export const RUN_OUTCOMES = ['confirmed', 'cancelled', 'change_requested', 'no_reply', 'settled_elsewhere', 'address-needs-fix', 'address_requested', 'address_unclear', 'address_no_reply', 'no_number', 'send_failed', 'deposit_requested', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'risk_hold', 'risk_call'] as const
 
 /** Optimistic move: the list without an order that just left the stage, and the stage counts after it (never below 0). */
 export function withoutOrder<T extends { id: string }>(rows: readonly T[], counts: Partial<Record<Stage, number>>, id: string, from: Stage, to: Stage | null): { rows: T[]; counts: Partial<Record<Stage, number>>; index: number } {
@@ -175,4 +192,27 @@ export function withoutOrder<T extends { id: string }>(rows: readonly T[], count
   const next = { ...counts, [from]: Math.max(0, (counts[from] ?? 0) - 1) }
   if (to && to !== from) next[to] = (counts[to] ?? 0) + 1
   return { rows: rows.filter((o) => o.id !== id), counts: next, index }
+}
+
+/** The flags an order can carry from the confirmation power-ups (#190, #191, #198), in the order the UI shows them. */
+export const ORDER_CHECKS = ['duplicate_phone', 'duplicate_address', 'invalid_number', 'not_on_whatsapp'] as const
+export type OrderCheck = (typeof ORDER_CHECKS)[number]
+export const isOrderCheck = (v: unknown): v is OrderCheck => typeof v === 'string' && (ORDER_CHECKS as readonly string[]).includes(v)
+
+export interface PowerupFlag { key: string; tone: 'warning' | 'danger' | 'info' | 'success' | 'neutral'; params?: Record<string, string> }
+
+/**
+ * The chips an order shows on the board and its page: held, a deposit due or paid, its risk action, and the checks it
+ * failed. `money` formats the deposit. Unknown values are skipped, never shown as codes.
+ */
+export function powerupFlags(o: { hold?: { reason?: string } | null; deposit?: { status?: string; due?: { amount: number; currency: string }; paid?: { amount: number; currency: string } | null } | null; checks?: string[] | null; risk_action?: string | null } | null | undefined, money: (m: { amount: number; currency: string }) => string): PowerupFlag[] {
+  if (!o) return []
+  const flags: PowerupFlag[] = []
+  if (o.hold) flags.push({ key: 'powerups.flag.held', tone: 'danger' })
+  if (o.deposit?.status === 'requested' && o.deposit.due) flags.push({ key: 'powerups.flag.depositDue', tone: 'warning', params: { amount: money(o.deposit.due) } })
+  else if (o.deposit?.status === 'paid' && (o.deposit.paid ?? o.deposit.due)) flags.push({ key: 'powerups.flag.depositPaid', tone: 'success', params: { amount: money((o.deposit.paid ?? o.deposit.due)!) } })
+  else if (o.deposit?.status === 'waived') flags.push({ key: 'powerups.flag.depositWaived', tone: 'neutral' })
+  if (o.risk_action === 'call' && !o.hold) flags.push({ key: 'powerups.flag.riskCall', tone: 'warning' })
+  for (const c of o.checks ?? []) if (isOrderCheck(c)) flags.push({ key: `powerups.check.${c}`, tone: c === 'invalid_number' ? 'danger' : 'warning' })
+  return flags
 }

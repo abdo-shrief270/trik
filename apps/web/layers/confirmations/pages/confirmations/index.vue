@@ -11,6 +11,9 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { can } = usePermissions()
+// the agents' call queue (#193), where Trik turned it on
+const { optIn } = useFeatures()
+const callQueueOn = computed(() => optIn('call_queue'))
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
@@ -227,6 +230,7 @@ useShortcuts({
         </template>
         <template #actions>
           <AppFilterButton from="2xl" :count="filterCount" @click="filtersOpen = true" />
+          <UiButton v-if="callQueueOn && can('confirmation.calls.work')" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="phone" :size="16" />{{ t('calls.title') }}</UiButton>
           <UiButton to="/confirmations/settings" variant="secondary" size="sm"><UiIcon name="rules" :size="16" />{{ t('board.rules') }}</UiButton>
         </template>
         <UiFilterChips v-if="!desktop" v-model="stageChip" :label="t('board.queue')" :chips="stageChips" />

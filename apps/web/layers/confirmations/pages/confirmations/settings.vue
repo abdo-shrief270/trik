@@ -156,6 +156,9 @@ async function save() {
           <UiSwitch v-model="changeOptions" :label="t('rules.change.options')" :description="t('rules.change.optionsHint')" :disabled="readOnly" />
         </section>
 
+        <!-- Risk actions, deposits, the ladder, checks, upsell and the call queue (WP19) -->
+        <ConfirmationPowerupsSettings :model-value="form" :read-only="readOnly" :errors="errors" />
+
         <!-- Replies -->
         <section class="space-y-5 rounded-2xl border border-line bg-white p-6">
           <div>

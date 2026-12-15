@@ -97,12 +97,13 @@ final class ChangeFlow
      * from customers whose change request waits for their words get a job each, after commit.
      *
      * @param  list<array{message_id: string, phone: string, type: string}>  $inbound
+     * @return list<string> the phones whose words were taken
      */
-    public function routeReplies(array $inbound): void
+    public function routeReplies(array $inbound): array
     {
         $texts = array_values(array_filter($inbound, fn (array $m): bool => $m['type'] === 'text'));
         if ($texts === []) {
-            return;
+            return [];
         }
         $waiting = $this->changes->collectingFor(array_values(array_unique(array_column($texts, 'phone'))));
         foreach ($texts as $m) {
@@ -110,6 +111,8 @@ final class ChangeFlow
                 Jobs\HandleChangeReply::dispatch($waiting[$m['phone']], $m['message_id'])->afterCommit();
             }
         }
+
+        return array_values(array_map('strval', array_keys($waiting)));
     }
 
     /** The customer wrote what they want changed: a person reviews it (needs a call), and the customer hears so. */
@@ -130,7 +133,7 @@ final class ChangeFlow
             if ($run !== null && $run->status === RunStatus::AwaitingChange) {
                 $this->engine()->escalateRun($run, $order, 'change_requested'); // the board's "needs a call"
             } else {
-                $this->manage->markNeedsCall($order->id, 'change_requested');
+                $this->engine()->needsPerson($order, 'change_requested');
             }
             if ($run !== null) {
                 $this->say($run, $order, new TextMessage(trans('confirmation::change.received', [], ConfirmationSettings::current()->customerLanguage())));

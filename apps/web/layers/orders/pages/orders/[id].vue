@@ -212,6 +212,7 @@ async function act(action: 'confirm' | 'cancel') {
         <h1 class="font-display text-h1 font-bold tracking-[-0.02em] lg:text-h1-lg" dir="ltr">#{{ orderNo(order.number) }}</h1>
         <UiBadge :tone="orderTone(order.status)"><BrandMark v-if="order.status === 'confirmed'" tone="ink" :size="18" />{{ t(`order.status.${order.status}`) }}</UiBadge>
         <span class="text-muted">{{ t(`board.source.${order.source ?? 'chat'}`) }} · {{ placedAt }}</span>
+        <OrderFlags :order="order" />
         <span class="flex-1" />
         <div v-if="canConfirm && isOpen" class="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
           <UiButton v-if="canResendConfirmation(order)" variant="secondary" :loading="resending" :disabled="!!busy" @click="resend">{{ t('ops.next.resend') }}</UiButton>
@@ -328,6 +329,9 @@ async function act(action: 'confirm' | 'cancel') {
               <AddressAsk :order-id="order.id" :pending="isOpen && (!!order.address?.needs_fix || order.next_action === 'fix_address')" :refresh-key="activityKey" class="mt-4 border-t border-line pt-4" @asked="activityKey++" />
             </template>
           </section>
+
+          <!-- Hold, deposit and the confirmation ladder (#190–#194) -->
+          <OrderPowerups :order="order" class="rounded-card border border-line bg-surface p-4 sm:p-6 empty:hidden" @changed="opsChanged" />
 
           <section class="rounded-card border border-line bg-surface p-4 sm:p-6">
             <OrderRisk :order-id="order.id" :refresh-key="activityKey" class="mb-6 border-b border-line pb-6" />

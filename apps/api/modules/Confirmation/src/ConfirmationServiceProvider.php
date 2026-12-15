@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation;
 
+use App\Support\Messaging\FakeSmsSender;
+use App\Support\Messaging\SmsSender;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
@@ -13,8 +15,10 @@ use Modules\Confirmation\Application\Listeners;
 use Modules\Confirmation\Infrastructure\Console\TickCommand;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;
+use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
+use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 
 /** The confirmation engine: template on new COD orders, button replies, reminders, escalation. */
 final class ConfirmationServiceProvider extends ModuleServiceProvider
@@ -23,8 +27,16 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
     {
         return [
             'confirmation.settings.view' => 'See the order confirmation settings',
-            'confirmation.settings.manage' => 'Turn order confirmation on and set its template, delays and replies',
+            'confirmation.settings.manage' => 'Turn order confirmation on and set its template, delays, replies, risk actions, deposits, checks, upsell and call queue',
+            'confirmation.calls.work' => 'Work the call queue: take calls, dial customers and record how each call went',
+            'confirmation.holds.release' => 'Release an order held by a risk action or a duplicate check',
         ];
+    }
+
+    protected function registerModule(): void
+    {
+        // no SMS provider yet (#198): the fake one sends nothing; a real one is bound here instead
+        $this->app->bindIf(SmsSender::class, FakeSmsSender::class);
     }
 
     protected function bootModule(): void
@@ -33,6 +45,8 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
         Event::listen(MessageReceived::class, [Listeners::class, 'messageReceived']);
         Event::listen(MessagesLogged::class, [Listeners::class, 'messagesLogged']);
         Event::listen(OrderChangeDecided::class, [Listeners::class, 'orderChangeDecided']);
+        Event::listen(MessageStatusChanged::class, [Listeners::class, 'messageStatusChanged']);
+        Event::listen(DepositExpired::class, [Listeners::class, 'depositExpired']);
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'confirmation');
         app(PersonalDataRegistry::class)->register(AddressRequestsPersonalData::class);
 
