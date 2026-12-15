@@ -49,7 +49,7 @@ const connected = ref<WaNumber | null>(null)
 /** The last complete call, kept so "Try again" repeats it when the provider was down. */
 let attempt: { id: string; body: Record<string, unknown> } | null = null
 
-const store = () => (import.meta.client ? window.localStorage : null)
+const store = () => (import.meta.client ? window.sessionStorage : null)
 const ws = () => session.workspaceId ?? ''
 const emailVerified = computed(() => session.user?.email_verified !== false)
 const full = computed(() => limitReached(props.limit))

@@ -50,7 +50,7 @@ function closeConnect() {
 }
 // a signup left half-way in this browser (the person came back by hand): say so on the card's first step
 const resumable = ref(false)
-onMounted(() => (resumable.value = !returning && !!readPending(window.localStorage, session.workspaceId ?? '')))
+onMounted(() => (resumable.value = !returning && !!readPending(window.sessionStorage, session.workspaceId ?? '')))
 
 // ---- one number's dialogs
 const editing = ref<WaNumber | null>(null)

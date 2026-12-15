@@ -254,7 +254,7 @@ async function shoot(browser, base, job) {
       // the fake checkout page shows only for a payment the API said went through its fake gateway (this tab)
       if (fake) sessionStorage.setItem('trik.billing.checkout', JSON.stringify({ payment_id: fake, gateway: 'fake' }))
       // the WhatsApp signup this browser "started" before the provider sent it back (the return pages)
-      if (pending) localStorage.setItem(`trik.wa.onboarding.${workspace}`, JSON.stringify(pending))
+      if (pending) sessionStorage.setItem(`trik.wa.onboarding.${workspace}`, JSON.stringify(pending))
     }, [WORKSPACES[0], locale, app === 'admin', state !== 'signedout', job.name === 'billing-fake-checkout' ? FIRST_ID : null, /^settings-whatsapp-(return|forged)$/.test(job.name) ? { id: uuid('onboarding', 0), state: WA_STATE, provider: '360dialog', expiresAt: new Date(Date.now() + 3_000_000).toISOString() } : null])
   }
   let result

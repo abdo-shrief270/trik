@@ -55,11 +55,11 @@ export function cacheFeatures(store: Pick<Storage, 'setItem'> | null, workspaceI
   }
 }
 
-/** Forget every cached list (sign-out: the next account on this computer must not start from the previous one's). */
+/** Forget every cached list and any WhatsApp signup left half-way (sign-out: the next account on this computer must not start from the previous one's). */
 export function clearCachedFeatures(store: Pick<Storage, 'length' | 'key' | 'removeItem'> | null): void {
   try {
     if (!store) return
-    const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && k.startsWith('trik.features.'))
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && (k.startsWith('trik.features.') || k.startsWith('trik.wa.onboarding.')))
     keys.forEach((k) => store.removeItem(k))
   } catch {
     // blocked storage: nothing was cached
