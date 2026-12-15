@@ -2,7 +2,7 @@
 title: Trik guides
 description: Everything a seller and their team need to set up Trik and use it every day, step by step.
 order: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Trik guides
@@ -36,6 +36,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 - [Refusal risk](./refusal-risk.md): which orders are likely to be refused, and why.
 - [Results](./results.md): before and after Trik.
 - [Campaigns and consent](./campaigns.md): send an approved template to many customers, and record who agreed.
+- [Chat links, QR codes and the website button](./chat-links.md): links and QR codes that open a chat with you, a chat button for your website, and where each conversation came from.
 
 ## Account and help
 

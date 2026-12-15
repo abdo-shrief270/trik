@@ -14,6 +14,18 @@ final class NumberDirectory
         return WhatsAppNumber::query()->whereKey($numberId)->where('status', 'active')->exists();
     }
 
+    /**
+     * A connected number's phone, as digits (wa.me format), in the active workspace; null when it isn't connected or
+     * its phone isn't known yet (click-to-chat links, #139).
+     */
+    public function phoneDigits(string $numberId): ?string
+    {
+        $phone = WhatsAppNumber::query()->whereKey($numberId)->where('status', 'active')->value('display_phone_number');
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+
+        return strlen($digits) >= 6 && strlen($digits) <= 15 ? $digits : null;
+    }
+
     /** The workspace's first connected number, when nothing more specific is set (never the test number, #268). */
     public function defaultNumberId(): ?string
     {

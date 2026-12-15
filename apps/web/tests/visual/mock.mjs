@@ -133,6 +133,37 @@ const MENTIONS = [
   ['محتاجين رد على سؤال المقاسات @Abdo Sherif', 30, 3, ago(20)],
 ].map(([excerpt, hours, author, read_at], i) => ({ customer_name: pick(['منى أحمد', 'Karim Adel', null], i), id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
 
+// Click-to-chat (#139, #243): chat links with their numbers, the website button, a conversation's source.
+const SHORT = 'https://api.trik.chat'
+const CHAT_LINKS = [
+  ['بايو Instagram', 'instagram', 'k7m2q9xa4b', 'عايزة أعرف أكتر عن الفستان', 'Hi, I want to know more', 1284, 902, 213, 61, 47, 1_892_500, true],
+  ['Facebook – عرض الشتاء', 'facebook', 'p3d8v6c1za', 'عايز أطلب عرض الشتاء', null, 640, 511, 88, 19, 12, 498_000, true],
+  ['فلاير المعرض', 'print', 'h9t4n2w7er', 'شفت الفلاير وعايز أعرف الأسعار', null, 77, 70, 9, 2, 0, 0, false],
+  ['Website', 'website', 'x5b1j8f3qs', 'أهلاً، عندي سؤال', 'Hello, I have a question', 356, 301, 54, 14, 9, 377_000, true],
+].map(([name, source, code, ar, en, clicks, visitors, conversations, orders, delivered, revenue, active], i) => ({
+  id: uuid('chatlink', i), name, code, url: `${SHORT}/c/${code}`, qr_url: `${SHORT}/c/${code}?v=q`,
+  whatsapp_url: `https://wa.me/201001234567?text=${encodeURIComponent(`${ar}\n\nref: ${code}`)}`, number_id: uuid('number', 0),
+  message: { ar, en }, source, utm: { source: null, medium: null, campaign: null }, campaign_id: null, active,
+  stats: { clicks, visitors, conversations, orders, delivered_orders: delivered, delivered_revenue: revenue, currency: 'EGP' }, created_at: ago(500 - i * 50), updated_at: ago(40),
+}))
+const WEBSITE_BUTTON = {
+  configured: true, enabled: true, chat_link_id: CHAT_LINKS[3].id, position: 'right', colour: 'green',
+  greeting: { ar: 'محتاج مساعدة؟ كلّمنا على WhatsApp', en: 'Need help? Chat with us on WhatsApp' }, language: 'auto',
+  script_url: `${SHORT}/w/m4k8z2c7p1q9x3vb.js`, snippet: `<script src="${SHORT}/w/m4k8z2c7p1q9x3vb.js" async></script>`, updated_at: ago(30),
+}
+
+function chatLinksPack(pathname, method, state) {
+  const ok = (data, status = 200) => ({ status, body: { data } })
+  if (pathname === '/chat-links' && method === 'GET') return { status: 200, body: { data: state === 'empty' ? [] : CHAT_LINKS, meta: { next_cursor: null } } }
+  if (pathname === '/chat-links' && method === 'POST') return ok(CHAT_LINKS[0], 201)
+  if (/^\/chat-links\/[^/]+$/.test(pathname)) return method === 'DELETE' ? { status: 204, body: null } : ok(CHAT_LINKS[0])
+  if (pathname === '/website-button') return ok(state === 'empty' ? { ...WEBSITE_BUTTON, configured: false, chat_link_id: null, greeting: { ar: null, en: null }, script_url: null, snippet: null, updated_at: null } : WEBSITE_BUTTON)
+  if (/^\/inbox\/conversations\/[^/]+\/source$/.test(pathname)) {
+    return ok(state === 'empty' ? null : { kind: 'chat_link', at: ago(2), chat_link: { id: CHAT_LINKS[0].id, name: CHAT_LINKS[0].name, source: 'instagram' }, campaign_id: null, ad: null })
+  }
+  return null
+}
+
 function inboxTools(pathname, method, state) {
   if (!pathname.startsWith('/inbox/') || state === 'empty' || state === 'firstrun') return null
   const ok = (data, status = 200) => ({ status, body: { data } })
@@ -418,7 +449,7 @@ function whatsappPack(pathname, method, state, url) {
 /** A template of the mock by its name (the pages open the rejected one in the editor). */
 export const waTemplateId = (name) => WA_TEMPLATES.find((t) => t.name === name)?.id
 
-const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view', 'workspace.teams.view', 'workspace.teams.manage', 'contacts.pii.view']
+const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view', 'workspace.teams.view', 'workspace.teams.manage', 'contacts.pii.view', 'channels.links.view', 'channels.links.manage']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
@@ -814,7 +845,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (state === 'empty' && app === 'admin' && Array.isArray(billing.data)) billing.data = []
       return json(200, billing)
     }
-    const tools = app === 'web' ? (teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state)) : null
+    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state)) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
     if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"

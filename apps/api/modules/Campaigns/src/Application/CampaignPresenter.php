@@ -6,13 +6,14 @@ namespace Modules\Campaigns\Application;
 
 use Illuminate\Support\Carbon;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
+use Modules\Channels\Application\TrackedLinks;
 use Modules\WhatsApp\Application\BroadcastCounts;
 use Modules\WhatsApp\Application\BroadcastStats;
 
 /** The API shape of a campaign, with its live counters once it has started (one query for a whole page). */
 final class CampaignPresenter
 {
-    public function __construct(private readonly BroadcastStats $stats) {}
+    public function __construct(private readonly BroadcastStats $stats, private readonly TrackedLinks $links) {}
 
     /** @return array<string, mixed> */
     public function one(Campaign $campaign): array
@@ -28,8 +29,9 @@ final class CampaignPresenter
     {
         $started = array_values(array_map(fn (Campaign $c): string => $c->id, array_filter($campaigns, fn (Campaign $c): bool => $c->started_at !== null)));
         $stats = $this->stats->many($started);
+        $links = $this->links->forCampaigns(array_map(fn (Campaign $c): string => $c->id, $campaigns));
 
-        return array_map(fn (Campaign $c): array => $this->present($c, $stats[$c->id] ?? null), $campaigns);
+        return array_map(fn (Campaign $c): array => [...$this->present($c, $stats[$c->id] ?? null), 'tracked_links' => $links[$c->id] ?? []], $campaigns);
     }
 
     /** @return array<string, mixed> */

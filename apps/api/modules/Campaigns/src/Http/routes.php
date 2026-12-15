@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Campaigns\Http\Controllers\CampaignClicksController;
 use Modules\Campaigns\Http\Controllers\CampaignController;
 
 // Campaigns v1 (#123): behind the `campaigns` feature until it is released.
@@ -16,6 +17,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:campa
         Route::post('preview', [CampaignController::class, 'preview'])->middleware('can:campaigns.campaigns.view')->name('preview');
         Route::post('send', [CampaignController::class, 'send'])->middleware(['can:campaigns.campaigns.send', 'idempotency:required'])->name('send');
         Route::post('cancel', [CampaignController::class, 'cancel'])->middleware('can:campaigns.campaigns.cancel')->name('cancel');
+        // who clicked its personal tracked links (#128)
+        Route::get('clicks', CampaignClicksController::class)->middleware('can:campaigns.campaigns.view')->name('clicks');
         Route::post('cancel-remaining', [CampaignController::class, 'cancelRemaining'])->middleware('can:campaigns.campaigns.cancel')->name('cancel-remaining');
     });
 });

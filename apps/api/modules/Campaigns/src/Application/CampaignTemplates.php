@@ -6,9 +6,11 @@ namespace Modules\Campaigns\Application;
 
 use App\Support\Http\Problem;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
+use Modules\Channels\Application\TrackedLinks;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
+use Modules\WhatsApp\Domain\Template;
 
 /**
  * Campaign templates: approved on the campaign's number, MARKETING or UTILITY only (never AUTHENTICATION). The
@@ -29,12 +31,29 @@ final class CampaignTemplates
      */
     public function check(string $numberId, TemplateMessage $message): string
     {
-        return strtolower($this->templates->approvedTemplate($numberId, $message, self::CATEGORIES)->category);
+        return strtolower($this->approved($numberId, $message)->category);
     }
 
+    /**
+     * The approved template as the number has it (its components: the tracked links are checked against them).
+     *
+     * @throws Problem see check()
+     */
+    public function approved(string $numberId, TemplateMessage $message): Template
+    {
+        return $this->templates->approvedTemplate($numberId, $message, self::CATEGORIES);
+    }
+
+    /** The approved template with its components (the check's cache keeps none): to check tracked links against. */
+    public function withComponents(string $numberId, TemplateMessage $message, Template $approved): Template
+    {
+        return $approved->components !== [] ? $approved : ($this->templates->withComponents($numberId, $message) ?? $approved);
+    }
+
+    /** The message as sent: the campaign's components, with a marker where each tracked link goes (#128). */
     public static function message(Campaign $campaign): TemplateMessage
     {
-        return new TemplateMessage($campaign->template_name, $campaign->template_language, array_values($campaign->template_components));
+        return new TemplateMessage($campaign->template_name, $campaign->template_language, app(TrackedLinks::class)->apply($campaign->id, array_values($campaign->template_components)));
     }
 
     public static function purpose(string $category): ConsentPurpose

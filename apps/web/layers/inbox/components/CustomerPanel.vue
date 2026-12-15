@@ -49,6 +49,7 @@ const stats = computed(() => {
           <p class="text-sm text-muted" dir="ltr">{{ formatPhone(conversation.contact?.phone) }}</p>
         </div>
       </div>
+      <ConversationSourceChip v-if="conversation.id" :conversation-id="conversation.id" />
       <dl v-if="!ordersHidden && !hasValue" class="mt-5 grid grid-cols-3 gap-2 text-center">
         <div class="rounded-control bg-paper px-2 py-3"><dd class="text-xl font-bold tabular-nums">{{ stats.total }}</dd><dt class="text-xs text-muted">{{ t('inbox.stats.orders') }}</dt></div>
         <div class="rounded-control bg-paper px-2 py-3"><dd class="text-xl font-bold tabular-nums">{{ stats.delivered }}</dd><dt class="text-xs text-muted">{{ t('inbox.stats.delivered') }}</dt></div>

@@ -1363,6 +1363,91 @@ for method, path in [("GET", "/v1/campaigns"), ("POST", "/v1/campaigns"), ("GET"
     r = call(method, path, D["token"], D["ws"], {} if method == "POST" else None)
     check(f"campaigns are 404 where the feature is off: {method} {path.replace(CAMPAIGN, '{id}')}", r.status_code == 404, r.status_code)
 
+# ---------------- click-to-chat (#139, #128, #129, #243): chat links, the public redirects, the website button
+BROWSER = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"}
+
+
+def public(path, headers=None):
+    """A public link as a phone opens it: no token, no workspace, redirects not followed."""
+    for _ in range(3):
+        r = requests.get(BASE + path, headers={**BROWSER, **(headers or {})}, allow_redirects=False, timeout=60)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+    return r
+
+
+r = patient("POST", "/v1/chat-links", A["token"], A["ws"], {"name": "Probe bio", "message": {"ar": "عايز أعرف أكتر"}, "source": "instagram",
+            "code": "aaaaaaaaaa", "workspace_id": B["ws"], "stats": {"clicks": 999}, "created_by": B["id"], "active": True})
+LINK = r.json()["data"] if r.status_code == 201 else {"id": str(uuid.uuid4()), "code": "zzzzzzzzzz"}
+check("an owner makes a chat link", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+row = data_sql(f"select code || '/' || workspace_id from channels_chat_links where id = '{LINK['id']}'")
+check("a chat link ignores a forged code, workspace and counts", row == f"{LINK['code']}/{A['ws']}" and LINK["code"] != "aaaaaaaaaa" and LINK.get("stats", {}).get("clicks") == 0, row)
+NB = data_sql(f"select id from whatsapp_numbers where workspace_id = '{B['ws']}' limit 1") or str(uuid.uuid4())
+r = patient("POST", "/v1/chat-links", A["token"], A["ws"], {"name": "x", "message": {"ar": "x"}, "number_id": NB})
+check("a chat link can't use another workspace's number", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for method, path, body in [("GET", f"/v1/chat-links/{LINK['id']}", None), ("PATCH", f"/v1/chat-links/{LINK['id']}", {"name": "taken"}), ("DELETE", f"/v1/chat-links/{LINK['id']}", None)]:
+    r = patient(method, path, B["token"], B["ws"], body)
+    check(f"IDOR {method} /v1/chat-links/{{A-link}} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = patient(method, path, AGENT["token"], A["ws"], body)
+    check(f"an agent cannot {method} a chat link", r.status_code == 403, r.status_code)
+r = patient("GET", "/v1/chat-links", B["token"], A["ws"])
+check("a non-member cannot list a workspace's chat links", r.status_code == 403, r.status_code)
+
+# the public redirect: always wa.me, always the workspace's own number, whatever the request adds
+phone = "".join(ch for ch in data_sql(f"select display_phone_number from whatsapp_numbers where id = '{NA}'") if ch.isdigit())
+for suffix in ("", "?url=https://evil.example", "?to=201000000000&text=x", "?v=q&l=en", "?next=//evil.example"):
+    r = public(f"/c/{LINK['code']}{suffix}")
+    loc = r.headers.get("Location", "")
+    check(f"a chat link opens only wa.me with the workspace's number ({suffix or 'plain'})", r.status_code == 302 and loc.startswith(f"https://wa.me/{phone}?text=") and "evil" not in loc, f"{r.status_code} {loc[:120]}")
+check("the redirect sets no cookie and isn't cached", "Set-Cookie" not in public(f"/c/{LINK['code']}").headers and "no-store" in r.headers.get("Cache-Control", ""), dict(r.headers))
+check("a click stores no IP address", data_sql(f"select count(*) from channels_clicks where chat_link_id = '{LINK['id']}' and visitor ~ '^[0-9a-f]{{32}}$'") != "0"
+      and data_sql("select count(*) from information_schema.columns where table_name = 'channels_clicks' and column_name ilike '%ip%'") == "0")
+before = data_sql(f"select count(*) from channels_clicks where chat_link_id = '{LINK['id']}'")
+public(f"/c/{LINK['code']}", {"User-Agent": "facebookexternalhit/1.1"})
+requests.head(BASE + f"/c/{LINK['code']}", headers=BROWSER, allow_redirects=False, timeout=60)
+check("previews and HEAD requests are not counted as clicks", data_sql(f"select count(*) from channels_clicks where chat_link_id = '{LINK['id']}'") == before)
+
+# no enumeration: unknown, malformed and turned-off links all answer the same HTML page, never JSON
+unknown = public("/c/zzzzzzzzzz", {"Accept": "application/json"})
+check("an unknown chat link answers an HTML 404, not JSON", unknown.status_code == 404 and unknown.headers.get("Content-Type", "").startswith("text/html") and "default-src 'none'" in unknown.headers.get("Content-Security-Policy", ""), f"{unknown.status_code} {unknown.headers.get('Content-Type')}")
+patient("PATCH", f"/v1/chat-links/{LINK['id']}", A["token"], A["ws"], {"active": False})
+off = public(f"/c/{LINK['code']}")
+check("a turned-off link answers exactly like an unknown one", off.status_code == 404 and off.text == unknown.text, f"{off.status_code}")
+check("the 404 page names no workspace", "alice store" not in off.text.lower(), off.text[:120])
+patient("PATCH", f"/v1/chat-links/{LINK['id']}", A["token"], A["ws"], {"active": True})
+for path in ("/c/' or 1=1 --", "/c/..%2f..%2fv1%2fworkspace", "/r/zzzzzzzzzz" + "A" * 22, f"/r/{LINK['code']}" + "A" * 22, "/r/short", "/w/zzzzzzzzzzzzzzzz.js"):
+    r = public(path)
+    check(f"a forged public path leads nowhere ({path[:24]})", r.status_code == 404 and "Location" not in r.headers and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.headers.get('Location')}")
+
+# the website button: only your own links; the script carries no secrets
+r = patient("POST", "/v1/chat-links", B["token"], B["ws"], {"name": "B link", "message": {"ar": "x"}})
+B_LINK = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = patient("PUT", "/v1/website-button", A["token"], A["ws"], {"chat_link_id": B_LINK})
+check("the website button can't open another workspace's link", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PUT", "/v1/website-button", AGENT["token"], A["ws"], {"chat_link_id": LINK["id"]})
+check("an agent cannot change the website button", r.status_code == 403, r.status_code)
+r = patient("PUT", "/v1/website-button", A["token"], A["ws"], {"chat_link_id": LINK["id"], "greeting": {"en": "</script><img src=x onerror=alert(1)>"}, "key": "forged-key", "workspace_id": B["ws"]})
+script_url = (r.json()["data"].get("script_url") or "") if r.status_code == 200 else ""
+check("an owner saves the website button, its key made by the server", r.status_code == 200 and "forged-key" not in script_url and script_url.endswith(".js"), f"{r.status_code} {r.text[:160]}")
+if script_url:
+    js = public("/w/" + script_url.rsplit("/w/", 1)[1])
+    check("the button script is served cross-origin without cookies", js.status_code == 200 and js.headers.get("Cross-Origin-Resource-Policy") == "cross-origin" and "Set-Cookie" not in js.headers, dict(js.headers))
+    check("the button script escapes the greeting and holds no ids", "</script>" not in js.text and A["ws"] not in js.text and LINK["id"] not in js.text, js.text[:200])
+r = patient("DELETE", f"/v1/chat-links/{LINK['id']}", A["token"], A["ws"])
+check("a link the website button uses can't be deleted", r.status_code == 409, f"{r.status_code} {r.text[:120]}")
+
+# a conversation's source and a campaign's clicks: workspace-scoped
+CONV = data_sql(f"select id from inbox_conversations where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+r = patient("GET", f"/v1/inbox/conversations/{CONV}/source", B["token"], B["ws"])
+check("IDOR: another workspace cannot read where a conversation came from", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/campaigns/{CAMPAIGN}/clicks", B["token"], B["ws"])
+check("IDOR: another workspace cannot read a campaign's clicks", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", f"/v1/campaigns/{CAMPAIGN}/clicks", AGENT["token"], A["ws"])
+check("an agent cannot read a campaign's clicks", r.status_code == 403, r.status_code)
+r = patient("GET", f"/v1/campaigns/{CAMPAIGN}/clicks?cursor=forged", A["token"], A["ws"])
+check("a forged clicks cursor is refused", r.status_code == 400, r.status_code)
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

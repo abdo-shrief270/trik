@@ -130,6 +130,8 @@ async function act(page, job) {
     await page.waitForTimeout(900)
   }
   if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
+  if (job.name === 'settings-chat-links-new') await click('main header button')
+  if (job.name === 'settings-chat-links-qr') await click('main [data-chat-link] [data-qr-button]')
   // team and hours
   if (job.name === 'settings-team-hours-team-new') await click('main [data-new-team]')
   if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
