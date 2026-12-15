@@ -164,11 +164,23 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             ->all());
     }
 
-    /** @param list<WebhookEvent> $events */
+    /**
+     * Marks the batch processed and, in the same statement, the first delivery for a number proves its webhook works
+     * (#48: `webhook_verified_at`, set once).
+     *
+     * @param  list<WebhookEvent>  $events
+     */
     private function markProcessed(array $events): void
     {
-        WebhookEvent::query()
-            ->whereIn('id', array_map(fn (WebhookEvent $e): string => $e->id, $events))
-            ->update(['processed_at' => now(), 'attempts' => DB::raw('attempts + 1'), 'last_error' => null]);
+        $ids = '{'.implode(',', array_map(fn (WebhookEvent $e): string => $e->id, $events)).'}';
+        $numbers = '{'.implode(',', array_unique(array_map(fn (WebhookEvent $e): string => $e->number_id, $events))).'}';
+
+        DB::update(<<<'SQL'
+            with verified as (
+                update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null
+            )
+            update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
+            where id = any(?::uuid[])
+            SQL, [$numbers, $ids]);
     }
 }

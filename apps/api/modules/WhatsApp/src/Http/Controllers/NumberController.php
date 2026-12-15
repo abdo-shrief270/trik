@@ -6,31 +6,121 @@ namespace Modules\WhatsApp\Http\Controllers;
 
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
+use App\Support\Inbox\TeamDirectory;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use InvalidArgumentException;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DisconnectNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\NumberHealth;
+use Modules\WhatsApp\Application\NumberLimits;
+use Modules\WhatsApp\Application\OnboardNumber;
 use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\SendMessage;
+use Modules\WhatsApp\Application\TemplateSendLimit;
 use Modules\WhatsApp\Application\WebhookUrls;
+use Modules\WhatsApp\Domain\Messages\TextMessage;
+use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Models\NumberAlert;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\Workspaces\Application\AuditLog;
 
 final class NumberController
 {
-    public function index(ProviderRegistry $providers): JsonResponse
+    public function index(ProviderRegistry $providers, NumberLimits $limits, TenantContext $tenant): JsonResponse
     {
         $numbers = WhatsAppNumber::query()->orderBy('created_at')->get();
+        // alerts of the last 7 days per number (#54), one query
+        $alerts = NumberAlert::query()->where('created_at', '>', now()->subDays(7))->selectRaw('number_id, count(*) as n')->groupBy('number_id')->pluck('n', 'number_id');
 
         return response()->json([
             'data' => $numbers->map(fn (WhatsAppNumber $n): array => [
                 ...$n->toApi(),
                 'capabilities' => $this->capabilities($providers, $n),
                 'webhook_url' => WebhookUrls::forNumber($n->id, $n->provider),
+                'recent_alerts' => (int) ($alerts[$n->id] ?? 0),
             ])->values(),
+            // how many more numbers the workspace may connect (#267): its plan's numbers, or Trik's ceiling
+            'meta' => ['limit' => $limits->usage($tenant->require())],
         ]);
+    }
+
+    /** Label, colour and default team (#267). Only the fields sent change. */
+    public function update(Request $request, string $number, TeamDirectory $teams, AuditLog $audit): JsonResponse
+    {
+        $model = $this->find($number);
+        $data = $request->validate([
+            'label' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'default_team_id' => ['sometimes', 'nullable', 'uuid'],
+        ]);
+        // a team of this workspace only (row-level security: another workspace's team doesn't exist here)
+        if (($data['default_team_id'] ?? null) !== null && ! $teams->exists($data['default_team_id'])) {
+            throw Problem::invalid(['default_team_id' => ['No such team.']]);
+        }
+        if (isset($data['color'])) {
+            $data['color'] = strtolower($data['color']);
+        }
+        if (array_key_exists('label', $data) && is_string($data['label'])) {
+            $data['label'] = trim($data['label']) === '' ? null : trim($data['label']);
+        }
+        $before = array_intersect_key($model->only(['label', 'color', 'default_team_id']), $data);
+        $model->forceFill($data)->save();
+        $audit->workspace($model->workspace_id, 'whatsapp.number_updated', (string) $request->user()?->getAuthIdentifier(), null, ['number_id' => $model->id, 'before' => $before, 'after' => $data]);
+
+        return response()->json(['data' => [...$model->toApi(), 'webhook_url' => WebhookUrls::forNumber($model->id, $model->provider)]]);
+    }
+
+    /** The number health panel (#54). */
+    public function health(string $number, NumberHealth $health): JsonResponse
+    {
+        return response()->json(['data' => $health->present($this->find($number))]);
+    }
+
+    /** Asks the provider now (once a minute per number at most). */
+    public function refreshHealth(string $number, NumberHealth $health): JsonResponse
+    {
+        $model = $this->find($number);
+        $key = 'whatsapp-health-refresh:'.$model->id;
+        if (RateLimiter::tooManyAttempts($key, 1)) {
+            throw new Problem(429, 'rate-limited', 'Too Many Requests', 'The health was just refreshed. Try again in a minute.', [], ['Retry-After' => (string) RateLimiter::availableIn($key)]);
+        }
+        RateLimiter::hit($key, 60);
+        if ($model->status === 'active' && ! $model->is_test) {
+            DB::transaction(fn () => $health->refresh($model));
+        }
+
+        return response()->json(['data' => $health->present($model->refresh())]);
+    }
+
+    /**
+     * Sends a short test message to a phone (the seller's own), to check the number sends and its webhook answers (#48):
+     * the first delivery back marks the webhook verified. The Fake and test numbers simulate that delivery.
+     */
+    public function testMessage(Request $request, string $number, SendMessage $send, OnboardNumber $onboard, TemplateSendLimit $limit): JsonResponse
+    {
+        $model = $this->find($number);
+        $data = $request->validate(['to' => ['required', 'string', 'max:32']]);
+        try {
+            $to = PhoneNumber::fromString($data['to']);
+        } catch (InvalidArgumentException) {
+            throw Problem::invalid(['to' => ['Not a phone number.']]);
+        }
+        $limit->hit($request);
+        $message = $send->handle($model, $to, new TextMessage('Trik ✓ WhatsApp is connected. · واتساب متوصل بـ Trik.'), sentBy: (string) $request->user()?->getAuthIdentifier());
+        if (in_array($model->provider, [Provider::Fake, Provider::Lab], true)) {
+            $onboard->simulateWebhook($model);
+        }
+
+        return response()->json(['data' => ['message_id' => $message->id, 'status' => $message->status->value, 'test' => (bool) $model->is_test]], 202);
     }
 
     /**
@@ -77,6 +167,11 @@ final class NumberController
     public function destroy(string $number, DisconnectNumber $disconnect): JsonResponse
     {
         return response()->json(['data' => $disconnect->handle($number)->toApi()]);
+    }
+
+    private function find(string $id): WhatsAppNumber
+    {
+        return (Str::isUuid($id) ? WhatsAppNumber::query()->find($id) : null) ?? throw Problem::notFound('number-not-found', 'No such number.');
     }
 
     /** @return list<string> none when the number's credentials can't be read (#362): the list still loads */

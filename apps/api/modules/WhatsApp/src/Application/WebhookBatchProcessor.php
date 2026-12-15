@@ -15,7 +15,9 @@ use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Inbound\InboundMessage;
+use Modules\WhatsApp\Domain\Inbound\NumberHealthUpdate;
 use Modules\WhatsApp\Domain\Inbound\StatusUpdate;
+use Modules\WhatsApp\Domain\Inbound\TemplateStatusUpdate;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 
@@ -41,6 +43,7 @@ final class WebhookBatchProcessor
     {
         $inbound = [];
         $statuses = [];
+        $account = [];
 
         foreach ($events as $event) {
             foreach ($this->providers->webhooks($event->provider)->parse($event->payload) as $item) {
@@ -48,8 +51,14 @@ final class WebhookBatchProcessor
                     $inbound[$event->number_id.'|'.$item->messageId] = [$event->number_id, $item];
                 } elseif ($item instanceof StatusUpdate) {
                     $statuses[] = [$event->number_id, $item];
+                } elseif ($item instanceof TemplateStatusUpdate || $item instanceof NumberHealthUpdate) {
+                    $account[] = [$event->number_id, $item];
                 }
             }
+        }
+
+        if ($account !== []) {
+            app(AccountEvents::class)->apply($account);
         }
 
         return [

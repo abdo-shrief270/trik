@@ -77,6 +77,19 @@ final class FakeProvider implements WhatsAppProvider
         return 'fake-'.$name;
     }
 
+    public function editTemplate(string $templateId, string $category, array $components): void
+    {
+        foreach ($this->state->templates as $name => $t) {
+            if ($t->id === $templateId) {
+                $this->state->templates[$name] = new Template($t->name, $t->language, 'pending', strtolower($category), $components, $t->id);
+
+                return;
+            }
+        }
+
+        throw new ProviderRequestFailed('No such template.', retryable: false, httpStatus: 404, providerCode: '100');
+    }
+
     public function deleteTemplate(string $name): void
     {
         unset($this->state->templates[$name]);
@@ -89,7 +102,11 @@ final class FakeProvider implements WhatsAppProvider
 
     public function numberInfo(): NumberInfo
     {
-        return new NumberInfo('+20 100 000 0000', 'Trik Test Store', 'GREEN', 'TIER_1K');
+        if ($this->state->numberInfoFailure !== null) {
+            throw $this->state->numberInfoFailure;
+        }
+
+        return $this->state->numberInfo ?? new NumberInfo('+20 100 000 0000', 'Trik Test Store', 'GREEN', 'TIER_UNLIMITED', 'STANDARD', 'APPROVED', 'CONNECTED');
     }
 
     public function configureWebhook(string $url, string $secret): void

@@ -22,7 +22,7 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
  */
 final class ConversationFilters
 {
-    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue'];
+    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number'];
 
     public function __construct(private readonly ConversationSearch $search, private readonly ContactDirectory $contacts) {}
 
@@ -46,6 +46,8 @@ final class ConversationFilters
             $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
             $prefix.'team' => ['sometimes', 'string', 'max:36'],
             $prefix.'overdue' => $flag,
+            // the WhatsApp number the conversation is on (#267)
+            $prefix.'number' => ['sometimes', 'uuid'],
             // the list only (not saved views): one contact's conversation, and blocked contacts (#72)
             $prefix.'contact_id' => ['sometimes', 'uuid'],
             $prefix.'blocked' => $flag,
@@ -100,7 +102,8 @@ final class ConversationFilters
                 ->whereColumn('m.conversation_id', 'inbox_conversations.id')->where('m.user_id', $userId)))
             ->when($team === 'none', fn ($q) => $q->whereNull('team_id'))
             ->when(Str::isUuid($team), fn ($q) => $q->where('team_id', $team))
-            ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()));
+            ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()))
+            ->when(is_string($filters['number'] ?? null) && Str::isUuid($filters['number']), fn ($q) => $q->where('number_id', $filters['number']));
 
         if ($text !== '') {
             $query->whereIn('contact_id', $this->search->contactIds($text));

@@ -16,6 +16,8 @@ final readonly class ConnectedNumber
         public string $externalId,
         public ?string $wabaId,
         public array $credentials,
+        /** A workspace's test number (#268): on the Lab provider, never calls WhatsApp. */
+        public bool $test = false,
     ) {}
 
     public function credential(string $key): string

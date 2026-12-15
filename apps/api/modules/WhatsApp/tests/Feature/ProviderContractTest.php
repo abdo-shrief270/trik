@@ -174,7 +174,11 @@ it('keeps capabilities honest: unsupported features throw, supported ones work',
     $calls = [
         Capability::NumberInfo->value => fn () => $adapter->numberInfo(),
         Capability::ConfigureWebhook->value => fn () => $adapter->configureWebhook('https://api.trik.chat/webhooks/x', 'secret'),
+        Capability::TemplateEdits->value => fn () => $adapter->editTemplate($provider === 'fake' ? 'fake-order_update' : '1234567', 'utility', [['type' => 'BODY', 'text' => 'Your order {{1}} is ready.']]),
     ];
+    if ($provider === 'fake') {
+        $adapter->createTemplate('order_update', 'ar', 'utility', [['type' => 'BODY', 'text' => 'x']]);
+    }
 
     foreach ($calls as $capability => $call) {
         $supported = $adapter->supports(Capability::from($capability));

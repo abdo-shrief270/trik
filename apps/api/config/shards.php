@@ -49,6 +49,7 @@ return [
         'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
         'inbox_conversation_tags', 'inbox_saved_views',
         'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats',
+        'whatsapp_onboardings', 'whatsapp_templates', 'whatsapp_number_alerts',
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
         'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests',
         'risk_settings', 'risk_assessments',
