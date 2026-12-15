@@ -21,8 +21,8 @@ has a role that decides what they see and do. Everything they do is recorded und
 | **Owner** | Everything, including deleting the workspace and billing. There is always at least one owner. | |
 | **Admin** | Everything except deleting the workspace and billing: the team, WhatsApp numbers and templates, stores, confirmation rules, refusal risk, results, privacy requests, the audit log. | Delete the workspace, billing. |
 | **Supervisor** | Everything an agent does, plus assigning conversations to anyone in the team and reading **Results**. Sees campaigns, stores and the refusal risk settings. | Change settings, manage the team, read the audit log. |
-| **Agent** | The daily work: the **Inbox** (read, reply, take conversations), orders (see, create, edit, confirm, cancel), and read-only views of the team, the WhatsApp numbers and templates, and the confirmation rules. | **Results**, **Stores**, **Refusal risk** settings, **Privacy requests**, any setting. |
-| **Confirmation agent** | The confirmation board: sees orders, fixes them, confirms and cancels them (also in bulk), and reads and replies in the **Inbox**. | Create orders, any setting, **Results**. |
+| **Agent** | The daily work: the **Inbox** (read, reply, take conversations), orders (see, create, edit, confirm, cancel), and read-only views of the team and its teams, the WhatsApp numbers and templates, and the confirmation rules. | **Results**, **Stores**, **Refusal risk** settings, **Privacy requests**, any setting. |
+| **Confirmation agent** | The confirmation board: sees orders, fixes them, confirms and cancels them (also in bulk), reads and replies in the **Inbox**, and sees the teams. | Create orders, any setting, **Results**. |
 | **Marketer** | **Campaigns** (create, send, cancel) and customer consent (see, record, import). Sees templates, numbers, contacts, orders and **Results**. | Edit or confirm orders, the **Inbox**, any setting. |
 | **Read-only** | Sees everything: orders, the inbox, results, campaigns, settings, the team and the audit log. | Change anything. |
 | **Custom role** | The exact set of permissions your workspace defined for it, shown by its own name. | |

@@ -5,15 +5,14 @@ declare(strict_types=1);
 namespace Modules\Contacts\Http\Controllers;
 
 use App\Support\Http\Problem;
-use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Contacts\Application\ContactActivity;
 use Modules\Contacts\Application\ContactExports;
+use Modules\Contacts\Application\ContactListFilters;
 use Modules\Contacts\Infrastructure\Models\ContactExport;
-use Modules\WhatsApp\Domain\PhoneNumber;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Contact export to CSV (#78): owners and admins, built in the queue, downloaded signed in. */
@@ -25,17 +24,13 @@ final class ContactExportController
             ->map(fn (ContactExport $e): array => $exports->present($e))->values()->all()]);
     }
 
-    public function store(Request $request, ContactExports $exports): JsonResponse
+    public function store(Request $request, ContactExports $exports, ContactListFilters $listFilters): JsonResponse
     {
-        $data = $request->validate(['blocked' => ['sometimes', 'boolean'], 'phone' => ['sometimes', 'string', 'max:40']]);
-        $filters = [];
+        $data = $request->validate(['blocked' => ['sometimes', 'boolean'], ...ContactListFilters::rules()]);
+        // the list's filters (#555), resolved now (a name search's matches, the phone prefix) and applied in the queue
+        $filters = $listFilters->normalize($data);
         if (array_key_exists('blocked', $data)) {
             $filters['blocked'] = (bool) $data['blocked'];
-        }
-        if (isset($data['phone']) && $data['phone'] !== '') {
-            PersonalDataMask::guardPhoneSearch(); // #85: like the list, a phone filter needs contacts.pii.view
-            $filters['phone'] = PhoneNumber::searchPrefix((string) $data['phone'], (string) config('whatsapp.default_country_code', '20'))
-                ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
         }
 
         return response()->json(['data' => $exports->present($exports->request((string) $request->user()?->getAuthIdentifier(), $filters))], 202);

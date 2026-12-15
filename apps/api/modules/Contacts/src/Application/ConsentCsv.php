@@ -29,9 +29,8 @@ final class ConsentCsv
      */
     public static function read(string $contents, string $defaultCountryCode): array
     {
-        $contents = mb_scrub((string) preg_replace('/^\xEF\xBB\xBF/', '', $contents), 'UTF-8');
-        $lines = preg_split('/\r\n|\r|\n/', $contents) ?: [];
-        $delimiter = self::delimiter($lines[0] ?? '');
+        $contents = (string) preg_replace("/\r\n?/", "\n", mb_scrub((string) preg_replace('/^\xEF\xBB\xBF/', '', $contents), 'UTF-8'));
+        $delimiter = self::delimiter(strstr($contents, "\n", true) ?: $contents);
         $column = 0;
         $phones = [];
         $rows = 0;
@@ -40,11 +39,11 @@ final class ConsentCsv
         $errors = [];
         $first = true;
 
-        foreach ($lines as $index => $line) {
-            if (trim($line) === '') {
+        // a real CSV reader: a quoted cell with a line break (an address column) stays in its row
+        foreach (ContactImportCsv::records($contents, $delimiter) as ['line' => $index, 'cells' => $cells]) {
+            if (trim(implode('', $cells)) === '') {
                 continue;
             }
-            $cells = str_getcsv($line, $delimiter, '"', '');
             $value = trim((string) ($cells[$column] ?? ''));
 
             $isFirst = $first;

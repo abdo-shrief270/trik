@@ -24,6 +24,12 @@ final class AgentController
         return response()->json(['data' => $roster->all()]);
     }
 
+    /** One's own status, load, capacity and shift: any member (also those who don't answer conversations). */
+    public function me(Request $request, AgentRoster $roster): JsonResponse
+    {
+        return response()->json(['data' => $roster->one($this->actor($request)) ?? throw Problem::notFound()]);
+    }
+
     public function status(Request $request, AgentPresence $presence, AgentRoster $roster): JsonResponse
     {
         $data = $request->validate(['status' => ['required', Rule::enum(AgentStatus::class)]]);

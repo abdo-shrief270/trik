@@ -9,13 +9,15 @@ use App\Support\Http\QueryFlag;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Modules\Contacts\Application\ContactDirectory;
+use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Mention;
 use Modules\Inbox\Infrastructure\Models\Note;
 
 /** The signed-in person's mentions in this workspace (#62): the feed, the unread count, marking read. */
 final class MentionController
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ContactDirectory $contacts): JsonResponse
     {
         $request->validate(['unread' => QueryFlag::rules()]);
         $page = Mention::query()->where('user_id', ConversationController::userId($request))
@@ -26,11 +28,16 @@ final class MentionController
         /** @var list<Mention> $items */
         $items = array_values($page->items());
         $bodies = Note::query()->whereIn('id', array_map(fn (Mention $m): string => $m->note_id, $items))->pluck('body', 'id');
+        // the customer each mention is about (#548), so the feed reads without another request per item
+        $contactOf = Conversation::query()->whereIn('id', array_values(array_unique(array_map(fn (Mention $m): string => $m->conversation_id, $items))))->pluck('contact_id', 'id');
+        $people = $contacts->find(array_values(array_unique(array_map('strval', $contactOf->values()->all()))));
 
         return CursorPage::response($page, fn (Mention $m): array => [
             'id' => $m->id,
             'note_id' => $m->note_id,
             'conversation_id' => $m->conversation_id,
+            'contact_id' => $contactOf[$m->conversation_id] ?? null,
+            'customer_name' => $people[(string) ($contactOf[$m->conversation_id] ?? '')]['name'] ?? null,
             'author_id' => $m->author_id,
             'excerpt' => Str::limit((string) ($bodies[$m->note_id] ?? ''), 200),
             'read_at' => $m->read_at?->toIso8601String(),

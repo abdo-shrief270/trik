@@ -94,7 +94,9 @@ it('snoozes until 9 tomorrow in the workspace time zone, and hides the conversat
         ->and(collect($this->realtime->sent)->map(fn (array $m): string => $m['channel'].' '.$m['data']['type'])->reject(fn (string $e): bool => str_ends_with($e, 'badges.updated'))->values()->all())
         ->toBe(["inbox:{$this->ws} conversation.updated", "user:{$this->agent['user']->id} conversation.snooze_ended"])
         // and every member hears the new badges (a woken chat counts as unread again)
-        ->and(collect($this->realtime->sent)->where('data.type', 'badges.updated')->pluck('channel')->all())->toContain("user:{$this->agent['user']->id}");
+        ->and(collect($this->realtime->sent)->where('data.type', 'badges.updated')->pluck('channel')->all())->toContain("user:{$this->agent['user']->id}")
+        // with the customer's name, for the notification (#548)
+        ->and(collect($this->realtime->sent)->firstWhere('data.type', 'conversation.snooze_ended')['data']['customer_name'])->toBe('Mona');
 });
 
 it('wakes a snoozed conversation when the customer writes, and when someone wakes it', function (): void {

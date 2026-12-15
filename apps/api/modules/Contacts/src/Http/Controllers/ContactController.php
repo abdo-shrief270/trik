@@ -14,13 +14,16 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Contacts\Application\ContactFlags;
+use Modules\Contacts\Application\ContactListFilters;
 use Modules\Contacts\Application\ContactProfile;
 use Modules\Contacts\Application\ContactTimeline;
 use Modules\Contacts\Application\ManageContact;
 use Modules\Contacts\Domain\ContactLanguage;
 use Modules\Contacts\Infrastructure\Models\Contact;
 use Modules\Inbox\Application\ConversationReader;
-use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Orders\Application\CustomerValue;
+use Modules\Orders\Application\CustomerValues;
 
 final class ContactController
 {
@@ -30,32 +33,29 @@ final class ContactController
      * (#85). `?blocked=1`: the block list (#72). Each item carries its inbox conversation (one more query for the page).
      * Phones and emails are masked without contacts.pii.view.
      */
-    public function index(Request $request, ConversationReader $conversations): JsonResponse
+    public function index(Request $request, ConversationReader $conversations, ContactListFilters $filters, CustomerValues $values, ContactFlags $flags): JsonResponse
     {
-        $request->validate(['phone' => ['sometimes', 'string', 'max:40'], 'blocked' => QueryFlag::rules()]);
-        $phone = null;
-        if ($request->filled('phone')) {
-            PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
-            $phone = self::phonePrefix($request->string('phone')->toString());
-        }
+        $data = $request->validate(['blocked' => QueryFlag::rules(), ...ContactListFilters::rules()]);
+        $applied = [...$filters->normalize($data), ...($request->boolean('blocked') ? ['blocked' => true] : [])];
 
         // rows, not models: a model's date turns into a cursor without its microseconds, and contacts created in one
         // statement share the same second
-        $page = Contact::query()->toBase()
-            // a byte-wise range, not `like`: under row-level security only leakproof operators reach the index
-            // (contacts_contacts_phone_prefix_idx); digits only, so `:` (the byte after `9`) closes the range
-            ->when($phone !== null, fn ($q) => $q->whereRaw('phone ~>=~ ? and phone ~<~ ?', [$phone, $phone.':']))
-            ->when($request->boolean('blocked'), fn ($q) => $q->whereNotNull('blocked_at'))
+        $page = $filters->apply(Contact::query()->toBase(), $applied)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->cursorPaginate(CursorPage::perPage($request), ['id', 'name', 'phone', 'email', 'blocked_at', 'created_at'], cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
+            ->cursorPaginate(CursorPage::perPage($request), ['id', 'name', 'phone', 'email', 'blocked_at', 'flagged_at', 'flagged_by', 'flag_reason', 'created_at'],
+                cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
 
-        $ids = array_values(array_map(fn (object $row): string => (string) ((array) $row)['id'], $page->items()));
+        $rows = array_values(array_map(fn (object $row): array => (array) $row, $page->items()));
+        $ids = array_map(fn (array $r): string => (string) $r['id'], $rows);
         $threads = $conversations->forContacts($ids);
+        // the value summary and the flags of the whole page: one aggregate over its customers' orders (#555)
+        $value = $values->forContacts($ids);
+        $flagged = $flags->forRows($rows, $value);
 
         $reveal = PersonalDataMask::reveals(); // #85: masked without contacts.pii.view
 
-        return CursorPage::response($page, function (object $row) use ($threads, $reveal): array {
+        return CursorPage::response($page, function (object $row) use ($threads, $reveal, $value, $flagged): array {
             $c = (array) $row;
             $id = (string) $c['id'];
 
@@ -66,6 +66,8 @@ final class ContactController
                 'email' => isset($c['email']) ? PersonalDataMask::email((string) $c['email'], $reveal) : null,
                 'blocked' => isset($c['blocked_at']),
                 'conversation_id' => $threads[$id][0]['id'] ?? null,
+                'value' => ContactProfile::summary($value[$id] ?? new CustomerValue),
+                'flags' => $flagged[$id] ?? [],
                 'created_at' => isset($c['created_at']) ? Carbon::parse((string) $c['created_at'])->utc()->toIso8601String() : null,
             ];
         });
@@ -137,12 +139,6 @@ final class ContactController
     private static function find(string $id): Contact
     {
         return (Str::isUuid($id) ? Contact::query()->find($id) : null) ?? throw Problem::notFound();
-    }
-
-    private static function phonePrefix(string $typed): string
-    {
-        return PhoneNumber::searchPrefix($typed, (string) config('whatsapp.default_country_code', '20'))
-            ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
     }
 
     private static function userId(Request $request): ?string

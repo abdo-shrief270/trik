@@ -35,9 +35,9 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `Contracts\WebhookAdapter` | verify a delivery, normalise it to `InboundMessage` / `StatusUpdate` |
 | `ProviderRegistry` | the adapter for a connected number |
 | `ConnectNumber` | connect a number with provider credentials (pilot onboarding) |
-| `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage`) |
+| `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |
-| `MessageHistory` | a customer's messages across the workspace's numbers (the inbox) |
+| `MessageHistory` | a customer's messages across the workspace's numbers (the inbox); `latestMatches()` the newest message matching a search per phone (`whatsapp_search_message_matches`, a definer function on the active workspace, for the inbox snippet, #548) |
 | `SendBroadcast` / `CancelBroadcast` / `BroadcastStats` | queue (streamed), stop, and count a broadcast (Campaigns) |
 
 ## Events

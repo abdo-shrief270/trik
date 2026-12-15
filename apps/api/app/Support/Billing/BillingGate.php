@@ -15,8 +15,9 @@ interface BillingGate
 
     /**
      * The daily broadcast limit of the workspace's plan: the terms its subscription took when the term began (a trial
-     * counts as its plan). Null where billing is off for the workspace, or there is no running subscription (none yet,
-     * expired, cancelled): the default applies then (`trik.limits.broadcast_daily_cap.default`).
+     * counts as its plan). A cancelled or expired subscription keeps the lower of its last terms' limit and the default
+     * (`trik.limits.broadcast_daily_cap.default`), for the campaigns already scheduled or sending in parts. Null where
+     * billing is off for the workspace or there is no subscription yet: the default applies then.
      *
      * @return array{plan: string, limit: int}|null
      */

@@ -111,11 +111,11 @@ final class ContactConsents
         foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
             [$cte, $bindings] = $this->contactsFor($chunk);
             $row = DB::selectOne(
-                $cte.', latest as (select t.id, ('.$this->latestOf('t', $channel, $purpose).') as status from t),'
+                $cte.$this->latestOfBatch($channel, $purpose, false).','
                 .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
                 .' select uuidv7(), ?::uuid, id, ?, ?, ?, ?, false, ?::uuid, now() from latest where status is distinct from ? returning 1)'
                 .' select count(*) as n from ins',
-                [...$bindings, $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Revoked->value, $source->value, $actorId, ConsentStatus::Revoked->value],
+                [...$bindings, $this->tenant->require(), $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Revoked->value, $source->value, $actorId, ConsentStatus::Revoked->value],
             );
             $written += (int) ($row->n ?? 0);
         }
@@ -141,20 +141,19 @@ final class ContactConsents
         }
 
         // utility: a marketing opt-out (a stop word) with no utility choice is an opt-out (ConsentRules)
-        [$marketing, $optedOut] = $purpose === ConsentPurpose::Utility
-            ? ['('.$this->latestOf('t', $channel, ConsentPurpose::Marketing).')', "status = 'revoked' or (status is null and marketing = 'revoked')"]
-            : ['null::varchar', "status = 'revoked'"];
+        $utility = $purpose === ConsentPurpose::Utility;
+        $optedOut = $utility ? "status = 'revoked' or (status is null and marketing = 'revoked')" : "status = 'revoked'";
 
         $result = new ConsentImportResult;
         foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
             [$cte, $bindings] = $this->contactsFor($chunk);
             $row = DB::selectOne(
-                $cte.', latest as (select t.id, ('.$this->latestOf('t', $channel, $purpose).') as status, '.$marketing.' as marketing from t),'
+                $cte.$this->latestOfBatch($channel, $purpose, $utility).','
                 .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
                 ." select uuidv7(), ?::uuid, id, ?, ?, ?, ?, true, ?::uuid, now() from latest where status is null and ({$optedOut}) is not true returning 1)"
                 .' select (select count(*) from ins) as granted,'
                 ." count(*) filter (where status = 'granted') as already, count(*) filter (where {$optedOut}) as opted_out from latest",
-                [...$bindings, $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Granted->value, $source->value, $actorId],
+                [...$bindings, $this->tenant->require(), $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Granted->value, $source->value, $actorId],
             );
             $result = $result->plus(new ConsentImportResult((int) ($row->granted ?? 0), (int) ($row->already ?? 0), (int) ($row->opted_out ?? 0)));
         }
@@ -176,57 +175,63 @@ final class ContactConsents
      */
     public function audience(ConsentPurpose $purpose, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp): Generator
     {
-        $chunk = max(1, min(10_000, $chunk));
-        $workspace = $this->tenant->require();
-        $after = $purpose === ConsentPurpose::Marketing ? self::FIRST_ID : '';
-
-        while (true) {
-            if ($purpose === ConsentPurpose::Marketing) {
-                $rows = DB::select(
-                    'with page as materialized (select contact_id from ('
-                    .'select distinct on (contact_id) contact_id, status from contacts_consents'
-                    .' where workspace_id = ?::uuid and channel = ? and purpose = ? and contact_id > ?::uuid order by contact_id, id desc'
-                    .") s where status = 'granted' order by contact_id limit ?)"
-                    .' select c.id, c.phone, c.blocked_at is not null as blocked, null as m, null as u from contacts_contacts c'
-                    .' where c.workspace_id = ?::uuid and c.id = any(array(select contact_id from page)) order by c.id',
-                    [$workspace, $channel->value, ConsentPurpose::Marketing->value, $after, $chunk, $workspace],
-                );
-            } else {
-                $rows = DB::select(
-                    'with page as materialized (select id, phone, blocked_at is not null as blocked from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
-                    .' latest as materialized (select contact_id, '.$this->pivot().' from ('
-                    .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
-                    .' where workspace_id = ?::uuid and channel = ? and contact_id = any(array(select id from page)) order by contact_id, purpose, id desc'
-                    .') l group by contact_id)'
-                    .' select p.id, p.phone, p.blocked, latest.m, latest.u from page p left join latest on latest.contact_id = p.id order by p.phone',
-                    [$workspace, $after, $chunk, $workspace, $channel->value],
-                );
-            }
-
-            if ($rows === []) {
-                return;
-            }
-
-            $members = [];
-            foreach ($rows as $row) {
-                if ($row->blocked) {
-                    continue; // blocked contacts (#72) get no campaign; filtered here so a page keeps its size
-                }
-                if ($purpose === ConsentPurpose::Marketing || ConsentRules::mayReceive($purpose, self::status($row->m), self::status($row->u))) {
-                    $members[] = ['contact_id' => (string) $row->id, 'phone' => (string) $row->phone];
-                }
-            }
-            $last = $rows[count($rows) - 1];
-            $after = (string) ($purpose === ConsentPurpose::Marketing ? $last->id : $last->phone);
-
+        $after = null;
+        do {
+            ['members' => $members, 'next' => $after] = $this->audiencePage($purpose, $after, $chunk, $channel);
             if ($members !== []) {
                 yield $members;
             }
+        } while ($after !== null);
+    }
 
-            if (count($rows) < $chunk) {
-                return;
+    /**
+     * One page of audience(): the members after the cursor `$after` (null: from the start) and the cursor of the next
+     * page (null: this was the last). The cursor is an opaque string (a contact id or a phone), stable across
+     * transactions, so a caller can read the audience a page per transaction (StartCampaign's preparation, #554).
+     *
+     * @return array{members: list<array{contact_id: string, phone: string}>, next: string|null}
+     */
+    public function audiencePage(ConsentPurpose $purpose, ?string $after, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp): array
+    {
+        $chunk = max(1, min(10_000, $chunk));
+        $workspace = $this->tenant->require();
+        $after ??= $purpose === ConsentPurpose::Marketing ? self::FIRST_ID : '';
+
+        if ($purpose === ConsentPurpose::Marketing) {
+            $rows = DB::select(
+                'with page as materialized (select contact_id from ('
+                .'select distinct on (contact_id) contact_id, status from contacts_consents'
+                .' where workspace_id = ?::uuid and channel = ? and purpose = ? and contact_id > ?::uuid order by contact_id, id desc'
+                .") s where status = 'granted' order by contact_id limit ?)"
+                .' select c.id, c.phone, c.blocked_at is not null as blocked, null as m, null as u from contacts_contacts c'
+                .' where c.workspace_id = ?::uuid and c.id = any(array(select contact_id from page)) order by c.id',
+                [$workspace, $channel->value, ConsentPurpose::Marketing->value, $after, $chunk, $workspace],
+            );
+        } else {
+            $rows = DB::select(
+                'with page as materialized (select id, phone, blocked_at is not null as blocked from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
+                .' latest as materialized (select contact_id, '.$this->pivot().' from ('
+                .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
+                .' where workspace_id = ?::uuid and channel = ? and contact_id = any(array(select id from page)) order by contact_id, purpose, id desc'
+                .') l group by contact_id)'
+                .' select p.id, p.phone, p.blocked, latest.m, latest.u from page p left join latest on latest.contact_id = p.id order by p.phone',
+                [$workspace, $after, $chunk, $workspace, $channel->value],
+            );
+        }
+
+        $members = [];
+        foreach ($rows as $row) {
+            if ($row->blocked) {
+                continue; // blocked contacts (#72) get no campaign; filtered here so a page keeps its size
+            }
+            if ($purpose === ConsentPurpose::Marketing || ConsentRules::mayReceive($purpose, self::status($row->m), self::status($row->u))) {
+                $members[] = ['contact_id' => (string) $row->id, 'phone' => (string) $row->phone];
             }
         }
+        $last = $rows === [] ? null : $rows[count($rows) - 1];
+        $next = $last === null ? null : (string) ($purpose === ConsentPurpose::Marketing ? $last->id : $last->phone);
+
+        return ['members' => $members, 'next' => count($rows) < $chunk ? null : $next];
     }
 
     /**
@@ -317,6 +322,27 @@ final class ContactConsents
             .' and ('.$this->latestOf('c', $channel, $purpose).') is distinct from ?',
             [$channel->value, $purpose->value, $status->value, $source->value, $attested, $actorId, $this->tenant->require(), $contactId, $status->value],
         ) > 0;
+    }
+
+    /**
+     * `, k as materialized (…), latest as (…)` after contactsFor()'s `t`: each contact's newest status for the purpose
+     * (`status`) and, with $withMarketing, for marketing (`marketing`; else null). One binding: the workspace id.
+     *
+     * Set-based on purpose: one pass over the batch's consents through an array of its ids (the leading columns of
+     * contacts_consents_current_idx), then hash joins. A correlated `order by id desc limit 1` per contact let a stale
+     * plan (a bulk import autovacuum hasn't analysed: the table looks empty) walk the primary key backwards over every
+     * consent written so far, for each contact: O(n²), 130 s for a 50,000-row import in CI instead of 4 s.
+     */
+    private function latestOfBatch(ConsentChannel $channel, ConsentPurpose $purpose, bool $withMarketing): string
+    {
+        $purposes = array_values(array_unique([$purpose->value, ...($withMarketing ? [ConsentPurpose::Marketing->value] : [])]));
+
+        return ', k as materialized (select distinct on (c.contact_id, c.purpose) c.contact_id, c.purpose, c.status from contacts_consents c'
+            ." where c.workspace_id = ?::uuid and c.channel = '{$channel->value}' and c.purpose in ('".implode("', '", $purposes)."')"
+            .' and c.contact_id = any(array(select id from t)) order by c.contact_id, c.purpose, c.id desc),'
+            .' latest as (select t.id, p.status, '.($withMarketing ? 'm.status' : 'null::varchar').' as marketing from t'
+            ." left join k p on p.contact_id = t.id and p.purpose = '{$purpose->value}'"
+            .($withMarketing ? " left join k m on m.contact_id = t.id and m.purpose = '".ConsentPurpose::Marketing->value."'" : '').')';
     }
 
     /** The newest status of a contact, as a scalar subquery (null: none recorded); $contacts aliases a row with `id` and `workspace_id`. */

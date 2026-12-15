@@ -6,6 +6,7 @@ namespace Modules\WhatsApp\Application;
 
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Modules\WhatsApp\Domain\Direction;
@@ -44,6 +45,30 @@ final class MessageHistory
             ->pluck('phone');
 
         return array_values($phones->map(fn (mixed $phone): string => (string) $phone)->all());
+    }
+
+    /**
+     * For an inbox search's page of customers (#548): each one's newest message whose text contains the search, in the
+     * last $days days (whatsapp_search_message_matches, the same narrow definer function's rules as the search itself).
+     *
+     * @param  list<string>  $phones  at most 200
+     * @return array<string, array{message_id: string, at: string, text: string}> contact phone => the match
+     */
+    public function latestMatches(string $text, array $phones, int $days = 180): array
+    {
+        if ($phones === [] || mb_strlen(trim($text)) < 3) {
+            return [];
+        }
+        $rows = DB::select('select * from whatsapp_search_message_matches(?, ?::timestamptz, ?::varchar[])',
+            [$text, now()->subDays($days)->format(DATE_ATOM), '{'.implode(',', array_map(fn (string $p): string => '"'.addcslashes($p, '"\\').'"', array_slice($phones, 0, 200))).'}']);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $r = (array) $row;
+            $out[(string) $r['contact_phone']] = ['message_id' => (string) $r['message_id'], 'at' => Carbon::parse((string) $r['created_at'])->utc()->toIso8601String(), 'text' => (string) $r['body_text']];
+        }
+
+        return $out;
     }
 
     /**

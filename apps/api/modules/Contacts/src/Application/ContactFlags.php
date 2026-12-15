@@ -45,6 +45,26 @@ final class ContactFlags
     }
 
     /**
+     * The flags of rows already read (the contacts list: `id`, `flagged_at`, `flagged_by`, `flag_reason`) with their
+     * values already read: no query.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, CustomerValue>  $values
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public function forRows(array $rows, array $values): array
+    {
+        $derived = $this->risk->flags($values);
+        $out = [];
+        foreach ($rows as $row) {
+            $id = (string) $row['id'];
+            $out[$id] = [...self::manual($row['flagged_at'] ?? null, $row['flagged_by'] ?? null, $row['flag_reason'] ?? null), ...($derived[$id] ?? [])];
+        }
+
+        return $out;
+    }
+
+    /**
      * One contact's flags, from a value already read (the profile).
      *
      * @return list<array<string, mixed>>

@@ -93,7 +93,10 @@ it('queues a big import and reports it when done', function (): void {
     // the sync queue ran it after commit
     $done = inboxAs($this->h)->getJson('/v1/contacts/imports')->json('data.0');
     expect($done['id'])->toBe($r['id'])->and($done['status'])->toBe('done')->and($done['created'])->toBe(30)
-        ->and(Storage::disk('local')->allFiles())->toBe([]);
+        ->and(Storage::disk('local')->allFiles())->toBe([])
+        // #555: when it was sent and finished, and how far it got
+        ->and($r['progress'])->toBe(['processed' => 0, 'total' => null])->and($r['created_at'])->toBeString()
+        ->and($done['progress'])->toBe(['processed' => 30, 'total' => 30])->and($done['finished_at'])->toBeString()->and($done['error'])->toBeNull();
 });
 
 it('grants marketing consent only with the consent rules', function (): void {

@@ -39,11 +39,14 @@ it for the workspace, or for an agent's own `shift` (the workspace's closures ap
   comes back online; nobody offline or away by choice is changed.
 - `team:tick` (every minute): online and silent for `auto_away_minutes` (default 10, null = never) → away (auto); away
   (auto) and silent an hour more → offline (auto). Each move is re-checked under the row's lock.
-- Every change: `agent.status_changed` on `inbox:{workspace}` (`user_id`, `status`, `source`, `at`), after commit.
+- Every change: `agent.status_changed` on `inbox:{workspace}` (`user_id`, `status`, `source`, `at`, `open_count`,
+  `capacity`: the effective one), after commit.
+- `GET /v1/team/agents/me` (any member, no permission beyond membership): one's own row of the team panel.
 - `GET /v1/team/agents`: the team panel, everyone who can reply, with status, open conversations (from the badge
   counters: one index lookup), capacity, shift, `on_shift` and teams. A fixed number of queries.
 - Owners and admins set capacity (open conversations, 1–1000, null = no limit), a shift, or someone's status:
-  `PATCH /v1/team/agents/{user}` (audited `team.agent_changed`).
+  `PATCH /v1/team/agents/{user}` (audited `team.agent_changed`). Without their own capacity the workspace's
+  `assignment.default_capacity` applies (null = no limit); the panel shows it as `effective_capacity` (#553).
 
 ## Smart assignment (#58)
 
@@ -57,7 +60,15 @@ under it, so concurrent conversations never overfill an agent; the turn uses the
 `assignment.reassign_offline`: an agent going offline sends their open conversations back through assignment
 (`ReleaseAgent`); conversations a **person** assigned stay unless `assignment.reassign_manual`. Every change (person or
 automatic) is on the timeline: `GET /v1/inbox/conversations/{id}/assignments` (`source`, `reason`: `new`, `reopened`,
-`team`, `agent_offline`).
+`team`, `agent_offline`, `backlog`).
+
+**The backlog sweep (#544).** Conversations that arrived while nobody fitted stay unassigned. `team:tick` finds the
+workspaces with an online agent, a rule that is not `off` (workspace or a team) and a waiting unassigned conversation
+(the owner connection, ids only), then in each one, under the same per-workspace lock as one assignment, takes up to 100
+open, unassigned, not snoozed conversations, oldest wait first (`awaiting_since`, else the last message), and gives
+each one by its team's rule or the workspace's (`off`: skipped), within capacity, shifts and status, turning the
+round-robin as it goes; it stops when nobody has room. A conversation a person took meanwhile is re-read and skipped.
+Conversations with an assignee (a person's or automatic) are never touched. Reason on the timeline: `backlog`.
 
 ## Welcome and away messages (#132)
 
@@ -125,17 +136,19 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 | GET | `/team/teams` | `workspace.teams.view` |
 | POST, PATCH, DELETE | `/team/teams[/{team}]` (audited) | `workspace.teams.manage` |
 | GET | `/team/agents` | `workspace.members.view` |
+| GET | `/team/agents/me` | membership |
 | PUT | `/team/agents/me/status` | `inbox.conversations.reply` |
 | POST | `/team/agents/me/heartbeat` (20 a minute) | `inbox.conversations.reply` |
 | PATCH | `/team/agents/{user}` (audited `team.agent_changed`) | `workspace.teams.manage` |
 | GET | `/team/response-times` | `analytics.reports.view` |
 | GET | `/inbox/conversations/{id}/assignments` | `inbox.conversations.view` |
 
-`workspace.teams.manage`: owners and admins. `workspace.teams.view`: also supervisors and read-only.
+`workspace.teams.manage`: owners and admins. `workspace.teams.view`: also supervisors, agents, confirmation agents
+and read-only (#553). `GET /team/agents/me`: any member.
 
 ## Scheduler
 
-`team:tick` every minute (auto-away/offline, overdue waits; reads each shard's owner connection, ids only, then acts
+`team:tick` every minute (auto-away/offline, overdue waits, the backlog sweep; reads each shard's owner connection, ids only, then acts
 inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 04:20.
 
 ## Not yet

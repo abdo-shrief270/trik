@@ -43,7 +43,7 @@ final class ContactExports
     ) {}
 
     /**
-     * @param  array{blocked?: bool, phone?: string}  $filters
+     * @param  array{phone?: string, blocked?: bool, q?: string, ids?: list<string>, tier?: string, flag?: string, consent?: array<string, string>}  $filters
      *
      * @throws Problem 429 export-limit
      */
@@ -65,7 +65,8 @@ final class ContactExports
                 'disk' => (string) config('contacts.exports.disk', 'local'),
             ]);
             BuildContactExport::dispatch($export->id)->afterCommit();
-            $this->activity->audit('contacts.export_requested', $userId, ['export_id' => $export->id, 'filters' => $filters]);
+            $this->activity->audit('contacts.export_requested', $userId, ['export_id' => $export->id,
+                'filters' => array_diff_key($filters, ['ids' => true]) + (isset($filters['ids']) ? ['q_matches' => count($filters['ids'])] : [])]);
 
             return $export;
         });
@@ -95,9 +96,8 @@ final class ContactExports
             fputcsv($out, [...self::COLUMNS, ...$keys], escape: '');
             $rows = 0;
             $filters = $export->filters;
-            Contact::query()->toBase()
-                ->when(array_key_exists('blocked', $filters), fn ($q) => $filters['blocked'] ? $q->whereNotNull('blocked_at') : $q->whereNull('blocked_at'))
-                ->when(is_string($filters['phone'] ?? null), fn ($q) => $q->whereRaw('phone ~>=~ ? and phone ~<~ ?', [$filters['phone'], $filters['phone'].':']))
+            // the list's filters (#555): blocked, phone, the name search's matches, tier, flag, consent
+            app(ContactListFilters::class)->apply(Contact::query()->toBase(), $filters)
                 ->select(['id', 'phone', 'name', 'email', 'language', 'attributes', 'created_at', 'blocked_at', 'blocked_reason', 'flag_reason'])
                 ->chunkById(1000, function ($chunk) use ($out, $keys, $reveal, &$rows): void {
                     foreach ($chunk as $row) {
@@ -168,7 +168,7 @@ final class ContactExports
             'status' => $e->status,
             'rows' => $e->rows,
             'size' => $e->size,
-            'filters' => (object) $e->filters,
+            'filters' => (object) array_diff_key($e->filters, ['ids' => true]), // a name search shows as its text
             'error' => $e->status === 'failed' ? 'export-failed' : null,
             'created_at' => $e->created_at?->utc()->toIso8601String(),
             'ready_at' => $e->ready_at?->utc()->toIso8601String(),

@@ -11,7 +11,16 @@ that points to the same contact, so one customer keeps one conversation.
 
 ## Contacts list and phone search (#91)
 
-`GET /v1/contacts` (`contacts.contacts.view`, no feature flag): newest first, cursor, `{id, name, phone, created_at}`.
+`GET /v1/contacts` (`contacts.contacts.view`, no feature flag): newest first, cursor, `{id, name, phone, email, blocked,
+conversation_id, value, flags, created_at}`. `value` is compact (`orders`, `delivery_success_rate`, `refusal_rate`,
+`tier`) and `flags` as on the profile, both for the whole page in a fixed number of queries (`CustomerValues`,
+`ContactFlags::forRows`, #555). Filters (`ContactListFilters`, shared with the export): `tier`, `flag` (`manual`,
+`refusals`, `high_risk_order`, `any`), `consent[marketing|utility]` (`granted`, `revoked`, `none`: the latest entry),
+`q` (`ContactDirectory::search`: names, and phone starts for people who see phones; the 200 newest matches) and
+`blocked`. The order and consent filters are `in` a set computed once per query (orders grouped by customer, or the
+latest consent per contact): a semi join, or for `new` and `none` a hashed subplan (`not coalesce(… in …, false)`:
+a top-level `not in` became an anti join that re-ran the aggregate per contact on stale statistics). Never a
+subquery per contact: 20–220 ms a page on 50,000 contacts and 60,000 orders.
 `?phone=` takes a number or its start as people type it (`010…`, `+20…`, `0020…`, Arabic-Indic or Persian digits,
 spaces, dashes): `PhoneNumber::searchPrefix()` makes it international digits (a leading 0 takes
 `whatsapp.default_country_code`) and the list matches the start of the stored digits (a whole number matches itself),
@@ -60,12 +69,13 @@ customer's open conversation.
 order created/confirmed/shipped/delivered/returned/cancelled (from `orders_events`), consent changes, campaign messages
 (`whatsapp_broadcast_sends_contact_idx`), inbox notes (for those with `inbox.conversations.view`) and the contact's own
 events (updated, blocked, unblocked, flagged, unflagged, imported). Each source answers its own next page (one indexed
-query each) and the pages are merged: six queries per page whatever the history (a test counts them).
+query each) and the pages are merged: six queries per page whatever the history (a test counts them). Each query names
+the workspace (`workspace_id = ?`) as well as row-level security filtering it (#547).
 
 **Import (#55).** `POST /contacts/imports` (`contacts.contacts.import`: owners, admins, marketers; multipart, 5 MB,
 50,000 rows, Idempotency-Key). Headers in English or Arabic (phone/موبايل/رقم, name/الاسم, email/البريد, language/اللغة,
 attributes by key or label); without a header, phone then name. Phones normalised (`PhoneNumber`), one contact per
-phone (the first row wins), empty cells never clear a value, existing values kept unless `overwrite` (which also needs `contacts.contacts.update`: a marketer may add contacts and fill blanks, not rewrite what the team typed). UTF-8, UTF-16 (with its mark) or Windows-1256 (Excel's Arabic CSV). `dry_run` answers
+phone (the first row wins), empty cells never clear a value, existing values kept unless `overwrite` (which also needs `contacts.contacts.update`: a marketer may add contacts and fill blanks, not rewrite what the team typed). UTF-8, UTF-16 (with its mark) or Windows-1256 (Excel's Arabic CSV), read by a real CSV reader (`ContactImportCsv::records`, `fgetcsv`): a quoted cell can hold the delimiter, quotes and line breaks and is still one cell of one row (#547; the consent import too). A queued import shows `progress` (`processed`, `total`, per 1,000 rows). `dry_run` answers
 the report (row errors by line, mapped and ignored columns, a 20-row preview) and saves nothing. Up to 2,000 contacts
 are saved in the request, bigger files on the queue (`ApplyContactImport`, file deleted after); one statement per
 1,000 contacts creates or updates them and writes their `imported` timeline entries. `marketing_consent` also grants

@@ -8,6 +8,7 @@ use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
+use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
 /**
@@ -17,7 +18,7 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
  */
 final class WakeSnoozed
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime, private readonly BadgeCounts $badges) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly ContactDirectory $contacts) {}
 
     /** @return array<string, list<string>> workspace id => due conversation ids */
     public function due(ConnectionInterface $owner, int $limit): array
@@ -39,6 +40,8 @@ final class WakeSnoozed
         return $this->tenant->run($workspaceId, fn (): int => DB::transaction(function () use ($ids): int {
             $events = [];
             $rows = Conversation::query()->whereIn('id', $ids)->whereNotNull('snoozed_until')->where('snoozed_until', '<=', now())->lockForUpdate()->get();
+            // the customer's name for the toast (#548)
+            $names = $rows->isEmpty() ? [] : $this->contacts->find(array_values(array_unique($rows->pluck('contact_id')->map(fn (mixed $id): string => (string) $id)->all())));
             foreach ($rows as $c) {
                 $by = $c->snoozed_by;
                 $c->fill(['snoozed_until' => null, 'snoozed_by' => null])->save();
@@ -48,6 +51,7 @@ final class WakeSnoozed
                         'type' => 'conversation.snooze_ended',
                         'workspace_id' => $c->workspace_id,
                         'conversation_id' => $c->id,
+                        'customer_name' => $names[$c->contact_id]['name'] ?? null,
                     ]];
                 }
             }

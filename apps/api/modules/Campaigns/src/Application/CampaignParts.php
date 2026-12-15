@@ -95,6 +95,7 @@ final class CampaignParts
                 $campaign->forceFill([
                     'part' => $part,
                     'remaining_count' => $left,
+                    'skipped_count' => $campaign->skipped_count + $progress['skipped'],
                     'parts_estimated' => $part + (int) ceil($left / $usage['cap']),
                     'next_part_at' => $left > 0 ? $this->clock->nextDayStart($purpose, min($left, $usage['cap']), $campaign->workspace_id) : null,
                     'updated_at' => now(),

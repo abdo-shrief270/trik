@@ -59,6 +59,7 @@ final class SendMessage
                 'body' => CloudApiPayload::message($to, $message, $replyTo),
                 'status' => MessageStatus::Queued,
                 'sent_by' => $sentBy,
+                'automatic' => $automatic,
             ]);
 
             $this->events->dispatch(new MessagesLogged($row->workspace_id, [new LoggedMessage(

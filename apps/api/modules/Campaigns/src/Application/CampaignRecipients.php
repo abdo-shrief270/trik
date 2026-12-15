@@ -22,14 +22,15 @@ final class CampaignRecipients
     public function __construct(private readonly ContactConsents $consents) {}
 
     /**
-     * Stores the rest of a campaign's audience after today's part, numbered from 1.
+     * Stores the rest of a campaign's audience after today's part, numbered from `$after` + 1 (a start in steps, #554,
+     * stores a chunk at a time).
      *
      * @param  iterable<list<array{contact_id: string, phone: string}>>  $chunks
      * @return int recipients stored
      */
-    public function store(string $workspaceId, string $campaignId, iterable $chunks): int
+    public function store(string $workspaceId, string $campaignId, iterable $chunks, int $after = 0): int
     {
-        $n = 0;
+        $n = $after;
         foreach ($chunks as $chunk) {
             foreach (array_chunk($chunk, self::CHUNK) as $part) {
                 $rows = [];
@@ -40,7 +41,7 @@ final class CampaignRecipients
             }
         }
 
-        return $n;
+        return $n - $after;
     }
 
     /**

@@ -32,7 +32,8 @@ where billing is on; an HQ override wins).
 renewal, an upgrade). Invoices, the usage meter, the bundle and the daily broadcast limit read that copy
 (`Plans::forSubscription()`). So a new price reaches new subscriptions at once and existing ones at their next renewal;
 the period that ends is billed (overage) at its old terms. A hidden plan (`active` false) is not offered or choosable;
-subscribers on it keep it and renew on it. The trial plan can't be hidden (409 `plan-trial-hidden`).
+subscribers on it keep it and renew on it. Once a subscription is cancelled or expired, the daily broadcast limit is
+the lower of the default (`BROADCAST_DAILY_CAP`) and its last terms' limit (`AccessCache::planBroadcastLimit`, #554). The trial plan can't be hidden (409 `plan-trial-hidden`).
 
 **Trik HQ** (`platform.plans.manage`, the Owner role only; Finance has `platform.billing.manage`, not this):
 `GET /v1/admin/billing/plans` and `PATCH /v1/admin/billing/plans/{plan}` (`PlanEditor`; a fresh step-up, a `reason`,

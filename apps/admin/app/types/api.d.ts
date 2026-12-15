@@ -1811,7 +1811,7 @@ export interface paths {
         put?: never;
         /**
          * Connect to real-time updates
-         * @description A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at; #86), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
+         * @description A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at, open_count, capacity; #86, #553), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
          */
         post: operations["realtimeToken"];
         delete?: never;
@@ -3813,8 +3813,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Contacts (customers), newest first, with a phone search (#91)
-         * @description Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked` and its inbox `conversation_id`.
+         * Contacts (customers), newest first, with their value and flags, filters and search (#91, #555)
+         * @description Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked`, its inbox `conversation_id`, a compact `value` (orders, delivery success and refusal rates, tier) and its `flags`, computed for the page in a fixed number of queries. Filters combine (and); `tier`, `flag` and `consent` are evaluated over the workspace's orders and consent ledger in one pass per request (#555). Phones and emails are masked without `contacts.pii.view` (#85).
          */
         get: operations["listContacts"];
         put?: never;
@@ -3980,7 +3980,7 @@ export interface paths {
         put?: never;
         /**
          * Export contacts as CSV
-         * @description Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list. The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).
+         * @description Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list (`blocked`, `phone`, `q`, `tier`, `flag`, `consent`; #555). The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).
          */
         post: operations["requestContactExport"];
         delete?: never;
@@ -4024,7 +4024,7 @@ export interface paths {
         put?: never;
         /**
          * Write an internal note (with @mentions)
-         * @description Requires the `inbox.notes.create` permission in the workspace. Never sent to WhatsApp. `mentions` are team members who can see conversations (422 `mention-not-member` otherwise); each gets `mention.created` on their channel `user:{id}`, and the team gets `note.created` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.notes.create` permission in the workspace. Never sent to WhatsApp. `mentions` are team members who can see conversations (422 `mention-not-member` otherwise); each gets `mention.created` (with `author_name` and `customer_name`, #548) on their channel `user:{id}`, and the team gets `note.created` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["createConversationNote"];
         delete?: never;
@@ -4268,7 +4268,7 @@ export interface paths {
         put?: never;
         /**
          * Snooze until a time
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. `until` (ISO 8601; without an offset it is read in the workspace's time zone; 1 minute to 90 days ahead) or `preset`: `tomorrow` or `next_week` (09:00 in the workspace's time zone). The conversation leaves the open list until then or until the customer writes; when it wakes, the team gets `conversation.updated` and whoever snoozed it `conversation.snooze_ended` on `user:{id}`. A closed conversation can't be snoozed (409 `conversation-closed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. `until` (ISO 8601; without an offset it is read in the workspace's time zone; 1 minute to 90 days ahead) or `preset`: `tomorrow` or `next_week` (09:00 in the workspace's time zone). The conversation leaves the open list until then or until the customer writes; when it wakes, the team gets `conversation.updated` and whoever snoozed it `conversation.snooze_ended` (with `customer_name`, #548) on `user:{id}`. A closed conversation can't be snoozed (409 `conversation-closed`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["snoozeConversation"];
         /**
@@ -4292,7 +4292,7 @@ export interface paths {
         put?: never;
         /**
          * Act on many conversations at once
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. Up to 100 conversations: `assign` (`assignee_id`, null to unassign; the same rules as one at a time, per conversation), `close`, `reopen`, `tag` / `untag` (`tag_ids`), `snooze` (`until` or `preset`), `unsnooze`, `priority` (`priority`). Each conversation is handled on its own and reported back; the action is written to the audit log (`inbox.bulk_<action>`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Up to 100 conversations: `assign` (`assignee_id`, null to unassign; the same rules as one at a time, per conversation), `close`, `reopen`, `tag` / `untag` (`tag_ids`), `snooze` (`until` or `preset`), `unsnooze`, `priority` (`priority`), `team` (`team_id`, the same rules as moving one conversation; #553). Each conversation is handled on its own and reported back; the action is written to the audit log (`inbox.bulk_<action>`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["bulkUpdateConversations"];
         delete?: never;
@@ -4450,9 +4450,29 @@ export interface paths {
         };
         /**
          * The team panel: agents' status, load and capacity (#86)
-         * @description Requires the `workspace.members.view` permission in the workspace. Every member who can answer conversations. Updates arrive as `agent.status_changed` on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `workspace.members.view` permission in the workspace. Every member who can answer conversations. Updates arrive as `agent.status_changed` (user_id, status, source, at, `open_count`, `capacity`) on `inbox:{workspace}`. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/agents/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One's own status, load, capacity and shift (#553)
+         * @description Any member of the workspace (no permission beyond membership): the same fields as the team panel, for oneself. Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["getMyAgent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4773,6 +4793,8 @@ export interface components {
             sent_by?: string | null;
             /** @description What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name). Outbound: the Cloud API content object (text, template, interactive or media). */
             content?: Record<string, never>;
+            /** @description Sent by Trik on its own (a welcome or away message, #132), not typed by a person (#553). */
+            automatic?: boolean;
         };
         /**
          * @description Manages the organization; never gives access to a workspace's data (ADR 0012).
@@ -4953,6 +4975,7 @@ export interface components {
             snoozed_until?: string | null;
             /** Format: uuid */
             snoozed_by?: string | null;
+            match?: components["schemas"]["ConversationSearchMatch"];
         };
         /**
          * WorkspaceBadges
@@ -7780,12 +7803,15 @@ export interface components {
             created_at?: string | null;
             /** @description Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85). */
             email?: string | null;
-            blocked?: boolean;
+            blocked: boolean;
             /**
              * Format: uuid
              * @description The contact's inbox conversation (one per customer), null when they never wrote
              */
-            conversation_id?: string | null;
+            conversation_id: string | null;
+            value: components["schemas"]["ContactValueSummary"];
+            /** @description Manual and derived flags, as on the profile. */
+            flags: components["schemas"]["ContactFlag"][];
         };
         /**
          * InboxTag
@@ -7838,6 +7864,10 @@ export interface components {
             read_at?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
+            contact_id?: string | null;
+            /** @description The conversation's customer (#548). */
+            customer_name?: string | null;
         };
         /**
          * InboxPresence
@@ -8097,6 +8127,20 @@ export interface components {
                 already_granted?: number;
                 opted_out?: number;
             } | null;
+            /**
+             * Format: date-time
+             * @description When the import was sent (saved imports; absent from a dry run).
+             */
+            created_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** @description Why a queued import failed (a problem code, e.g. `import-too-large`), null otherwise. */
+            error?: string | null;
+            /** @description Saved imports: contacts written so far (per 1,000; a queued import runs in one all-or-nothing transaction, so they appear together when it is done). `total` is null until the file is read. */
+            progress?: {
+                processed: number;
+                total: number | null;
+            };
         };
         ContactExport: {
             /** Format: uuid */
@@ -8177,6 +8221,8 @@ export interface components {
                 reassign_offline?: boolean;
                 /** @description Include conversations a person assigned (off: those stay). */
                 reassign_manual?: boolean;
+                /** @description Most open conversations the assignment gives an agent without their own capacity (null: no limit) (#553). */
+                default_capacity?: number | null;
             };
             /** @description An online agent with no heartbeat for this long becomes away (null: never); an hour more makes them offline. */
             auto_away_minutes: number | null;
@@ -8223,6 +8269,8 @@ export interface components {
                 reassign_offline?: boolean;
                 /** @description Include conversations a person assigned (off: those stay). */
                 reassign_manual?: boolean;
+                /** @description Most open conversations the assignment gives an agent without their own capacity (null: no limit) (#553). */
+                default_capacity?: number | null;
             };
             /** @description An online agent with no heartbeat for this long becomes away (null: never); an hour more makes them offline. */
             auto_away_minutes?: number | null;
@@ -8297,6 +8345,8 @@ export interface components {
             shift?: components["schemas"]["WeeklyHours"] | null;
             on_shift: boolean;
             team_ids: string[];
+            /** @description `capacity`, or the workspace's `default_capacity` (null: no limit) (#553). */
+            effective_capacity?: number | null;
         };
         /** AssignmentEvent */
         AssignmentEvent: {
@@ -8313,7 +8363,7 @@ export interface components {
             /** @enum {string} */
             source: "person" | "auto";
             /** @enum {string|null} */
-            reason?: "new" | "reopened" | "team" | "agent_offline" | null;
+            reason?: "new" | "reopened" | "team" | "agent_offline" | "backlog" | null;
             /** Format: uuid */
             actor_id?: string | null;
             /** Format: date-time */
@@ -8370,6 +8420,43 @@ export interface components {
              * @description When the seller cancelled the remaining parts.
              */
             remaining_cancelled_at: string | null;
+            /** @description Recipients frozen at the start but left out of a later part: opted out, blocked or deleted since (#554). */
+            skipped_recipients: number;
+        };
+        /**
+         * ContactValueSummary
+         * @description The customer's value in a list (#555); the profile has the full figures.
+         */
+        ContactValueSummary: {
+            /** @description All orders, open and finished. */
+            orders: number;
+            /** @description Delivered over orders that reached the door (0–1); null before any. */
+            delivery_success_rate: number | null;
+            /** @description Refused at the door over orders that reached it (0–1); null before any. */
+            refusal_rate: number | null;
+            /** @enum {string} */
+            tier: "new" | "regular" | "vip";
+        };
+        /**
+         * ConversationSearchMatch
+         * @description Only with a search (`q`): where the conversation matched (#548). Plain text: show it as text, never as HTML.
+         */
+        ConversationSearchMatch: {
+            /**
+             * @description `contact`: the name or phone; `message`: a message in the last 180 days.
+             * @enum {string}
+             */
+            in: "contact" | "message";
+            /** Format: uuid */
+            message_id?: string;
+            /** Format: date-time */
+            at?: string;
+            /** @description Up to 40 characters before and 80 after the match (… where cut); `text` is the match as written. */
+            snippet?: {
+                before: string;
+                text: string;
+                after: string;
+            };
         };
     };
     responses: {
@@ -10090,7 +10177,7 @@ export interface operations {
                 contact_id?: string;
                 /** @description Only the conversations of blocked contacts (#72); by default they are left out */
                 blocked?: boolean;
-                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, */
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
                 q?: string;
                 /** @description A team id, or `none` (no team) (#84) */
                 team?: string;
@@ -18045,6 +18132,19 @@ export interface operations {
                 blocked?: boolean;
                 /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
                 phone?: string;
+                /** @description A name (Arabic letter forms and diacritics ignored), or the start of a phone number for people with `contacts.pii.view` (#85): the 200 newest matches, then the other filters. */
+                q?: string;
+                /** @description Value tier, from delivered orders (as on the profile; `new` includes customers who never ordered). */
+                tier?: "new" | "regular" | "vip";
+                /** @description Flagged customers: by a person, for refusals at the door, for an open order at or above the risk threshold (none while the risk feature is off), or any of them. */
+                flag?: "manual" | "refusals" | "high_risk_order" | "any";
+                /** @description The latest WhatsApp consent entry per purpose, e.g. `consent[marketing]=granted` (`none`: no entry). */
+                consent?: {
+                    /** @enum {string} */
+                    marketing?: "granted" | "revoked" | "none";
+                    /** @enum {string} */
+                    utility?: "granted" | "revoked" | "none";
+                };
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -18520,6 +18620,19 @@ export interface operations {
                     blocked?: boolean;
                     /** @description A phone number or its start, as in the contacts list */
                     phone?: string;
+                    /** @description A name search, as in the list (its matches are found when the export is requested) */
+                    q?: string;
+                    /** @enum {string} */
+                    tier?: "new" | "regular" | "vip";
+                    /** @enum {string} */
+                    flag?: "manual" | "refusals" | "high_risk_order" | "any";
+                    /** @description Latest consent per purpose, as in the list */
+                    consent?: {
+                        /** @enum {string} */
+                        marketing?: "granted" | "revoked" | "none";
+                        /** @enum {string} */
+                        utility?: "granted" | "revoked" | "none";
+                    };
                 };
             };
         };
@@ -19305,7 +19418,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    action: "assign" | "close" | "reopen" | "tag" | "untag" | "snooze" | "unsnooze" | "priority";
+                    action: "assign" | "close" | "reopen" | "tag" | "untag" | "snooze" | "unsnooze" | "priority" | "team";
                     conversation_ids: string[];
                     /** Format: uuid */
                     assignee_id?: string | null;
@@ -19315,6 +19428,11 @@ export interface operations {
                     preset?: "tomorrow" | "next_week";
                     /** @enum {string} */
                     priority?: "none" | "low" | "high" | "urgent";
+                    /**
+                     * Format: uuid
+                     * @description `team`: the team (null: no team); 422 when it is not one of the workspace's teams.
+                     */
+                    team_id?: string | null;
                 };
             };
         };
@@ -19705,6 +19823,34 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Agent"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyAgent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Oneself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Agent"];
                     };
                 };
             };

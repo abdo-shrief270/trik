@@ -32,7 +32,8 @@ final class InboxRules
             'timezone' => $this->hours->zone()->getName(),
             'open_now' => $this->hours->isOpen(now(), $s),
             'hours' => ['enabled' => $s->hours_enabled, 'days' => $s->weeklyHours()->toArray(), 'closures' => $s->closureDays()->toArray()],
-            'assignment' => ['strategy' => $s->strategy()->value, 'reassign_offline' => $s->reassign_offline, 'reassign_manual' => $s->reassign_manual],
+            'assignment' => ['strategy' => $s->strategy()->value, 'reassign_offline' => $s->reassign_offline, 'reassign_manual' => $s->reassign_manual,
+                'default_capacity' => $s->default_capacity],
             'auto_away_minutes' => $s->auto_away_minutes,
             'messages' => [
                 'welcome' => ['enabled' => $s->welcome_enabled, 'text' => self::texts($s->welcome_text)],
@@ -69,7 +70,7 @@ final class InboxRules
             throw Problem::invalid(['hours' => [$e->getMessage()]]);
         }
         $this->set($s, $hours, ['enabled' => 'hours_enabled']);
-        $this->set($s, (array) ($data['assignment'] ?? []), ['strategy' => 'assignment_strategy', 'reassign_offline' => 'reassign_offline', 'reassign_manual' => 'reassign_manual']);
+        $this->set($s, (array) ($data['assignment'] ?? []), ['strategy' => 'assignment_strategy', 'reassign_offline' => 'reassign_offline', 'reassign_manual' => 'reassign_manual', 'default_capacity' => 'default_capacity']);
         $this->set($s, $data, ['auto_away_minutes' => 'auto_away_minutes']);
         /** @var array<string, mixed> $messages */
         $messages = $data['messages'] ?? [];
