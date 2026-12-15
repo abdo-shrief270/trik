@@ -9,6 +9,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
+  customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
+  the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
+  can be imported from a CSV (checked first, Arabic or English column names) and exported. New Customers guide.
 - **Plans and prices in Trik HQ** ([#554](https://github.com/abdo-shrief270/trik/pull/554)): the plans (Starter, Growth, Pro) live in the database and the Owner
   edits price, bundle, overage, people, WhatsApp numbers, daily broadcast limit, yearly discount, names (Arabic and
   English), order and on sale or hidden, with a review of the changes, a fresh code and an audit entry

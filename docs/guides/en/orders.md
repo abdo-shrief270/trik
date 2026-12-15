@@ -157,3 +157,4 @@ Ask an owner or admin.
 - [Asking customers for their address](./address-capture.md)
 - [Connect your store](./connect-store.md)
 - [Refusal risk](./refusal-risk.md)
+- [Customers](./customers.md)

@@ -22,6 +22,9 @@ export const WEB = [
   ['inbox-filters', '/inbox'], ['inbox-mentions', '/inbox?mentions=1'], ['inbox-search', '/inbox'], ['inbox-bulk', '/inbox'], ['inbox-snoozed', '/inbox?f=snoozed'],
   ['inbox-note', `/inbox?c=${CONVERSATION}`], ['inbox-quick-reply', `/inbox?c=${CONVERSATION}`], ['inbox-snooze', `/inbox?c=${CONVERSATION}`], ['inbox-tags', `/inbox?c=${CONVERSATION}`],
   ['settings-quick-replies', '/settings/quick-replies'], ['settings-quick-replies-new', '/settings/quick-replies'], ['settings-tags', '/settings/tags'], ['settings-tags-new', '/settings/tags'],
+  // customers: the profile (with its edit form and the block dialog), the export dialog, the import wizard (the file step, then the check), custom fields
+  ['contact', `/contacts/${ORDER}`], ['contact-edit', `/contacts/${ORDER}`], ['contact-block', `/contacts/${ORDER}`], ['contacts-export', '/contacts?exports=1'],
+  ['contacts-import', '/contacts/import'], ['contacts-import-check', '/contacts/import'], ['settings-custom-fields', '/settings/custom-fields'], ['settings-custom-fields-new', '/settings/custom-fields'],
   // team and hours: the four tabs, the team and agent dialogs, the status menu, the inbox's overdue filter and assignment history
   ['settings-team-hours', '/settings/team-hours'], ['settings-team-hours-assignment', '/settings/team-hours?tab=assignment'], ['settings-team-hours-teams', '/settings/team-hours?tab=teams'], ['settings-team-hours-team-new', '/settings/team-hours?tab=teams'],
   ['settings-team-hours-panel', '/settings/team-hours?tab=panel'], ['settings-team-hours-agent', '/settings/team-hours?tab=panel'], ['shell-status', '/inbox'], ['inbox-overdue', '/inbox?od=1'], ['inbox-assignment', `/inbox?c=${CONVERSATION}&p=customer`],
@@ -47,9 +50,10 @@ export const WEB_STATES = {
   cancelling: ['settings-billing'],
   // a teammate is typing, and the reply meets 409 conversation-changed
   collision: ['inbox-chat'],
-  // phones masked (#85), team settings read-only
-  masked: ['contacts', 'inbox-chat', 'orders', 'settings-team-hours'],
-  empty: ['settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
+  // phones masked (#85: no search, no copy), team settings read-only; and a blocked customer (profile and inbox panel)
+  masked: ['contacts', 'contact', 'inbox-chat', 'orders', 'settings-team-hours'],
+  blocked: ['contact', 'inbox-customer'],
+  empty: ['settings-team-hours', 'settings-team-hours-assignment', 'settings-team-hours-teams', 'settings-team-hours-panel', 'settings-quick-replies', 'settings-tags', 'settings-custom-fields', 'contacts-import', 'settings-audit', 'contacts', 'campaigns', 'home', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp', 'settings-stores', 'settings-team', 'support'],
   firstrun: ['home'],
   error: ['settings-audit', 'contacts', 'inbox', 'confirmations', 'orders', 'results', 'settings-whatsapp'],
   loading: ['home', 'inbox', 'inbox-chat', 'confirmations', 'orders', 'results', 'report-confirmation', 'order'],

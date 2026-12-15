@@ -1262,7 +1262,8 @@
     "billing": "Billing",
     "quickReplies": "Quick replies",
     "tags": "Tags",
-    "teamHours": "Team & hours"
+    "teamHours": "Team & hours",
+    "customFields": "Custom fields"
   },
   "stores": {
     "title": "Connected stores",
@@ -3547,6 +3548,393 @@
       "ownShift": "Own working hours",
       "ownShiftHint": "Off: this person follows the workspace's hours.",
       "shiftEmpty": "Open at least one day, or turn own working hours off."
+    }
+  },
+  "customers": {
+    "listJoin": ", ",
+    "openProfile": ": open the profile",
+    "openChat": "Open chat",
+    "openChatOf": "Open the chat with {name}",
+    "piiRequired": "You can't search by phone number",
+    "piiRequiredBody": "Your role sees phone numbers partly hidden, so a search by number is not allowed. Ask an owner or an admin if you need it.",
+    "col": {
+      "email": "Email",
+      "chat": "Chat"
+    },
+    "filter": {
+      "label": "Show",
+      "all": "All",
+      "blocked": "Blocked",
+      "showAll": "Show all contacts"
+    },
+    "empty": {
+      "blocked": "Nobody is blocked",
+      "blockedBody": "A customer you block shows here. You can unblock them from their profile."
+    },
+    "tier": {
+      "new": "New",
+      "regular": "Regular",
+      "vip": "VIP"
+    },
+    "unavailable": {
+      "title": "Not available in this workspace yet",
+      "body": "Customer profiles are not turned on here yet. Write to Trik support if you need them."
+    },
+    "panel": {
+      "title": "Customer summary",
+      "profile": "Full profile"
+    },
+    "blocked": {
+      "badge": "Blocked",
+      "title": "This customer is blocked",
+      "body": "Blocked on {when}. Trik sends them no automatic messages: no confirmations, reminders or campaigns. Their messages still arrive, and a reply you write yourself still goes out.",
+      "panel": "No automatic messages go to them. A reply you write yourself still goes out.",
+      "reason": "Reason: {reason}"
+    },
+    "block": {
+      "action": "Block",
+      "undo": "Unblock",
+      "done": "Customer blocked.",
+      "undone": "Customer unblocked.",
+      "title": "Block {name}?",
+      "body": "Trik will stop every automatic message to this customer (order confirmations, reminders, shipping updates, campaigns) and hide their conversation from the inbox list. Their messages are still received, and your team can still reply by hand. WhatsApp itself is not told.",
+      "reason": "Reason",
+      "reasonHint": "Optional. Only your team sees it.",
+      "confirm": "Block customer"
+    },
+    "flag": {
+      "action": "Flag this customer",
+      "done": "Flag added.",
+      "undone": "Flag removed.",
+      "title": "Flag {name}",
+      "body": "A flag warns your team wherever this customer shows: in the inbox and on their profile. It changes nothing else.",
+      "reason": "Why are you flagging them?",
+      "reasonHint": "For example: asked for a refund twice, gives a wrong address. Only your team sees it.",
+      "reasonRequired": "Write the reason.",
+      "confirm": "Add flag",
+      "remove": "Remove the flag",
+      "removeTitle": "Remove the flag?",
+      "removeBody": "The flag your team added and its reason will be removed. Flags Trik works out from the orders stay."
+    },
+    "flags": {
+      "title": "Risk flags",
+      "none": "No flags. Nothing in this customer's history needs attention.",
+      "help": "Trik flags a customer who often refuses orders or has an open high-risk order. Your team can add its own flag with a reason.",
+      "code": {
+        "refusals": "Refuses orders",
+        "high_risk_order": "High-risk order",
+        "manual": "Flagged by the team"
+      },
+      "explain": {
+        "refusals": "This customer refused orders at the door before.",
+        "high_risk_order": "An open order of theirs is at or above your refusal-risk line.",
+        "manual": "Flagged by your team."
+      },
+      "refusalsFacts": "Refused {refused} of {finished} finished orders.",
+      "manualNoReason": "No reason written."
+    },
+    "value": {
+      "title": "Customer value",
+      "sub": "From this customer's orders with you. Rates count only orders that reached the door.",
+      "hidden": "Your role can't see orders, so the customer's value is hidden.",
+      "orders": "Orders",
+      "delivered": "Delivered",
+      "refusal": "Refused",
+      "lifetime": "Paid in total",
+      "average": "Average order",
+      "returned": "Returned after delivery",
+      "openN": "{n} open",
+      "deliveredN": "{n} delivered",
+      "refusedN": "{n} refused",
+      "cancelledN": "{n} cancelled",
+      "firstOrder": "First order {when}",
+      "lastOrder": "Last order {when}"
+    },
+    "orders": {
+      "title": "Latest orders",
+      "all": "All their orders",
+      "none": "No orders yet.",
+      "failed": "We couldn't load the orders."
+    },
+    "conversations": {
+      "title": "Conversation",
+      "none": "This customer hasn't written to you yet.",
+      "open": "Open conversation",
+      "closed": "Closed conversation",
+      "last": "Last message {when}",
+      "unread": "unread messages"
+    },
+    "profile": {
+      "title": "Customer",
+      "details": "Details",
+      "edit": "Edit",
+      "editTitle": "Edit customer",
+      "save": "Save",
+      "saved": "Customer saved.",
+      "invalid": "Some values were not accepted. Check the fields and try again.",
+      "language": "Language",
+      "languageHint": "The language Trik writes to this customer in.",
+      "languageNone": "Not set",
+      "languages": {
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "firstSeen": "First seen",
+      "lastSeen": "Last message",
+      "neverWrote": "Never wrote",
+      "copyPhone": "Copy the phone number",
+      "copied": "Phone number copied.",
+      "call": "Call",
+      "masked": "Partly hidden for your role",
+      "emailMasked": "The email is partly hidden for your role. Leave this empty to keep it, or type a new one.",
+      "notFoundTitle": "We couldn't find this customer",
+      "notFoundBody": "They may have been removed, or the link belongs to another workspace.",
+      "backToList": "Back to contacts"
+    },
+    "timeline": {
+      "title": "Activity",
+      "sub": "Conversations, orders, consent, campaigns, notes and changes to the profile, newest first.",
+      "emptyTitle": "Nothing yet",
+      "emptyBody": "Messages, orders and changes will show here as they happen.",
+      "more": "Load earlier activity",
+      "unknown": "Activity",
+      "open": {
+        "chat": "Open chat",
+        "order": "Open order"
+      },
+      "type": {
+        "conversation_opened": "Conversation opened",
+        "conversation_closed": "Conversation closed",
+        "order_created": "Order ⁦#{n}⁩ placed",
+        "order_confirmed": "Order ⁦#{n}⁩ confirmed",
+        "order_shipped": "Order ⁦#{n}⁩ shipped",
+        "order_delivered": "Order ⁦#{n}⁩ delivered",
+        "order_returned": "Order ⁦#{n}⁩ returned",
+        "order_cancelled": "Order ⁦#{n}⁩ cancelled",
+        "consent_granted": "Opted in: {purpose}",
+        "consent_revoked": "Opted out: {purpose}",
+        "campaign_message": "Campaign message",
+        "contact_updated": "Profile edited",
+        "contact_blocked": "Blocked",
+        "contact_unblocked": "Unblocked",
+        "contact_flagged": "Flagged by the team",
+        "contact_unflagged": "Flag removed",
+        "contact_imported": "Updated by an import",
+        "contact_imported_new": "Added by an import",
+        "note": "Internal note"
+      },
+      "field": {
+        "name": "Name",
+        "email": "Email",
+        "language": "Language",
+        "attributes": "Custom fields"
+      },
+      "campaignStatus": {
+        "queued": "Waiting to be sent",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Not sent"
+      }
+    },
+    "fields": {
+      "pageTitle": "Custom fields",
+      "pageSub": "Your own fields on every customer's profile: a birthday, a size, a customer type. They also become columns in imports and exports.",
+      "help": "Add up to 50 fields. Each is text, a number, a date or a list of choices. The order here is the order on the profile.",
+      "new": "Add field",
+      "save": "Save changes",
+      "saved": "Custom fields saved.",
+      "discard": "Discard changes",
+      "unsaved": "You have unsaved changes.",
+      "invalid": "The fields were not accepted. Check the names, keys and choices.",
+      "countOf": "{n} of {max} fields",
+      "full": "You have reached {max} fields. Remove one to add another.",
+      "emptyTitle": "No custom fields yet",
+      "emptyBody": "Add a field to keep something your store cares about on every customer: a birthday, a shoe size, a customer type.",
+      "label": "Field name",
+      "labelPlaceholder": "For example: Birthday",
+      "type": "Type",
+      "types": {
+        "text": "Text",
+        "number": "Number",
+        "date": "Date",
+        "select": "List of choices"
+      },
+      "options": "Choices",
+      "optionsHint": "One per line. Up to 50.",
+      "key": "Key",
+      "keyHint": "A short name in English letters for imports and exports: lowercase letters, digits and _. It can't change after you save.",
+      "keyIs": "Key:",
+      "unnamed": "this field",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "remove": "Remove field",
+      "removeOne": "Remove {name}",
+      "removeTitle": "Remove \"{name}\"?",
+      "removeBody": "The field disappears from every profile once you save. Its values are hidden, not deleted: add a field with the same key to see them again.",
+      "noAccessTitle": "You can't manage custom fields",
+      "noAccessBody": "Only owners and admins can.",
+      "noneYet": "No custom fields yet.",
+      "add": "Add custom fields",
+      "noValue": "No value",
+      "errors": {
+        "required": "Fill this in.",
+        "tooLong": "At most 80 characters.",
+        "keyFormat": "Start with a letter; use only lowercase English letters, digits and _ (40 at most).",
+        "keyTaken": "Another field already uses this key.",
+        "optionsRequired": "Add at least one choice.",
+        "optionsTooMany": "At most 50 choices.",
+        "optionTooLong": "A choice can be 80 characters at most.",
+        "optionRepeated": "A choice is written twice."
+      },
+      "valueErrors": {
+        "tooLong": "At most 500 characters.",
+        "number": "Type a number.",
+        "date": "Choose a date.",
+        "option": "Choose one of the choices."
+      }
+    },
+    "import": {
+      "action": "Import",
+      "title": "Import contacts",
+      "sub": "Add your customers from a CSV file. Trik checks the file first and shows you what it will do.",
+      "steps": {
+        "label": "Steps",
+        "file": "Choose the file",
+        "check": "Check",
+        "done": "Done"
+      },
+      "fileTitle": "Choose a CSV file",
+      "fileSub": "Export your customers from Excel, Google Sheets or your store as CSV. The first row holds the column names.",
+      "file": {
+        "hint": "CSV or text, up to 5 MB and 50,000 rows.",
+        "missing": "Choose a file first.",
+        "tooLarge": "This file is larger than 5 MB. Split it into smaller files.",
+        "type": "Choose a .csv or .txt file.",
+        "empty": "This file is empty."
+      },
+      "check": "Check the file",
+      "checkTitle": "What Trik found in the file",
+      "checkSub": "Nothing is saved yet.",
+      "count": {
+        "rows": "Rows",
+        "valid": "Contacts to import",
+        "duplicates": "Repeated numbers",
+        "rejected": "Refused rows",
+        "created": "New contacts",
+        "updated": "Updated contacts"
+      },
+      "nothingTitle": "Nothing to import",
+      "nothingBody": "No row has a valid phone number. Check the column with the numbers and choose the file again.",
+      "mapping": {
+        "title": "Columns Trik recognised",
+        "field": "In Trik",
+        "header": "Column in your file",
+        "custom": "Custom field",
+        "notFound": "Not in the file",
+        "firstColumn": "No column name: the first column is read as the phone",
+        "ignored": "Not imported:",
+        "fields": {
+          "phone": "Phone",
+          "name": "Name",
+          "email": "Email",
+          "language": "Language"
+        }
+      },
+      "previewTitle": "The first rows, as they will be saved",
+      "errorsTitle": "Rows Trik will skip",
+      "reasons": {
+        "missing-phone": "No phone number",
+        "invalid-phone": "Not a valid phone number",
+        "invalid-email": "Not a valid email (the row is imported without it)",
+        "invalid-language": "Language must be ar or en (the row is imported without it)",
+        "invalid-attribute": "The value doesn't fit the custom field (the row is imported without it)"
+      },
+      "optionsTitle": "Before you import",
+      "keepNote": "One contact per phone number. Empty cells never erase anything, and what your team already typed is kept.",
+      "overwrite": "Replace existing names, emails and fields with the file's values",
+      "overwriteHint": "Without this, the file only fills what is empty.",
+      "consent": "These customers agreed to receive marketing messages",
+      "consentHint": "Records a marketing opt-in for every number in the file. Numbers that opted out are never opted in again.",
+      "consentResult": "Marketing opt-in: {granted} recorded, {already} already had it, {optedOut} skipped because they opted out.",
+      "run": "Import {n} contacts",
+      "another": "Choose another file",
+      "seeContacts": "See the contacts",
+      "doneTitle": "Import finished",
+      "queuedTitle": "Import started",
+      "queuedBody": "This is a big file, so Trik finishes it in the background. You can leave this page: the list below shows when it is done.",
+      "failedTitle": "The import didn't finish",
+      "failedBody": "Something went wrong while saving. Try the file again, or write to Trik support.",
+      "toast": {
+        "done": "{n} contacts imported.",
+        "queued": "Import started."
+      },
+      "errors": {
+        "tooManyRows": "This file has more than 50,000 rows. Split it into smaller files.",
+        "unreadable": "Trik couldn't read this file. Save it as CSV (UTF-8), up to 5 MB, and try again.",
+        "permission": "Your role can't use this option. Untick it and try again."
+      },
+      "noPermission": {
+        "title": "You can't import contacts",
+        "body": "Owners, admins and marketers can. Ask an owner or an admin."
+      },
+      "rules": {
+        "title": "How to prepare the file",
+        "headers": "Name the columns in English or Arabic: phone (موبايل or رقم), name (الاسم), email (البريد), language (اللغة, ar or en). A custom field is matched by its name or its key.",
+        "phones": "Write numbers any way your customers do: 010…, +20… or 0020…, in Western or Arabic digits. Trik puts them in one format.",
+        "existing": "A number that is already a contact is updated, not added twice. Empty cells change nothing.",
+        "limits": "Up to 5 MB and 50,000 rows per file. Files over 2,000 contacts are finished in the background.",
+        "example": "Example file",
+        "sample": "phone,name,language\n01012345678,Mona Ahmed,ar\n+201112345678,Karim Adel,en"
+      },
+      "status": {
+        "preview": "Checked",
+        "queued": "Waiting",
+        "running": "Importing",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "history": {
+        "title": "Past imports",
+        "sub": "The last 20 in this workspace.",
+        "none": "No imports yet.",
+        "failed": "We couldn't load the past imports.",
+        "item": "Import",
+        "working": "{n} rows, still importing…",
+        "summary": "{created} new · {updated} updated · {rejected} refused"
+      }
+    },
+    "export": {
+      "action": "Export",
+      "title": "Export contacts",
+      "body": "Get your contacts as a spreadsheet (CSV) that opens in Excel and Google Sheets, with one column per custom field.",
+      "what": "This export:",
+      "everyone": "all contacts.",
+      "filtered": "the list as you filtered it.",
+      "phoneFilter": "Number starts with {phone}",
+      "emailNote": "Trik builds the file in the background and emails you the link when it is ready. Files are kept for 72 hours; you can ask for 5 a day.",
+      "request": "Request export",
+      "requested": "Export requested. We'll email you the link when the file is ready.",
+      "limit": "You have reached today's 5 exports. Try again tomorrow, or download one from the list.",
+      "expired": "This file is no longer available: exports are deleted after 72 hours. Request a new one.",
+      "recent": "Recent exports",
+      "none": "No exports yet.",
+      "rows": "{n} contacts",
+      "size": {
+        "kb": "{n} KB",
+        "mb": "{n} MB"
+      },
+      "until": "available until {when}",
+      "failedHint": "it couldn't be built; request it again",
+      "download": "Download",
+      "downloadOf": "Download the export of {when}",
+      "status": {
+        "queued": "Waiting",
+        "running": "Building",
+        "ready": "Ready",
+        "failed": "Failed",
+        "expired": "Expired"
+      }
     }
   }
 }

@@ -151,3 +151,4 @@ updated: 2026-12-14
 - [طلب العنوان من العميل](./address-capture.md)
 - [ربط المتجر](./connect-store.md)
 - [خطر الرفض](./refusal-risk.md)
+- [العملاء](./customers.md)
