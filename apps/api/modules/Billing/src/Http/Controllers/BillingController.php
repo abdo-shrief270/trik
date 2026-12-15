@@ -40,7 +40,7 @@ final class BillingController
 {
     public function plans(Plans $plans): JsonResponse
     {
-        return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->all()), 'meta' => [
+        return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered()), 'meta' => [
             'currency' => $plans->currency(),
             'trial' => ['days' => (int) config('billing.trial.days', 14), 'plan' => $plans->trialPlan(), 'included_orders' => (int) config('billing.trial.included_orders', 0)],
             'vat' => ['enabled' => (bool) config('billing.vat.enabled', false), 'rate_basis_points' => (int) config('billing.vat.rate_basis_points', 0)],
@@ -55,7 +55,7 @@ final class BillingController
     public function choose(Request $request, ChangePlan $change, Subscriptions $subscriptions, Credits $credits, Invoices $invoices, Plans $plans): JsonResponse
     {
         $data = $request->validate([
-            'plan' => ['required', 'string', Rule::in(array_map(fn ($p): string => $p->key, $plans->all()))],
+            'plan' => ['required', 'string', Rule::in(array_map(fn ($p): string => $p->key, $plans->offered()))],
             'interval' => ['sometimes', Rule::enum(Interval::class)],
             'coupon' => ['sometimes', 'nullable', 'string', 'max:40'],
             'start_now' => ['sometimes', 'boolean'],
@@ -92,7 +92,7 @@ final class BillingController
         $from = CarbonImmutable::parse($sub->period_start);
         $to = CarbonImmutable::parse($sub->period_end);
         $now = CarbonImmutable::now();
-        $plan = $plans->get($sub->plan);
+        $plan = $plans->forSubscription($sub);
         $trial = $sub->status === SubscriptionStatus::Trialing;
         $included = $trial ? $sub->trial_included_orders : $plan->includedOrders;
         $used = $meter->count($from, $to);

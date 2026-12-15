@@ -47,7 +47,7 @@ final class AdminBilling
                 $from = CarbonImmutable::parse($sub->period_start);
                 $to = CarbonImmutable::parse($sub->period_end);
                 $usage = ['period' => ['start' => $from->toIso8601String(), 'end' => $to->toIso8601String()], 'used' => $this->meter->count($from, $to),
-                    'included' => $sub->status === SubscriptionStatus::Trialing ? $sub->trial_included_orders : $this->plans->get($sub->plan)->includedOrders];
+                    'included' => $sub->status === SubscriptionStatus::Trialing ? $sub->trial_included_orders : $this->plans->forSubscription($sub)->includedOrders];
             }
 
             return [

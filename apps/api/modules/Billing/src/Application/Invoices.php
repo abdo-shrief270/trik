@@ -12,13 +12,14 @@ use Modules\Billing\Domain\Interval;
 use Modules\Billing\Domain\InvoiceKind;
 use Modules\Billing\Domain\InvoiceStatus;
 use Modules\Billing\Domain\Money;
+use Modules\Billing\Domain\Plan;
 use Modules\Billing\Infrastructure\Models\Invoice;
 use Modules\Billing\Infrastructure\Models\Subscription;
 
 /**
  * Issues invoices (call inside the transaction that holds the subscription's row lock, in the workspace, and save the
  * subscription afterwards: a code's remaining invoices count down on it):
- *  - lines: the plan's price for a term (`plan`), orders past the bundle (`overage`), an upgrade's difference
+ *  - lines: the plan's price for a term (`plan`, at the terms the subscription took for it), orders past the bundle (`overage`), an upgrade's difference
  *    (`proration`); the coupon takes its amount off the plan line only (`discount`), and counts down its invoices;
  *  - VAT (`billing.vat`, off by default) on the total after the discount, rounded half up to the piastre;
  *  - the workspace's credit pays what it can; an invoice with nothing left to pay is paid at once;
@@ -106,23 +107,26 @@ final class Invoices
      *
      * @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}
      */
-    public function planLine(string $planKey, Interval $interval, CarbonImmutable $from, CarbonImmutable $to): array
+    public function planLine(Plan $plan, Interval $interval, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $plan = $this->plans->get($planKey);
         $price = $plan->price($interval);
 
         return ['type' => 'plan', 'description' => "{$plan->name} plan, ".($interval === Interval::Year ? 'yearly' : 'monthly')
             .' ('.$from->toDateString().' to '.$to->toDateString().')', 'quantity' => 1, 'unit_amount' => $price, 'amount' => $price];
     }
 
-    /** @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}|null */
-    public function overageLine(string $planKey, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to): ?array
+    /**
+     * Orders past the bundle, at the overage price of the terms the period ran under.
+     *
+     * @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}|null
+     */
+    public function overageLine(Plan $plan, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to): ?array
     {
         $over = max(0, $used - $included);
         if ($over === 0) {
             return null;
         }
-        $price = $this->plans->get($planKey)->overagePrice;
+        $price = $plan->overagePrice;
 
         return ['type' => 'overage', 'description' => "Orders past the {$included}-order bundle (".$from->toDateString().' to '.$to->toDateString().')',
             'quantity' => $over, 'unit_amount' => $price, 'amount' => $over * $price];

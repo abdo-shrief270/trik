@@ -40,6 +40,21 @@ final class CampaignClock
     }
 
     /**
+     * When the next part of a campaign sent in parts may go out: the workspace's next midnight (the daily broadcast
+     * limit starts again then), moved to the end of quiet hours for marketing (`$count` messages must fit before they
+     * come back). `$after` defaults to now.
+     */
+    public function nextDayStart(ConsentPurpose $purpose, int $count, string $workspaceId, ?CarbonImmutable $after = null): CarbonImmutable
+    {
+        $midnight = ($after ?? CarbonImmutable::now())->setTimezone($this->locale->timezone($workspaceId))->startOfDay()->addDay();
+        if ($purpose !== ConsentPurpose::Marketing) {
+            return $midnight->utc();
+        }
+
+        return CarbonImmutable::instance($this->quietHours()->nextAllowed($midnight->toDateTimeImmutable(), $this->estimatedSeconds($count)))->utc();
+    }
+
+    /**
      * The start for a campaign asked to start at `$requested` (null: now).
      *
      * @return array{at: CarbonImmutable, deferred: bool}

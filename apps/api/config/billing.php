@@ -5,44 +5,14 @@ declare(strict_types=1);
 /*
  * Billing (#147–#153, #292, #371). Money is in integer piastres (1 EGP = 100), never floats.
  *
- * EVERY PRICE, BUNDLE AND POLICY BELOW IS A PLACEHOLDER: Abdo sets prices. The bundles (300 / 1,500 / 5,000 orders)
- * and team sizes (1 / 5 / 50 people) come from the landing pricing page (apps/landing/app/utils/plans.ts and
- * pricing.plans in its locales); the landing page shows no prices yet ("Ask on WhatsApp").
+ * Plan prices live in the database (`billing_plans`, Trik HQ → Plans). The policies below are Abdo's decisions.
  * A processed order is an order that enters Trik (ADR 0007), counted once by its id.
  */
 return [
     'currency' => 'EGP',
 
-    // Abdo sets prices: monthly price, orders included each month, price of each order past the bundle, people, numbers.
-    'plans' => [
-        'starter' => [
-            'name' => 'Starter',
-            'monthly_price' => (int) env('BILLING_STARTER_PRICE', 49_900),
-            'included_orders' => 300,
-            'overage_price' => 150,
-            'seats' => 1,
-            'numbers' => 1,
-        ],
-        'growth' => [
-            'name' => 'Growth',
-            'monthly_price' => (int) env('BILLING_GROWTH_PRICE', 149_900),
-            'included_orders' => 1_500,
-            'overage_price' => 100,
-            'seats' => 5,
-            'numbers' => 2,
-        ],
-        'pro' => [
-            'name' => 'Pro',
-            'monthly_price' => (int) env('BILLING_PRO_PRICE', 399_900),
-            'included_orders' => 5_000,
-            'overage_price' => 75,
-            'seats' => 50,
-            'numbers' => 5,
-        ],
-    ],
-
-    // Paying a year up front: this percent off twelve monthly prices (#292). Abdo decides.
-    'annual_discount_percent' => 15,
+    // The plans (prices, bundles, overage, seats, numbers, the daily broadcast limit, the annual discount) are in the
+    // catalog table `billing_plans`, edited in Trik HQ by owner staff (Billing\Application\Plans, PlanEditor).
 
     // On sign-up (#150): every workspace starts a full trial of this plan. Abdo decides the length and the bundle.
     'trial' => [

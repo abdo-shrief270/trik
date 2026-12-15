@@ -39,6 +39,8 @@ return [
         'addresses_districts',
         // billing across workspaces: partner codes, the organization's billing contact (#292, #371)
         'billing_coupons', 'billing_coupon_redemptions', 'billing_contacts',
+        // the plan catalogue, edited in Trik HQ (each subscription keeps a copy of its plan's terms)
+        'billing_plans',
     ],
 
     'shard_tables' => [
@@ -52,7 +54,7 @@ return [
         'risk_settings', 'risk_assessments',
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',
         'analytics_pilots', 'compliance_requests',
-        'campaigns_campaigns',
+        'campaigns_campaigns', 'campaigns_pending_recipients',
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',
         'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',
         'billing_credits', 'billing_data_exports',

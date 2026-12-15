@@ -33,7 +33,7 @@ use Throwable;
  *   Choosing again voids the unpaid one.
  * - **Upgrade** (a dearer monthly price, same interval): at once. The difference for the time left in the term is
  *   charged now (proration, rounded down to the piastre: (new − old) × seconds left ÷ term seconds), to the saved method,
- *   else at a checkout. The new bundle counts for the whole current month.
+ *   else at a checkout. The new bundle counts for the whole current month. The new plan's terms are copied on now.
  * - **Downgrade, or monthly ↔ yearly:** at the end of the term (`pending_change`), no refund. Choosing the current plan
  *   again drops a pending change.
  * - **past_due:** no changes until the open invoice is paid (409 `billing-past-due`).
@@ -59,7 +59,7 @@ final class ChangePlan
     public function choose(string $planKey, Interval $interval, ?string $coupon, bool $startNow, string $actorId, ?string $email): array
     {
         $workspaceId = $this->tenant->require();
-        $plan = $this->plans->find($planKey) ?? throw Problem::invalid(['plan' => ['Unknown plan.']]);
+        $plan = $this->plans->offer($planKey) ?? throw Problem::invalid(['plan' => ['Unknown plan.']]);
         $current = $this->subscriptions->ensure();
         if ($current->status === SubscriptionStatus::PastDue) {
             throw Problem::conflict('billing-past-due', 'Pay the open invoice before changing the plan.');
@@ -106,7 +106,8 @@ final class ChangePlan
             $charge = false;
 
             if ($sub->status === SubscriptionStatus::Trialing && ! $startNow) {
-                $sub->forceFill(['plan' => $plan->key, 'interval' => $interval, 'plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'cancelled_at' => null]);
+                $this->plans->snapshot($sub, $plan->key);
+                $sub->forceFill(['interval' => $interval, 'plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'cancelled_at' => null]);
                 $this->subscriptions->save($sub);
             } elseif (! $sub->status->isRunning() || $sub->status === SubscriptionStatus::Trialing) {
                 // a new term, paid before it starts
@@ -114,13 +115,14 @@ final class ChangePlan
                 $sub->forceFill(['plan_chosen_at' => $now, 'cancel_at_period_end' => false]);
                 $this->subscriptions->save($sub);
                 $end = $now->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
-                $invoice = $this->invoices->issue($sub, $plan->key, $interval, InvoiceKind::Start, [$this->invoices->planLine($plan->key, $interval, $now, $end)], $now, $end, 'start:'.Str::uuid7());
+                $invoice = $this->invoices->issue($sub, $plan->key, $interval, InvoiceKind::Start, [$this->invoices->planLine($plan, $interval, $now, $end)], $now, $end, 'start:'.Str::uuid7());
                 $this->subscriptions->save($sub);
                 if ($invoice->status === InvoiceStatus::Paid) {
                     $this->subscriptions->startTerm($sub, $plan->key, $interval, $now);
                 }
             } else {
-                $old = $this->plans->get($sub->plan);
+                // the terms the running term was bought at, against the new plan's price now
+                $old = $this->plans->forSubscription($sub);
                 $sub->forceFill(['cancel_at_period_end' => false, 'cancelled_at' => null, 'plan_chosen_at' => $now]);
                 if ($plan->key === $sub->plan && $interval === $sub->interval) {
                     $sub->forceFill(['pending_plan' => null, 'pending_interval' => null]);
@@ -128,7 +130,8 @@ final class ChangePlan
                     $termEnd = CarbonImmutable::parse($sub->term_ends_at);
                     $termStart = $termEnd->subMonthsNoOverflow($sub->interval === Interval::Year ? 12 : 1);
                     $amount = Money::prorate($plan->price($interval) - $old->price($interval), (int) $now->diffInSeconds($termEnd, true), (int) $termStart->diffInSeconds($termEnd, true));
-                    $sub->forceFill(['plan' => $plan->key, 'pending_plan' => null, 'pending_interval' => null]);
+                    $this->plans->snapshot($sub, $plan->key);
+                    $sub->forceFill(['pending_plan' => null, 'pending_interval' => null]);
                     if ($amount > 0) {
                         $invoice = $this->invoices->issue($sub, $plan->key, $interval, InvoiceKind::Proration, [[
                             'type' => 'proration', 'description' => "Upgrade from {$old->name} to {$plan->name} for the rest of the term (".$now->toDateString().' to '.$termEnd->toDateString().')',

@@ -90,6 +90,12 @@ final class CampaignController
         return response()->json(['data' => $presenter->one($cancel->handle($campaign, self::userId($request)))]);
     }
 
+    /** Cancels the parts not sent yet of a campaign sent in parts; today's part keeps sending. */
+    public function cancelRemaining(Request $request, string $campaign, CancelCampaign $cancel, CampaignPresenter $presenter): JsonResponse
+    {
+        return response()->json(['data' => $presenter->one($cancel->remaining($campaign, self::userId($request)))]);
+    }
+
     /** @return array<string, list<string>> */
     private static function templateRules(string $presence): array
     {

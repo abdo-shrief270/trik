@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardConnections;
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Billing\Application\Plans;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Inbox\Application\WakeSnoozed;
 use Modules\WhatsApp\Application\ConnectNumber;
@@ -246,4 +248,16 @@ function wakeSnoozed(string $ws): int
     }
 
     return $woken;
+}
+
+/**
+ * Changes a plan of the catalogue (`billing_plans`) for a test, as HQ would (the cache generation bumped). Subscriptions
+ * take the new terms when their next term begins.
+ *
+ * @param  array<string, int|string|bool>  $changes
+ */
+function setPlan(string $key, array $changes): void
+{
+    Catalog::table('billing_plans')->where('key', $key)->update($changes);
+    Plans::invalidate();
 }

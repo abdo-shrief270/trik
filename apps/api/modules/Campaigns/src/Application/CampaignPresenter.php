@@ -54,6 +54,15 @@ final class CampaignPresenter
             ],
             'schedule_at' => $at($c->schedule_at),
             'deferred_for_quiet_hours' => $c->deferred_for_quiet_hours,
+            'deferred_for_daily_limit' => $c->deferred_for_daily_limit,
+            // a campaign bigger than what was left of the daily broadcast limit sends in parts, one a day
+            'parts' => $c->part === 0 ? null : [
+                'current' => $c->part,
+                'total' => max($c->part, (int) ($c->parts_estimated ?? $c->part)),
+                'remaining_recipients' => $c->remaining_count,
+                'next_at' => $at($c->next_part_at),
+                'remaining_cancelled_at' => $at($c->remaining_cancelled_at),
+            ],
             'failure' => $c->failure,
             'stats' => $stats?->toApi(),
             'scheduled_at' => $at($c->scheduled_at),

@@ -9232,7 +9232,7 @@ paths:
           type: string
           format: uuid
       x-permission: campaigns.campaigns.view
-      description: 'Requires `campaigns.campaigns.view`. Reads only: the audience count now (the consent rules for the template''s category), the daily cap, how long sending takes and when "send now" would start (quiet hours). The audience is frozen only when the campaign starts. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      description: 'Requires `campaigns.campaigns.view`. Reads only: the audience count now (the consent rules for the template''s category), the effective daily broadcast limit and where it comes from, how "send now" would be split into parts (one a day) when it is bigger than what is left today, how long today''s part takes and when it would start (quiet hours). The audience is frozen only when the campaign starts. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
       responses:
         '200':
           description: The preview
@@ -9267,7 +9267,7 @@ paths:
           format: uuid
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
       x-permission: campaigns.campaigns.send
-      description: 'Requires `campaigns.campaigns.send`. Checks the template (approved, MARKETING or UTILITY), the audience (not empty) and the daily cap (a campaign bigger than the cap, or starting today and bigger than what is left today, is refused) and refuses with a problem: the campaign stays a draft. Then it becomes `scheduled` at `schedule_at` (default now), moved to the end of quiet hours for marketing (`deferred_for_quiet_hours`), and starts within a minute of that time: the audience is frozen and queued, and it moves to `sending`. A start that is refused then (the cap filled up meanwhile, the template was paused…) ends as `failed` with `failure`. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      description: 'Requires `campaigns.campaigns.send`. Checks the template (approved, MARKETING or UTILITY) and the audience (not empty) and refuses with a problem: the campaign stays a draft. Then it becomes `scheduled` at `schedule_at` (default now), moved to the end of quiet hours for marketing (`deferred_for_quiet_hours`), and starts within a minute of that time: the audience is frozen, and what fits in what is left of today''s daily broadcast limit is queued (part 1); the rest goes out the next day(s), one part a day at the workspace''s midnight (the end of quiet hours for marketing), each part re-checked against consent (`parts`). Nothing left today: the start moves to tomorrow (`deferred_for_daily_limit`). Only a daily limit of 0 is refused. A start that is refused then (the template was paused…) ends as `failed` with `failure`. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
       requestBody:
         required: false
         content:
@@ -9304,7 +9304,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
-          description: Missing the permission, or over the daily broadcast cap (`broadcast-daily-cap`, with `cap`, `used_today` and `audience_count`).
+          description: 'Missing the permission, or `broadcast-daily-cap` (with `cap`): the workspace''s daily broadcast limit is 0, so nothing can ever be sent. A campaign bigger than what is left today is not refused: it continues tomorrow, in parts.'
           content:
             application/problem+json:
               schema:
@@ -9367,6 +9367,46 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /campaigns/{campaign}/cancel-remaining:
+    post:
+      operationId: cancelCampaignRemainingParts
+      summary: Cancel the parts not sent yet
+      tags:
+      - Campaigns
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: campaigns.campaigns.cancel
+      description: 'Requires `campaigns.campaigns.cancel`. For a campaign sent in parts (bigger than what was left of the daily broadcast limit): the parts that haven''t gone out yet are cancelled; today''s part keeps sending and the campaign completes once it has drained (`parts.remaining_cancelled_at`). 409 `campaign-no-remaining-parts` when there are none, `campaign-state` when it isn''t sending. Audited `campaign.remaining_cancelled`. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      responses:
+        '200':
+          description: The remaining parts are cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '409':
+          description: '`campaign-state` (not sending), or `campaign-no-remaining-parts`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /billing/plans:
     get:
       operationId: billingPlans
@@ -9374,10 +9414,10 @@ paths:
       tags:
       - Billing
       security: []
-      description: 'Public (no sign-in), 60 a minute per IP. Every plan with its monthly and annual price, bundle, overage price, people and numbers, plus the trial''s terms and whether VAT is charged. Money in piastres. #147, #148, #292.'
+      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and whether VAT is charged. Money in piastres. The catalogue is edited in Trik HQ. #147, #148, #292.'
       responses:
         '200':
-          description: Plans, cheapest first
+          description: Plans, in display order
           content:
             application/json:
               schema:
@@ -10458,6 +10498,149 @@ paths:
               required:
               - code
               - reason
+  /admin/billing/plans:
+    get:
+      operationId: adminBillingPlans
+      summary: The plan catalogue
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.plans.manage
+      description: Requires `platform.plans.manage` (owner staff). Every plan, hidden ones too, in display order, read from the catalog.
+      parameters: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminBillingPlan'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/billing/plans/{plan}:
+    patch:
+      operationId: adminUpdateBillingPlan
+      summary: Change a plan
+      tags:
+      - Admin
+      - Billing
+      security:
+      - adminBearer: []
+      x-permission: platform.plans.manage
+      description: 'Requires `platform.plans.manage` (owner staff). Needs a reason and a fresh authenticator code (`step-up-required`). Only the fields sent change; any other field is refused (422). **A change applies to new subscriptions and from each subscription''s next renewal, never to a running term**: every subscription keeps a copy of its plan''s terms from when its term began (prices, bundle, overage, the daily broadcast limit). A hidden plan (`active: false`) can''t be chosen any more; those on it keep it. Nothing changed: no new version, nothing audited. Audited `billing.plan_changed` with the fields before and after.'
+      parameters:
+      - in: path
+        name: plan
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{1,31}$
+        description: The plan's key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - reason
+              properties:
+                name_en:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                name_ar:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                monthly_price:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000000
+                  description: Piastres a month.
+                included_orders:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000000
+                  description: Processed orders included each month.
+                overage_price:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000
+                  description: Piastres per order past the bundle.
+                seats:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  description: People.
+                numbers:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  description: WhatsApp numbers.
+                daily_broadcast_limit:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+                  description: Broadcast messages a day.
+                annual_discount_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: Percent off twelve months when paid yearly.
+                active:
+                  type: boolean
+                  description: Offered to new subscribers.
+                sort_order:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                  description: Display order.
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: Kept in the platform audit log.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminBillingPlan'
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`, or `step-up-required`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: '`plan-trial-hidden`: the trial plan can''t be hidden.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/billing/coupons:
     get:
       operationId: adminBillingCoupons
@@ -15134,7 +15317,7 @@ components:
           description: 'The effective limit: the override if set, else the default. 0 means off.'
         default:
           type: integer
-          description: What the config alone says.
+          description: 'What applies without an override: for `broadcast_daily_cap` the plan''s daily broadcast limit where billing is on (`source` `plan`), else config.'
         ceiling:
           type: integer
           description: The highest value staff can set without `platform.limits.above_ceiling`.
@@ -15142,7 +15325,13 @@ components:
           type: string
           enum:
           - override
+          - plan
           - default
+        plan:
+          type:
+          - string
+          - 'null'
+          description: The plan the default comes from (`broadcast_daily_cap` where billing is on).
         overridden_by:
           type:
           - object
@@ -15177,6 +15366,7 @@ components:
       - default
       - ceiling
       - source
+      - plan
       - overridden_by
       - reason
       - updated_at
@@ -19200,6 +19390,8 @@ components:
       - audience
       - schedule_at
       - deferred_for_quiet_hours
+      - deferred_for_daily_limit
+      - parts
       - failure
       - stats
       - scheduled_at
@@ -19266,6 +19458,14 @@ components:
         deferred_for_quiet_hours:
           type: boolean
           description: The start was moved to the end of quiet hours.
+        deferred_for_daily_limit:
+          type: boolean
+          description: 'The start was moved to the next day: nothing was left of the daily broadcast limit.'
+        parts:
+          oneOf:
+          - $ref: '#/components/schemas/CampaignParts'
+          - type: 'null'
+          description: 'Null until it starts. A campaign bigger than what was left of the daily broadcast limit sends in parts, one a day: "part 1 of 2, the rest sends tomorrow".'
         failure:
           type:
           - object
@@ -19276,9 +19476,10 @@ components:
           properties:
             code:
               type: string
-              description: '`broadcast-daily-cap`, `template-not-approved`, `template-category-not-allowed`, `number-disconnected`, `campaign-audience-empty`'
+              description: '`broadcast-daily-cap` (the daily limit is 0), `template-not-approved`, `template-category-not-allowed`, `number-disconnected`, `campaign-audience-empty`'
             detail:
               type: string
+          description: Why it failed (`failed`), or why its remaining parts stopped (a `sending`/`completed` campaign sent in parts whose template or number was refused before a later part).
         stats:
           oneOf:
           - $ref: '#/components/schemas/BroadcastStats'
@@ -19328,6 +19529,7 @@ components:
       - audience_count
       - estimated_seconds
       - daily_cap
+      - split
       - quiet_hours
       - starts_at
       - deferred_for_quiet_hours
@@ -19342,7 +19544,7 @@ components:
           type: integer
         estimated_seconds:
           type: integer
-          description: Sending time at the number's rate (80 messages a second by default).
+          description: Sending time of part 1 at the number's rate (80 messages a second by default).
         daily_cap:
           type: object
           required:
@@ -19350,16 +19552,77 @@ components:
           - used
           - remaining
           - fits
+          - source
+          - plan
+          - timezone
+          - resets_at
           properties:
             cap:
               type: integer
+              description: Broadcast messages a day.
             used:
               type: integer
-              description: Broadcast messages queued or sent today (UTC).
+              description: Broadcast messages queued or sent today (the workspace's day).
             remaining:
               type: integer
             fits:
               type: boolean
+              description: The whole campaign goes out in one part.
+            source:
+              type: string
+              enum:
+              - override
+              - plan
+              - default
+              - meta_tier
+              description: Where the limit comes from.
+            plan:
+              type:
+              - string
+              - 'null'
+              description: The plan's key when `source` is `plan`.
+            timezone:
+              type: string
+              description: 'The workspace''s time zone: the day runs midnight to midnight there.'
+            resets_at:
+              type: string
+              format: date-time
+              description: The workspace's next midnight.
+          description: 'The effective daily broadcast limit: the HQ override, else the plan''s limit (where billing is on), else the default (50,000), and the lower Meta messaging tier once known.'
+        split:
+          type:
+          - object
+          - 'null'
+          description: How "send now" would be split into parts, one a day (null when the daily limit is 0). An estimate.
+          required:
+          - parts
+          - first_part
+          - per_day
+          - last_part
+          - first_part_at
+          - next_part_at
+          - last_part_at
+          properties:
+            parts:
+              type: integer
+            first_part:
+              type: integer
+              description: Recipients in part 1 (what is left today, or a whole day's limit when it starts on a later day).
+            per_day:
+              type: integer
+            last_part:
+              type: integer
+            first_part_at:
+              type: string
+              format: date-time
+            next_part_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            last_part_at:
+              type: string
+              format: date-time
         quiet_hours:
           type: object
           required:
@@ -19384,7 +19647,7 @@ components:
         starts_at:
           type: string
           format: date-time
-          description: When "send now" would start.
+          description: When "send now" would start part 1.
         deferred_for_quiet_hours:
           type: boolean
         problems:
@@ -19394,7 +19657,7 @@ components:
             enum:
             - campaign-audience-empty
             - broadcast-daily-cap
-          description: What "send now" would be refused for.
+          description: 'What "send now" would be refused for (`broadcast-daily-cap`: the daily limit is 0).'
     BillingPlan:
       type: object
       properties:
@@ -19404,6 +19667,18 @@ components:
           - growth
         name:
           type: string
+          description: English name (as before); `names` has both languages.
+        names:
+          type: object
+          description: The plan's name in each language, as set in Trik HQ.
+          required:
+          - ar
+          - en
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
         currency:
           type: string
           examples:
@@ -19428,9 +19703,13 @@ components:
         numbers:
           type: integer
           description: WhatsApp numbers.
+        daily_broadcast_limit:
+          type: integer
+          description: Broadcast (campaign) messages a workspace on this plan may queue a day (its time zone). A campaign bigger than what is left today sends the rest the next day(s), in parts.
       required:
       - key
       - name
+      - names
       - currency
       - monthly_price
       - annual_price
@@ -19439,7 +19718,8 @@ components:
       - overage_price
       - seats
       - numbers
-      description: A plan of the catalogue (config `billing.plans`). Prices are placeholders until Abdo sets them. Clients translate the plan by `key`.
+      - daily_broadcast_limit
+      description: A plan of the catalogue (`billing_plans`, edited in Trik HQ by owner staff). A change applies to new subscriptions and renewals; a subscription keeps the terms it took when its term began (its `plan` in `/billing/subscription` shows those). Clients may translate the plan by `key` or use `names`.
     BillingInvoiceLine:
       type: object
       properties:
@@ -21104,3 +21384,74 @@ components:
               - integer
               - 'null'
               description: From a conversation's start to a person's first reply, for conversations started in the period.
+    AdminBillingPlan:
+      description: 'A plan as Trik HQ edits it (`platform.plans.manage`): the public fields plus whether it is offered, its place in the list, its version and the last change.'
+      allOf:
+      - $ref: '#/components/schemas/BillingPlan'
+      - type: object
+        required:
+        - active
+        - sort_order
+        - version
+        - updated_at
+        - updated_by
+        properties:
+          active:
+            type: boolean
+            description: Offered to new subscribers. A hidden plan can't be chosen; subscriptions on it keep it.
+          sort_order:
+            type: integer
+            description: Display order (smallest first).
+          version:
+            type: integer
+            description: Goes up with every change.
+          updated_at:
+            type: string
+            format: date-time
+          updated_by:
+            type:
+            - object
+            - 'null'
+            required:
+            - id
+            - email
+            properties:
+              id:
+                type: string
+                format: uuid
+              email:
+                type:
+                - string
+                - 'null'
+            description: The staff member who changed it last (null for the launch values).
+    CampaignParts:
+      type: object
+      description: Progress of a campaign sent in parts (one part a day within the daily broadcast limit). The page polls the campaign for it.
+      required:
+      - current
+      - total
+      - remaining_recipients
+      - next_at
+      - remaining_cancelled_at
+      properties:
+        current:
+          type: integer
+          description: Parts queued so far (1 once it started).
+        total:
+          type: integer
+          description: 'Expected number of parts (an estimate: later parts are re-checked against consent and other campaigns may use the day''s limit). Equals `current` once nothing is left.'
+        remaining_recipients:
+          type: integer
+          description: Recipients frozen at the start and not queued yet.
+        next_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the next part goes out (the workspace's next midnight, or the end of quiet hours for marketing); null when none is left.
+        remaining_cancelled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the seller cancelled the remaining parts.

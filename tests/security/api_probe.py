@@ -698,6 +698,7 @@ for method, path, body, extra in [
     ("POST", f"/v1/campaigns/{CAMPAIGN}/preview", None, None),
     ("POST", f"/v1/campaigns/{CAMPAIGN}/send", {}, {"Idempotency-Key": str(uuid.uuid4())}),
     ("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", None, None),
+    ("POST", f"/v1/campaigns/{CAMPAIGN}/cancel-remaining", None, None),
 ]:
     r = call(method, path, AGENT["token"], A["ws"], body, extra)
     check(f"an agent cannot {method} {path.replace(CAMPAIGN, '{id}')}", r.status_code == 403, r.status_code)
@@ -710,6 +711,8 @@ r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
 check("an owner cancels a draft campaign", r.status_code == 200 and r.json()["data"]["status"] == "cancelled", f"{r.status_code} {r.text[:120]}")
 r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel", A["token"], A["ws"])
 check("a cancelled campaign can't be cancelled again", r.status_code == 409 and r.json().get("code") == "campaign-state", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/campaigns/{CAMPAIGN}/cancel-remaining", A["token"], A["ws"], {"remaining_count": 0, "workspace_id": B["ws"]})
+check("a campaign that is not sending has no remaining parts to cancel", r.status_code == 409 and r.json().get("code") == "campaign-state", f"{r.status_code} {r.text[:120]}")
 
 # ---------------- billing (#147–#153, #371): owners manage, admins view, nobody reaches another workspace's money
 r = call("GET", "/v1/billing/plans")
@@ -1070,6 +1073,26 @@ for bad in ({"reason": "api probe", "amount": "100"}, {"reason": "api probe", "a
     check(f"a credit refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 audit = sql(f"select count(*) from platform_audit_events where action = 'billing.credit_granted' and workspace_id = '{C['ws']}'")
 check("a credit is in the HQ audit log", audit == "1", audit)
+
+# plans and prices: the owner only (platform.plans.manage), a fresh step-up, audited; forged fields refused
+for u, who in ((HQ_SUPPORT, "support"), (HQ_ADMIN, "admin")):
+    statuses = [patient("GET", "/v1/admin/billing/plans", u["admin"]).status_code,
+                patient("PATCH", "/v1/admin/billing/plans/starter", u["admin"], body={**REASON, "monthly_price": 100}).status_code]
+    check(f"{who} staff cannot read or change plans", statuses == [403, 403], statuses)
+statuses = [patient("GET", "/v1/admin/billing/plans", C["token"]).status_code, patient("PATCH", "/v1/admin/billing/plans/starter", C["token"], body={**REASON, "monthly_price": 100}).status_code]
+check("HQ plan editing answers 404 to a seller", statuses == [404, 404], statuses)
+r = patient("GET", "/v1/admin/billing/plans", HQ_OWNER["admin"])
+check("owner staff see the plans", r.status_code == 200 and {p["key"] for p in r.json()["data"]} >= {"starter", "growth", "pro"}, f"{r.status_code} {r.text[:120]}")
+for bad in ({"version": 99}, {"key": "free"}, {"updated_by": HQ_SUPPORT["id"]}, {"monthly_price": "100"}, {"monthly_price": -1}, {"seats": 0}, {"active": "false"}):
+    r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, **bad})
+    check(f"a plan change refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PATCH", "/v1/admin/billing/plans/growth", HQ_OWNER["admin"], body={**REASON, "active": False})
+check("the trial plan can't be hidden", r.status_code == 409 and r.json().get("code") == "plan-trial-hidden", f"{r.status_code} {r.text[:120]}")
+before = sql("select sort_order from billing_plans where key = 'starter'")
+r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, "sort_order": int(before) + 1})
+audit = sql("select count(*) from platform_audit_events where action = 'billing.plan_changed' and target_id = 'starter'")
+check("an owner changes a plan, audited", r.status_code == 200 and r.json()["data"]["sort_order"] == int(before) + 1 and audit == "1", f"{r.status_code} {audit} {r.text[:120]}")
+patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, "sort_order": int(before)})
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),

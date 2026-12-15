@@ -7,7 +7,7 @@ import { idempotencyKeeper } from '../../layers/inbox/utils/templates'
 import {
   CAMPAIGN_ERROR_CODES, CAMPAIGN_ERROR_KEYS, CAMPAIGN_STATUSES, FAILURE_CODES, POLL, campaignError, campaignTemplates, campaignTone, canCancel,
   canOpenStep, draftFromCampaign, draftPayload, draftProblems, emptyDraft, estimate, failureKey, funnel, isCampaignStatus, isFinalPollError, nextPoll,
-  pollDelay, saveAction, scheduleInstant, sendBlockers, sendProgress, stepAfter, stepBefore,
+  pollDelay, saveAction, scheduleInstant, sendBlockers, splitSummary, partsState, canCancelRemaining, capSourceKey, sendProgress, stepAfter, stepBefore,
   type BroadcastStats, type WizardDraft,
 } from '../../layers/campaigns/utils/campaigns'
 import { REPORT_ROWS, consentFor, consentStatus, consentTone, importFileProblem, importOutcome, IMPORT_MAX_BYTES } from '../../layers/campaigns/utils/consent'
@@ -124,23 +124,40 @@ describe('wizard state', () => {
     expect([stepBefore('template'), stepBefore('review')]).toEqual([null, 'audience'])
   })
 
-  it('blocks the send for an empty audience and for the daily cap', () => {
-    const preview = (audience_count: number, remaining: number, problems: ('campaign-audience-empty' | 'broadcast-daily-cap')[] = []) => ({
-      audience_count, problems, daily_cap: { cap: 1000, used: 1000 - remaining, remaining, fits: audience_count <= remaining },
-    })
-    expect(sendBlockers(preview(200, 500), 'now')).toEqual([])
-    expect(sendBlockers(preview(0, 500, ['campaign-audience-empty']), 'now')).toEqual(['campaign-audience-empty'])
-    expect(sendBlockers(preview(0, 500), 'later')).toEqual(['campaign-audience-empty'])
-    expect(sendBlockers(preview(600, 500, ['broadcast-daily-cap']), 'now')).toEqual(['broadcast-daily-cap'])
-    // another day has its own allowance
-    expect(sendBlockers(preview(600, 500, ['broadcast-daily-cap']), 'later')).toEqual([])
-    // bigger than the whole cap: no day fits it
-    expect(sendBlockers(preview(1500, 1000, ['broadcast-daily-cap']), 'later')).toEqual(['over-cap'])
-    expect(sendBlockers(preview(1500, 1000, ['broadcast-daily-cap']), 'now')).toEqual(['over-cap'])
-    for (const b of ['campaign-audience-empty', 'broadcast-daily-cap', 'over-cap']) {
+  it('blocks the send for an empty audience and for a daily limit of 0 only', () => {
+    const preview = (audience_count: number, problems: ('campaign-audience-empty' | 'broadcast-daily-cap')[] = []) => ({ audience_count, problems })
+    expect(sendBlockers(preview(200), 'now')).toEqual([])
+    expect(sendBlockers(preview(0, ['campaign-audience-empty']), 'now')).toEqual(['campaign-audience-empty'])
+    expect(sendBlockers(preview(0), 'later')).toEqual(['campaign-audience-empty'])
+    // bigger than what is left today, or than the whole limit: it goes out in parts, nothing blocks
+    expect(sendBlockers(preview(150_000), 'now')).toEqual([])
+    // a limit of 0: no part can ever go
+    expect(sendBlockers(preview(600, ['broadcast-daily-cap']), 'now')).toEqual(['broadcast-daily-cap'])
+    expect(sendBlockers(preview(600, ['broadcast-daily-cap']), 'later')).toEqual(['broadcast-daily-cap'])
+    for (const b of ['campaign-audience-empty', 'broadcast-daily-cap']) {
       both(`campaigns.review.blocker.${b}.title`)
       both(`campaigns.review.blocker.${b}.body`)
     }
+  })
+
+  it('summarises the split into parts and a campaign\'s parts', () => {
+    const split = { parts: 3, first_part: 2, per_day: 2, last_part: 1, first_part_at: '2026-12-15T10:00:00Z', next_part_at: '2026-12-16T07:00:00Z', last_part_at: '2026-12-17T07:00:00Z' }
+    expect(splitSummary({ audience_count: 5, split })).toEqual({ parts: 3, first: 2, perDay: 2, lastAt: '2026-12-17T07:00:00Z' })
+    expect(splitSummary({ audience_count: 2, split: { ...split, parts: 1 } })).toBeNull()
+    expect(splitSummary({ audience_count: 2, split: null })).toBeNull()
+
+    const parts = { current: 1, total: 2, remaining_recipients: 40, next_at: '2026-12-16T07:00:00Z', remaining_cancelled_at: null }
+    expect(partsState({ status: 'sending', parts })).toEqual({ current: 1, total: 2, waiting: 40, nextAt: '2026-12-16T07:00:00Z', cancelled: false })
+    expect(partsState({ status: 'completed', parts: { ...parts, current: 2, remaining_recipients: 0, next_at: null } })).toMatchObject({ current: 2, total: 2, nextAt: null })
+    expect(partsState({ status: 'sending', parts: null })).toBeNull()
+    expect(partsState({ status: 'completed', parts: { ...parts, total: 1 } })).toBeNull()
+    expect(canCancelRemaining({ status: 'sending', parts })).toBe(true)
+    expect(canCancelRemaining({ status: 'sending', parts: { ...parts, remaining_recipients: 0 } })).toBe(false)
+    expect(canCancelRemaining({ status: 'cancelled', parts })).toBe(false)
+    for (const k of ['override', 'plan', 'default', 'meta_tier'] as const) both(capSourceKey(k))
+    for (const k of ['campaigns.parts.badge', 'campaigns.parts.waitingTitle', 'campaigns.parts.waitingBody', 'campaigns.parts.cancelAction', 'campaigns.parts.cancelTitle',
+      'campaigns.parts.cancelBody', 'campaigns.parts.cancelledBody', 'campaigns.parts.toastCancelled', 'campaigns.review.split.title', 'campaigns.review.split.body',
+      'campaigns.detail.deferredLimit', 'campaigns.limitShort']) both(k)
   })
 
   it('accepts a schedule in the future, at most 30 days ahead', () => {

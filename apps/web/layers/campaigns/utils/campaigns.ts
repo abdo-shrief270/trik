@@ -126,19 +126,46 @@ export function stepBefore(step: WizardStep): WizardStep | null {
 }
 
 export type SendMode = 'now' | 'later'
-export type SendBlocker = 'campaign-audience-empty' | 'broadcast-daily-cap' | 'over-cap'
+export type SendBlocker = 'campaign-audience-empty' | 'broadcast-daily-cap'
 
 /**
- * What stops "Send" on the review step. Nobody to send to stops both modes. Sending now must fit what is left of
- * today's cap (`problems` from the preview); a scheduled start is checked on its own day, so only an audience
- * bigger than the whole daily cap stops it here.
+ * What stops "Send" on the review step. Nobody to send to stops both modes. The daily limit stops it only when it is
+ * 0 (`problems` from the preview): a campaign bigger than what is left today sends what fits and the rest on the next
+ * days, in parts (`splitSummary`).
  */
-export function sendBlockers(preview: Pick<CampaignPreview, 'audience_count' | 'daily_cap' | 'problems'>, mode: SendMode): SendBlocker[] {
+export function sendBlockers(preview: Pick<CampaignPreview, 'audience_count' | 'problems'>, _mode: SendMode): SendBlocker[] {
   const out: SendBlocker[] = []
   if (preview.audience_count <= 0 || preview.problems.includes('campaign-audience-empty')) out.push('campaign-audience-empty')
-  if (preview.audience_count > preview.daily_cap.cap) out.push('over-cap')
-  else if (mode === 'now' && (!preview.daily_cap.fits || preview.problems.includes('broadcast-daily-cap'))) out.push('broadcast-daily-cap')
+  if (preview.problems.includes('broadcast-daily-cap')) out.push('broadcast-daily-cap')
   return out
+}
+
+/** Where the daily limit comes from, for the line under it (`campaigns.review.capSource.*`). */
+export type CapSource = 'override' | 'plan' | 'default' | 'meta_tier'
+export function capSourceKey(source: CapSource): string {
+  return `campaigns.review.capSource.${source}`
+}
+
+/** How "send now" splits (null when it all goes today or nothing can go). */
+export function splitSummary(preview: Pick<CampaignPreview, 'split' | 'audience_count'>): { parts: number; first: number; perDay: number; lastAt: string } | null {
+  const s = preview.split
+  if (!s || s.parts <= 1 || preview.audience_count <= 0) return null
+  return { parts: s.parts, first: s.first_part, perDay: s.per_day, lastAt: s.last_part_at }
+}
+
+/**
+ * A campaign sent in parts: "part 1 of 2", and whether the rest is still waiting (`next_at`) so the seller can
+ * cancel it. Null when it went out in one go.
+ */
+export function partsState(c: Pick<Campaign, 'status' | 'parts'>): { current: number; total: number; waiting: number; nextAt: string | null; cancelled: boolean } | null {
+  const p = c.parts
+  if (!p || p.total <= 1) return null
+  return { current: p.current, total: p.total, waiting: p.remaining_recipients, nextAt: c.status === 'sending' ? p.next_at : null, cancelled: !!p.remaining_cancelled_at }
+}
+
+/** The remaining parts can be cancelled while the campaign is sending and some are left. */
+export function canCancelRemaining(c: Pick<Campaign, 'status' | 'parts'>): boolean {
+  return c.status === 'sending' && (c.parts?.remaining_recipients ?? 0) > 0
 }
 
 export const MAX_SCHEDULE_DAYS = 30
@@ -251,7 +278,7 @@ export function failureKey(code: string | null | undefined): string {
 
 /** Problem codes of the Campaigns and consent endpoints this app has its own copy for (`campaigns.errors.<code>`). */
 export const CAMPAIGN_ERROR_CODES = [
-  'template-not-approved', 'template-category-not-allowed', 'templates-unavailable', 'broadcast-daily-cap', 'campaign-audience-empty',
+  'template-not-approved', 'template-category-not-allowed', 'templates-unavailable', 'broadcast-daily-cap', 'campaign-audience-empty', 'campaign-no-remaining-parts',
   'campaign-state', 'number-disconnected', 'import-too-large', 'missing-permission',
   'idempotency-in-progress', 'idempotency-key-reused', 'idempotency-replay-unavailable', 'idempotency-budget-exceeded',
 ] as const
@@ -280,6 +307,7 @@ export function campaignError(p: ApiProblem): CampaignError {
     case 'broadcast-daily-cap': return own(p.code, 'preview')
     case 'campaign-audience-empty': return own(p.code, 'preview')
     case 'campaign-state': return own(p.code, 'campaign')
+    case 'campaign-no-remaining-parts': return own(p.code, 'campaign')
     case 'number-disconnected': return own(p.code, 'campaign')
     case 'billing-required': return own(`billing-required-${billingRequiredReason(p.reason)}`, 'billing')
     case 'import-too-large':

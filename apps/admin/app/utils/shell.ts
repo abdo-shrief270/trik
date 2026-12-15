@@ -3,7 +3,7 @@
  * readable names of permissions, and the scale of the overview charts. No Vue here, so it is unit-tested.
  */
 
-export type NavIcon = 'home' | 'inbox' | 'building' | 'user' | 'results' | 'settings' | 'globe' | 'bell' | 'devices' | 'trash' | 'book' | 'eye' | 'link'
+export type NavIcon = 'tag' | 'home' | 'inbox' | 'building' | 'user' | 'results' | 'settings' | 'globe' | 'bell' | 'devices' | 'trash' | 'book' | 'eye' | 'link'
 
 export interface NavItem {
   to: string
@@ -38,6 +38,7 @@ export const NAV: readonly NavGroup[] = [
       { to: '/operations', key: 'operations', icon: 'settings', permission: 'platform.maintenance.manage' },
       { to: '/status', key: 'status', icon: 'globe', permission: 'platform.maintenance.manage' },
       { to: '/announcements', key: 'announcements', icon: 'bell', permission: 'platform.maintenance.manage' },
+      { to: '/plans', key: 'plans', icon: 'tag', permission: 'platform.plans.manage' },
       { to: '/coupons', key: 'coupons', icon: 'link', permission: 'platform.billing.manage' },
       { to: '/lab', key: 'lab', icon: 'devices', permission: 'platform.lab.run' },
     ],
@@ -65,7 +66,7 @@ export function navKeyFor(path: string): string | null {
 }
 
 /** The areas permissions are listed under in "Show my permissions", in this order; anything else falls in `other`. */
-const PERMISSION_AREAS = ['desk', 'workspaces', 'users', 'accounts', 'support', 'notes', 'diagnostics', 'flags', 'limits', 'maintenance', 'lab', 'deletions', 'audit', 'staff', 'billing'] as const
+const PERMISSION_AREAS = ['desk', 'workspaces', 'users', 'accounts', 'support', 'notes', 'diagnostics', 'flags', 'limits', 'maintenance', 'lab', 'deletions', 'audit', 'staff', 'billing', 'plans'] as const
 
 export interface PermissionLine {
   slug: string

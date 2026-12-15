@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { cancelDate, couponLine, money, statusLine, statusTone, type Plan, type Subscription } from '../utils/billing'
+import { cancelDate, couponLine, money, planLabel, statusLine, statusTone, type Plan, type Subscription } from '../utils/billing'
 
 /**
  * The current plan (#151): the status in plain words, the trial's days, the period, a change waiting for the end of
@@ -20,7 +20,7 @@ const trialing = computed(() => props.sub.status === 'trialing' && !!props.sub.t
 const showsPrice = computed(() => !trialing.value || props.sub.plan_chosen)
 const price = computed(() => money(props.sub.interval === 'year' ? props.sub.plan.annual_price : props.sub.plan.monthly_price, locale.value, props.sub.plan.currency))
 const coupon = computed(() => (props.sub.coupon ? couponLine(props.sub.coupon, locale.value) : null))
-const planName = (key: string) => props.plans?.find((p) => p.key === key)?.name ?? key
+const planName = (key: string) => (() => { const p = props.plans?.find((x) => x.key === key); return p ? planLabel(p, locale.value) : key })()
 const ended = computed(() => props.sub.status === 'cancelled' || props.sub.status === 'expired')
 // a trial with no plan chosen has nothing to cancel: it simply ends
 const canCancel = computed(() => props.canManage && !props.sub.cancel_at_period_end && (props.sub.status === 'active' || props.sub.status === 'past_due' || (props.sub.status === 'trialing' && props.sub.plan_chosen)))
@@ -83,11 +83,11 @@ async function removeMethod() {
     <template #actions><UiBadge :tone="statusTone(sub.status)">{{ t(`billing.statusName.${sub.status}`) }}</UiBadge></template>
 
     <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <span class="font-display text-h2 font-bold"><bdi>{{ sub.plan.name }}</bdi></span>
+      <span class="font-display text-h2 font-bold"><bdi>{{ planLabel(sub.plan, locale) }}</bdi></span>
       <span v-if="showsPrice" class="text-body text-muted"><bdi>{{ price }}</bdi> {{ t(`billing.per.${sub.interval}`) }}</span>
       <span v-else class="text-body text-muted">{{ t('billing.trial.free') }}</span>
     </p>
-    <p class="mt-1 text-body text-muted">{{ t(`billing.status.${line.key}`, { date: date(line.date), plan: sub.plan.name }) }}</p>
+    <p class="mt-1 text-body text-muted">{{ t(`billing.status.${line.key}`, { date: date(line.date), plan: planLabel(sub.plan, locale) }) }}</p>
 
     <div class="mt-4 flex flex-col gap-3 empty:hidden">
       <UiAlert v-if="trialing && sub.trial" tone="info" :title="t(`billing.trial.daysLeft.${pluralForm(sub.trial.days_left, locale)}`, { n: formatNumber(sub.trial.days_left, locale) })">
