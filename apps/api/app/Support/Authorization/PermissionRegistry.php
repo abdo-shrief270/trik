@@ -23,7 +23,7 @@ final class PermissionRegistry
     public function register(string $module, array $permissions): void
     {
         foreach ($permissions as $key => $description) {
-            if (preg_match('/^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){2}$/', $key) !== 1) {
+            if (preg_match('/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2}$/', $key) !== 1) {
                 throw new InvalidArgumentException("Permission keys look like module.thing.action, got {$key}");
             }
 

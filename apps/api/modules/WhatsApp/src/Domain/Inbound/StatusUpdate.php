@@ -17,6 +17,11 @@ final readonly class StatusUpdate implements InboundEvent
         public int $timestamp,
         public array $errors = [],
         public ?string $pricingCategory = null,
+        /** Meta's `pricing.billable`: null when the status carries no pricing (Lab, Fake, old statuses). */
+        public ?bool $pricingBillable = null,
+        /** Meta's `pricing.type` (`regular`, `free_customer_service`, `free_entry_point`) and `pricing.subtype` (`free_tier`). */
+        public ?string $pricingType = null,
+        public ?string $pricingSubtype = null,
     ) {}
 
     public function phoneNumberId(): string

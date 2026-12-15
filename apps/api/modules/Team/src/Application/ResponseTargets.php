@@ -60,4 +60,23 @@ final class ResponseTargets
     {
         return DB::table('team_response_breaches')->whereBetween('created_at', [Carbon::instance($from)->utc(), Carbon::instance($to)->utc()])->count();
     }
+
+    /**
+     * Waits that passed their target in a period, per the conversation's assignee now (#143).
+     *
+     * @return array<string, int> user id => breaches
+     */
+    public function breachesByAssignee(DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        $out = [];
+        foreach (DB::select(
+            'select c.assignee_id, count(*) as n from team_response_breaches b join inbox_conversations c on c.id = b.conversation_id'
+            .' where b.created_at >= ?::timestamptz and b.created_at < ?::timestamptz and c.assignee_id is not null group by c.assignee_id',
+            [Carbon::instance($from)->utc()->toIso8601String(), Carbon::instance($to)->utc()->toIso8601String()],
+        ) as $r) {
+            $out[(string) $r->assignee_id] = (int) $r->n;
+        }
+
+        return $out;
+    }
 }

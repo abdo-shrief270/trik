@@ -90,6 +90,9 @@ final class CloudApiPayloadParser
 
             $errors = $this->list($s['errors'] ?? null);
             $category = data_get($s, 'pricing.category');
+            $billable = data_get($s, 'pricing.billable');
+            $type = data_get($s, 'pricing.type');
+            $subtype = data_get($s, 'pricing.subtype');
 
             $events[] = new StatusUpdate(
                 businessPhoneNumberId: $numberId,
@@ -99,6 +102,9 @@ final class CloudApiPayloadParser
                 timestamp: (int) ($s['timestamp'] ?? 0),
                 errors: $errors,
                 pricingCategory: is_string($category) ? $category : null,
+                pricingBillable: is_bool($billable) ? $billable : null,
+                pricingType: is_string($type) ? $type : null,
+                pricingSubtype: is_string($subtype) ? $subtype : null,
             );
         }
 

@@ -106,7 +106,22 @@ it('recognises customers from ads and opens the 72 free hours when the team answ
     expect($window['entry'])->toBe('ad')
         ->and(abs(strtotime((string) $window['free_until']) - (time() + 72 * 3600)))->toBeLessThan(60)
         // free, but free-form messages still follow the 24-hour window
-        ->and(strtotime((string) $window['closes_at']))->toBeLessThan(time() + 24 * 3600);
+        ->and(strtotime((string) $window['closes_at']))->toBeLessThan(time() + 24 * 3600)
+        ->and($window['free_reply'])->toBeTrue()->and($window['free_reason'])->toBe('entry_point');
+});
+
+it('says whether a reply is free: the number\'s free service messages this month (#135)', function (): void {
+    config(['message_costs.free_service_per_number' => 2]);
+    deliver($this->n1, customerWrites(minutesAgo: 30));
+    $id = inboxAs($this->owner['headers'])->getJson('/v1/inbox/conversations')->json('data.0.id');
+    $window = fn (): array => inboxAs($this->owner['headers'])->getJson("/v1/inbox/conversations/{$id}")->json('data.window');
+    expect($window())->toMatchArray(['open' => true, 'free_reply' => true, 'free_reason' => 'free_tier', 'free_tier_remaining' => 2])
+        ->and(inboxAs($this->owner['headers'])->getJson('/v1/inbox/conversations')->json('data.0.window.free_tier_remaining'))->toBe(2);
+
+    // the month's free service messages used up: a reply in the window is paid
+    inWs($this->ws, fn () => DB::table('message_costs_daily')->insert(['workspace_id' => $this->ws, 'day' => now('Africa/Cairo')->toDateString(), 'number_id' => $this->n1->id,
+        'category' => 'service', 'source' => 'agent', 'market' => 'egypt', 'billable' => 0, 'free' => 2, 'free_tier' => 2, 'cost_micros' => 0]));
+    expect($window())->toMatchArray(['open' => true, 'free_reply' => false, 'free_reason' => null, 'free_tier_remaining' => 0]);
 });
 
 it('reopens a closed conversation when the customer writes again', function (): void {

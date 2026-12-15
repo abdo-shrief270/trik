@@ -1,6 +1,7 @@
 # Analytics
 
-Reports. **Now:** pilot results (#345), before vs after Trik per seller. Later: dashboards, exports.
+Reports: pilot results (#345), the confirmation report (#142), the owner dashboard, funnel, agent performance, campaign
+results and costs (#140, #141, #143, #144, #145), CSV exports and scheduled reports (#227), the daily digest (#226).
 
 **Phase:** Launch  ·  **Table prefix:** `analytics_`
 
@@ -50,6 +51,43 @@ orders placed between two Cairo days: the last 30 by default, a year at most. It
 
 The web app's page is `/reports/confirmation`, linked from Results.
 
+## Reports (behind the `reports` feature)
+
+Every range is in **the workspace's time zone**: `from`/`to` are days (the last 30 by default, a year at most).
+
+| | Permission | |
+|---|---|---|
+| `GET /v1/analytics/dashboard?source=` | `analytics.reports.view` | Today, 7 and 30 days: orders, rates, revenue (confirmed and delivered, minor units), message costs; open, unread and overdue conversations now |
+| `GET /v1/analytics/funnel?by=source\|governorate\|courier\|agent` | `analytics.reports.view` | placed → contacted (WhatsApp confirmation sent) → confirmed → shipped → delivered / refused, cancelled |
+| `GET /v1/analytics/agents` | `analytics.performance.view` | Per agent: conversations, first response median, overdue, messages, confirmations, confirmed revenue |
+| `GET /v1/analytics/campaigns`, `/campaigns/{id}/results?days=` | `analytics.reports.view` | Sent, delivered, read, failed, replies, opt-outs, orders within `days` (default 7) of delivery, revenue, cost, cost per order |
+| `GET /v1/analytics/costs` | `analytics.reports.view` | Message costs by category, number, source, market and day |
+| `GET /v1/analytics/exports/{report}` | `analytics.reports.view` | CSV of dashboard, funnel, agents, campaigns or costs (UTF-8 BOM, formula-looking text neutralised; 20 a minute) |
+
+**Agent performance:** supervisors, owners and admins (who have `analytics.reports.view`) see every agent; agents and
+confirmation agents see **only their own row** (`scope: own`). Satisfaction is null until ratings exist.
+
+**Campaign attribution:** an order counts for a campaign when the same phone placed it within `days` after the message
+was delivered (last touch is not modelled: two campaigns to one phone both count it).
+
+## Daily digest (#226)
+
+At 09:00 workspace time (`ANALYTICS_DIGEST_HOUR`), yesterday's numbers by email. Owners and admins get it unless they
+turn it off; other members with `analytics.reports.view` opt in (`GET/PUT /v1/analytics/digest`). One email per member
+per day (`analytics_digest_sends`), none on a quiet day. The email's unsubscribe link goes to the web app's
+`/unsubscribe?u=…&w=…&signature=…`, which posts the same query to `POST /v1/analytics/digest/unsubscribe` (no sign-in;
+a signature over path and query); the `List-Unsubscribe` header points there too (one click).
+
+## Scheduled reports (#227)
+
+`GET/POST /v1/analytics/schedules`, `PATCH/DELETE /v1/analytics/schedules/{id}` (`analytics.reports.manage`: owners and
+admins). Weekly (Monday 09:00, last week) or monthly (the 1st, last month), the CSV attached, to members who may see
+reports (checked again on every run). 20 per workspace.
+
+`php artisan analytics:tick` runs every 15 minutes: queues each workspace's digest once its hour has passed, and the
+due schedules, then prunes the run logs after 60 days.
+
 ## Tables
 
-`analytics_pilots`: per workspace, `live_at` and `baseline_days`.
+`analytics_pilots`: per workspace, `live_at` and `baseline_days`. `analytics_digest_preferences`,
+`analytics_digest_runs`, `analytics_digest_sends`, `analytics_report_schedules`.

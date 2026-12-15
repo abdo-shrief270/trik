@@ -862,6 +862,60 @@ check("a non-member cannot download another workspace's results", r.status_code 
 r = call("PUT", "/v1/analytics/pilot", A["token"], A["ws"], {"live_at": "2099-01-01T00:00:00Z"})
 check("the go-live date cannot be in the future", r.status_code == 422, f"{r.status_code} {r.text[:100]}")
 
+# ---------------- message costs and reports (#133–#136, #125, #140–#145, #226, #227): behind `reports`
+SUP = member(A["ws"], "supervisor")
+r = call("PUT", "/v1/message-costs/budget", A["token"], A["ws"], {"monthly_micros": 5000000, "categories": {"marketing": 1000000}, "hard_stop_marketing": True,
+         "workspace_id": B["ws"], "alerted": {"total": 100}, "updated_by": B["id"]})
+row = data_sql(f"select monthly_micros || '/' || coalesce(updated_by::text, '-') || '/' || alerted::text from message_costs_budgets where workspace_id = '{A['ws']}'")
+check("setting the budget ignores forged workspace, alerts and author", r.status_code == 200 and row == f"5000000/{A['id']}/{{}}", f"{r.status_code} {row}")
+check("nothing was written for the other workspace", data_sql(f"select count(*) from message_costs_budgets where workspace_id = '{B['ws']}'") == "0")
+for body in [{"monthly_micros": -1}, {"categories": {"sms": 1}}, {"monthly_micros": "1e9"}, {"categories": ["marketing"]}, {"hard_stop_marketing": "yes please"}]:
+    r = call("PUT", "/v1/message-costs/budget", A["token"], A["ws"], body)
+    check(f"a malformed budget is refused: {json.dumps(body)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/message-costs/budget", SUP["token"], A["ws"], {"monthly_micros": 1})
+check("a supervisor cannot set the budget", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/message-costs/budget", SUP["token"], A["ws"])
+check("a supervisor reads the budget", r.status_code == 200 and r.json()["data"]["monthly_micros"] == 5000000, f"{r.status_code} {r.text[:120]}")
+for path in ["/v1/message-costs/meter", "/v1/message-costs/rates", "/v1/message-costs/budget", "/v1/analytics/dashboard", "/v1/analytics/funnel",
+             "/v1/analytics/campaigns", f"/v1/analytics/campaigns/{CAMPAIGN}/results", "/v1/analytics/costs", "/v1/analytics/exports/costs",
+             "/v1/analytics/digest", "/v1/analytics/schedules"]:
+    r = call("GET", path, AGENT["token"], A["ws"])
+    check(f"an agent cannot GET {path.replace(CAMPAIGN, '{id}')}", r.status_code == 403, r.status_code)
+    r = call("GET", path, B["token"], A["ws"])
+    check(f"a non-member cannot GET {path.replace(CAMPAIGN, '{id}')} of another workspace", r.status_code == 403, r.status_code)
+r = call("GET", f"/v1/analytics/campaigns/{CAMPAIGN}/results", B["token"], B["ws"])
+check("IDOR: another workspace's campaign results are not found", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/message-costs/budget", B["token"], B["ws"])
+check("IDOR: another workspace's budget is not visible", r.status_code == 200 and r.json()["data"]["monthly_micros"] is None, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/analytics/agents", AGENT["token"], A["ws"])
+rows = r.json()["data"]["agents"] if r.status_code == 200 else None
+check("an agent sees only their own performance row", rows is not None and r.json()["data"]["scope"] == "own" and all(x["user_id"] == AGENT["id"] for x in rows), f"{r.status_code} {r.text[:160]}")
+r = call("GET", "/v1/analytics/agents", SUP["token"], A["ws"])
+check("a supervisor sees every agent", r.status_code == 200 and r.json()["data"]["scope"] == "all", f"{r.status_code} {r.text[:120]}")
+r = call("GET", f"/v1/analytics/campaigns/{CAMPAIGN}/results?days=365", A["token"], A["ws"])
+check("campaign attribution is capped at 30 days", r.status_code == 422, r.status_code)
+r = call("GET", "/v1/analytics/funnel?from=2020-01-01&to=2026-01-01", A["token"], A["ws"])
+check("a report range longer than a year is refused", r.status_code == 422, r.status_code)
+r = call("GET", "/v1/analytics/exports/../../users", A["token"], A["ws"])
+check("an export names a known report only", r.status_code in (404, 422), r.status_code)
+r = call("POST", "/v1/analytics/schedules", A["token"], A["ws"], {"report": "costs", "frequency": "weekly", "recipients": [B["id"]]})
+check("a schedule can't email someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/analytics/schedules", A["token"], A["ws"], {"report": "costs", "frequency": "weekly", "recipients": [AGENT["id"]]})
+check("a schedule can't email a member who may not see reports", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/analytics/schedules", A["token"], A["ws"], {"report": "costs", "frequency": "weekly", "recipients": [A["id"]], "workspace_id": B["ws"],
+         "next_run_at": "2000-01-01T00:00:00Z", "created_by": B["id"]})
+SCHED = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || created_by || '/' || (next_run_at > now())::text from analytics_report_schedules where id = '{SCHED}'")
+check("a schedule ignores forged workspace, author and next run", r.status_code == 201 and row == f"{A['ws']}/{A['id']}/true", f"{r.status_code} {row}")
+for method, body in [("PATCH", {"enabled": False}), ("DELETE", None)]:
+    r = call(method, f"/v1/analytics/schedules/{SCHED}", B["token"], B["ws"], body)
+    check(f"IDOR {method} another workspace's schedule", r.status_code == 404, r.status_code)
+    r = call(method, f"/v1/analytics/schedules/{SCHED}", SUP["token"], A["ws"], body)
+    check(f"a supervisor cannot {method} a schedule", r.status_code == 403, r.status_code)
+for q in [f"u={A['id']}&w={A['ws']}", f"u={A['id']}&w={A['ws']}&signature=" + "0" * 64, ""]:
+    r = call("POST", f"/v1/analytics/digest/unsubscribe?{q}")
+    check(f"the digest unsubscribe needs a valid signature ({q[-20:] or 'none'})", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+
 # ---------------- privacy requests (Shopify's mandatory webhooks)
 def privacy_hook(topic, payload, secret=None, delivery=None):
     raw = json.dumps({"shop_id": 1, "shop_domain": SHOP, **payload})

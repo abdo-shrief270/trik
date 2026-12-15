@@ -9,8 +9,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Events\BroadcastProgressed;
+use Modules\WhatsApp\Application\Events\DeliveredMessage;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
 use Modules\WhatsApp\Application\Events\MessageReceived;
+use Modules\WhatsApp\Application\Events\MessagesDelivered;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Domain\Direction;
@@ -24,7 +26,8 @@ use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 /**
  * Applies a batch of webhook deliveries with a fixed number of queries, whatever the batch size:
  *  - inbound messages: one de-duplication insert + one message insert
- *  - statuses: reduced to one row per message, then one UPDATE … FROM (VALUES …) per table
+ *  - statuses: reduced to one row per message, then one UPDATE … FROM (VALUES …) per table; messages delivered for
+ *    the first time go to MessagesDelivered (the cost meter: one more statement, only when some were)
  * Must run inside the workspace and inside a transaction. Returns the events to publish
  * after commit; MessagesLogged is dispatched inside the transaction (see that event).
  */
@@ -170,7 +173,7 @@ final class WebhookBatchProcessor
         $reduced = [];
         foreach ($items as [$numberId, $s]) {
             $key = $numberId.'|'.$s->messageId;
-            $reduced[$key] ??= ['number_id' => $numberId, 'id' => $s->messageId, 'sent' => null, 'delivered' => null, 'read' => null, 'failed' => null, 'errors' => null];
+            $reduced[$key] ??= ['number_id' => $numberId, 'id' => $s->messageId, 'sent' => null, 'delivered' => null, 'read' => null, 'failed' => null, 'errors' => null, 'pricing' => null];
             $stage = match ($s->status) {
                 MessageStatus::Sent => 'sent',
                 MessageStatus::Delivered => 'delivered',
@@ -183,6 +186,12 @@ final class WebhookBatchProcessor
             if ($s->errors !== []) {
                 $reduced[$key]['errors'] = json_encode(['provider_errors' => $s->errors], JSON_THROW_ON_ERROR);
             }
+            // Meta's pricing (sent and delivered statuses carry it): the delivered one wins
+            if ($s->pricingCategory !== null || $s->pricingBillable !== null) {
+                if ($reduced[$key]['pricing'] === null || $s->status === MessageStatus::Delivered) {
+                    $reduced[$key]['pricing'] = $s;
+                }
+            }
         }
 
         $values = [];
@@ -193,18 +202,31 @@ final class WebhookBatchProcessor
         }
 
         $events = [];
+        $delivered = [];
 
-        foreach ($this->update('whatsapp_messages', $values, $bindings, "and t.direction = 'out'", 't.id') as $row) {
+        foreach ($this->update('whatsapp_messages', $values, $bindings, "and t.direction = 'out'", 't.id', ', t.contact_phone, t.type, t.automatic, t.sent_by') as $row) {
             $events[] = new MessageStatusChanged($row['workspace_id'], $row['number_id'], $row['id'], $row['provider_message_id'], MessageStatus::from($row['new_status']));
+            if (self::deliveredNow($row)) {
+                $source = $row['automatic'] === '1' ? 'automatic' : ($row['sent_by'] !== '' ? 'agent' : 'api');
+                $delivered[] = $this->delivered($reduced[$row['number_id'].'|'.$row['provider_message_id']] ?? null, $row, $source, $row['type'] === 'template', null);
+            }
         }
 
         $progress = [];
         $counters = new BroadcastCounters;
-        foreach ($this->update('whatsapp_broadcast_sends', $values, $bindings, '', 't.broadcast_id as id') as $row) {
+        foreach ($this->update('whatsapp_broadcast_sends', $values, $bindings, '', 't.broadcast_id as id', ', t.contact_phone') as $row) {
             $progress[$row['id']][$row['new_status']] = ($progress[$row['id']][$row['new_status']] ?? 0) + 1;
             $counters->move($row['id'], $row['old_status'], $row['new_status']);
+            if (self::deliveredNow($row)) {
+                $delivered[] = $this->delivered($reduced[$row['number_id'].'|'.$row['provider_message_id']] ?? null, $row, 'campaign', true, $row['id']);
+            }
         }
         $counters->flush(); // the counters per broadcast (#354): one statement per batch
+
+        if ($delivered !== []) {
+            // the cost meter (MessageCosts): inside the transaction, one statement for the batch
+            $this->dispatcher->dispatch(new MessagesDelivered($workspaceId, $delivered));
+        }
 
         foreach ($progress as $broadcastId => $changes) {
             $events[] = new BroadcastProgressed($workspaceId, (string) $broadcastId, $changes);
@@ -214,15 +236,53 @@ final class WebhookBatchProcessor
     }
 
     /**
+     * Delivered for the first time (Meta bills on delivery): from queued, sent or failed to delivered or read.
+     *
+     * @param  array<string, string>  $row
+     */
+    private static function deliveredNow(array $row): bool
+    {
+        $reached = ['delivered', 'read'];
+
+        return in_array($row['new_status'], $reached, true) && ! in_array($row['old_status'], $reached, true);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $reduced
+     * @param  array<string, string>  $row
+     * @param  'campaign'|'automatic'|'agent'|'api'  $source
+     */
+    private function delivered(?array $reduced, array $row, string $source, bool $template, ?string $broadcastId): DeliveredMessage
+    {
+        $at = $reduced['delivered'] ?? $reduced['read'] ?? null;
+        $pricing = $reduced['pricing'] ?? null;
+        $pricing = $pricing instanceof StatusUpdate ? $pricing : null;
+
+        return new DeliveredMessage(
+            numberId: $row['number_id'],
+            contactPhone: $row['contact_phone'],
+            at: is_string($at) ? Carbon::parse($at) : now(),
+            source: $source,
+            template: $template,
+            broadcastId: $broadcastId,
+            pricingCategory: $pricing?->pricingCategory,
+            pricingBillable: $pricing?->pricingBillable,
+            pricingType: $pricing?->pricingType,
+            pricingSubtype: $pricing?->pricingSubtype,
+        );
+    }
+
+    /**
      * Moves statuses forward in one statement. Mirrors MessageStatus::canMoveTo():
      * failed and received are final, read beats failed, nothing moves backwards.
      * Returns only rows whose status actually changed (RETURNING old/new, PostgreSQL 18+).
      *
      * @param  list<string>  $values
      * @param  list<mixed>  $bindings
-     * @return list<array{id: string, workspace_id: string, number_id: string, provider_message_id: string, old_status: string, new_status: string}>
+     * @param  string  $extraColumns  more columns to return (`, t.a, t.b`), as strings
+     * @return list<array<string, string>> id, workspace_id, number_id, provider_message_id, old_status, new_status and the extra columns
      */
-    private function update(string $table, array $values, array $bindings, string $extraWhere, string $idColumn): array
+    private function update(string $table, array $values, array $bindings, string $extraWhere, string $idColumn, string $extraColumns = ''): array
     {
         $sql = <<<SQL
             with v (number_id, provider_message_id, sent_at, delivered_at, read_at, failed_at, errors) as (values %s)
@@ -247,7 +307,7 @@ final class WebhookBatchProcessor
               and t.provider_message_id is not null
               and t.created_at >= now() - interval '%d days'
               {$extraWhere}
-            returning {$idColumn}, t.workspace_id, t.number_id, t.provider_message_id, old.status as old_status, new.status as new_status
+            returning {$idColumn}, t.workspace_id, t.number_id, t.provider_message_id, old.status as old_status, new.status as new_status{$extraColumns}
             SQL;
 
         $changed = [];
@@ -256,10 +316,7 @@ final class WebhookBatchProcessor
             $r = array_map(fn (mixed $v): string => is_scalar($v) ? (string) $v : '', (array) $row);
 
             if ($r['old_status'] !== $r['new_status']) {
-                $changed[] = [
-                    'id' => $r['id'], 'workspace_id' => $r['workspace_id'], 'number_id' => $r['number_id'],
-                    'provider_message_id' => $r['provider_message_id'], 'old_status' => $r['old_status'], 'new_status' => $r['new_status'],
-                ];
+                $changed[] = $r;
             }
         }
 

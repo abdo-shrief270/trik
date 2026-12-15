@@ -1007,3 +1007,84 @@ describe('starting a big audience in steps (#554)', function (): void {
         expect(campaignSends($this->ws, $id))->toBe(2)->and(campaignPending($this->ws, $id))->toBe(148);
     });
 });
+
+describe('message costs and the budget (#125, #136)', function (): void {
+    /** Spend this month, as the cost meter keeps it. */
+    function campaignSpent(string $ws, string $category, int $micros): void
+    {
+        inWs($ws, fn () => DB::table('message_costs_daily')->insert(['workspace_id' => $ws, 'day' => now('Africa/Cairo')->toDateString(),
+            'number_id' => (string) Str::uuid(), 'category' => $category, 'source' => 'campaign', 'market' => 'egypt', 'billable' => 1, 'free' => 0, 'free_tier' => 0, 'cost_micros' => $micros]));
+    }
+
+    function campaignBudget(array $headers, array $budget): void
+    {
+        config(['trik.features.reports' => 'all']);
+        inboxAs($headers)->putJson('/v1/message-costs/budget', $budget)->assertOk();
+    }
+
+    it('estimates the cost by market in the preview, with the budget impact', function (): void {
+        campaignOptIns($this->ws, 3);
+        inWs($this->ws, fn () => app(ContactConsents::class)->grantPhones(['966501234567'], ConsentPurpose::Marketing, ConsentSource::CsvImport, null, true));
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+
+        $e = inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()->assertJsonPath('data.problems', [])->json('data.cost_estimate');
+        expect($e)->toMatchArray(['currency' => 'USD', 'category' => 'marketing', 'recipients' => 4, 'free' => 0, 'cost_micros' => 3 * 64400 + 57600, 'budget' => null])
+            ->and(collect($e['by_market'])->pluck('recipients', 'market')->all())->toBe(['egypt' => 3, 'saudi_arabia' => 1])
+            ->and($e['local_estimate']['currency'])->toBe('EGP');
+
+        campaignBudget($this->owner['headers'], ['monthly_micros' => 200_000, 'hard_stop_marketing' => true]);
+        campaignSpent($this->ws, 'utility', 10_000);
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()
+            ->assertJsonPath('data.cost_estimate.budget', ['monthly_micros' => 200_000, 'category_micros' => null, 'spent_micros' => 10_000,
+                'remaining_after_micros' => 200_000 - 10_000 - 250_800, 'exceeds' => true, 'hard_stop' => true])
+            ->assertJsonPath('data.problems', ['message-budget-reached']);
+
+        // the hard stop refuses the send with a clear code; nothing goes out
+        campaignSend($this->owner['headers'], $id)->assertForbidden()->assertJsonPath('code', 'message-budget-reached')
+            ->assertJsonPath('scope', 'total')->assertJsonPath('limit_micros', 200_000)->assertJsonPath('estimate_micros', 250_800);
+        expect(campaignSentTo())->toBe([]);
+
+        // without the hard stop it only warns
+        campaignBudget($this->owner['headers'], ['hard_stop_marketing' => false]);
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()->assertJsonPath('data.problems', [])
+            ->assertJsonPath('data.cost_estimate.budget.exceeds', true)->assertJsonPath('data.cost_estimate.budget.hard_stop', false);
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+    });
+
+    it('never blocks utility campaigns', function (): void {
+        inWs($this->ws, fn () => app(ContactConsents::class)->grantPhones(['201200000001'], ConsentPurpose::Utility, ConsentSource::CsvImport, null, true));
+        campaignBudget($this->owner['headers'], ['monthly_micros' => 0, 'hard_stop_marketing' => true]);
+        $id = campaignCreate($this->owner['headers'], $this->number->id, 'order_update')->json('data.id');
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()->assertJsonPath('data.problems', [])
+            ->assertJsonPath('data.cost_estimate.category', 'utility');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+    });
+
+    it('fails a scheduled marketing campaign whose start finds the budget spent', function (): void {
+        campaignOptIns($this->ws, 2);
+        campaignBudget($this->owner['headers'], ['monthly_micros' => 1_000_000, 'hard_stop_marketing' => true]);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id, ['schedule_at' => now()->addMinutes(5)->toIso8601String()])->assertStatus(202);
+        campaignSpent($this->ws, 'marketing', 1_000_000);
+        $this->travel(6)->minutes();
+
+        expect(inWs($this->ws, fn () => app(StartCampaign::class)->handle($id)))->toBe(StartOutcome::Failed);
+        $c = campaignGet($this->owner['headers'], $id);
+        expect($c['status'])->toBe('failed')->and($c['failure']['code'])->toBe('message-budget-reached')->and(campaignSends($this->ws, $id))->toBe(0);
+    });
+
+    it('stops the remaining parts once the marketing cap is reached', function (): void {
+        config(['trik.limits.broadcast_daily_cap.default' => 2, 'sanctum.expiration' => null]);
+        campaignOptIns($this->ws, 4);
+        campaignBudget($this->owner['headers'], ['categories' => ['marketing' => 500_000], 'hard_stop_marketing' => true]);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        campaignSpent($this->ws, 'marketing', 500_000);
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 09:01', 'Africa/Cairo'));
+
+        expect(inWs($this->ws, fn () => app(CampaignParts::class)->handle($id)))->toBe(StartOutcome::Failed);
+        $c = campaignGet($this->owner['headers'], $id);
+        expect($c['failure']['code'])->toBe('message-budget-reached')->and($c['parts']['remaining_recipients'])->toBe(0)
+            ->and(campaignSends($this->ws, $id))->toBe(2)->and(campaignPending($this->ws, $id))->toBe(0);
+    });
+});

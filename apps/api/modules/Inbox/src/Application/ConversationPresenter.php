@@ -8,11 +8,17 @@ use App\Support\Privacy\PersonalDataMask;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Application\ContactFlags;
 use Modules\Inbox\Infrastructure\Models\Conversation;
+use Modules\MessageCosts\Application\FreeAllowance;
 
 /** The API shape of conversations, with their contacts and tags loaded in one query each. */
 final class ConversationPresenter
 {
-    public function __construct(private readonly ContactDirectory $contacts, private readonly ConversationTags $tags, private readonly ContactFlags $flags) {}
+    public function __construct(
+        private readonly ContactDirectory $contacts,
+        private readonly ConversationTags $tags,
+        private readonly ContactFlags $flags,
+        private readonly FreeAllowance $allowance,
+    ) {}
 
     /**
      * @param  list<Conversation>  $conversations
@@ -30,6 +36,9 @@ final class ConversationPresenter
             $contacts[$id]['phone'] = PersonalDataMask::phone($contact['phone'], $reveal);
         }
         $tags = $this->tags->forConversations(array_map(fn (Conversation $c): string => $c->id, $conversations));
+        // the free service tier left on each conversation's number this month (#135): one query for the page
+        $numbers = array_values(array_unique(array_filter(array_map(fn (Conversation $c): ?string => $c->number_id, $conversations))));
+        $tiers = $conversations === [] ? [] : $this->allowance->forNumbers($conversations[0]->workspace_id, $numbers);
 
         return array_map(fn (Conversation $c): array => [
             'id' => $c->id,
@@ -48,7 +57,7 @@ final class ConversationPresenter
                 'automatic' => $c->last_message_automatic,
             ],
             'last_inbound_at' => $c->last_inbound_at?->toIso8601String(),
-            'window' => $c->window()->toArray(),
+            'window' => self::window($c, $c->number_id === null ? null : ($tiers[$c->number_id]['remaining'] ?? null)),
             'priority' => $c->priority->value,
             'tags' => $tags[$c->id] ?? [],
             'snoozed_until' => $c->snoozed_until?->toIso8601String(),
@@ -63,6 +72,24 @@ final class ConversationPresenter
             'closed_at' => $c->closed_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
         ], $conversations);
+    }
+
+    /**
+     * The 24-hour window (#60) and whether a reply now is free (#135): inside a free entry point, or inside the window
+     * while the number has free service messages left this month.
+     *
+     * @return array<string, mixed>
+     */
+    public static function window(Conversation $c, ?int $freeTierRemaining): array
+    {
+        $window = $c->window()->toArray();
+        $reason = match (true) {
+            $window['free_until'] !== null => 'entry_point',
+            $window['open'] && $freeTierRemaining !== null && $freeTierRemaining > 0 => 'free_tier',
+            default => null,
+        };
+
+        return [...$window, 'free_reply' => $reason !== null, 'free_reason' => $reason, 'free_tier_remaining' => $freeTierRemaining];
     }
 
     /** @return array<string, mixed> */
