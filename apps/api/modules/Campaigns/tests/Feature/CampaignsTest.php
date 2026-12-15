@@ -920,10 +920,16 @@ describe('starting a big audience in steps (#554)', function (): void {
             ->and(campaignGet($this->owner['headers'], $id)['status'])->toBe('scheduled');
 
         config(['campaigns.start.budget_seconds' => 600]);
+        // Measured as work, not wall time: a loaded CI runner made a 60 s bound flaky. Statements are what grows if
+        // the start ever goes per recipient (120,000+); in chunks of 5,000 it is a few dozen whatever the machine.
+        $statements = 0;
+        DB::listen(function () use (&$statements): void {
+            $statements++;
+        });
         $started = microtime(true);
         $outcome = campaignStart($this->ws, $id);
         $seconds = microtime(true) - $started;
-        fwrite(STDERR, sprintf('campaign start in steps, 120,000 recipients: %.1f s'.PHP_EOL, $seconds));
+        fwrite(STDERR, sprintf('campaign start in steps, 120,000 recipients: %.1f s, %d statements'.PHP_EOL, $seconds, $statements));
 
         $c = campaignGet($this->owner['headers'], $id);
         expect($outcome)->toBe(StartOutcome::Started)
@@ -931,7 +937,7 @@ describe('starting a big audience in steps (#554)', function (): void {
             ->and($c['status'])->toBe('sending')->and($c['audience']['count'])->toBe(120_000)
             ->and($c['parts'])->toMatchArray(['current' => 1, 'total' => 6, 'remaining_recipients' => 100_000, 'skipped_recipients' => 0])
             ->and(campaignState($this->ws, $id))->toBeNull()
-            ->and($seconds)->toBeLessThan(60);
+            ->and($statements)->toBeLessThan(1_000);
         $ordinals = inWs($this->ws, fn () => DB::table('campaigns_pending_recipients')->where('campaign_id', $id)
             ->selectRaw('count(distinct phone) as phones, min(ordinal) as low, max(ordinal) as high')->first());
         expect((int) $ordinals->phones)->toBe(100_000)->and((int) $ordinals->low)->toBe(20_001)->and((int) $ordinals->high)->toBe(120_000);

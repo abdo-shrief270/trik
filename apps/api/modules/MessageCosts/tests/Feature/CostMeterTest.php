@@ -7,7 +7,9 @@ use App\Support\Events\EventPublisher;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -127,6 +129,24 @@ it('keeps each campaign\'s cost, and a batch of statuses costs one more statemen
     $cost = inWs($this->ws, fn () => DB::table('message_costs_broadcasts')->where('broadcast_id', $broadcast)->first());
     expect((int) $cost->billable)->toBe(50)->and((int) $cost->cost_micros)->toBe(50 * 64400);
     expect(mcMeter($this->owner['headers'])['by_source'][0])->toMatchArray(['key' => 'campaign']);
+});
+
+it('never costs the webhook batch its messages when the cost statement fails', function (): void {
+    [$id] = mcSend($this->number, ['201011111111'], template: true);
+    app(TenantContext::class)->run($this->ws, fn () => WebhookEvent::query()->create(['number_id' => $this->number->id, 'provider' => Provider::Fake,
+        'payload' => mcStatus($id, 'delivered', ['billable' => true, 'category' => 'utility', 'type' => 'regular'])]));
+    // a counters row at the integer limit: adding this delivery overflows, so the cost statement errors inside the
+    // batch's transaction
+    inWs($this->ws, fn () => DB::table('message_costs_daily')->insert(['workspace_id' => $this->ws, 'day' => '2026-12-15', 'number_id' => $this->number->id,
+        'category' => 'utility', 'source' => 'api', 'market' => 'egypt', 'billable' => 2_147_483_647, 'cost_micros' => 0]));
+    Exceptions::fake();
+
+    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), app(TenantContext::class));
+
+    Exceptions::assertReported(QueryException::class);
+    expect(inWs($this->ws, fn () => DB::table('whatsapp_messages')->where('provider_message_id', $id)->value('status')))->toBe('delivered')
+        ->and(inWs($this->ws, fn () => WebhookEvent::query()->whereNull('processed_at')->count()))->toBe(0)
+        ->and(inWs($this->ws, fn () => (int) DB::table('message_costs_daily')->value('billable')))->toBe(2_147_483_647);
 });
 
 it('pushes a change ping without amounts after a delivery', function (): void {

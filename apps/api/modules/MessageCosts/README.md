@@ -23,6 +23,13 @@ counts.
   month), `service_window` or `free`. Without pricing (the Lab, Fake): a broadcast is marketing, another template utility,
   anything else service counted in the free tier.
 - **Billed on delivery:** a message is counted once, when its status first becomes delivered or read.
+- **Month boundary:** Meta resets the free tier and its monthly counts at midnight in the **WhatsApp Business account's
+  time zone** (not UTC; Meta's pricing page, "Free tier"). Trik counts the workspace's month (`workspaces.timezone`):
+  the same when the account was created in the workspace's zone (Africa/Cairo for Egyptian sellers); otherwise the
+  first hours of a month can fall on the other side. Meta's `pricing` on each status stays the source of truth for
+  what is billed.
+- **A failure in costs never blocks message intake:** the counters' statement runs in a savepoint; an error is reported
+  and that batch's cost is not counted.
 
 ## Counters (the hot path)
 

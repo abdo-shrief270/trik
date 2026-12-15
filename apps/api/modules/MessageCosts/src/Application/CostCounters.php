@@ -21,6 +21,9 @@ use Throwable;
  * market, source, broadcast, why free, a 15-minute slot) in PHP, then one upsert prices each group from the rate
  * catalog as of its day (the workspace's time zone), adds it to `message_costs_daily` and `message_costs_broadcasts`,
  * and returns the month's spend next to the budget so a crossed alert level queues BudgetAlertsJob (after commit).
+ * The statement runs in a savepoint (see isolated()): a failure in costs never costs the batch its messages.
+ * Idempotent on webhook replay: WebhookBatchProcessor only passes messages whose status moved to delivered/read in
+ * this batch (UPDATE … RETURNING old/new under the row lock), so a status delivered twice is counted once.
  *
  * How a message is priced:
  *  - Meta's `pricing` on the status decides: its category; free when `billable` is false or its type is free
@@ -52,7 +55,10 @@ final class CostCounters
         }
 
         $ws = $event->workspaceId;
-        $row = DB::selectOne(sprintf(self::SQL, implode(', ', $values)), [...$bindings, $ws, $ws, $ws, $ws, $ws, $ws]);
+        $row = self::isolated(fn (): mixed => DB::selectOne(sprintf(self::SQL, implode(', ', $values)), [...$bindings, $ws, $ws, $ws, $ws, $ws, $ws]));
+        if ($row === false) {
+            return; // reported: the batch goes on uncounted
+        }
 
         if ($row !== null && ($row->monthly_micros !== null || self::ints($row->categories) !== [])) {
             $month = (string) $row->month;
@@ -76,6 +82,35 @@ final class CostCounters
                 report($e);
             }
         });
+    }
+
+    /**
+     * Runs the counters' statement in its own savepoint: a failure here (a deadlock with another batch, a bad rate row)
+     * is reported and rolled back alone, and the webhook batch still commits its messages and statuses. The cost of
+     * that batch is then not counted (the statuses moved on, so a replay won't count it either): the meter is best
+     * effort, message intake is not. Outside a transaction (tests calling the listener directly) it just runs.
+     *
+     * @param  callable(): mixed  $statement
+     * @return mixed the statement's result, or false when it failed
+     */
+    private static function isolated(callable $statement): mixed
+    {
+        if (DB::transactionLevel() === 0) {
+            return $statement();
+        }
+
+        DB::statement('savepoint message_costs');
+        try {
+            $row = $statement();
+            DB::statement('release savepoint message_costs');
+
+            return $row;
+        } catch (Throwable $e) {
+            DB::statement('rollback to savepoint message_costs');
+            report($e);
+
+            return false;
+        }
     }
 
     /**
@@ -139,6 +174,7 @@ final class CostCounters
                    coalesce(sum(n) filter (where free_reason is null), 0), coalesce(sum(n) filter (where free_reason is not null), 0),
                    coalesce(sum(n) filter (where free_reason = 'free_tier'), 0), sum(n * rate), now()
             from p group by day, number_id, category, source, market
+            order by day, number_id, category, source, market -- the same lock order in every batch: no deadlocks between two
             on conflict (workspace_id, day, number_id, category, source, market) do update set
                 billable = t.billable + excluded.billable, free = t.free + excluded.free, free_tier = t.free_tier + excluded.free_tier,
                 cost_micros = t.cost_micros + excluded.cost_micros, updated_at = excluded.updated_at
@@ -147,7 +183,7 @@ final class CostCounters
         b as (
             insert into message_costs_broadcasts as t (workspace_id, broadcast_id, billable, free, cost_micros, updated_at)
             select ?::uuid, broadcast_id, coalesce(sum(n) filter (where free_reason is null), 0), coalesce(sum(n) filter (where free_reason is not null), 0), sum(n * rate), now()
-            from p where broadcast_id is not null group by broadcast_id
+            from p where broadcast_id is not null group by broadcast_id order by broadcast_id
             on conflict (workspace_id, broadcast_id) do update set
                 billable = t.billable + excluded.billable, free = t.free + excluded.free, cost_micros = t.cost_micros + excluded.cost_micros, updated_at = excluded.updated_at
             returning 1

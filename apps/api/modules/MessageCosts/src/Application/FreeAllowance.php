@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * The free service tier (#134): Meta gives each number `message_costs.free_service_per_number` (1,000) free service
  * messages a month (since 2026-10-01); the first ones each month are free. Used = service messages delivered this
- * month (the workspace's month), up to the allowance. One query.
+ * month (the workspace's month; Meta resets at midnight in the WhatsApp Business account's time zone, see the
+ * README), up to the allowance. One query.
  */
 final class FreeAllowance
 {
