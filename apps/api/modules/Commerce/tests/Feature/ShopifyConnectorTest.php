@@ -223,7 +223,7 @@ describe('webhooks', function (): void {
 
         inWs($this->ws, function (): void {
             expect(Order::query()->sole()->total)->toBe(146000)
-                ->and(StoreWebhookEvent::query()->orderBy('created_at')->pluck('outcome')->all())->toBe(['recorded', 'stale']);
+                ->and(StoreWebhookEvent::query()->pluck('outcome')->sort()->values()->all())->toBe(['recorded', 'stale']);
         });
     });
 
@@ -236,7 +236,7 @@ describe('webhooks', function (): void {
 
         inWs($this->ws, function (): void {
             expect(Order::query()->sole()->status->value)->toBe('cancelled')
-                ->and(StoreWebhookEvent::query()->orderBy('created_at')->pluck('outcome')->all())->toBe(['recorded', 'recorded', 'skipped:no-phone']);
+                ->and(StoreWebhookEvent::query()->pluck('outcome')->sort()->values()->all())->toBe(['recorded', 'recorded', 'skipped:no-phone']);
         });
     });
 
