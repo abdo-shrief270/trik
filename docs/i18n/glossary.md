@@ -3,6 +3,12 @@
 Terms we settled on, so every app says the same thing. Arabic is Egyptian, short, and uses Western digits.
 Add a row when you settle a new term.
 
+## Everywhere
+
+| English | Arabic | Notes |
+|---|---|---|
+| WhatsApp | WhatsApp (Latin letters) | Decided 2026-12-14, in every app, guide, email and message. Not "واتساب" / "الواتساب". Keep the grammar around it: "على WhatsApp", "رقم WhatsApp", "لـWhatsApp", "بـWhatsApp"; "WhatsApp Business", not "واتساب للأعمال" |
+
 ## Trik HQ (staff, `apps/admin`)
 
 | English | Arabic | Notes |
@@ -18,7 +24,7 @@ Add a row when you settle a new term.
 | Parked webhooks | الـ Webhooks المركونة | Gave up after 5 attempts |
 | System Lab | المختبر | |
 | Workspace | مساحة العمل | |
-| Trik's owners (staff) | ملاك تريك | |
+| Trik staff ("Trik's owners" in English copy) | فريق تريك | Decided 2026-12-14. Not "ملاك تريك", "الموظفين" or "الفريق" alone (that is the seller's team) |
 | Class name (code) | اسم الكلاس | Not "فئة" |
 | Case-sensitive | الحروف الكبيرة والصغيرة فارقة | |
 

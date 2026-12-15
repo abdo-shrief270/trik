@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\Inbox\Application\WakeSnoozed;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -226,4 +227,23 @@ function inboxWithConversation(string $name = 'Inbox Store', string $from = '201
     $conversation = inboxAs($owner['headers'])->getJson('/v1/inbox/conversations')->assertOk()->json('data.0.id');
 
     return [...$owner, 'number' => $number, 'conversation' => (string) $conversation];
+}
+
+/**
+ * What inbox:wake-snoozed does on each shard. Its owner connection can't see the test's uncommitted rows, so the
+ * workspace's own connection reads as the owner for a moment (inside the test's transaction), then wakes as the app.
+ */
+function wakeSnoozed(string $ws): int
+{
+    $db = shardOf($ws);
+    $appRole = (string) config('database.connections.pgsql.role');
+    $db->statement('set role "'.$db->scalar('select session_user').'"');
+    $due = app(WakeSnoozed::class)->due($db, 100);
+    $db->statement('set role "'.$appRole.'"');
+    $woken = 0;
+    foreach ($due as $workspaceId => $ids) {
+        $woken += app(WakeSnoozed::class)->wake($workspaceId, $ids);
+    }
+
+    return $woken;
 }

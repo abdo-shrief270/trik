@@ -62,7 +62,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in user and their workspaces */
+        /**
+         * The signed-in user and their workspaces
+         * @description Someone whose language was never set (`locale`: everyone from before languages, #89) gets the first of ar/en in their browser's Accept-Language (else ar) once, on this call or their next sign-in; from then on only they change it (PATCH). Without Accept-Language nothing changes.
+         */
         get: operations["me"];
         put?: never;
         post?: never;
@@ -71,7 +74,7 @@ export interface paths {
         head?: never;
         /**
          * Change your own settings: your language (#89)
-         * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). 30 changes a minute.
+         * @description The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
          */
         patch: operations["updateMe"];
         trace?: never;
@@ -856,6 +859,26 @@ export interface paths {
          * @description Requires the `orders.orders.create` permission in the workspace. Phone from the contact; name and address default to the draft (`meta.prefilled` lists what was filled). The order is linked to the conversation (`conversation_id`, the `created` timeline entry), appears on the order card (`order.updated` in real time), and a COD order's customer is asked to confirm it when the confirmation engine is on. Returns 404 where orders are not rolled out yet (feature flag).
          */
         post: operations["createConversationOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/customer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer panel beside a chat
+         * @description Requires `inbox.conversations.view` and `contacts.contacts.view` (403 otherwise). The profile (`GET /contacts/{id}`: value, flags, consent, conversations) and the 5 newest orders (with `orders.orders.view`) in one call (#61). Returns 404 where the inbox is not rolled out yet (feature flag).
+         */
+        get: operations["getConversationCustomer"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3731,9 +3754,193 @@ export interface paths {
         };
         /**
          * Contacts (customers), newest first, with a phone search (#91)
-         * @description Requires the `contacts.contacts.view` permission in the workspace.
+         * @description Requires the `contacts.contacts.view` permission in the workspace. Each item carries `blocked` and its inbox `conversation_id`.
          */
         get: operations["listContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A contact: the unified profile
+         * @description Requires `contacts.contacts.view`. The unified profile (#73): fields, custom attributes, first and last seen, block, risk flags (#79), conversations, customer value (#74, with `orders.orders.view`) and consent (with `contacts.consent.view`). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        get: operations["getContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a contact's name, email, language or custom attributes
+         * @description Requires `contacts.contacts.update` (owners, admins, supervisors, agents). Only the fields sent change; `attributes` is merged (a null value removes a key) and every key must be in the workspace schema with a value of its type (422). The phone never changes. Recorded on the contact's timeline and in the audit log (field names only). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        patch: operations["updateContact"];
+        trace?: never;
+    };
+    "/contacts/{contact}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Block a contact (spam, abuse)
+         * @description Requires `contacts.contacts.block` (owners, admins, supervisors, agents). The customer's messages are still received and logged, but nothing automatic goes to them (confirmations, auto-replies, courier updates, campaigns: they leave every audience), and their conversation leaves the default inbox list (`?blocked=1` lists them). A team member can still reply by hand. Blocking again updates the reason. Recorded on the timeline and in the audit log. WhatsApp itself is not told (provider-level blocking is not supported yet). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        put: operations["blockContact"];
+        post?: never;
+        /**
+         * Unblock a contact
+         * @description Requires `contacts.contacts.block`. Unblocking a contact that is not blocked changes nothing. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        delete: operations["unblockContact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Flag a contact as risky, with a reason
+         * @description Requires `contacts.contacts.update`. A manual risk flag (#79), shown on the profile and in the inbox (`contact.flags`). Flagging again updates the reason. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        put: operations["flagContact"];
+        post?: never;
+        /**
+         * Remove the manual flag
+         * @description Requires `contacts.contacts.update`. Derived flags (refusals, high-risk orders) stay while their cause does. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        delete: operations["unflagContact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A contact's activity, newest first
+         * @description Requires `contacts.contacts.view`. One list across modules (#77): conversation opened and closed, orders (created, confirmed, shipped, delivered, returned, cancelled), consent changes, campaign messages, profile edits, block and flag changes. A fixed number of queries per page whatever the history (one per source). Inbox notes (#62) are included for those with `inbox.conversations.view`. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        get: operations["listContactTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's custom contact attributes
+         * @description Requires `contacts.contacts.view`. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        get: operations["listContactAttributes"];
+        /**
+         * Replace the custom contact attributes
+         * @description Requires `contacts.attributes.manage` (owners and admins). The whole list, in display order (at most 50; keys unique, lowercase). Values already stored for a removed key stay hidden and come back if the key is added again. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        put: operations["replaceContactAttributes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent contact imports
+         * @description Requires `contacts.contacts.import`. The last 20 imports saved by this workspace, newest first, with their report (queued ones fill it when done). Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        get: operations["listContactImports"];
+        put?: never;
+        /**
+         * Import contacts from a CSV file
+         * @description Requires `contacts.contacts.import` (owners, admins, marketers). A CSV (comma, semicolon or tab; UTF-8, UTF-16 or Windows-1256; at most 5 MB and 50,000 rows) with a header row: phone (required: phone, mobile, whatsapp, رقم, موبايل…), name (name, الاسم), email (email, البريد, ايميل), language (language, اللغة: ar/en, عربي/English) and custom attributes (their key or label). Phones are normalised like the rest of Trik (default country code, Arabic-Indic digits) and deduplicated: one contact per phone, existing contacts updated. Empty cells never clear a value; existing values are kept unless `overwrite` is true (it needs `contacts.contacts.update` too, the permission to edit a contact: 403 otherwise). A file that is not UTF-8 is read as UTF-16 (with its byte-order mark) or Windows-1256 (Excel's Arabic CSV). `dry_run` answers the report and a preview without saving. Up to 2,000 rows are imported in the request (200); bigger files are queued (202, follow it in `GET /contacts/imports`). `marketing_consent: true` also grants marketing consent to every imported number, with the consent import's rules: it needs `contacts.consent.manage`, the `campaigns` feature and `attested: true`, and it never grants again a number that opted out. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        post: operations["importContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent contact exports
+         * @description Requires `contacts.contacts.export` (owners and admins). The last 20. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        get: operations["listContactExports"];
+        put?: never;
+        /**
+         * Export contacts as CSV
+         * @description Requires `contacts.contacts.export` (owners and admins). Built in the queue: phone, name, email, language, created_at, blocked, flag and one column per custom attribute, filtered like the list. The requester is emailed a link to the contacts page, where they download it signed in; the file is deleted after `contacts.exports.ttl_hours` (72). Cells a spreadsheet would run as a formula (=, +, -, @, also after leading spaces) are quoted. At most `contacts.exports.per_day` (5) a day: 429 `export-limit`. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default). Phones and emails are in the file only while the requester holds `contacts.pii.view` when it is built (masked otherwise); the `phone` filter needs it too (403 `pii-required`).
+         */
+        post: operations["requestContactExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/exports/{export}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a contact export
+         * @description Requires `contacts.contacts.export`. 410 `export-unavailable` when not ready or expired. Audited. Returns 404 where the contacts API is not rolled out (feature flag `contacts`, on everywhere by default).
+         */
+        get: operations["downloadContactExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3778,14 +3985,14 @@ export interface paths {
         post?: never;
         /**
          * Delete your note
-         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). Written to the audit log (`inbox.note_deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.notes.create` permission in the workspace. Its author, or anyone with `inbox.notes.delete_any` (owners and admins); 403 `not-note-author` otherwise. Written to the audit log (`inbox.note_deleted`, with the note's `author_id`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         delete: operations["deleteInboxNote"];
         options?: never;
         head?: never;
         /**
          * Edit your note
-         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.notes.create` permission in the workspace. Only its author, owners and admins included (403 `not-note-author`). New mentions are notified, removed ones withdrawn. Written to the audit log (`inbox.note_edited`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateInboxNote"];
         trace?: never;
@@ -4613,6 +4820,10 @@ export interface components {
             name?: string | null;
             /** @description Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
             phone?: string | null;
+            /** @description Blocked (#72): no automatic messages, hidden from the default inbox list */
+            blocked?: boolean;
+            /** @description Risk flags (#79), derived and manual */
+            flags?: components["schemas"]["ContactFlag"][];
         };
         /**
          * Conversation
@@ -4688,7 +4899,7 @@ export interface components {
          * @description Where work is waiting (from maintained counters). Live updates: `badges.updated` on the real-time channel `user:{id}`.
          */
         WorkspaceBadges: {
-            /** @description Open conversations with unread customer messages */
+            /** @description Open conversations with unread customer messages, except snoozed ones (they count again when they wake) */
             unread: number;
             /** @description Open conversations assigned to the signed-in user */
             assigned_to_me: number;
@@ -4787,8 +4998,8 @@ export interface components {
             cancelled_reply?: string | null;
             change_reply?: string | null;
             /**
-             * @description When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person.
-             * @default true
+             * @description When the customer taps Confirm on an order whose address needs a fix (flagged, or low confidence), ask them for it in chat instead of handing the order to a person. Off until the seller turns it on.
+             * @default false
              */
             address_capture: boolean;
             /** @description Approved utility template to ask for the address outside the 24-hour window ({{1}} customer name, {{2}} order number). Without it, an agent can ask only inside the window. */
@@ -7461,6 +7672,14 @@ export interface components {
             phone: string;
             /** Format: date-time */
             created_at?: string | null;
+            /** @description Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85). */
+            email?: string | null;
+            blocked?: boolean;
+            /**
+             * Format: uuid
+             * @description The contact's inbox conversation (one per customer), null when they never wrote
+             */
+            conversation_id?: string | null;
         };
         /**
          * InboxTag
@@ -7592,6 +7811,210 @@ export interface components {
             result: "ok" | "unchanged" | "not_found" | "error";
             /** @description The problem code when `result` is `error` (e.g. `cannot-assign`) */
             code?: string;
+        };
+        /** @description A risk flag on a customer (#79). `refusals`: refused at the door at least `contacts.flags.refusals` times, or a refusal rate of `contacts.flags.refusal_rate` or more over at least `contacts.flags.min_finished` finished orders (always on: it is the seller's own history). `high_risk_order`: an open order scores at or above the seller's risk threshold (only where the risk feature is on). `manual`: set by the team, with a reason. */
+        ContactFlag: {
+            /** @enum {string} */
+            code: "refusals" | "high_risk_order" | "manual";
+            /** @enum {string} */
+            source: "risk" | "manual";
+            /** @description The reason the team gave (manual flags) */
+            reason: string | null;
+            /** @description refusals: `refused`, `finished`, `rate`; high_risk_order: `order_id`, `score`, `threshold` */
+            data: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: date-time */
+            at: string | null;
+            /**
+             * Format: uuid
+             * @description The team member (manual flags)
+             */
+            by: string | null;
+        };
+        ContactBlock: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            by: string | null;
+            reason: string | null;
+        };
+        /** @description The customer's orders with this seller (#74). Money in minor units (piastres) of `currency` (the latest order's). `refused`: returned without ever being delivered (refused at the door); `returned`: returned after delivery; `open`: not delivered, returned or cancelled yet. Rates are over orders that reached the door (delivered + returned + refused), null before any. */
+        CustomerValue: {
+            counts: {
+                orders: number;
+                open: number;
+                delivered: number;
+                returned: number;
+                refused: number;
+                cancelled: number;
+            };
+            /** @description `orders`: every order but the cancelled ones; `delivered` is the lifetime value */
+            values: {
+                orders: number;
+                delivered: number;
+                returned: number;
+                refused: number;
+            };
+            /** @description Delivered value / delivered orders, rounded */
+            average_order_value: number | null;
+            currency: string | null;
+            /** Format: date-time */
+            first_order_at: string | null;
+            /** Format: date-time */
+            last_order_at: string | null;
+            delivery_success_rate: number | null;
+            refusal_rate: number | null;
+            /**
+             * @description `vip`: at least `contacts.value.vip_orders` delivered orders or `contacts.value.vip_value` delivered; `regular`: at least `contacts.value.regular_orders` delivered; else `new`
+             * @enum {string}
+             */
+            tier: "new" | "regular" | "vip";
+        };
+        /** @description The unified customer profile (#73). */
+        ContactProfile: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+            /** @description Digits, international (wa_id format). Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
+            phone: string;
+            /** @description Lower case. Masked (`m•••@example.com`) for people without `contacts.pii.view` (#85). */
+            email: string | null;
+            /**
+             * @description The language to write to the customer in
+             * @enum {string|null}
+             */
+            language: "ar" | "en" | null;
+            /** @description Custom attributes (key → value) of the workspace schema (`GET /contacts/attributes`): text and select as strings, numbers as numbers, dates as YYYY-MM-DD */
+            attributes: {
+                [key: string]: string | number;
+            };
+            /**
+             * Format: date-time
+             * @description When the contact was created (first message or first order)
+             */
+            first_seen_at: string | null;
+            /**
+             * Format: date-time
+             * @description The customer's last message
+             */
+            last_seen_at: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            blocked: components["schemas"]["ContactBlock"] | null;
+            flags: components["schemas"]["ContactFlag"][];
+            conversations: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                status: "open" | "closed";
+                unread_count: number;
+                /** Format: date-time */
+                last_message_at: string;
+            }[];
+            /** @description Null without `orders.orders.view` */
+            value: components["schemas"]["CustomerValue"] | null;
+            /** @description Null without `contacts.consent.view` */
+            consent: {
+                states: components["schemas"]["ConsentState"][];
+                may_receive: {
+                    marketing: boolean;
+                    utility: boolean;
+                };
+            } | null;
+        };
+        ContactAttributeDefinition: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "text" | "number" | "date" | "select";
+            /** @description The choices of a `select` (empty for the other types) */
+            options: string[];
+        };
+        ContactTimelineEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "conversation_opened" | "conversation_closed" | "order_created" | "order_confirmed" | "order_shipped" | "order_delivered" | "order_returned" | "order_cancelled" | "consent_granted" | "consent_revoked" | "campaign_message" | "contact_updated" | "contact_blocked" | "contact_unblocked" | "contact_flagged" | "contact_unflagged" | "contact_imported" | "note";
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            actor_id?: string | null;
+            /** @description conversation_*: `conversation_id`; order_*: `order_id`, `number`; consent_*: `purpose`, `source`; campaign_message: `broadcast_id`, `status`; contact_updated: `fields` (names only); contact_blocked / contact_flagged: nothing (the reason is free text about the person: it stays on the profile, where privacy redaction clears it, never in the append-only log); contact_imported: `import_id`, `created`; note: `conversation_id`, `preview` (200 characters) */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        ContactImportReport: {
+            /**
+             * Format: uuid
+             * @description The queued import (big files), null when done in the request
+             */
+            id: string | null;
+            /** @enum {string} */
+            status: "preview" | "queued" | "running" | "done" | "failed";
+            dry_run: boolean;
+            rows: number;
+            /** @description Distinct valid phone numbers */
+            valid: number;
+            created: number;
+            /** @description Existing contacts the import changed */
+            updated: number;
+            duplicates: number;
+            rejected: number;
+            /** @description The first 100 refused rows or cells. A phone or email `value` is masked for people without `contacts.pii.view` (#85). */
+            errors: {
+                line: number;
+                column?: string | null;
+                value?: string;
+                /** @enum {string} */
+                reason: "missing-phone" | "invalid-phone" | "invalid-email" | "invalid-language" | "invalid-attribute";
+            }[];
+            columns: {
+                phone: string | null;
+                name: string | null;
+                email: string | null;
+                language: string | null;
+                /** @description attribute key → header */
+                attributes: {
+                    [key: string]: string;
+                };
+                ignored: string[];
+            };
+            /** @description The first 20 valid rows as they would be saved (dry run). Phones and emails masked for people without `contacts.pii.view` (#85). */
+            preview: {
+                [key: string]: unknown;
+            }[];
+            /** @description When the import granted marketing consent */
+            consent: {
+                granted?: number;
+                already_granted?: number;
+                opted_out?: number;
+            } | null;
+        };
+        ContactExport: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "ready" | "failed" | "expired";
+            rows: number | null;
+            size: number | null;
+            filters: {
+                [key: string]: unknown;
+            };
+            error: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            ready_at: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+        };
+        /** @description Everything the inbox customer panel shows (#61), in one call: the profile (value, flags, consent, conversations) and the latest orders. */
+        InboxCustomer: {
+            contact: components["schemas"]["ContactProfile"];
+            /** @description The 5 newest orders; null without `orders.orders.view` */
+            latest_orders: components["schemas"]["Order"][] | null;
         };
         /**
          * WeeklyHours
@@ -9521,6 +9944,10 @@ export interface operations {
                 snoozed?: "exclude" | "only" | "include";
                 /** @description Only conversations where a note mentions you (the Mentions view) */
                 mentioned?: boolean;
+                /** @description The contact's conversation (blocked or not) */
+                contact_id?: string;
+                /** @description Only the conversations of blocked contacts (#72); by default they are left out */
+                blocked?: boolean;
                 /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, */
                 q?: string;
                 /** @description A team id, or `none` (no team) (#84) */
@@ -10154,6 +10581,36 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getConversationCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The panel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InboxCustomer"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listGovernorates: {
@@ -17289,6 +17746,8 @@ export interface operations {
                 per_page?: components["parameters"]["PerPage"];
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
+                /** @description Only blocked contacts (#72) */
+                blocked?: boolean;
                 /** @description A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can't search by number): 403 `pii-required` without it. */
                 phone?: string;
             };
@@ -17317,6 +17776,512 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string | null;
+                    /** Format: email */
+                    email?: string | null;
+                    /** @enum {string|null} */
+                    language?: "ar" | "en" | null;
+                    attributes?: {
+                        [key: string]: string | number | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The profile after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    blockContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    unblockContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    flagContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    unflagContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listContactTimeline: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactTimelineEvent"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listContactAttributes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Definitions, in order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactAttributeDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    replaceContactAttributes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    attributes: components["schemas"]["ContactAttributeDefinition"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The definitions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactAttributeDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listContactImports: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Imports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactImportReport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importContacts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description CSV (UTF-8, UTF-16 or Windows-1256), at most 5 MB
+                     */
+                    file: string;
+                    /** @default false */
+                    dry_run?: boolean;
+                    /**
+                     * @description Replace existing names, emails, languages and attributes with the file's (non-empty) cells
+                     * @default false
+                     */
+                    overwrite?: boolean;
+                    /** @default false */
+                    marketing_consent?: boolean;
+                    /** @description Required and true with `marketing_consent`: "I have opt-in proof for every number". */
+                    attested?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The report (dry run or done) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactImportReport"];
+                    };
+                };
+            };
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactImportReport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listContactExports: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactExport"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    requestContactExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Only blocked (true) or only not blocked (false) contacts */
+                    blocked?: boolean;
+                    /** @description A phone number or its start, as in the contacts list */
+                    phone?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactExport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    downloadContactExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not ready or expired */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listConversationNotes: {

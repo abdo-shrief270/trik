@@ -59,7 +59,7 @@ function demoCounts(): array
             'stores' => DB::table('commerce_stores')->count(),
             'campaigns' => DB::table('campaigns_campaigns')->orderBy('status')->pluck('status')->all(),
             'sends' => DB::table('whatsapp_broadcast_sends')->count(),
-            'stop' => DB::table('contacts_consents')->where('source', 'stop_word')->count(),
+            'stop' => DB::table('contacts_consents')->where('source', 'stop_word')->distinct()->count('contact_id'),
             'confirmation' => (bool) DB::table('confirmation_settings')->value('enabled'),
         ]);
     }

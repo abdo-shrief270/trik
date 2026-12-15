@@ -103,10 +103,28 @@ it('F-03: sign-in responses are never cached by Idempotency-Key', function (): v
 });
 
 it('F-04: oversized bodies are refused before any work', function (): void {
-    config(['trik.max_body_bytes.webhooks' => 1024]);
+    config(['trik.max_body_bytes.webhooks' => 1024, 'trik.max_body_bytes.whatsapp_webhooks' => 1024]);
 
     $this->call('POST', '/webhooks/whatsapp/fake/'.str()->uuid(), [], [], [], ['CONTENT_TYPE' => 'application/json'], str_repeat('a', 2048))
         ->assertStatus(413)->assertJsonPath('code', 'payload-too-large');
+});
+
+it('F-04: WhatsApp webhooks take up to 5 MiB (Meta batches), every other webhook 1 MiB', function (): void {
+    $post = fn (string $uri, int $bytes) => $this->call('POST', $uri, [], [], [], ['CONTENT_TYPE' => 'application/json'], str_repeat('a', $bytes));
+    $whatsapp = '/webhooks/whatsapp/fake/'.str()->uuid();
+
+    expect(config('trik.max_body_bytes.whatsapp_webhooks'))->toBe(5 * 1024 * 1024)
+        ->and(config('trik.max_body_bytes.webhooks'))->toBe(1024 * 1024);
+
+    // 3 MiB on WhatsApp gets past the size check (unknown number: 404), one byte over 5 MiB does not
+    expect($post($whatsapp, 3 * 1024 * 1024)->status())->not->toBe(413);
+    $post($whatsapp, 5 * 1024 * 1024 + 1)->assertStatus(413)->assertJsonPath('code', 'payload-too-large');
+    $post('/webhooks/whatsapp/meta_cloud', 5 * 1024 * 1024 + 1)->assertStatus(413);
+
+    // the other webhooks stay at 1 MiB
+    $post('/webhooks/shopify', 1024 * 1024 + 1)->assertStatus(413)->assertJsonPath('code', 'payload-too-large');
+    $post('/webhooks/easyorders/'.str_repeat('a', 48), 1024 * 1024 + 1)->assertStatus(413);
+    expect($post('/webhooks/shopify', 1024 * 1024)->status())->not->toBe(413);
 });
 
 it('F-05: an address flooding bad webhooks is throttled, valid traffic is not counted', function (): void {

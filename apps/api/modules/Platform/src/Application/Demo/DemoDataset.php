@@ -832,7 +832,10 @@ final class DemoDataset
         $actor = $this->users['owner'];
         $this->consents->grantPhones($phones, ConsentPurpose::Utility, ConsentSource::Manual, $actor, true);
         $this->consents->grantPhones(array_slice($phones, 0, (int) floor(count($phones) * 0.75)), ConsentPurpose::Marketing, ConsentSource::CsvImport, $actor, true);
-        $this->consents->revokePhones(array_slice($phones, -4), ConsentPurpose::Marketing, ConsentSource::StopWord);
+        // a STOP ends every broadcast (#127), as RevokeConsentOnStopWords does
+        foreach (ConsentPurpose::cases() as $purpose) {
+            $this->consents->revokePhones(array_slice($phones, -4), $purpose, ConsentSource::StopWord);
+        }
     }
 
     /**
@@ -918,7 +921,7 @@ final class DemoDataset
                 'conversations' => DB::table('inbox_conversations')->count(),
                 'messages' => DB::table('whatsapp_messages')->count(),
                 'campaigns' => DB::table('campaigns_campaigns')->pluck('status')->countBy()->all(),
-                'stop_requests' => DB::table('contacts_consents')->where('source', 'stop_word')->count(),
+                'stop_requests' => DB::table('contacts_consents')->where('source', 'stop_word')->distinct()->count('contact_id'),
             ]);
         }
 

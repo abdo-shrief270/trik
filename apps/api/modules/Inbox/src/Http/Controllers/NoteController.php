@@ -8,6 +8,7 @@ use App\Support\Http\CursorPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Modules\Inbox\Application\InboxNotes;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Note;
@@ -47,7 +48,7 @@ final class NoteController
 
     public function destroy(Request $request, string $note, InboxNotes $notes): Response
     {
-        $notes->delete(Note::query()->findOrFail($note), ConversationController::userId($request));
+        $notes->delete(Note::query()->findOrFail($note), ConversationController::userId($request), Gate::allows('inbox.notes.delete_any'));
 
         return response()->noContent();
     }

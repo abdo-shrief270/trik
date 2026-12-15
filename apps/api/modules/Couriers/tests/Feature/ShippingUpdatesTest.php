@@ -154,7 +154,7 @@ it('refuses unsigned webhooks and bad payloads, and counts unknown parcels', fun
     courierSays([courierEvent('FAKEX', 'DELIVERED', 'e1')])->assertNotFound();
 });
 
-it('uses the seller\'s template outside the window, and skips without one or when the customer opted out', function (): void {
+it('uses the seller\'s template outside the window, skips without one, and still updates a customer who said STOP', function (): void {
     app(FakeWhatsApp::class)->templates['out_for_delivery_v1'] = new Template('out_for_delivery_v1', 'ar', 'approved', 'utility', [['type' => 'BODY', 'text' => '{{1}} {{2}} {{3}}']]);
     inboxAs($this->owner['headers'])->putJson('/v1/couriers/settings', ['updates' => ['out_for_delivery' => ['template_name' => 'out_for_delivery_v1']]])->assertOk()
         ->assertJsonPath('data.updates.out_for_delivery', ['enabled' => true, 'template_name' => 'out_for_delivery_v1'])
@@ -179,10 +179,16 @@ it('uses the seller\'s template outside the window, and skips without one or whe
             ->and(collect($out->body['template']['components'][0]['parameters'])->pluck('text')->all())->toBe(['Mona', '#SH-10', 'https://track.example/BOS-1']);
     });
 
+    // a STOP ends broadcasts (marketing and utility), not the updates about the customer's own order (#127)
     $optedOut = inWs($this->ws, fn () => app(RecordOrder::class)->handle(shipOrder('SH-11', OrderStatus::Shipped, DeliveryStatus::InTransit)));
-    inWs($this->ws, fn () => app(ContactConsents::class)->revoke($optedOut->contact_id, ConsentPurpose::Utility, ConsentSource::Manual, null));
+    inWs($this->ws, function () use ($optedOut): void {
+        foreach (ConsentPurpose::cases() as $purpose) {
+            app(ContactConsents::class)->revoke($optedOut->contact_id, $purpose, ConsentSource::StopWord, null);
+        }
+    });
     inWs($this->ws, fn () => app(RecordOrder::class)->handle(shipOrder('SH-11', OrderStatus::Shipped, DeliveryStatus::OutForDelivery)));
-    inWs($this->ws, fn () => expect(OrderMessage::query()->where('order_id', $optedOut->id)->where('kind', 'out_for_delivery')->sole()->reason)->toBe('opted_out'));
+    inWs($this->ws, fn () => expect(OrderMessage::query()->where('order_id', $optedOut->id)->where('kind', 'out_for_delivery')->sole()->toApi())
+        ->toMatchArray(['status' => 'sent', 'reason' => null]));
 });
 
 it('leaves old orders alone and sends nothing for statuses the seller turned off', function (): void {
@@ -258,6 +264,17 @@ describe('the review request after delivery (#114)', function (): void {
             SendReviewRequest::dispatch($row->id);
         });
         inWs($this->ws, fn () => expect($row->refresh()->reason)->toBe('not_delivered'));
+    });
+
+    it('is not sent to a customer who said STOP (a review request is not about the delivery itself)', function (): void {
+        inWs($this->ws, function (): void {
+            app(ContactConsents::class)->revoke($this->order->contact_id, ConsentPurpose::Utility, ConsentSource::StopWord, null);
+        });
+        $this->travel(25)->hours();
+        inWs($this->ws, function (): void {
+            SendReviewRequest::dispatch($this->review->id);
+        });
+        inWs($this->ws, fn () => expect($this->review->refresh()->toApi())->toMatchArray(['status' => 'skipped', 'reason' => 'opted_out']));
     });
 
     it('needs marketing consent when Meta approved the review template as marketing', function (): void {

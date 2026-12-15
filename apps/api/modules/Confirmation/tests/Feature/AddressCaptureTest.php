@@ -71,9 +71,12 @@ beforeEach(function (): void {
     $this->owner = ownerWithWorkspace('Mona Store');
     $this->ws = $this->owner['workspace'];
     $this->number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-1', ['api_key' => 'k']));
+    // off until the seller turns it on (decided 2026-12-14)
+    inboxAs($this->owner['headers'])->getJson('/v1/confirmation/settings')->assertOk()->assertJsonPath('data.address_capture', false);
     inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', [
         'enabled' => true, 'template_name' => 'order_confirmation', 'template_language' => 'ar', 'escalate_after_minutes' => 60,
-    ])->assertOk()->assertJsonPath('data.address_capture', true);
+    ])->assertOk()->assertJsonPath('data.address_capture', false);
+    inboxAs($this->owner['headers'])->putJson('/v1/confirmation/settings', ['address_capture' => true])->assertOk()->assertJsonPath('data.address_capture', true);
 });
 
 describe('when the customer confirms an order whose address needs a fix', function (): void {

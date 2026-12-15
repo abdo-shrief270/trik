@@ -86,7 +86,9 @@ it('lets the author edit and delete a note, audited, and updates mentions', func
     $id = writeNote($this->agent['headers'], $this->c, ['body' => 'first', 'mentions' => [$this->supervisor['user']->id]])->json('data.id');
 
     inboxAs($this->supervisor['headers'])->patchJson("/v1/inbox/notes/{$id}", ['body' => 'hijack'])->assertForbidden()->assertJsonPath('code', 'not-note-author');
-    inboxAs($this->inbox['headers'])->deleteJson("/v1/inbox/notes/{$id}")->assertForbidden()->assertJsonPath('code', 'not-note-author');
+    inboxAs($this->supervisor['headers'])->deleteJson("/v1/inbox/notes/{$id}")->assertForbidden()->assertJsonPath('code', 'not-note-author');
+    // the owner may delete anyone's note, never edit it
+    inboxAs($this->inbox['headers'])->patchJson("/v1/inbox/notes/{$id}", ['body' => 'hijack'])->assertForbidden()->assertJsonPath('code', 'not-note-author');
 
     inboxAs($this->agent['headers'])->patchJson("/v1/inbox/notes/{$id}", ['body' => 'second', 'mentions' => [$reader['user']->id]])
         ->assertOk()->assertJsonPath('data.body', 'second')->assertJsonPath('data.mentions', [$reader['user']->id])
@@ -100,6 +102,26 @@ it('lets the author edit and delete a note, audited, and updates mentions', func
 
     $actions = inboxAs($this->inbox['headers'])->getJson('/v1/workspace/audit')->assertOk()->json('data.*.action');
     expect($actions)->toContain('inbox.note_edited', 'inbox.note_deleted');
+});
+
+it('lets owners and admins delete anyone\'s note, audited with its author (decided 2026-12-14)', function (): void {
+    $admin = teammate($this->ws, WorkspaceRole::Admin);
+    $first = writeNote($this->agent['headers'], $this->c, ['body' => 'one', 'mentions' => [$this->supervisor['user']->id]])->json('data.id');
+    $second = writeNote($this->supervisor['headers'], $this->c, ['body' => 'two'])->json('data.id');
+
+    inboxAs($this->agent['headers'])->deleteJson("/v1/inbox/notes/{$second}")->assertForbidden()->assertJsonPath('code', 'not-note-author');
+    inboxAs($admin['headers'])->patchJson("/v1/inbox/notes/{$first}", ['body' => 'x'])->assertForbidden()->assertJsonPath('code', 'not-note-author');
+    inboxAs($admin['headers'])->deleteJson("/v1/inbox/notes/{$first}")->assertNoContent();
+    inboxAs($this->inbox['headers'])->deleteJson("/v1/inbox/notes/{$second}")->assertNoContent();
+    inboxAs($this->supervisor['headers'])->getJson('/v1/inbox/mentions/unread-count')->assertJsonPath('data.unread', 0);
+    expect(inboxAs($this->agent['headers'])->getJson("/v1/inbox/conversations/{$this->c}/notes")->json('data'))->toBe([]);
+
+    $deleted = collect(inboxAs($this->inbox['headers'])->getJson('/v1/workspace/audit')->assertOk()->json('data'))
+        ->where('action', 'inbox.note_deleted')->values();
+    expect($deleted)->toHaveCount(2)
+        ->and($deleted->pluck('actor.id')->sort()->values()->all())->toBe(collect([$admin['user']->id, $this->inbox['user']->id])->sort()->values()->all())
+        ->and($deleted->pluck('data.author_id')->sort()->values()->all())
+        ->toBe(collect([$this->agent['user']->id, $this->supervisor['user']->id])->sort()->values()->all());
 });
 
 it('puts each note on the page of messages written around it', function (): void {

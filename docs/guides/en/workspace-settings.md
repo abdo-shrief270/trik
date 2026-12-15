@@ -44,7 +44,8 @@ The language is yours, not the workspace's: each person in the team picks their 
 
 The page switches at once, and the choice is saved to your account: Trik opens in that language on your other
 devices, and the emails Trik sends you (password reset, invitations, support replies) use it too. When you create an
-account, it starts in the language of the sign-up page.
+account, it starts in the language of the sign-up page. An account from before languages could be chosen takes your
+browser's language once, the next time you sign in; after that only your own choice changes it.
 
 <a id="organisation"></a>
 

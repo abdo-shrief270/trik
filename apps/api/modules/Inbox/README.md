@@ -34,7 +34,8 @@ whatever the number of customers.
 ## Badges for the switcher (#368)
 
 `GET /v1/auth/me` gives every workspace (and every organization's workspaces) a `badges` object:
-`unread` (open conversations with unread customer messages) and `assigned_to_me`.
+`unread` (open conversations with unread customer messages, snoozed ones left out until they wake: decided
+2026-12-14) and `assigned_to_me` (snoozed ones included: still yours).
 
 - Counters live in `inbox_badge_counts` and are maintained by **statement-level triggers** on
   `inbox_conversations` (transition tables): every write path moves them in the same transaction, and a
@@ -53,9 +54,10 @@ whatever the number of customers.
 Each mentioned person gets a row in `inbox_mentions` (their feed, `GET /mentions`, and `GET /mentions/unread-count`)
 and `mention.created` on `user:{id}`. In the timeline, each page of `GET /conversations/{id}/messages` carries `notes`:
 the notes of that page's time span (newer than its oldest message unless it is the last page, not newer than the
-cursor), so each note shows once, between the messages by `created_at`. Only the author edits or deletes a note
-(`not-note-author`); both go to the workspace audit log. Permission `inbox.notes.create` (agents, supervisors,
-confirmation agents; read-only members read notes but don't write them).
+cursor), so each note shows once, between the messages by `created_at`. Only the author edits a note
+(`not-note-author`); the author deletes it, and so do owners and admins (`inbox.notes.delete_any`, decided
+2026-12-14) for anyone's note. Both go to the workspace audit log (a deletion with the note's `author_id`). Permission
+`inbox.notes.create` (agents, supervisors, confirmation agents; read-only members read notes but don't write them).
 
 ## Collision detection (#63)
 
@@ -89,6 +91,7 @@ and their latest order, reports `missing` variables, counts a use (`usage_count`
   when `inbox:wake-snoozed` (every minute, `onOneServer`, ids from each shard's owner connection through
   `inbox_conversations_snoozed_idx`) finds it due: the team gets `conversation.updated`, whoever snoozed it
   `conversation.snooze_ended` on `user:{id}`. Closing ends a snooze; a closed conversation can't be snoozed (409).
+  A snoozed conversation doesn't count in the `unread` badge until it wakes (the badge triggers' rule).
 
 ## Search and views (#69, #57)
 
@@ -161,12 +164,12 @@ real number.
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1` | `inbox.conversations.view` |
+| GET | `/conversations?status=open\|closed\|all&assignee=me\|unassigned\|{id}&unread=1&tag=&priority=&snoozed=&mentioned=1&q=&team={id}\|none&overdue=1&contact_id=&blocked=1` (blocked contacts, #72, are left out unless `blocked=1` or `contact_id`) | `inbox.conversations.view` |
 | GET | `/conversations/{id}` | `inbox.conversations.view` |
 | PATCH | `/conversations/{id}` (`status`, `assignee_id`, `team_id`, `priority`, `tag_ids`) | `inbox.conversations.reply`; assigning others also `inbox.conversations.assign` |
 | POST | `/conversations/bulk` (Idempotency-Key) | `inbox.conversations.reply` (assigning others per conversation: `inbox.conversations.assign`) |
 | GET, POST | `/conversations/{id}/notes` (POST: Idempotency-Key) | view; `inbox.notes.create` |
-| PATCH, DELETE | `/notes/{id}` (the author) | `inbox.notes.create` |
+| PATCH, DELETE | `/notes/{id}` (the author; DELETE also `inbox.notes.delete_any`: owners, admins) | `inbox.notes.create` |
 | GET | `/mentions?unread=1`, `/mentions/unread-count`; POST `/mentions/read` (`ids` or `all`) | `inbox.conversations.view` |
 | GET, POST | `/conversations/{id}/presence` | `inbox.conversations.view` |
 | GET, POST | `/quick-replies`; PATCH, DELETE `/quick-replies/{id}` | `inbox.conversations.reply` (shared: `inbox.quick_replies.manage`) |
@@ -178,6 +181,7 @@ real number.
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
 | POST | `/conversations/{id}/messages` (Idempotency-Key required; `last_seen_message_id`, `force`) | `inbox.conversations.reply` |
 | GET | `/conversations/{id}/orders` (the order card, Orders) | `orders.orders.view` |
+| GET | `/conversations/{id}/customer` (#61: the customer panel, Contacts' profile with value, flags, consent, and the 5 newest orders) | `inbox.conversations.view` + `contacts.contacts.view` |
 | GET | `/conversations/{id}/order-draft` (#112: name, phone, last good address) | `orders.orders.create` |
 | POST | `/conversations/{id}/orders` (#112: create an order for this customer, Idempotency-Key) | `orders.orders.create` |
 | GET | `/conversations/{id}/assignments` (the assignment timeline, Team module) | `inbox.conversations.view` |

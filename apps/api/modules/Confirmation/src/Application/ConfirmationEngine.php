@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,13 @@ final class ConfirmationEngine
         // the customer would get "confirm your order" for something they bought weeks ago.
         $maxAge = (int) config('trik.confirmation.max_order_age_hours', 48);
         if ($order->placedAt !== null && $order->placedAt < now()->subHours($maxAge)) {
+            return null;
+        }
+
+        // a blocked customer (#72) is not asked over WhatsApp: the order waits for a person (noted on its timeline)
+        if (app(BlockedNumbers::class)->isBlocked($order->customerPhone)) {
+            OrderTimeline::add($orderId, 'confirmation_skipped', null, ['reason' => 'contact_blocked']);
+
             return null;
         }
 

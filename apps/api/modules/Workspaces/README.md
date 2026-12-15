@@ -42,9 +42,9 @@ organization's "add to workspace" accept every built-in role, within the grant c
 | `owner` | everything | — |
 | `admin` | everything | delete the workspace, billing |
 | `supervisor` | everything an agent can, plus assign conversations to anyone (`inbox.conversations.assign`), reports, and view campaigns, stores and the risk settings | change settings, manage the team, the audit log |
-| `agent` | inbox (read, reply), orders (view, create, fix, confirm and cancel, also in bulk), send messages, view numbers, templates, contacts, consent and the confirmation and courier settings | change settings, manage the team, reports |
+| `agent` | inbox (read, reply), orders (view, create, fix, confirm and cancel, also in bulk), send messages, view numbers, templates, contacts (also edit, flag and block them), consent and the confirmation and courier settings | change settings, manage the team, reports |
 | `confirmation_agent` | the board: view orders, fix them, confirm and cancel (also in bulk); inbox read and reply; view numbers, templates and contacts | create orders, any settings, reports |
-| `marketer` | campaigns (view, create, send, cancel), consent (view, record, import), view templates, numbers, contacts and orders, reports | edit or confirm orders, the inbox, settings |
+| `marketer` | campaigns (view, create, send, cancel), consent (view, record, import), import contacts, view templates, numbers, contacts and orders, reports | edit or confirm orders, the inbox, settings |
 | `read_only` | every `.view` permission (orders, inbox, reports, campaigns, settings, team, audit log…) | any change |
 
 `PermissionsTest` and `BuiltInRolesTest` hold the matrix on representative endpoints; `read_only` is checked against

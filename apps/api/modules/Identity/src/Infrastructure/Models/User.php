@@ -31,6 +31,7 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  * @property Carbon|null $suspended_at set by Trik staff (#423): sign-in refused
  * @property string|null $suspended_reason
  * @property 'ar'|'en' $locale the person's language (#89): the app and the emails sent to them
+ * @property Carbon|null $locale_set_at when it was set (sign-up, a choice, or the browser once: BrowserLocale)
  */
 final class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
@@ -63,6 +64,7 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_last_step' => 'integer',
             'suspended_at' => 'datetime',
+            'locale_set_at' => 'datetime',
         ];
     }
 

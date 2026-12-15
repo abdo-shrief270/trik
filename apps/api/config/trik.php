@@ -29,6 +29,9 @@ return [
     'max_body_bytes' => [
         'api' => (int) env('MAX_BODY_BYTES_API', 2 * 1024 * 1024),
         'webhooks' => (int) env('MAX_BODY_BYTES_WEBHOOKS', 1024 * 1024),
+        // WhatsApp (/webhooks/whatsapp*): Meta batches several changes in one delivery (up to ~3 MB seen); a refused
+        // batch is retried and then dropped, so it gets more room than the other webhooks. Caddy matches it (5 MiB).
+        'whatsapp_webhooks' => (int) env('MAX_BODY_BYTES_WHATSAPP_WEBHOOKS', 5 * 1024 * 1024),
     ],
 
     // Per-account limits (#424): `default` applies unless staff set an override in Trik HQ (platform_limit_overrides);
@@ -200,5 +203,8 @@ return [
         'campaigns' => env('FEATURE_CAMPAIGNS', 'none'),
         // Billing (#147–#153): the seller's billing API, trial emails, the cycle and its limits. The usage meter always runs.
         'billing' => env('FEATURE_BILLING', 'none'),
+        // Contacts core (#73–#79, #55, #78): profile, edits, block list, timeline, import and export. On everywhere: the
+        // inbox customer panel reads it; set to none to hide the endpoints (the block list keeps working).
+        'contacts' => env('FEATURE_CONTACTS', 'all'),
     ],
 ];

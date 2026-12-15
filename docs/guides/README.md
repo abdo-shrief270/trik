@@ -60,10 +60,12 @@ needs a topic on the Help Center's front page: add its slug to `HELP_CATEGORIES`
   The Arabic UI is colloquial Egyptian ("الرسايل", "اربط رقم"): keep the label as it is, even when the sentence
   around it is in Modern Standard Arabic. Bold is only for labels (Trik's, or an outside screen's such as Meta's
   **API setup**), never for emphasis.
-- **Paths** use `›` between steps, in both languages: **الإعدادات** › **واتساب**.
+- **Paths** use `›` between steps, in both languages: **الإعدادات** › **WhatsApp**.
 - **Western digits** (0–9) everywhere, Arabic included, as in the app. The unit test rejects Arabic-Indic digits.
 - **Glossary.** Use the terms in [`docs/i18n/glossary.md`](../i18n/glossary.md) (for example مساحة العمل for
   workspace) and add a row when you settle a new one.
+- **WhatsApp** is written in Latin letters in Arabic too ("على WhatsApp", not "على واتساب"), and Trik's staff are
+  "فريق تريك" in the HQ guides.
 - **Arabic** is clear Modern Standard Arabic an Egyptian reads easily, written for the reader, not translated line by
   line from the English. **English** is plain: short sentences, second person, no jargon.
 - **Only what the product does today.** Check the code (`apps/web`, `apps/admin`, the module READMEs in

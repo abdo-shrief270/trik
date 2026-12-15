@@ -10,19 +10,21 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Domain\Priority;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
 /**
  * The inbox list's filters (#57), shared by the list and saved views: status, assignee (me, unassigned, someone),
  * unread, tag, priority, snoozed (hidden by default), mentioned (a note mentions me), the search (#69), the team (#84:
- * a team id or `none`) and overdue (#231: a person still has to answer and the response target passed).
+ * a team id or `none`) and overdue (#231: a person still has to answer and the response target passed); in the list
+ * only, contact_id and blocked (blocked contacts are hidden by default, #72).
  */
 final class ConversationFilters
 {
     public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue'];
 
-    public function __construct(private readonly ConversationSearch $search) {}
+    public function __construct(private readonly ConversationSearch $search, private readonly ContactDirectory $contacts) {}
 
     /** @return array<string, mixed> validation rules */
     public static function rules(string $prefix = '', bool $json = false): array
@@ -44,6 +46,9 @@ final class ConversationFilters
             $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
             $prefix.'team' => ['sometimes', 'string', 'max:36'],
             $prefix.'overdue' => $flag,
+            // the list only (not saved views): one contact's conversation, and blocked contacts (#72)
+            $prefix.'contact_id' => ['sometimes', 'uuid'],
+            $prefix.'blocked' => $flag,
         ];
     }
 
@@ -99,6 +104,17 @@ final class ConversationFilters
 
         if ($text !== '') {
             $query->whereIn('contact_id', $this->search->contactIds($text));
+        }
+
+        // blocked contacts (#72) stay out of the list unless asked for (blocked=1) or named (contact_id)
+        $contact = isset($filters['contact_id']) && is_string($filters['contact_id']) ? $filters['contact_id'] : null;
+        if ($contact !== null) {
+            $query->where('contact_id', $contact);
+        }
+        if (self::flag($filters['blocked'] ?? null)) {
+            $query->whereIn('contact_id', $this->contacts->blockedIds());
+        } elseif ($contact === null) {
+            $query->whereNotIn('contact_id', $this->contacts->blockedIds());
         }
 
         return $query;

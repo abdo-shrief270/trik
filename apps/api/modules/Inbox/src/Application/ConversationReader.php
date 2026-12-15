@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 
@@ -38,5 +40,86 @@ final class ConversationReader
         $c = Conversation::query()->where('contact_id', $contactId)->orderByDesc('last_inbound_at')->first();
 
         return ['open' => $c !== null && $c->window()->allowsFreeForm(), 'number_id' => $c?->number_id];
+    }
+
+    /**
+     * The conversations of these contacts (one per customer today), newest activity first, in one query.
+     *
+     * @param  list<string>  $contactIds
+     * @return array<string, list<array{id: string, status: string, unread_count: int, last_message_at: string, last_inbound_at: string|null}>>
+     */
+    public function forContacts(array $contactIds): array
+    {
+        if ($contactIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (Conversation::query()->whereIn('contact_id', array_values(array_unique($contactIds)))->orderByDesc('last_message_at')->get() as $c) {
+            $out[$c->contact_id][] = [
+                'id' => $c->id,
+                'status' => $c->status->value,
+                'unread_count' => (int) $c->unread_count,
+                'last_message_at' => $c->last_message_at->toIso8601String(),
+                'last_inbound_at' => $c->last_inbound_at?->toIso8601String(),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * A contact's conversation milestones for the contact timeline (#77): opened (first message) and, while it is
+     * closed, closed. One query; the conversation is the event's id.
+     *
+     * @param  array{0: CarbonImmutable, 1: string}|null  $before  (at, id) of the last event already shown
+     * @return list<array{id: string, type: string, at: CarbonImmutable, actor_id: null, data: array<string, mixed>}>
+     */
+    public function activityForContact(string $contactId, ?array $before, int $limit): array
+    {
+        $events = [];
+        // rows, not models: the times keep their microseconds (the cursor compares them)
+        foreach (Conversation::query()->where('contact_id', $contactId)->toBase()->get(['id', 'created_at', 'closed_at']) as $row) {
+            $id = (string) $row->id;
+            foreach (['conversation_opened' => $row->created_at, 'conversation_closed' => $row->closed_at] as $type => $at) {
+                if (is_string($at)) {
+                    $events[] = ['id' => $id, 'type' => $type, 'at' => CarbonImmutable::parse($at)->utc(), 'actor_id' => null, 'data' => ['conversation_id' => $id]];
+                }
+            }
+        }
+        if ($before !== null) {
+            $events = array_values(array_filter($events, fn (array $e): bool => $e['at'] < $before[0] || ($e['at']->equalTo($before[0]) && strcmp($e['id'], $before[1]) < 0)));
+        }
+        usort($events, fn (array $a, array $b): int => [$b['at'], $b['id']] <=> [$a['at'], $a['id']]);
+
+        return array_slice($events, 0, $limit);
+    }
+
+    /**
+     * The internal notes (#62) on a contact's conversations, for the contact timeline (#77): one query, newest first,
+     * keyset on (created_at, id). The text is cut to a 200-character preview.
+     *
+     * @param  array{0: CarbonImmutable, 1: string}|null  $before
+     * @return list<array{id: string, type: string, at: CarbonImmutable, actor_id: string|null, data: array<string, mixed>}>
+     */
+    public function notesForContact(string $contactId, ?array $before, int $limit): array
+    {
+        $rows = DB::select(
+            'select n.id, n.conversation_id, n.author_id, left(n.body, 200) as preview, n.created_at from inbox_notes n'
+            .' join inbox_conversations c on c.id = n.conversation_id where c.contact_id = ?::uuid'
+            .($before !== null ? ' and (n.created_at, n.id) < (?::timestamptz, ?::uuid)' : '')
+            .' order by n.created_at desc, n.id desc limit ?',
+            [$contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
+        );
+
+        return array_values(array_map(function (object $row): array {
+            $r = get_object_vars($row);
+
+            return [
+                'id' => (string) $r['id'],
+                'type' => 'note',
+                'at' => CarbonImmutable::parse((string) $r['created_at'])->utc(),
+                'actor_id' => (string) $r['author_id'],
+                'data' => ['conversation_id' => (string) $r['conversation_id'], 'preview' => (string) $r['preview']], ];
+        }, $rows));
     }
 }
