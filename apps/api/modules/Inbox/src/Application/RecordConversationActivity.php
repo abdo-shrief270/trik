@@ -194,10 +194,13 @@ final class RecordConversationActivity
             insert into inbox_conversations as c (
                 id, workspace_id, contact_id, number_id, status, unread_count,
                 last_message_at, last_message_direction, last_message_type, last_message_preview,
-                last_inbound_at, ad_referral_at, last_message_automatic, last_reply_at, first_reply_at, awaiting_since, created_at, updated_at
+                last_inbound_at, ad_referral_at, last_message_automatic, last_reply_at, first_reply_at, awaiting_since, created_at, updated_at,
+                team_id
             )
             select v.id, ?::uuid, v.contact_id, v.number_id, 'open', v.unread,
-                   v.last_at, v.direction, v.type, v.preview, v.inbound_at, v.ad_at, v.automatic, v.reply_at, v.reply_at, v.awaiting_from, now(), now()
+                   v.last_at, v.direction, v.type, v.preview, v.inbound_at, v.ad_at, v.automatic, v.reply_at, v.reply_at, v.awaiting_from, now(), now(),
+                   -- a new conversation starts with its number's default team (#267); an existing one keeps its team
+                   (select n.default_team_id from whatsapp_numbers n where n.id = v.number_id)
             from (values %s) as v (id, contact_id, number_id, unread, read_by_reply, last_at, direction, type, preview, inbound_at, ad_at, automatic, reply_at, awaiting_from)
             on conflict (workspace_id, contact_id) do update set
                 -- the customer writing again reopens a closed conversation (redeliveries never get here)

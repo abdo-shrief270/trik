@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Cache;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -80,6 +81,12 @@ final class SendOutgoingMessage implements ShouldQueue
         }
 
         $number = WhatsAppNumber::query()->findOrFail($row->number_id);
+        // the number is paused after a throttle (#330, SendRate): wait it out without spending an attempt at the provider
+        if (($cooling = SendRate::coolingFor($number->id)) > 0 && $this->attempts() < $this->tries) {
+            $this->release($cooling);
+
+            return;
+        }
         $row->increment('attempts');
 
         try {
@@ -90,6 +97,12 @@ final class SendOutgoingMessage implements ShouldQueue
             if (! $e->retryable) {
                 $this->markFailed($row, $events);
                 $this->fail($e);
+
+                return;
+            }
+            // throttled: pause the number for the provider's Retry-After and try this one again then
+            if ($e->throttled() && $this->attempts() < $this->tries) {
+                $this->release(SendRate::throttled($number->id, $e, $this->attempts()));
 
                 return;
             }

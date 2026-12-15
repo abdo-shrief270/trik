@@ -15,7 +15,9 @@ use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Inbound\InboundMessage;
+use Modules\WhatsApp\Domain\Inbound\NumberHealthUpdate;
 use Modules\WhatsApp\Domain\Inbound\StatusUpdate;
+use Modules\WhatsApp\Domain\Inbound\TemplateStatusUpdate;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 
@@ -41,15 +43,28 @@ final class WebhookBatchProcessor
     {
         $inbound = [];
         $statuses = [];
+        $account = [];
+        $numbers = [];
 
         foreach ($events as $event) {
+            $numbers[$event->number_id] = true;
             foreach ($this->providers->webhooks($event->provider)->parse($event->payload) as $item) {
                 if ($item instanceof InboundMessage) {
                     $inbound[$event->number_id.'|'.$item->messageId] = [$event->number_id, $item];
                 } elseif ($item instanceof StatusUpdate) {
                     $statuses[] = [$event->number_id, $item];
+                } elseif ($item instanceof TemplateStatusUpdate || $item instanceof NumberHealthUpdate) {
+                    $account[] = [$event->number_id, $item];
                 }
             }
+        }
+
+        // the first delivery for a number proves its webhook works (#48): one statement per batch
+        if ($numbers !== []) {
+            DB::update('update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null', ['{'.implode(',', array_keys($numbers)).'}']);
+        }
+        if ($account !== []) {
+            app(AccountEvents::class)->apply($account);
         }
 
         return [

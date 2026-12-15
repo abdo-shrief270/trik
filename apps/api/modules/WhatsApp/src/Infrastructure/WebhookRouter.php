@@ -31,6 +31,20 @@ final class WebhookRouter
         return $row === null ? null : ['workspace_id' => (string) $row->workspace_id, 'provider' => Provider::from((string) $row->provider)];
     }
 
+    /**
+     * Account-level webhooks (#52, #54): each workspace with an active number on this WABA (its first such number), on
+     * every shard.
+     *
+     * @return list<array{workspace_id: string, number_id: string}>
+     */
+    public function byWaba(Provider $provider, string $wabaId): array
+    {
+        return array_map(
+            fn (mixed $row): array => ['workspace_id' => (string) $row->workspace_id, 'number_id' => (string) $row->number_id],
+            $this->router->all(fn (Connection $db): array => $db->select('select workspace_id, number_id from whatsapp_webhook_route_waba(?, ?)', [$provider->value, $wabaId])),
+        );
+    }
+
     /** @return array{workspace_id: string, number_id: string}|null */
     public function byExternalId(Provider $provider, string $externalId): ?array
     {

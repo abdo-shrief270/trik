@@ -127,11 +127,15 @@ abstract class CloudApiProvider implements WhatsAppProvider
         $code = isset($error['code']) && is_scalar($error['code']) ? (string) $error['code'] : null;
         $message = $error['message'] ?? $error['developer_message'] ?? $response->body();
 
+        $retryAfter = $response->header('Retry-After');
+
         return new ProviderRequestFailed(
             is_string($message) && $message !== '' ? $message : 'HTTP '.$response->status(),
             retryable: $response->status() === 429 || $response->serverError() || in_array($code, self::RETRYABLE_CODES, true),
             httpStatus: $response->status(),
             providerCode: $code,
+            // seconds only (an HTTP date is rare from these APIs): capped at 10 minutes
+            retryAfter: is_numeric($retryAfter) ? max(1, min(600, (int) $retryAfter)) : null,
         );
     }
 

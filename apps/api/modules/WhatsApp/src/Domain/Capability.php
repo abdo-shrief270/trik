@@ -13,4 +13,7 @@ enum Capability: string
     case MarkRead = 'mark_read';
     case NumberInfo = 'number_info';
     case ConfigureWebhook = 'configure_webhook';
+
+    /** Change a submitted template in place (Meta: edit a rejected, paused or approved template; #52). */
+    case TemplateEdits = 'template_edits';
 }

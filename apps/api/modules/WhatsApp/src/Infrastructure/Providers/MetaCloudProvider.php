@@ -36,6 +36,7 @@ final class MetaCloudProvider extends CloudApiProvider
             Capability::InteractiveMessages,
             Capability::MarkRead,
             Capability::NumberInfo,
+            Capability::TemplateEdits,
         ];
     }
 
@@ -84,6 +85,15 @@ final class MetaCloudProvider extends CloudApiProvider
         return (string) $id;
     }
 
+    public function editTemplate(string $templateId, string $category, array $components): void
+    {
+        $this->guard(Capability::TemplateEdits);
+        if (preg_match('/^\d{1,25}$/', $templateId) !== 1) {
+            throw new ProviderRequestFailed('Not a Meta template id.', retryable: false);
+        }
+        $this->request('post', '/'.$templateId, ['category' => $category, 'components' => $components]);
+    }
+
     public function deleteTemplate(string $name): void
     {
         $this->guard(Capability::Templates);
@@ -114,14 +124,18 @@ final class MetaCloudProvider extends CloudApiProvider
     public function numberInfo(): NumberInfo
     {
         $info = $this->request('get', '/'.$this->number->externalId, [
-            'fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier',
+            'fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput,name_status,status',
         ]);
+        $string = fn (mixed $v): ?string => is_scalar($v) && (string) $v !== '' ? (string) $v : null;
 
         return new NumberInfo(
             (string) ($info['display_phone_number'] ?? ''),
-            isset($info['verified_name']) ? (string) $info['verified_name'] : null,
-            isset($info['quality_rating']) ? (string) $info['quality_rating'] : null,
-            isset($info['messaging_limit_tier']) ? (string) $info['messaging_limit_tier'] : null,
+            $string($info['verified_name'] ?? null),
+            $string($info['quality_rating'] ?? null),
+            $string($info['messaging_limit_tier'] ?? null),
+            $string(data_get($info, 'throughput.level')),
+            $string($info['name_status'] ?? null),
+            $string($info['status'] ?? null),
         );
     }
 

@@ -12,8 +12,10 @@ use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\TemplateManager;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\Template;
+use Modules\WhatsApp\Infrastructure\Models\ManagedTemplate;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 final class TemplateController
@@ -36,7 +38,7 @@ final class TemplateController
         return response()->json(['data' => array_map(fn (Template $t): array => (array) $t, $templates)]);
     }
 
-    public function store(Request $request, string $number, ProviderRegistry $providers, NumberTemplates $cache): JsonResponse
+    public function store(Request $request, string $number, ProviderRegistry $providers, NumberTemplates $cache, TemplateManager $manager): JsonResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'regex:'.OutgoingMessages::TEMPLATE_NAME],
@@ -54,6 +56,8 @@ final class TemplateController
             array_values($data['components']),
         );
         $cache->forget($model);
+        // tracked by the template manager too (#52): its status follows the provider's webhooks
+        $manager->track($model, $data['name'], $data['language'], $data['category'], array_values($data['components']), $id, (string) $request->user()?->getAuthIdentifier());
 
         return response()->json(['data' => ['id' => $id, 'name' => $data['name'], 'status' => 'pending']], 201);
     }
@@ -63,6 +67,7 @@ final class TemplateController
         $model = WhatsAppNumber::query()->findOrFail($number);
         $this->provider($model, $providers)->deleteTemplate($name);
         $cache->forget($model);
+        ManagedTemplate::query()->where('number_id', $model->id)->where('name', $name)->whereNotNull('provider_template_id')->delete();
 
         return response()->json(null, 204);
     }

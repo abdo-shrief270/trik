@@ -14,6 +14,7 @@ use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
+use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -194,4 +195,47 @@ it('refuses a disconnected number before queuing anything', function (): void {
     expect(fn () => drainQueue(2))->toThrow(Problem::class);
     expect(inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->count()))->toBe(0);
     app(TenantContext::class)->forget();
+});
+
+it('pauses the whole number for the provider\'s Retry-After on a 429, and sends nothing until it passes (#330)', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    $fake = app(FakeWhatsApp::class);
+    $fake->failNext(new ProviderRequestFailed('Throttled', true, 429, '130429', retryAfter: 20));
+
+    drainRun();
+    expect($fake->sent)->toBeEmpty()->and(SendRate::coolingFor($this->number->id))->toBeGreaterThan(15);
+    $send = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->whereNotNull('error')->first());
+    expect(json_decode($send->error, true)['code'])->toBe('130429');
+
+    // another drain run during the pause asks the provider nothing
+    drainRun();
+    expect($fake->sent)->toBeEmpty();
+
+    $this->travel(21)->seconds();
+    inWs($this->ws, fn () => DB::update('update whatsapp_broadcast_sends set lease_until = null where broadcast_id = ?', [$this->broadcast]));
+    drainRun();
+    expect($fake->sent)->toHaveCount(3)->and(drainCounts())->toBe(['sent' => 3]);
+});
+
+it('backs off one send on a 5xx without pausing the number, then sends it', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(2);
+    $fake = app(FakeWhatsApp::class);
+    $fake->failNext(new ProviderRequestFailed('Bad gateway', true, 502));
+
+    drainRun();
+    expect(SendRate::coolingFor($this->number->id))->toBe(0);
+    $leased = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->whereNotNull('lease_until')->count());
+    expect($leased)->toBe(1); // only the failed send waits (the database's clock: its backoff lease)
+    inWs($this->ws, fn () => DB::update('update whatsapp_broadcast_sends set lease_until = null where broadcast_id = ?', [$this->broadcast]));
+    drainRun();
+    expect(drainCounts())->toBe(['sent' => 2]);
+});
+
+it('keeps to the number\'s throughput: high throughput numbers send faster', function (): void {
+    inWs($this->ws, fn () => $this->number->forceFill(['throughput_level' => 'HIGH'])->save());
+    expect(SendRate::messagesPerSecond($this->number))->toBe(1000);
+    inWs($this->ws, fn () => $this->number->forceFill(['throughput_level' => 'STANDARD'])->save());
+    expect(SendRate::messagesPerSecond($this->number))->toBe(80);
 });

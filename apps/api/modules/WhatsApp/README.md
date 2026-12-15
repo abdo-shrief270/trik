@@ -13,6 +13,10 @@ moves to Trik's own Meta Cloud API access without feature code changes.
 | 360dialog (MVP) | `360dialog` | per number: `POST /webhooks/whatsapp/360dialog/{number}` | `D360-API-KEY` per channel; webhook secret header set by Trik | `number_info` |
 | Meta Cloud API | `meta_cloud` | one per app: `GET/POST /webhooks/whatsapp/meta_cloud` | bearer token; `X-Hub-Signature-256` with the app secret | `configure_webhook` (set in the Meta dashboard) |
 | Fake (not in production) | `fake` | per number, like 360dialog | none | — |
+| Lab (System Lab and test numbers only) | `lab` | per number | none | never calls WhatsApp |
+
+Template edits (`template_edits`: change a submitted template in place) are Meta's only; 360dialog answers
+`UnsupportedCapability` (the template manager says 422 `template-edit-unsupported`: delete and create it again).
 
 Moving a number to another provider = update its `provider` and `credentials`. Nothing else changes.
 
@@ -101,11 +105,96 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id` required)
 
-| Method | Path | |
-|---|---|---|
-| GET / POST | `/whatsapp/numbers` | list / connect |
-| GET / POST | `/whatsapp/numbers/{id}/messages` | message log / send (`type`: text, template, buttons, media) |
-| GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates |
+| Method | Path | Permission | |
+|---|---|---|---|
+| GET / POST | `/whatsapp/numbers` | numbers.view / manage | list (with health, `meta.limit`) / connect by hand (402/409 over the limit) |
+| PATCH / DELETE | `/whatsapp/numbers/{id}` | numbers.manage | label, colour, default team (#267) / disconnect |
+| GET / POST | `/whatsapp/numbers/{id}/health` | numbers.view / manage | health panel / refresh now (once a minute) (#54) |
+| POST | `/whatsapp/numbers/{id}/test-message` | numbers.manage | send a test text; the delivery back verifies the webhook (#48) |
+| GET / POST | `/whatsapp/numbers/{id}/messages` | numbers.view / messages.send | message log / send (`type`: text, template, buttons, media) |
+| GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw) |
+| POST, GET | `/whatsapp/onboarding`, `/whatsapp/onboarding/{id}` | numbers.manage | start the signup / read it (feature `whatsapp_onboarding`) |
+| POST | `/whatsapp/onboarding/{id}/complete` | numbers.manage | finish it: `state` + the provider's ids |
+| POST | `/whatsapp/test-number`, `/whatsapp/test-number/inbound` | numbers.manage | the test number (#268) / "a customer writes" |
+| GET / POST | `/whatsapp/templates` | templates.view / manage | the template manager (#52): list / create (draft or `submit`) |
+| GET / PATCH / DELETE | `/whatsapp/templates/{id}` | templates.view / manage | read / edit (and resubmit) / delete |
+| POST | `/whatsapp/templates/{id}/submit` | templates.manage | submit for review |
+| GET, POST | `/whatsapp/template-library`, `/whatsapp/template-library/{key}/use` | templates.view / manage | ready templates (#53) / copy one as a draft |
+
+## Connecting a number (#48, #330)
+
+`OnboardNumber` + one `Application\Contracts\OnboardingProvider` per provider (config `whatsapp.adapters.*.onboarding`):
+
+| Provider | Launch | Complete with | What Trik checks and does |
+|---|---|---|---|
+| 360dialog | `redirect` to the Hub's partner permission page (`D360_PARTNER_ID`) | `client_id`, `channel_id` from the redirect | the channel is the partner's and that client's (Partner API, `D360_PARTNER_API_KEY`); creates the channel's API key |
+| Meta | `embedded_signup` config (`META_APP_ID`, `META_ES_CONFIG_ID`) for the web app's FB SDK | `code`, `waba_id`, `phone_number_id` | exchanges the code (app secret), the number is in that WABA, subscribes the app, registers the number (a random PIN, kept encrypted) |
+| Fake | `instant` | `outcome` (success, cancelled, rejected, number_registered, token_invalid), `phone` | nothing leaves Trik |
+
+- `POST /whatsapp/onboarding` stores the session with a random 48-character `state` (only its SHA-256 is kept) that
+  expires after `whatsapp.onboarding.expires_minutes` (60). The state goes to the provider and must come back:
+  a different one is 403 `onboarding-state-invalid` and changes nothing (CSRF). The session is the workspace's (RLS):
+  another workspace gets 404 even with the state.
+- Complete runs in one transaction with the session locked: `ConnectNumber` (credentials encrypted, `EncryptedColumns`),
+  the webhook set up, the number's health read. A replay of a completed session answers the same number (200);
+  a failed one answers 409 `onboarding-closed` with its `failure_code`.
+- Stable failure codes: `onboarding-cancelled` (409), `onboarding-rejected` (422), `number-registered-elsewhere` (409,
+  on WhatsApp in another account/BSP), `onboarding-token-invalid` (422), `number-connected-elsewhere` (409, another Trik
+  workspace), `onboarding-expired` (410), `plan-number-limit` (402), `number-limit` (409). A provider that is down or
+  throttling answers 503 `onboarding-provider-unavailable` and the session stays pending (retry).
+- Audited: `whatsapp.number_connected`, `whatsapp.onboarding_failed`.
+- **Webhook check:** `webhook_verified_at` is set by the first delivery for the number (any status or message);
+  the Fake provider simulates one at once; `POST /numbers/{id}/test-message` makes one for real providers.
+- The WABA id and the phone number id stay readable (webhook routing needs them); the tokens are in `credentials`.
+
+## Number health (#54)
+
+`NumberHealth` keeps per number: `quality_rating`, `messaging_tier`, `throughput_level`, `name_status`,
+`account_status`, `policy_flags`, `health_checked_at`, `health_error`.
+
+- Refreshed hourly (`whatsapp:health`, every shard, a `RefreshNumberHealth` job per number in its workspace; test and
+  Lab numbers skipped), by `POST …/health`, when a number connects, and by Meta's account webhooks
+  (`phone_number_quality_update`, `account_update`, `phone_number_name_update`), routed by WABA
+  (`whatsapp_webhook_route_waba`, a definer function) to each workspace with a number on it.
+- **Alerts** (`whatsapp_number_alerts` + `whatsapp.number_alert` on `inbox:{workspace}` + an email to the owners,
+  queued after commit): `quality_dropped`, `number_flagged`, `number_restricted`, `name_declined`, and
+  `tier_limit_near` at 80% of the tier (unique customers in template and broadcast messages in 24 hours; checked after
+  a broadcast is queued and at each refresh; once in 20 hours).
+- **The tier feeds the daily broadcast cap** (#554): `DailyBroadcastLimit::tierLimit()` takes config
+  `whatsapp.tier_limits` for the number if set, else the stored tier (`TIER_250` → 250 … `TIER_UNLIMITED` → none).
+
+## Send rate and retries (#330)
+
+- Per number: `SendRate::messagesPerSecond()` (80, or 1,000 when Meta reports `HIGH` throughput;
+  `WHATSAPP_DEFAULT_MPS`), shared by the broadcast drains.
+- A throttle (HTTP 429 or Meta codes 4, 80007, 130429, 131056) pauses the **whole number**: the provider's Retry-After
+  when it sends one (1–600 s), else 2, 5, 15, 30, 60 s by attempt; a pause is never shortened. Single sends
+  (`SendOutgoingMessage`) and broadcast drains wait it out without calling the provider. A 5xx or timeout backs off
+  only that message (2^attempt, at most 60 s).
+
+## Several numbers (#267) and the test number (#268)
+
+- `label`, `color` and `default_team_id` per number (`PATCH`); a new conversation on the number starts in that team
+  (`RecordConversationActivity`). The inbox filters by `number` (also in saved views).
+- Limit: the plan's `numbers` where billing is on (402 `plan-number-limit`), else `WHATSAPP_MAX_NUMBERS` (20,
+  409 `number-limit`); checked under a per-workspace lock when a number connects. Test and Lab numbers don't count.
+- **Test number:** one per workspace (`is_test`, provider `lab`, label "Test number"), allowed outside the sandbox
+  because it is a test number; `test: true` in every resource (numbers, templates, health). Nothing it sends leaves
+  Trik; templates on it are approved at once; `POST /whatsapp/test-number/inbound` plays a customer through the real
+  webhook intake. Never the default number, never in the health job.
+
+## Template manager (#52) and library (#53)
+
+`whatsapp_templates` keeps Trik's copy of each template (fields + Meta components, status, rejection reason, library
+key). `TemplateReview::check()` runs Meta's rules before a submission (422 `template-invalid` with `problems`:
+variables in order and not at the edges, examples, lengths, buttons, header format); a draft is only held to the field
+limits. Status follows `message_template_status_update` webhooks (pending, approved, rejected, paused, disabled,
+flagged, in_appeal) with a suggested fix for Meta's common rejection reasons (`TemplateReview::suggestion()`, Arabic and
+English). Edit and resubmit edits the template in place where the provider can (Meta); delete removes it at the
+provider (every language of the name). Templates made through `/numbers/{id}/templates` are tracked too.
+`TemplateLibrary` holds 11 templates in Egyptian Arabic, Gulf Arabic and English (confirmation, address request, six
+shipping updates, review request, re-order, abandoned cart) with the variables Trik's flows fill; the confirmation is
+`LabProvider::APPROVED` word for word.
 
 ### Template sends from people (`NumberTemplates`, `TemplateSendLimit`)
 
@@ -137,6 +226,8 @@ their bodies and buttons, and refuses any other name like Meta does (132001).
 
 ## Not yet
 
-- In-app embedded onboarding (360dialog Integrated Onboarding / Meta Embedded Signup) — pilot numbers are connected with `POST /whatsapp/numbers`.
-- Per-number send rate limits and cost import (#330).
-- Endpoint paths for 360dialog templates, media and webhook config follow its v2 docs; check them against a sandbox key once the partner agreement (#328) is signed.
+- The web app's screens for onboarding, the template manager, the library and the health panel (this is the API part).
+- Media header samples are passed through as given (an upload handle or URL): Trik doesn't upload them to Meta's
+  resumable upload API yet.
+- Cost import (#330).
+- Endpoint paths for 360dialog's Partner API, templates, media and webhook config follow its v2 docs; check them against a sandbox key once the partner agreement (#328) is signed.

@@ -9,6 +9,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
+- **WhatsApp onboarding and number management** (API part of #48, #52, #53, #54, #267, #268, #330): connect a number
+  in the app through the provider's signup (360dialog integrated onboarding, Meta Embedded Signup, Fake outside
+  production; a one-time state against CSRF, stable failure codes, idempotent, audited; flag `whatsapp_onboarding`,
+  off in production); a template manager (header, variables, footer, buttons, Meta's rules checked first, status from
+  webhooks with a suggested fix, edit and resubmit, delete) and a library of 33 ready templates in Egyptian Arabic,
+  Gulf Arabic and English; number health (quality, tier, throughput, name and account status, hourly and from Meta's
+  webhooks) with alerts at 80% of the tier and on quality drops, and the stored tier capping daily broadcasts; a test
+  number per workspace that never calls WhatsApp; label, colour and default team per number, an inbox filter by
+  number and the plan's number limit enforced; per-number send rates with a whole-number pause on 429s.
 - **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
   customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
   the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts

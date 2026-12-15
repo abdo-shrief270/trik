@@ -14,10 +14,10 @@ final class NumberDirectory
         return WhatsAppNumber::query()->whereKey($numberId)->where('status', 'active')->exists();
     }
 
-    /** The workspace's first connected number, when nothing more specific is set. */
+    /** The workspace's first connected number, when nothing more specific is set (never the test number, #268). */
     public function defaultNumberId(): ?string
     {
-        $id = WhatsAppNumber::query()->where('status', 'active')->orderBy('created_at')->value('id');
+        $id = WhatsAppNumber::query()->where('status', 'active')->where('is_test', false)->orderBy('created_at')->value('id');
 
         return is_string($id) ? $id : null;
     }

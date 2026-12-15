@@ -19,6 +19,7 @@ use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
+use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -139,7 +140,7 @@ final class DrainBroadcast implements ShouldQueue
 
                 continue;
             }
-            if (! $this->sendOne($adapter, $number->id, $send, $counters)) {
+            if (! $this->sendOne($adapter, $number, $send, $counters)) {
                 $this->unlease(array_slice($claimed, $i + 1));
 
                 return;
@@ -155,14 +156,16 @@ final class DrainBroadcast implements ShouldQueue
      * @param  object{id: string, created_at: string, contact_phone: string}  $send
      * @return bool false when this run stops here (rate limit, or a provider error worth waiting for)
      */
-    private function sendOne(WhatsAppProvider $adapter, string $numberId, object $send, BroadcastCounters $counters): bool
+    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters): bool
     {
-        $limit = max(1, (int) config('whatsapp.default_messages_per_second', 80));
-        $key = 'whatsapp-mps:'.$numberId;
+        // the number's throughput (#330: 80 a second, 1,000 for high throughput) and any pause after a throttle
+        $limit = SendRate::messagesPerSecond($number);
+        $key = 'whatsapp-mps:'.$number->id;
+        $cooling = SendRate::coolingFor($number->id);
 
-        if (RateLimiter::tooManyAttempts($key, $limit)) {
+        if ($cooling > 0 || RateLimiter::tooManyAttempts($key, $limit)) {
             $this->unlease([$send]);
-            $this->release(1);
+            $this->release(max(1, $cooling));
 
             return false;
         }
@@ -188,7 +191,8 @@ final class DrainBroadcast implements ShouldQueue
                 return true;
             }
 
-            $wait = min(60, 2 ** $attempts);
+            // throttled: the whole number pauses (Retry-After when the provider says); a 5xx or timeout: this send backs off
+            $wait = $e->throttled() ? SendRate::throttled($number->id, $e, $attempts) : min(60, 2 ** $attempts);
             DB::update(
                 'update whatsapp_broadcast_sends set error = ?::jsonb, lease_until = now() + make_interval(secs => ?), updated_at = now() where id = ? and created_at = ?',
                 [json_encode($e->toArray()), $wait, $send->id, $send->created_at],

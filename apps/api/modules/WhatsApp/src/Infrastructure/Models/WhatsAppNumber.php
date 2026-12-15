@@ -8,6 +8,7 @@ use App\Support\Encryption\EncryptedAtRest;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Domain\Provider;
 
@@ -23,6 +24,20 @@ use Modules\WhatsApp\Domain\Provider;
  * @property string|null $verified_name
  * @property array<string, string> $credentials encrypted at rest
  * @property string $status
+ * @property string|null $label
+ * @property string|null $color
+ * @property string|null $default_team_id
+ * @property bool $is_test
+ * @property Carbon|null $webhook_verified_at
+ * @property string|null $quality_rating
+ * @property string|null $messaging_tier
+ * @property string|null $throughput_level
+ * @property string|null $name_status
+ * @property string|null $account_status
+ * @property list<string> $policy_flags
+ * @property Carbon|null $health_checked_at
+ * @property string|null $health_error
+ * @property Carbon|null $created_at
  */
 final class WhatsAppNumber extends Model
 {
@@ -32,7 +47,7 @@ final class WhatsAppNumber extends Model
 
     protected $table = 'whatsapp_numbers';
 
-    protected $fillable = ['provider', 'external_id', 'waba_id', 'display_phone_number', 'verified_name', 'credentials', 'status'];
+    protected $fillable = ['provider', 'external_id', 'waba_id', 'display_phone_number', 'verified_name', 'credentials', 'status', 'label', 'color', 'default_team_id', 'is_test'];
 
     protected $hidden = ['credentials'];
 
@@ -42,12 +57,16 @@ final class WhatsAppNumber extends Model
         return [
             'provider' => Provider::class,
             'credentials' => 'encrypted:array',
+            'is_test' => 'boolean',
+            'policy_flags' => 'array',
+            'webhook_verified_at' => 'datetime',
+            'health_checked_at' => 'datetime',
         ];
     }
 
     public function toConnected(): ConnectedNumber
     {
-        return new ConnectedNumber($this->id, $this->provider, $this->external_id, $this->waba_id, $this->credentials);
+        return new ConnectedNumber($this->id, $this->provider, $this->external_id, $this->waba_id, $this->credentials, (bool) $this->is_test);
     }
 
     public function webhookSecret(): ?string
@@ -66,6 +85,21 @@ final class WhatsAppNumber extends Model
             'display_phone_number' => $this->display_phone_number,
             'verified_name' => $this->verified_name,
             'status' => $this->status,
+            'label' => $this->label,
+            'color' => $this->color,
+            'default_team_id' => $this->default_team_id,
+            // a test number (#268): the Lab provider, nothing reaches WhatsApp
+            'test' => (bool) $this->is_test,
+            'webhook_verified_at' => $this->webhook_verified_at?->toIso8601String(),
+            'health' => [
+                'quality_rating' => $this->quality_rating,
+                'messaging_tier' => $this->messaging_tier,
+                'throughput_level' => $this->throughput_level,
+                'name_status' => $this->name_status,
+                'account_status' => $this->account_status,
+                'policy_flags' => array_values((array) ($this->policy_flags ?? [])),
+                'checked_at' => $this->health_checked_at?->toIso8601String(),
+            ],
         ];
     }
 }

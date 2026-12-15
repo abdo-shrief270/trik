@@ -10,6 +10,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\TemplateSendLimit;
+use Modules\WhatsApp\Infrastructure\Console\HealthCommand;
 use Modules\WhatsApp\Infrastructure\Console\MaintainCommand;
 use Modules\WhatsApp\Infrastructure\Console\SweepCommand;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
@@ -39,12 +40,13 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
         RateLimiter::for(TemplateSendLimit::NAME, fn (Request $request): Limit => TemplateSendLimit::limit($request));
 
         if ($this->app->runningInConsole()) {
-            $this->commands([MaintainCommand::class, SweepCommand::class]);
+            $this->commands([MaintainCommand::class, SweepCommand::class, HealthCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('whatsapp:maintain')->dailyAt('02:15')->onOneServer()->withoutOverlapping();
             $schedule->command('whatsapp:sweep')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('whatsapp:health')->hourlyAt(23)->onOneServer()->withoutOverlapping();
         });
     }
 }

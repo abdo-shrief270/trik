@@ -6,12 +6,15 @@ namespace Modules\WhatsApp\Infrastructure\Webhooks;
 
 use Modules\WhatsApp\Domain\Inbound\InboundEvent;
 use Modules\WhatsApp\Domain\Inbound\InboundMessage;
+use Modules\WhatsApp\Domain\Inbound\NumberHealthUpdate;
 use Modules\WhatsApp\Domain\Inbound\StatusUpdate;
+use Modules\WhatsApp\Domain\Inbound\TemplateStatusUpdate;
 use Modules\WhatsApp\Domain\MessageStatus;
 
 /**
  * Parses the Cloud API webhook shape (object → entry[] → changes[] → value), which both
  * Meta and 360dialog deliver. Unknown fields and event types are skipped, never fatal.
+ * Account-level fields (#52, #54: template statuses, quality, account and name updates) name the WABA (entry id).
  */
 final class CloudApiPayloadParser
 {
@@ -24,12 +27,17 @@ final class CloudApiPayloadParser
         $events = [];
 
         foreach ($this->list($payload['entry'] ?? null) as $entry) {
+            $waba = is_scalar($entry['id'] ?? null) ? (string) $entry['id'] : '';
             foreach ($this->list($entry['changes'] ?? null) as $change) {
-                if (($change['field'] ?? 'messages') !== 'messages' || ! is_array($change['value'] ?? null)) {
+                if (! is_array($change['value'] ?? null)) {
                     continue;
                 }
-
-                array_push($events, ...$this->value($change['value']));
+                $field = (string) ($change['field'] ?? 'messages');
+                if ($field === 'messages') {
+                    array_push($events, ...$this->value($change['value']));
+                } elseif (($account = $this->account($field, $waba, $change['value'])) !== null) {
+                    $events[] = $account;
+                }
             }
         }
 
@@ -95,6 +103,39 @@ final class CloudApiPayloadParser
         }
 
         return array_values(array_filter($events, fn (InboundEvent $e): bool => $e instanceof InboundMessage ? $e->messageId !== '' && $e->from !== '' : $e->messageId !== ''));
+    }
+
+    /** @param array<mixed> $v */
+    private function account(string $field, string $waba, array $v): TemplateStatusUpdate|NumberHealthUpdate|null
+    {
+        $str = fn (mixed $x): ?string => is_scalar($x) && (string) $x !== '' ? (string) $x : null;
+        $event = (string) ($str($v['event'] ?? null) ?? $str($v['decision'] ?? null) ?? '');
+
+        return match ($field) {
+            'message_template_status_update' => ($name = $str($v['message_template_name'] ?? null)) === null || $event === '' ? null
+                : new TemplateStatusUpdate($waba, $str($v['message_template_id'] ?? null), $name, $str($v['message_template_language'] ?? null), $event, $str($v['reason'] ?? null)),
+            'phone_number_quality_update' => $event === '' ? null : new NumberHealthUpdate(
+                $waba, $field, $str($v['display_phone_number'] ?? null), $event,
+                messagingTier: $str($v['current_limit'] ?? null),
+                // FLAGGED: quality fell to low; UNFLAGGED: it recovered (the hourly check reads the exact rating)
+                qualityRating: match (strtoupper($event)) {
+                    'FLAGGED' => 'RED', 'UNFLAGGED' => 'GREEN', default => null
+                },
+            ),
+            'account_update' => $event === '' ? null : new NumberHealthUpdate(
+                $waba, $field, $str($v['phone_number'] ?? null), $event,
+                policyFlags: array_values(array_filter([
+                    strtoupper($event),
+                    $str(data_get($v, 'violation_info.violation_type')),
+                    $str(data_get($v, 'ban_info.waba_ban_state')),
+                    ...array_map(fn (array $r): ?string => $str($r['restriction_type'] ?? null), $this->list($v['restriction_info'] ?? null)),
+                ])),
+            ),
+            'phone_number_name_update' => $event === '' ? null : new NumberHealthUpdate(
+                $waba, $field, $str($v['display_phone_number'] ?? null), $event, nameStatus: strtoupper($event),
+            ),
+            default => null,
+        };
     }
 
     /** @param array<mixed> $body */

@@ -71,6 +71,12 @@ final class AuditActions
         'billing.plan_chosen' => ['ar' => 'اختيار خطة الاشتراك', 'en' => 'Plan chosen'],
         'billing.cancelled' => ['ar' => 'إلغاء الاشتراك', 'en' => 'Subscription cancelled'],
         'billing.resumed' => ['ar' => 'استئناف الاشتراك', 'en' => 'Subscription resumed'],
+        'whatsapp.number_connected' => ['ar' => 'ربط رقم WhatsApp', 'en' => 'WhatsApp number connected'],
+        'whatsapp.onboarding_failed' => ['ar' => 'تعذر ربط رقم WhatsApp', 'en' => 'WhatsApp number connection failed'],
+        'whatsapp.number_updated' => ['ar' => 'تعديل إعدادات رقم WhatsApp', 'en' => 'WhatsApp number settings changed'],
+        'whatsapp.test_number_created' => ['ar' => 'إنشاء رقم التجربة', 'en' => 'Test number created'],
+        'whatsapp.template_submitted' => ['ar' => 'إرسال قالب رسالة للمراجعة', 'en' => 'Message template submitted for review'],
+        'whatsapp.template_deleted' => ['ar' => 'حذف قالب رسالة', 'en' => 'Message template deleted'],
     ];
 
     /** @return array<string, array{ar: string, en: string}> action => label */
