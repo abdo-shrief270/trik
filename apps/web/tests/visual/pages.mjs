@@ -51,7 +51,7 @@ export const WEB_STATES = {
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
-  // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#PRNUM)
+  // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#554)
   parts: ['campaign', 'campaigns'],
   shipped: ['order'],
   book: ['order'],
