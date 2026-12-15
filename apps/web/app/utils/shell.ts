@@ -229,6 +229,8 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'team', to: '/settings/team', permission: 'workspace.members.view' },
       { id: 'audit', to: '/settings/audit', permission: 'workspace.audit.view' },
       { id: 'whatsapp', to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' },
+      // tracked chat links, their QR codes and the website button (#139, #243)
+      { id: 'chatLinks', to: '/settings/chat-links', permission: 'channels.links.view' },
       { id: 'stores', to: '/settings/stores', permission: 'commerce.stores.view', feature: 'commerce' },
       { id: 'billing', to: '/settings/billing', permission: 'billing.subscription.view', feature: 'billing' },
       // what WhatsApp costs, the monthly budget and its alerts (#133, #136); the digest and scheduled reports (#226, #227)

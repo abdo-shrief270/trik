@@ -6,6 +6,7 @@ namespace Modules\WhatsApp\Application\Jobs;
 
 use App\Support\Contacts\BlockedNumbers;
 use App\Support\Encryption\UnreadableSecret;
+use App\Support\Messaging\PersonalLinks;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -124,6 +125,8 @@ final class DrainBroadcast implements ShouldQueue
         $claimed = $this->claim();
         // a customer blocked (#72) after the campaign was queued gets nothing: one query per batch
         $blocked = array_flip(app(BlockedNumbers::class)->blockedAmong(array_values(array_map(fn (object $s): string => (string) $s->contact_phone, $claimed))));
+        // personal tracked links (#128): only a campaign whose components carry a marker pays for it
+        $personal = str_contains((string) json_encode($this->template->components), PersonalLinks::MARKER) ? app(PersonalLinks::class) : null;
         $started = hrtime(true);
         $budget = max(0, (int) config('whatsapp.broadcast_run_seconds', self::RUN_SECONDS));
 
@@ -140,7 +143,7 @@ final class DrainBroadcast implements ShouldQueue
 
                 continue;
             }
-            if (! $this->sendOne($adapter, $number, $send, $counters)) {
+            if (! $this->sendOne($adapter, $number, $send, $counters, $personal)) {
                 $this->unlease(array_slice($claimed, $i + 1));
 
                 return;
@@ -156,7 +159,7 @@ final class DrainBroadcast implements ShouldQueue
      * @param  object{id: string, created_at: string, contact_phone: string}  $send
      * @return bool false when this run stops here (rate limit, or a provider error worth waiting for)
      */
-    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters): bool
+    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters, ?PersonalLinks $personal = null): bool
     {
         // the number's throughput (#330: 80 a second, 1,000 for high throughput) and any pause after a throttle
         $limit = SendRate::messagesPerSecond($number);
@@ -183,7 +186,9 @@ final class DrainBroadcast implements ShouldQueue
         $attempts = (int) $row->attempts;
 
         try {
-            $result = $adapter->send(PhoneNumber::fromString($send->contact_phone), $this->template);
+            $message = $personal === null ? $this->template
+                : new TemplateMessage($this->template->name, $this->template->language, $personal->personalise($this->template->components, (string) $send->contact_phone));
+            $result = $adapter->send(PhoneNumber::fromString($send->contact_phone), $message);
         } catch (ProviderRequestFailed $e) {
             if (! $e->retryable || $attempts >= self::MAX_SEND_ATTEMPTS) {
                 $this->finish($send, 'failed', [json_encode($e->toArray())], 'failed_at = now(), error = ?::jsonb', $counters);

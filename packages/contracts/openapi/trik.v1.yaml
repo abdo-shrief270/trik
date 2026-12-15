@@ -43,6 +43,8 @@ tags:
   description: 'Campaigns v1 (#123): one approved MARKETING or UTILITY template from one connected number to every contact the consent rules allow (marketing: opted in; utility: existing customers except those who opted out), now or at a set time. States: `draft` → `scheduled` → `sending` → `completed`, or `cancelled` (any time before it ends) or `failed` (refused when it was due to start: daily cap, template no longer approved, number disconnected, nobody left to send to; `failure` says why). Marketing never starts in quiet hours (#126, default 22:00–09:00 in the time zone of the workspace, from `/workspace/settings`) nor runs into them: the start moves to when they end (`deferred_for_quiet_hours`). The audience is frozen when the campaign starts. Owners and admins only.'
 - name: Billing
   description: 'Plans, the usage meter, the trial, invoices, payments and the data export on exit (#147–#153, #149, #292, #371). Money is in integer piastres (1 EGP = 100). Behind the feature flag `billing` until released; the plan catalogue is public. Gateway webhooks arrive at `POST /webhooks/billing/{gateway}` (`fake` signs with `X-Fake-Signature`).'
+- name: Channels
+  description: 'Click-to-chat (#139, #128, #129, #243): tracked chat links and their QR codes, the website chat button, the source of each new conversation (a chat link or a Click-to-WhatsApp ad), and orders attributed to their last touch (a chat link, an ad, a campaign message or click), which the reports read (the window is the campaign results report''s, `ANALYTICS_ATTRIBUTION_DAYS`, 7 days). The public side is outside `/v1` on the API domain: `GET /c/{code}` (a chat link: records the click, then 302 to `https://wa.me/<the workspace''s number>?text=<message + ref>`), `GET /r/{code}` (a campaign''s tracked link: records who clicked, then 302 to the link''s URL), `GET /w/{key}.js` (the website button''s script). Unknown or disabled codes answer a small HTML 404 page; all three are rate limited per IP.'
 - name: MessageCosts
   description: 'What WhatsApp messages cost: the live meter, the rates, the budget and its alerts (#133–#136).'
 paths:
@@ -9132,7 +9134,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: campaigns.campaigns.create
-      description: 'Requires `campaigns.campaigns.create`. The template must be approved on the number, in that language, and be MARKETING or UTILITY: its category (as WhatsApp has it) decides the audience. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.'
+      description: 'Requires `campaigns.campaigns.create`. The template must be approved on the number, in that language, and be MARKETING or UTILITY: its category (as WhatsApp has it) decides the audience. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace. `tracked_links` (#128): each is checked against the approved template (a `button` must be a URL button whose URL is `<short link base>/r/{{1}}`; a `body` variable must exist), 422 `validation-failed` otherwise.'
       requestBody:
         required: true
         content:
@@ -9176,6 +9178,32 @@ paths:
                             type: string
                             description: '`header`, `body` or `button`.'
                       description: WhatsApp template components (header/body/button parameters), the same for every recipient.
+                tracked_links:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: object
+                    required:
+                    - url
+                    - place
+                    - position
+                    properties:
+                      url:
+                        type: string
+                        format: uri
+                        maxLength: 2000
+                        description: Where the click goes (`https://` only).
+                      place:
+                        type: string
+                        enum:
+                        - button
+                        - body
+                      position:
+                        type: integer
+                        minimum: 0
+                        maximum: 10
+                        description: '`button`: the URL button''s index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills.'
+                  description: 'Links that become a personal short link per recipient (#128): who clicked is recorded (the contact, never the phone). Drafts only; `[]` removes them.'
       responses:
         '201':
           description: The draft
@@ -9260,7 +9288,7 @@ paths:
           type: string
           format: uuid
       x-permission: campaigns.campaigns.create
-      description: Requires `campaigns.campaigns.create`. Drafts only (409 `campaign-state` otherwise). A new number or template is checked like on creation. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+      description: 'Requires `campaigns.campaigns.create`. Drafts only (409 `campaign-state` otherwise). A new number or template is checked like on creation. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace. `tracked_links` (#128): each is checked against the approved template (a `button` must be a URL button whose URL is `<short link base>/r/{{1}}`; a `body` variable must exist), 422 `validation-failed` otherwise.'
       requestBody:
         required: true
         content:
@@ -9300,6 +9328,32 @@ paths:
                             type: string
                             description: '`header`, `body` or `button`.'
                       description: WhatsApp template components (header/body/button parameters), the same for every recipient.
+                tracked_links:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: object
+                    required:
+                    - url
+                    - place
+                    - position
+                    properties:
+                      url:
+                        type: string
+                        format: uri
+                        maxLength: 2000
+                        description: Where the click goes (`https://` only).
+                      place:
+                        type: string
+                        enum:
+                        - button
+                        - body
+                      position:
+                        type: integer
+                        minimum: 0
+                        maximum: 10
+                        description: '`button`: the URL button''s index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills.'
+                  description: 'Links that become a personal short link per recipient (#128): who clicked is recorded (the contact, never the phone). Drafts only; `[]` removes them.'
       responses:
         '200':
           description: The draft
@@ -14411,6 +14465,470 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /chat-links:
+    get:
+      operationId: listChatLinks
+      summary: Chat links, newest first, with their numbers
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: active
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: channels.links.view
+      description: 'Requires `channels.links.view` (owners, admins, supervisors, marketers, read-only). `stats` per link (attribution window: `ANALYTICS_ATTRIBUTION_DAYS`, 7 by default).'
+      responses:
+        '200':
+          description: Chat links
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChatLink'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createChatLink
+      summary: Create a chat link
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.links.manage
+      description: Requires `channels.links.manage` (owners, admins, marketers). At most 500 links per workspace (422 `chat-link-limit`). 422 `validation-failed` for a number that isn't a connected number of this workspace, a campaign of another workspace, or no message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - message
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                number_id:
+                  type: string
+                  format: uuid
+                  description: 'A connected number of this workspace (default: the first connected one).'
+                message:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 500
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 500
+                  description: 'The prefilled message: Arabic is used unless the visitor''s browser asks for English. At least one.'
+                source:
+                  $ref: '#/components/schemas/ChatLinkSource'
+                utm:
+                  type: object
+                  properties:
+                    source:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 100
+                    medium:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 100
+                    campaign:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 100
+                campaign_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                active:
+                  type: boolean
+      responses:
+        '201':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChatLink'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /chat-links/{link}:
+    get:
+      operationId: getChatLink
+      summary: A chat link with its numbers
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.links.view
+      description: Requires `channels.links.view` (owners, admins, supervisors, marketers, read-only).
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChatLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateChatLink
+      summary: Edit or disable a chat link
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.links.manage
+      description: Requires `channels.links.manage` (owners, admins, marketers). The code never changes (printed QR codes keep working).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                number_id:
+                  type: string
+                  format: uuid
+                  description: 'A connected number of this workspace (default: the first connected one).'
+                message:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 500
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 500
+                  description: 'The prefilled message: Arabic is used unless the visitor''s browser asks for English. At least one.'
+                source:
+                  $ref: '#/components/schemas/ChatLinkSource'
+                utm:
+                  type: object
+                  properties:
+                    source:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 100
+                    medium:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 100
+                    campaign:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 100
+                campaign_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChatLink'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteChatLink
+      summary: Delete a chat link
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.links.manage
+      description: Requires `channels.links.manage` (owners, admins, marketers). Its clicks go with it; conversations and orders it brought keep their attribution without the link. 409 `chat-link-in-use` while the website button uses it.
+      responses:
+        '204':
+          description: Deleted
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /website-button:
+    get:
+      operationId: getWebsiteButton
+      summary: The website chat button
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.links.view
+      description: Requires `channels.links.view` (owners, admins, supervisors, marketers, read-only).
+      responses:
+        '200':
+          description: The button
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebsiteButton'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: saveWebsiteButton
+      summary: Configure the website chat button
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.links.manage
+      description: Requires `channels.links.manage` (owners, admins, marketers). The script key is made on the first save and never changes. The script (`GET /w/{key}.js`) draws a floating WhatsApp button (no cookies, no inline styles or scripts in the page, nothing else loaded) that opens the chat link; a disabled button draws nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - chat_link_id
+              properties:
+                enabled:
+                  type: boolean
+                chat_link_id:
+                  type: string
+                  format: uuid
+                position:
+                  type: string
+                  enum:
+                  - right
+                  - left
+                colour:
+                  type: string
+                  enum:
+                  - green
+                  - dark
+                  - light
+                greeting:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 120
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 120
+                language:
+                  type: string
+                  enum:
+                  - auto
+                  - ar
+                  - en
+      responses:
+        '200':
+          description: The button
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebsiteButton'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/source:
+    get:
+      operationId: getConversationSource
+      summary: Where the customer came from
+      tags:
+      - Channels
+      - Inbox
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: 'Requires `inbox.conversations.view`. The newest entry point of the conversation''s customer: a chat link (its `ref` in their message) or a Click-to-WhatsApp ad (Meta''s `referral`). `data` is null when nothing is known.'
+      responses:
+        '200':
+          description: The source
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/ConversationSource'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /campaigns/{campaign}/clicks:
+    get:
+      operationId: listCampaignClicks
+      summary: Who clicked the campaign's tracked links, newest first
+      tags:
+      - Campaigns
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: campaigns.campaigns.view
+      description: Requires `campaigns.campaigns.view`. Clicks a recipient was recognised on (their personal link); anonymous clicks are only counted. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+      responses:
+        '200':
+          description: Clicks
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CampaignClick'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /message-costs/meter:
     get:
       tags:
@@ -22123,6 +22641,7 @@ components:
       - created_by
       - created_at
       - updated_at
+      - tracked_links
       properties:
         id:
           type: string
@@ -22242,6 +22761,11 @@ components:
         updated_at:
           type: string
           format: date-time
+        tracked_links:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrackedLink'
+          description: Personal tracked links (#128).
     CampaignPreview:
       type: object
       required:
@@ -25321,6 +25845,342 @@ components:
           items:
             type: string
           description: Quick replies, in order
+    ChatLinkSource:
+      type:
+      - string
+      - 'null'
+      enum:
+      - instagram
+      - facebook
+      - tiktok
+      - website
+      - google
+      - print
+      - other
+      - null
+      description: Where the link is placed (a tag for the seller's own reading).
+    ChatLinkUtm:
+      type: object
+      required:
+      - source
+      - medium
+      - campaign
+      properties:
+        source:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+        medium:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+        campaign:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+      description: Free UTM-style tags, kept with the link (not added to the WhatsApp link).
+    AttributedResults:
+      type: object
+      required:
+      - orders
+      - delivered_orders
+      - delivered_revenue
+      - currency
+      properties:
+        orders:
+          type: integer
+          description: Orders attributed (last touch within the window).
+        delivered_orders:
+          type: integer
+        delivered_revenue:
+          type: integer
+          description: Sum of the delivered orders' totals, in minor units (piastres), in `currency`.
+        currency:
+          type:
+          - string
+          - 'null'
+          description: The currency of the newest attributed order; orders in another currency are left out of the revenue. Null with no orders.
+    ChatLinkStats:
+      allOf:
+      - $ref: '#/components/schemas/AttributedResults'
+      - type: object
+        required:
+        - clicks
+        - visitors
+        - conversations
+        properties:
+          clicks:
+            type: integer
+            description: Clicks by people (link, QR code and website button); bots and link previews are not counted.
+          visitors:
+            type: integer
+            description: Distinct visitors per day, summed (a salted hash of the IP and browser that changes daily; no IP is stored).
+          conversations:
+            type: integer
+            description: Customers who wrote with this link's reference.
+    ChatLink:
+      type: object
+      required:
+      - id
+      - name
+      - code
+      - url
+      - qr_url
+      - whatsapp_url
+      - number_id
+      - message
+      - source
+      - utm
+      - campaign_id
+      - active
+      - stats
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 80
+        code:
+          type: string
+          pattern: ^[0-9a-hjkmnp-tv-z]{10}$
+          description: 'The public code (in the short link, and as `ref: <code>` at the end of the customer''s first message).'
+        url:
+          type: string
+          format: uri
+          description: The short link to share, e.g. `https://api.trik.chat/c/k7x2q9ab3m`.
+        qr_url:
+          type: string
+          format: uri
+          description: The link a QR code should carry (counted as a scan).
+        whatsapp_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Where the short link sends people now (`https://wa.me/<number>?text=…`, Arabic message); null when the number is disconnected.
+        number_id:
+          type: string
+          format: uuid
+        message:
+          $ref: '#/components/schemas/OptionalLocalizedText'
+        source:
+          $ref: '#/components/schemas/ChatLinkSource'
+        utm:
+          $ref: '#/components/schemas/ChatLinkUtm'
+        campaign_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: A campaign this link counts for (its conversations and orders show in the campaign's attribution).
+        active:
+          type: boolean
+          description: A disabled link answers the not-found page and counts nothing.
+        stats:
+          $ref: '#/components/schemas/ChatLinkStats'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    WebsiteButton:
+      type: object
+      required:
+      - configured
+      - enabled
+      - chat_link_id
+      - position
+      - colour
+      - greeting
+      - language
+      - script_url
+      - snippet
+      - updated_at
+      properties:
+        configured:
+          type: boolean
+          description: False until saved once (the rest are then the defaults).
+        enabled:
+          type: boolean
+        chat_link_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The chat link the button opens (its clicks count as `button`).
+        position:
+          type: string
+          enum:
+          - right
+          - left
+        colour:
+          type: string
+          enum:
+          - green
+          - dark
+          - light
+        greeting:
+          $ref: '#/components/schemas/OptionalLocalizedText'
+        language:
+          type: string
+          enum:
+          - auto
+          - ar
+          - en
+          description: '`auto` follows the page''s `lang`.'
+        script_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+        snippet:
+          type:
+          - string
+          - 'null'
+          description: The one line to paste before `</body>`.
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ConversationSource:
+      type: object
+      required:
+      - kind
+      - at
+      - chat_link
+      - campaign_id
+      - ad
+      properties:
+        kind:
+          type: string
+          enum:
+          - chat_link
+          - ad
+        at:
+          type: string
+          format: date-time
+        chat_link:
+          type:
+          - object
+          - 'null'
+          required:
+          - id
+          - name
+          - source
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            source:
+              $ref: '#/components/schemas/ChatLinkSource'
+          description: Null for an ad, or a link deleted since.
+        campaign_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        ad:
+          type:
+          - object
+          - 'null'
+          required:
+          - source_type
+          - source_id
+          - source_url
+          - headline
+          properties:
+            source_type:
+              type:
+              - string
+              - 'null'
+              description: '`ad` or `post`, as Meta sends it.'
+            source_id:
+              type:
+              - string
+              - 'null'
+            source_url:
+              type:
+              - string
+              - 'null'
+            headline:
+              type:
+              - string
+              - 'null'
+    TrackedLink:
+      type: object
+      required:
+      - id
+      - url
+      - place
+      - position
+      - code
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        place:
+          type: string
+          enum:
+          - button
+          - body
+        position:
+          type: integer
+        code:
+          type: string
+    CampaignClick:
+      type: object
+      required:
+      - id
+      - contact_id
+      - contact_name
+      - link_id
+      - at
+      properties:
+        id:
+          type: string
+          format: uuid
+        contact_id:
+          type: string
+          format: uuid
+        contact_name:
+          type:
+          - string
+          - 'null'
+        link_id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+    OptionalLocalizedText:
+      type: object
+      required:
+      - ar
+      - en
+      properties:
+        ar:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        en:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
     CostTotals:
       type: object
       required:

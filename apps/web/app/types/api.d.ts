@@ -3120,7 +3120,7 @@ export interface paths {
         put?: never;
         /**
          * Create a draft campaign
-         * @description Requires `campaigns.campaigns.create`. The template must be approved on the number, in that language, and be MARKETING or UTILITY: its category (as WhatsApp has it) decides the audience. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         * @description Requires `campaigns.campaigns.create`. The template must be approved on the number, in that language, and be MARKETING or UTILITY: its category (as WhatsApp has it) decides the audience. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace. `tracked_links` (#128): each is checked against the approved template (a `button` must be a URL button whose URL is `<short link base>/r/{{1}}`; a `body` variable must exist), 422 `validation-failed` otherwise.
          */
         post: operations["createCampaign"];
         delete?: never;
@@ -3148,7 +3148,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a draft campaign
-         * @description Requires `campaigns.campaigns.create`. Drafts only (409 `campaign-state` otherwise). A new number or template is checked like on creation. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         * @description Requires `campaigns.campaigns.create`. Drafts only (409 `campaign-state` otherwise). A new number or template is checked like on creation. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace. `tracked_links` (#128): each is checked against the approved template (a `button` must be a URL button whose URL is `<short link base>/r/{{1}}`; a `body` variable must exist), 422 `validation-failed` otherwise.
          */
         patch: operations["updateCampaign"];
         trace?: never;
@@ -4815,6 +4815,122 @@ export interface paths {
          * @description Copies the library template to a number as a draft (or submits it with `submit`), optionally under another `name`. 404 `library-template-not-found`; 409 `template-exists`. Requires the `whatsapp.templates.manage` permission in the workspace.
          */
         post: operations["useLibraryTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat links, newest first, with their numbers
+         * @description Requires `channels.links.view` (owners, admins, supervisors, marketers, read-only). `stats` per link (attribution window: `ANALYTICS_ATTRIBUTION_DAYS`, 7 by default).
+         */
+        get: operations["listChatLinks"];
+        put?: never;
+        /**
+         * Create a chat link
+         * @description Requires `channels.links.manage` (owners, admins, marketers). At most 500 links per workspace (422 `chat-link-limit`). 422 `validation-failed` for a number that isn't a connected number of this workspace, a campaign of another workspace, or no message.
+         */
+        post: operations["createChatLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat-links/{link}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A chat link with its numbers
+         * @description Requires `channels.links.view` (owners, admins, supervisors, marketers, read-only).
+         */
+        get: operations["getChatLink"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a chat link
+         * @description Requires `channels.links.manage` (owners, admins, marketers). Its clicks go with it; conversations and orders it brought keep their attribution without the link. 409 `chat-link-in-use` while the website button uses it.
+         */
+        delete: operations["deleteChatLink"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit or disable a chat link
+         * @description Requires `channels.links.manage` (owners, admins, marketers). The code never changes (printed QR codes keep working).
+         */
+        patch: operations["updateChatLink"];
+        trace?: never;
+    };
+    "/website-button": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The website chat button
+         * @description Requires `channels.links.view` (owners, admins, supervisors, marketers, read-only).
+         */
+        get: operations["getWebsiteButton"];
+        /**
+         * Configure the website chat button
+         * @description Requires `channels.links.manage` (owners, admins, marketers). The script key is made on the first save and never changes. The script (`GET /w/{key}.js`) draws a floating WhatsApp button (no cookies, no inline styles or scripts in the page, nothing else loaded) that opens the chat link; a disabled button draws nothing.
+         */
+        put: operations["saveWebsiteButton"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the customer came from
+         * @description Requires `inbox.conversations.view`. The newest entry point of the conversation's customer: a chat link (its `ref` in their message) or a Click-to-WhatsApp ad (Meta's `referral`). `data` is null when nothing is known.
+         */
+        get: operations["getConversationSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaign}/clicks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who clicked the campaign's tracked links, newest first
+         * @description Requires `campaigns.campaigns.view`. Clicks a recipient was recognised on (their personal link); anonymous clicks are only counted. Returns 404 where Campaigns v1 is not rolled out yet (feature flag `campaigns`) and for a campaign of another workspace.
+         */
+        get: operations["listCampaignClicks"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7936,6 +8052,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description Personal tracked links (#128). */
+            tracked_links: components["schemas"]["TrackedLink"][];
         };
         CampaignPreview: {
             /** Format: uuid */
@@ -9215,6 +9333,146 @@ export interface components {
             footer?: string | null;
             /** @description Quick replies, in order */
             buttons?: string[];
+        };
+        /**
+         * @description Where the link is placed (a tag for the seller's own reading).
+         * @enum {string|null}
+         */
+        ChatLinkSource: "instagram" | "facebook" | "tiktok" | "website" | "google" | "print" | "other" | null;
+        /** @description Free UTM-style tags, kept with the link (not added to the WhatsApp link). */
+        ChatLinkUtm: {
+            source: string | null;
+            medium: string | null;
+            campaign: string | null;
+        };
+        AttributedResults: {
+            /** @description Orders attributed (last touch within the window). */
+            orders: number;
+            delivered_orders: number;
+            /** @description Sum of the delivered orders' totals, in minor units (piastres), in `currency`. */
+            delivered_revenue: number;
+            /** @description The currency of the newest attributed order; orders in another currency are left out of the revenue. Null with no orders. */
+            currency: string | null;
+        };
+        ChatLinkStats: components["schemas"]["AttributedResults"] & {
+            /** @description Clicks by people (link, QR code and website button); bots and link previews are not counted. */
+            clicks: number;
+            /** @description Distinct visitors per day, summed (a salted hash of the IP and browser that changes daily; no IP is stored). */
+            visitors: number;
+            /** @description Customers who wrote with this link's reference. */
+            conversations: number;
+        };
+        ChatLink: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The public code (in the short link, and as `ref: <code>` at the end of the customer's first message). */
+            code: string;
+            /**
+             * Format: uri
+             * @description The short link to share, e.g. `https://api.trik.chat/c/k7x2q9ab3m`.
+             */
+            url: string;
+            /**
+             * Format: uri
+             * @description The link a QR code should carry (counted as a scan).
+             */
+            qr_url: string;
+            /**
+             * Format: uri
+             * @description Where the short link sends people now (`https://wa.me/<number>?text=…`, Arabic message); null when the number is disconnected.
+             */
+            whatsapp_url: string | null;
+            /** Format: uuid */
+            number_id: string;
+            message: components["schemas"]["OptionalLocalizedText"];
+            source: components["schemas"]["ChatLinkSource"];
+            utm: components["schemas"]["ChatLinkUtm"];
+            /**
+             * Format: uuid
+             * @description A campaign this link counts for (its conversations and orders show in the campaign's attribution).
+             */
+            campaign_id: string | null;
+            /** @description A disabled link answers the not-found page and counts nothing. */
+            active: boolean;
+            stats: components["schemas"]["ChatLinkStats"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        WebsiteButton: {
+            /** @description False until saved once (the rest are then the defaults). */
+            configured: boolean;
+            enabled: boolean;
+            /**
+             * Format: uuid
+             * @description The chat link the button opens (its clicks count as `button`).
+             */
+            chat_link_id: string | null;
+            /** @enum {string} */
+            position: "right" | "left";
+            /** @enum {string} */
+            colour: "green" | "dark" | "light";
+            greeting: components["schemas"]["OptionalLocalizedText"];
+            /**
+             * @description `auto` follows the page's `lang`.
+             * @enum {string}
+             */
+            language: "auto" | "ar" | "en";
+            /** Format: uri */
+            script_url: string | null;
+            /** @description The one line to paste before `</body>`. */
+            snippet: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        ConversationSource: {
+            /** @enum {string} */
+            kind: "chat_link" | "ad";
+            /** Format: date-time */
+            at: string;
+            /** @description Null for an ad, or a link deleted since. */
+            chat_link: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                source: components["schemas"]["ChatLinkSource"];
+            } | null;
+            /** Format: uuid */
+            campaign_id: string | null;
+            ad: {
+                /** @description `ad` or `post`, as Meta sends it. */
+                source_type: string | null;
+                source_id: string | null;
+                source_url: string | null;
+                headline: string | null;
+            } | null;
+        };
+        TrackedLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url: string;
+            /** @enum {string} */
+            place: "button" | "body";
+            position: number;
+            code: string;
+        };
+        CampaignClick: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contact_id: string;
+            contact_name: string | null;
+            /** Format: uuid */
+            link_id: string;
+            /** Format: date-time */
+            at: string;
+        };
+        OptionalLocalizedText: {
+            ar: string | null;
+            en: string | null;
         };
         /** @description Message counts and their cost. Costs are computed from Meta's rate card (`/message-costs/rates`) per delivered message by its category, the recipient's market and whether it was free. */
         CostTotals: {
@@ -17696,6 +17954,18 @@ export interface operations {
                             [key: string]: unknown;
                         })[];
                     };
+                    /** @description Links that become a personal short link per recipient (#128): who clicked is recorded (the contact, never the phone). Drafts only; `[]` removes them. */
+                    tracked_links?: {
+                        /**
+                         * Format: uri
+                         * @description Where the click goes (`https://` only).
+                         */
+                        url: string;
+                        /** @enum {string} */
+                        place: "button" | "body";
+                        /** @description `button`: the URL button's index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills. */
+                        position: number;
+                    }[];
                 };
             };
         };
@@ -17795,6 +18065,18 @@ export interface operations {
                             [key: string]: unknown;
                         })[];
                     };
+                    /** @description Links that become a personal short link per recipient (#128): who clicked is recorded (the contact, never the phone). Drafts only; `[]` removes them. */
+                    tracked_links?: {
+                        /**
+                         * Format: uri
+                         * @description Where the click goes (`https://` only).
+                         */
+                        url: string;
+                        /** @enum {string} */
+                        place: "button" | "body";
+                        /** @description `button`: the URL button's index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills. */
+                        position: number;
+                    }[];
                 };
             };
         };
@@ -21957,6 +22239,350 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listChatLinks: {
+        parameters: {
+            query?: {
+                active?: boolean;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chat links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChatLink"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createChatLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /**
+                     * Format: uuid
+                     * @description A connected number of this workspace (default: the first connected one).
+                     */
+                    number_id?: string;
+                    /** @description The prefilled message: Arabic is used unless the visitor's browser asks for English. At least one. */
+                    message: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    source?: components["schemas"]["ChatLinkSource"];
+                    utm?: {
+                        source?: string | null;
+                        medium?: string | null;
+                        campaign?: string | null;
+                    };
+                    /** Format: uuid */
+                    campaign_id?: string | null;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChatLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getChatLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChatLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteChatLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateChatLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /**
+                     * Format: uuid
+                     * @description A connected number of this workspace (default: the first connected one).
+                     */
+                    number_id?: string;
+                    /** @description The prefilled message: Arabic is used unless the visitor's browser asks for English. At least one. */
+                    message?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    source?: components["schemas"]["ChatLinkSource"];
+                    utm?: {
+                        source?: string | null;
+                        medium?: string | null;
+                        campaign?: string | null;
+                    };
+                    /** Format: uuid */
+                    campaign_id?: string | null;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChatLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getWebsiteButton: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The button */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WebsiteButton"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveWebsiteButton: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled?: boolean;
+                    /** Format: uuid */
+                    chat_link_id: string;
+                    /** @enum {string} */
+                    position?: "right" | "left";
+                    /** @enum {string} */
+                    colour?: "green" | "dark" | "light";
+                    greeting?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    /** @enum {string} */
+                    language?: "auto" | "ar" | "en";
+                };
+            };
+        };
+        responses: {
+            /** @description The button */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WebsiteButton"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getConversationSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConversationSource"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCampaignClicks: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clicks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CampaignClick"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     messageCostMeter: {

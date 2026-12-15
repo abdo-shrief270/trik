@@ -16,6 +16,7 @@ use Modules\Campaigns\Application\CancelCampaign;
 use Modules\Campaigns\Application\SendCampaign;
 use Modules\Campaigns\Domain\CampaignStatus;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
+use Modules\Channels\Application\TrackedLinks;
 use Modules\WhatsApp\Application\OutgoingMessages;
 
 /** Campaigns (#123): drafts, the audience preview, send or schedule, cancel, and the results. */
@@ -42,8 +43,9 @@ final class CampaignController
             'name' => ['required', 'string', 'max:120'],
             'number_id' => ['required', 'uuid'],
             ...self::templateRules('required'),
+            ...self::trackedLinkRules(),
         ]);
-        /** @var array{name: string, number_id: string, template: array{name: string, language: string, components?: list<array<string, mixed>>}} $data */
+        /** @var array{name: string, number_id: string, template: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>} $data */
         $campaign = $campaigns->create($data, self::userId($request));
 
         return response()->json(['data' => $presenter->one($campaign)], 201);
@@ -61,8 +63,9 @@ final class CampaignController
             'name' => ['sometimes', 'string', 'max:120'],
             'number_id' => ['sometimes', 'uuid'],
             ...self::templateRules('sometimes'),
+            ...self::trackedLinkRules(),
         ]);
-        /** @var array{name?: string, number_id?: string, template?: array{name: string, language: string, components?: list<array<string, mixed>>}} $data */
+        /** @var array{name?: string, number_id?: string, template?: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>} $data */
         $updated = $campaigns->update($campaign, $data, self::userId($request));
 
         return response()->json(['data' => $presenter->one($updated)]);
@@ -110,6 +113,18 @@ final class CampaignController
             'template.components.*.parameters' => $rules['template.components.*.parameters'],
             'template.components.*.parameters.*' => $rules['template.components.*.parameters.*'],
             'template.components.*.parameters.*.text' => $rules['template.components.*.parameters.*.text'],
+        ];
+    }
+
+    /** @return array<string, list<string>> personal tracked links (#128): https only, at most three */
+    private static function trackedLinkRules(): array
+    {
+        return [
+            'tracked_links' => ['sometimes', 'array', 'list', 'max:'.TrackedLinks::MAX],
+            'tracked_links.*' => ['array:url,place,position'],
+            'tracked_links.*.url' => ['required', 'string', 'max:2000', 'url:https'],
+            'tracked_links.*.place' => ['required', 'in:button,body'],
+            'tracked_links.*.position' => ['required', 'integer', 'min:0', 'max:10'],
         ];
     }
 

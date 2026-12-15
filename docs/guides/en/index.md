@@ -38,6 +38,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 - [Reports](./reports.md): today, this week and this month; the order funnel, your team and your campaigns.
 - [WhatsApp costs and budget](./costs-and-budget.md): what messages cost, a monthly budget and alerts.
 - [Campaigns and consent](./campaigns.md): send an approved template to many customers, and record who agreed.
+- [Chat links, QR codes and the website button](./chat-links.md): links and QR codes that open a chat with you, a chat button for your website, and where each conversation came from.
 
 ## Account and help
 

@@ -15,6 +15,14 @@ final class ConversationReader
 {
     public function __construct(private readonly ContactDirectory $contacts, private readonly TenantContext $tenant) {}
 
+    /** The customer (contact id) of a conversation of the active workspace, or null. */
+    public function contactOf(string $conversationId): ?string
+    {
+        $id = Conversation::query()->whereKey($conversationId)->value('contact_id');
+
+        return $id === null ? null : (string) $id;
+    }
+
     /** @return array{id: string, status: string, unread_count: int, last_message_at: string, last_message_direction: string}|null */
     public function forPhone(string $digits): ?array
     {

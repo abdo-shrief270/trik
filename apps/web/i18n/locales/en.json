@@ -847,6 +847,14 @@
       "on": "On {name}"
     },
     "automaticHint": "Trik sent this on its own (a welcome or away message).",
+    "source": {
+      "label": "Came from",
+      "chat_link": "Chat link",
+      "ad": "Ad",
+      "deletedLink": "a deleted link",
+      "adNoTitle": "Facebook or Instagram",
+      "post": "a post"
+    },
     "freeReply": {
       "template": "Template needed",
       "templateHint": "The 24 hours since the customer's last message are over. Send an approved template; templates are billed by their category.",
@@ -1290,6 +1298,7 @@
     "tags": "Tags",
     "teamHours": "Team & hours",
     "customFields": "Custom fields",
+    "chatLinks": "Chat links",
     "messageCosts": "WhatsApp costs & budget",
     "reportEmails": "Report emails"
   },
@@ -2802,6 +2811,10 @@
     "responseTargets": {
       "title": "Response targets",
       "body": "A target is how long a customer may wait for a person. The clock starts with the customer's message and stops when someone on the team replies (automatic messages don't count). Past the target, the conversation is marked Overdue."
+    },
+    "chatLinks": {
+      "title": "Chat links",
+      "body": "A chat link opens a WhatsApp chat with your number and a message ready to send. Trik counts its clicks, tags the conversations it brings and counts their orders for 7 days."
     }
   },
   "shortcuts": {
@@ -4575,6 +4588,126 @@
         "phone": "Type at least 4 digits to search by number."
       },
       "phoneOff": "Your role can't search by phone number. Search by name instead."
+    }
+  },
+  "chatLinks": {
+    "title": "Chat links",
+    "sub": "Links and QR codes that open a WhatsApp chat with you, and a chat button for your website.",
+    "tabs": {
+      "label": "Chat link sections",
+      "links": "Links",
+      "button": "Website button"
+    },
+    "denied": {
+      "title": "You can't see chat links",
+      "body": "Ask an owner or admin for access."
+    },
+    "new": "New link",
+    "editTitle": "Edit link",
+    "edit": "Edit",
+    "editOne": "Edit {name}",
+    "save": "Save link",
+    "created": "Link created",
+    "saved": "Link saved",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Couldn't copy. Select the text and copy it yourself.",
+    "qr": "QR code",
+    "qrTitle": "QR code: {name}",
+    "qrAlt": "QR code for {name}",
+    "qrHint": "Download SVG for print, PNG for social media. Scans are counted apart from clicks.",
+    "qrFailed": "Couldn't make the PNG. Try SVG.",
+    "delete": "Delete link",
+    "deleteOne": "Delete {name}",
+    "deleteTitle": "Delete the link \"{name}\"?",
+    "deleteBody": "Anyone who opens it will see that the link isn't available. Its numbers are deleted too. To pause it instead, edit it and turn it off.",
+    "deleted": "Link deleted",
+    "off": "Off",
+    "emptyTitle": "No chat links yet",
+    "emptyBody": "Make a link for your Instagram bio, a post or a flyer, and see which ones bring customers who order.",
+    "window": "Orders and delivered revenue count orders placed within {days} days of the customer's first message from the link.",
+    "stats": {
+      "clicks": "Clicks",
+      "visitors": "Visitors",
+      "conversations": "Conversations",
+      "orders": "Orders",
+      "revenue": "Delivered revenue"
+    },
+    "sources": {
+      "none": "Not set",
+      "instagram": "Instagram",
+      "facebook": "Facebook",
+      "tiktok": "TikTok",
+      "website": "Website",
+      "google": "Google",
+      "print": "Print",
+      "other": "Other"
+    },
+    "form": {
+      "name": "Name",
+      "namePlaceholder": "Instagram bio",
+      "number": "WhatsApp number",
+      "messageAr": "Message in Arabic",
+      "messageArPlaceholder": "عايز أعرف أكتر عن المنتج",
+      "messageEn": "Message in English",
+      "messageEnPlaceholder": "Hi, I'd like to know more",
+      "preview": "The customer will send",
+      "refHint": "Trik adds the reference at the end so it knows which link the chat came from.",
+      "source": "Where you'll post it",
+      "addUtm": "Add UTM tags",
+      "utm": "UTM tags",
+      "active": "Link on",
+      "activeHint": "When off, the link shows a page saying it isn't available."
+    },
+    "errors": {
+      "required": "Required.",
+      "tooLong": "At most {max} characters.",
+      "limit": "You've reached the limit of chat links. Delete links you don't use.",
+      "invalid": "Check the fields and try again.",
+      "inUse": "The website button uses this link. Choose another link for the button first."
+    },
+    "button": {
+      "title": "Website button",
+      "sub": "A WhatsApp button in a corner of your website. It opens the chat through the link you choose.",
+      "enabled": "Show the button",
+      "enabledHint": "When off, the code stays on your site and shows nothing.",
+      "link": "Chat link",
+      "linkPlaceholder": "Choose a link",
+      "linkRequired": "Choose the link the button opens.",
+      "position": "Corner",
+      "positions": {
+        "right": "Right",
+        "left": "Left"
+      },
+      "colour": "Colour",
+      "colours": {
+        "green": "Green",
+        "dark": "Dark",
+        "light": "Light"
+      },
+      "greetingAr": "Greeting in Arabic (optional)",
+      "greetingArPlaceholder": "محتاج مساعدة؟ كلمنا على WhatsApp",
+      "greetingEn": "Greeting in English (optional)",
+      "greetingEnPlaceholder": "Need help? Chat with us on WhatsApp",
+      "language": "Language",
+      "languages": {
+        "auto": "Automatic (the page's language)",
+        "ar": "Arabic",
+        "en": "English"
+      },
+      "save": "Save button",
+      "saved": "Button saved",
+      "invalid": "Check the fields and try again.",
+      "preview": "Preview",
+      "previewPage": "Page language",
+      "install": "Add it to your site",
+      "installSub": "Paste this line before the closing body tag on every page.",
+      "installFirst": "Save the button to get the code for your site.",
+      "copy": "Copy code",
+      "copied": "Code copied",
+      "installHint": "No cookies, nothing else loaded. Changes show on your site within about five minutes.",
+      "needLinkTitle": "Make a chat link first",
+      "needLinkBody": "The button opens WhatsApp through one of your chat links, so its clicks count on that link."
     }
   },
   "costs": {
