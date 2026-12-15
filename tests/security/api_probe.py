@@ -928,6 +928,10 @@ for method, body in [("PATCH", {"enabled": False}), ("DELETE", None)]:
 for q in [f"u={A['id']}&w={A['ws']}", f"u={A['id']}&w={A['ws']}&signature=" + "0" * 64, ""]:
     r = patient("POST", f"/v1/analytics/digest/unsubscribe?{q}")
     check(f"the digest unsubscribe needs a valid signature ({q[-20:] or 'none'})", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+# this section spends a good part of alice's and the outsider's per-user API budget (120/min) and one more sign-up of
+# the per-IP auth budget (20/min): let both windows pass so the sections below start fresh (no 429s, no checks relaxed)
+time.sleep(61)
+
 
 # ---------------- privacy requests (Shopify's mandatory webhooks)
 def privacy_hook(topic, payload, secret=None, delivery=None):
