@@ -1,6 +1,6 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
-import { FIRST_ID } from './mock.mjs'
+import { FIRST_ID, WA_STATE, waTemplateId } from './mock.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -24,10 +24,18 @@ export const WEB = [
   ['settings-quick-replies', '/settings/quick-replies'], ['settings-quick-replies-new', '/settings/quick-replies'], ['settings-tags', '/settings/tags'], ['settings-tags-new', '/settings/tags'],
   // customers: the profile (with its edit form and the block dialog), the export dialog, the import wizard (the file step, then the check), custom fields
   ['contact', `/contacts/${ORDER}`], ['contact-edit', `/contacts/${ORDER}`], ['contact-block', `/contacts/${ORDER}`], ['contacts-export', '/contacts?exports=1'],
+  ['contacts-filters', '/contacts?tier=vip'], ['contacts-filtered', `/contacts?tier=vip&mc=granted&flag=any&q=${encodeURIComponent('منى')}`],
   ['contacts-import', '/contacts/import'], ['contacts-import-check', '/contacts/import'], ['settings-custom-fields', '/settings/custom-fields'], ['settings-custom-fields-new', '/settings/custom-fields'],
   // team and hours: the four tabs, the team and agent dialogs, the status menu, the inbox's overdue filter and assignment history
   ['settings-team-hours', '/settings/team-hours'], ['settings-team-hours-assignment', '/settings/team-hours?tab=assignment'], ['settings-team-hours-teams', '/settings/team-hours?tab=teams'], ['settings-team-hours-team-new', '/settings/team-hours?tab=teams'],
   ['settings-team-hours-panel', '/settings/team-hours?tab=panel'], ['settings-team-hours-agent', '/settings/team-hours?tab=panel'], ['shell-status', '/inbox'], ['inbox-overdue', '/inbox?od=1'], ['inbox-assignment', `/inbox?c=${CONVERSATION}&p=customer`],
+  // WhatsApp setup (#48, #52–#54, #267, #268): the numbers with their health, the return from the provider (its
+  // states are below), a number's settings, the templates, the editor (new, and a rejected one), the library
+  ['settings-whatsapp-return', `/settings/whatsapp?state=${WA_STATE}&client=cl_demo&channels=[ch_demo]`], ['settings-whatsapp-forged', '/settings/whatsapp?state=someone-elses-state&client=cl_x&channels=[ch_x]'],
+  ['settings-whatsapp-connect', '/settings/whatsapp?connect=1'], ['settings-whatsapp-edit', '/settings/whatsapp'], ['settings-whatsapp-test-message', '/settings/whatsapp'],
+  ['settings-whatsapp-templates', '/settings/whatsapp?tab=templates'], ['settings-whatsapp-template-new', '/settings/whatsapp?tab=templates&template=new'], ['settings-whatsapp-template-invalid', '/settings/whatsapp?tab=templates&template=new'],
+  ['settings-whatsapp-template-rejected', `/settings/whatsapp?tab=templates&template=${waTemplateId('winter_offer_ar')}`],
+  ['settings-whatsapp-library', '/settings/whatsapp?tab=library'], ['settings-whatsapp-library-use', '/settings/whatsapp?tab=library'],
   ['campaigns', '/campaigns'], ['campaign-new', '/campaigns/new'], ['campaign', `/campaigns/${ORDER}`], ['campaign-consent', '/campaigns/consent'],
 ]
 
@@ -62,6 +70,14 @@ export const WEB_STATES = {
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
   // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#554)
   parts: ['campaign', 'campaigns'],
+  // WhatsApp: the screen as it was (Connect WhatsApp not turned on), one number, and the provider return while it
+  // connects, refused (the number is on WhatsApp elsewhere), over the plan, and connected (the test-message step)
+  walegacy: ['settings-whatsapp'],
+  wasingle: ['settings-whatsapp', 'inbox', 'settings-whatsapp-connect'],
+  waconnecting: ['settings-whatsapp-return'],
+  wafailed: ['settings-whatsapp-return'],
+  walimit: ['settings-whatsapp-return'],
+  waconnected: ['settings-whatsapp-return'],
   shipped: ['order'],
   book: ['order'],
 }

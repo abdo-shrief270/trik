@@ -25,6 +25,14 @@ export function featureEnabled(features: Readonly<Record<string, boolean>> | nul
   return features[feature] ?? true
 }
 
+/**
+ * Is an opt-in feature on (a screen Trik turns on per workspace, such as `whatsapp_onboarding`)? Unlike
+ * `featureEnabled`, off until the list says `true`: the new screen must not flash where it is not turned on.
+ */
+export function optInEnabled(features: Readonly<Record<string, boolean>> | null | undefined, feature: string): boolean {
+  return features?.[feature] === true
+}
+
 const FEATURES_KEY = (workspaceId: string) => `trik.features.${workspaceId}`
 
 /** The last list of features read for a workspace (this tab's sessionStorage), or null. Used when the API cannot be reached. */
@@ -47,11 +55,11 @@ export function cacheFeatures(store: Pick<Storage, 'setItem'> | null, workspaceI
   }
 }
 
-/** Forget every cached list (sign-out: the next account on this computer must not start from the previous one's). */
+/** Forget every cached list and any WhatsApp signup left half-way (sign-out: the next account on this computer must not start from the previous one's). */
 export function clearCachedFeatures(store: Pick<Storage, 'length' | 'key' | 'removeItem'> | null): void {
   try {
     if (!store) return
-    const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && k.startsWith('trik.features.'))
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && (k.startsWith('trik.features.') || k.startsWith('trik.wa.onboarding.')))
     keys.forEach((k) => store.removeItem(k))
   } catch {
     // blocked storage: nothing was cached

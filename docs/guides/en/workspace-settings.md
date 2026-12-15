@@ -78,11 +78,11 @@ Press **?** anywhere to see every keyboard shortcut.
 **Contacts** (in the side menu, or **More** on a phone) lists everyone who wrote to you or ordered from you, newest
 first.
 
-1. Type the number or its start in **Search by phone**: at least 4 digits. A local number (010…), an international
-   one (+20…) and Arabic digits all work.
-2. Choose a contact to open their orders.
+1. Type the number or its start in **Search customers**: at least 4 digits. A local number (010…), an international
+   one (+20…) and Arabic digits all work. The same box searches by name (see [Customers](./customers.md)).
+2. Choose a contact to open their profile and orders.
 
-The same search box is above the list in **Orders**.
+**Orders** has a search by the customer's phone above its list too.
 
 ## Features that aren't turned on
 

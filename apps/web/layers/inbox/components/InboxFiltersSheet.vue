@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import type { InboxTag, InboxView } from '../composables/useInboxTools'
 import type { Team } from '~/composables/useTeams'
+import type { components } from '~/types/api'
 import { PRIORITIES, narrowingCount, type InboxViewState, type Priority } from '../utils/tools'
 
 /**
  * The inbox's filters and saved views, in one sheet (a drawer from `md`, a bottom sheet on a phone): unread only,
- * past the response target, priority, tag, team, and the person's saved views (apply, rename, delete, save the current filters as a new one).
+ * past the response target, priority, tag, team, WhatsApp number, and the person's saved views (apply, rename, delete, save the current filters as a new one).
  */
 const props = defineProps<{
   state: InboxViewState
   tags: InboxTag[]
   /** The workspace's teams (empty: no teams, or this person can't see them: the team filter hides). */
   teams?: Team[]
+  /** The connected WhatsApp numbers, when there is more than one (#267): the number filter shows. */
+  numbers?: components['schemas']['WhatsAppNumber'][]
   views: InboxView[]
   /** The saved view the current filters match, if any. */
   activeView: string | null
@@ -36,6 +39,12 @@ const team = computed({
   get: () => props.state.team ?? 'any',
   set: (v: string | string[] | undefined) => emit('change', { team: typeof v === 'string' && v !== 'any' ? v : null }),
 })
+
+const number = computed({
+  get: () => props.state.number ?? 'any',
+  set: (v: string | string[] | undefined) => emit('change', { number: typeof v === 'string' && v !== 'any' ? v : null }),
+})
+const numberName = (n: components['schemas']['WhatsAppNumber']) => n.label?.trim() || n.display_phone_number || n.external_id || ''
 
 // Save the current filters under a name, or rename a view: one small form for both.
 const name = ref('')
@@ -94,6 +103,11 @@ const full = computed(() => props.views.length >= 20)
       <section v-if="teams?.length" data-filter="team">
         <h3 class="mb-2 text-sm font-semibold">{{ t('inbox.team.label') }}</h3>
         <UiFilterChips v-model="team" wrap :label="t('inbox.team.filter')" :chips="[{ id: 'any', label: t('inbox.team.any') }, ...teams.map((x) => ({ id: x.id, label: x.name })), { id: 'none', label: t('inbox.team.none') }]" />
+      </section>
+
+      <section v-if="numbers?.length" data-filter="number">
+        <h3 class="mb-2 text-sm font-semibold">{{ t('inbox.number.label') }}</h3>
+        <UiFilterChips v-model="number" wrap :label="t('inbox.number.filter')" :chips="[{ id: 'any', label: t('inbox.number.any') }, ...numbers.map((x) => ({ id: x.id ?? '', label: x.test ? `${numberName(x)} (${t('whatsapp.list.test')})` : numberName(x) }))]" />
       </section>
 
       <section>

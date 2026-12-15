@@ -19,7 +19,9 @@ const statusLabel = computed(() => (failed.value ? t('inbox.status.failed') : se
 <template>
   <div class="flex" :class="out ? 'justify-end' : 'justify-start'">
     <div class="max-w-[min(34rem,85%)]">
-      <p v-if="out && senderName" class="mb-1 text-end text-xs text-muted">{{ senderName }}</p>
+      <!-- a welcome or away message Trik sent on its own (#132, #553): nobody typed it -->
+      <p v-if="out && message.automatic" class="mb-1 text-end text-xs text-muted" :title="t('inbox.automaticHint')" data-automatic>{{ t('inbox.automatic') }}</p>
+      <p v-else-if="out && senderName" class="mb-1 text-end text-xs text-muted">{{ senderName }}</p>
       <div
         class="rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed"
         :class="[

@@ -21,6 +21,11 @@ Nothing here is live until the next release is published.
 - **Contacts list with value, flags and filters** ([#557](https://github.com/abdo-shrief270/trik/pull/557), API): each contact in `GET /v1/contacts` carries a compact
   value (orders, delivery success and refusal rates, tier) and its flags; the list and the export filter by `tier`,
   `flag`, `consent[marketing|utility]` and a name search `q`. Masking unchanged. Import reports carry `progress`.
+- **Web follow-ups** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the contacts list shows each customer's tier, orders, delivered and refused shares and
+  flags, with filters (tier, flag, consent), a name search for everyone and the same filters on the export; past
+  imports show their progress. In the inbox, a search shows the matching part of a message, mentions name the
+  customer, automatic messages are labelled, and many conversations can be moved to a team at once. Team & hours gets
+  a workspace default capacity, and the team panel follows status changes without refetching.
 - **Backlog assignment** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): with assignment on, `team:tick` gives waiting unassigned conversations to online agents,
   oldest first, within capacity and shifts; conversations a person assigned are never touched.
 - **Team and inbox API gaps** ([#557](https://github.com/abdo-shrief270/trik/pull/557)): `GET /v1/team/agents/me` for any member; agents and confirmation agents can see
@@ -36,6 +41,16 @@ Nothing here is live until the next release is published.
   webhooks) with alerts at 80% of the tier and on quality drops, and the stored tier capping daily broadcasts; a test
   number per workspace that never calls WhatsApp; label, colour and default team per number, an inbox filter by
   number and the plan's number limit enforced; per-number send rates with a whole-number pause on 429s.
+- **WhatsApp setup screens** (the web part of #48, #52, #53, #54, #267, #268; API in [#556](https://github.com/abdo-shrief270/trik/pull/556)): with the
+  `whatsapp_onboarding` flag, Settings › WhatsApp becomes three tabs. **Numbers**: a guided "Connect WhatsApp" flow
+  (what you need, the provider's signup, the return checked against the signup this browser started, every failure
+  with its reason and next step, then a test message), a health card per number (quality, messaging limit and usage,
+  send speed, display name, account status, alerts you can dismiss, live updates), label, colour and default team,
+  the plan's number limit, and the test number with "a customer writes". **Templates**: status chips, WhatsApp's
+  reason and the suggested fix, an editor with a live WhatsApp-style preview and Meta's rules checked as you type,
+  edit and send again, delete. **Template library**: the ready templates by use and dialect, "Use this" makes a
+  draft. The inbox filters by number and marks each chat with its number's colour once there are two. Without the
+  flag the screen is unchanged. Guides updated (connect a number, number health, templates).
 - **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
   customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
   the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
@@ -97,6 +112,9 @@ Nothing here is live until the next release is published.
   - Arabic copy writes "WhatsApp" in Latin letters everywhere, and HQ calls Trik's staff "فريق تريك".
 
 ### Fixed
+- **Review nits** ([#559](https://github.com/abdo-shrief270/trik/pull/559)): the Team & hours title showed twice on a phone; "Copy to all days" now asks first; "Later today"
+  is never offered at or after 22:00; a reply sent anyway stays forced when retried; import preview rows with the same
+  phone no longer share a key.
 - Contact and consent CSV imports read quoted cells over several lines as one row ([#557](https://github.com/abdo-shrief270/trik/pull/557)).
 - The timeline's order, contact-activity and notes queries name the workspace, not only through row-level security
   ([#557](https://github.com/abdo-shrief270/trik/pull/557)).

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MAX_RANGES, WEEKDAYS, copyDay, dayErrors, nextRange, timeOptions, toMinutes, type Weekday, type WeekHours } from '../utils/teamHours'
+import { MAX_RANGES, WEEKDAYS, copyChanges, copyDay, dayErrors, nextRange, timeOptions, toMinutes, type Weekday, type WeekHours } from '../utils/teamHours'
 
 /**
  * The weekly hours editor (#59): each weekday is closed, or open in up to four ranges (a split day: 10:00–14:00 and
@@ -22,6 +22,15 @@ const options = (end: boolean, current: string) => timeOptions(end, current).map
 const errors = computed(() => Object.fromEntries(WEEKDAYS.map((d) => [d, dayErrors(week.value[d])])) as Record<Weekday, ReturnType<typeof dayErrors>>)
 const firstError = (d: Weekday) => errors.value[d].find((e) => e) ?? null
 
+const confirm = useConfirm()
+/** One day's hours on all seven. It replaces what the other days hold, so it asks first (nothing to ask when they already match). */
+async function copyToAll(d: Weekday) {
+  const changed = copyChanges(week.value, d)
+  if (!changed) return
+  const day = t(`teamHours.days.${d}`)
+  if (!(await confirm({ title: t('teamHours.hours.copyConfirm.title', { day }), body: t(week.value[d].length ? 'teamHours.hours.copyConfirm.body' : 'teamHours.hours.copyConfirm.bodyClosed', { day, n: formatNumber(changed, locale.value) }), confirmLabel: t('teamHours.hours.copyConfirm.yes') }))) return
+  week.value = copyDay(week.value, d)
+}
 function setOpen(d: Weekday, open: boolean) {
   week.value = { ...week.value, [d]: open ? [nextRange([])!] : [] }
 }
@@ -62,7 +71,7 @@ const select = 'h-11 min-w-0 flex-1 appearance-none rounded-control border bg-su
           <p v-if="firstError(d)" class="text-sm text-danger" role="alert">{{ t(`teamHours.hours.errors.${firstError(d)}`) }}</p>
           <div v-if="!props.disabled" class="flex flex-wrap gap-x-4">
             <button v-if="canAdd(d)" type="button" class="inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-indigo hover:underline" :aria-label="t('teamHours.hours.addFor', { day: t(`teamHours.days.${d}`) })" @click="add(d)"><UiIcon name="plus" :size="14" />{{ t('teamHours.hours.add') }}</button>
-            <button type="button" class="inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-indigo hover:underline" :aria-label="t('teamHours.hours.copyFrom', { day: t(`teamHours.days.${d}`) })" @click="week = copyDay(week, d)"><UiIcon name="copy" :size="14" />{{ t('teamHours.hours.copy') }}</button>
+            <button type="button" class="inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-indigo hover:underline" :aria-label="t('teamHours.hours.copyFrom', { day: t(`teamHours.days.${d}`) })" @click="copyToAll(d)"><UiIcon name="copy" :size="14" />{{ t('teamHours.hours.copy') }}</button>
           </div>
         </div>
       </div>

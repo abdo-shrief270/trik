@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { Team } from '~/composables/useTeams'
 import type { BulkBody, InboxTag } from '../composables/useInboxTools'
 import { MENU_ITEM, type InboxQueue } from '../utils/tools'
 
 /**
- * The bar over the list while conversations are ticked: assign, close or reopen, tag, snooze, priority. Each button
+ * The bar over the list while conversations are ticked: assign, move to a team, close or reopen, tag, snooze, priority. Each button
  * is one bulk request for all the ticked rows; the page shows what happened to each.
  */
 const props = defineProps<{
@@ -14,6 +15,8 @@ const props = defineProps<{
   members: { user_id?: string; name?: string }[]
   canAssignOthers: boolean
   tags: InboxTag[]
+  /** The workspace's teams (#84); empty for someone who can't see them: no "Move to team". */
+  teams?: Team[]
   canManageTags: boolean
   timeZone: string
   busy: boolean
@@ -53,6 +56,20 @@ const all = computed(() => props.count >= Math.min(props.loaded, 100))
           </template>
           <button type="button" role="menuitem" :class="[MENU_ITEM, 'mt-1 border-t border-line text-muted']" @click="emit('act', { action: 'assign', assignee_id: null }); close()">
             <UiIcon name="x" :size="16" />{{ t('inbox.unassign') }}
+          </button>
+        </template>
+      </UiMenu>
+      <UiMenu v-if="teams?.length" :label="t('inbox.team.move')" width="w-64">
+        <template #trigger="{ toggle, attrs }">
+          <UiButton variant="secondary" size="sm" :disabled="busy" data-bulk="team" v-bind="attrs" @click="toggle"><UiIcon name="building" :size="16" />{{ t('inbox.bulk.team') }}<UiIcon name="chevronDown" :size="14" /></UiButton>
+        </template>
+        <template #default="{ close }">
+          <p class="px-3 pt-1.5 pb-1 text-caption text-muted">{{ t('inbox.bulk.teamHint') }}</p>
+          <button v-for="x in teams" :key="x.id" type="button" role="menuitem" :class="MENU_ITEM" @click="emit('act', { action: 'team', team_id: x.id }); close()">
+            <UiIcon name="building" :size="16" class="shrink-0 text-muted" /><span class="flex-1 truncate" dir="auto">{{ x.name }}</span>
+          </button>
+          <button type="button" role="menuitem" :class="[MENU_ITEM, 'mt-1 border-t border-line text-muted']" @click="emit('act', { action: 'team', team_id: null }); close()">
+            <UiIcon name="x" :size="16" />{{ t('inbox.team.none') }}
           </button>
         </template>
       </UiMenu>

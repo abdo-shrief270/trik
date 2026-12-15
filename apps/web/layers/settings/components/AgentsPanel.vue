@@ -2,7 +2,7 @@
 import type { components } from '~/types/api'
 import type { TableColumn } from '../../ui/components/UiTable.vue'
 import { AGENT_DOT, AGENT_STATUSES, type AgentStatus } from '~/utils/agentStatus'
-import { loadOf, sortAgents, toWeek, weekEmpty, weekValid, cleanWeek, wholeNumber, type WeekHours } from '../utils/teamHours'
+import { applyAgentEvent, loadOf, sortAgents, toWeek, weekEmpty, weekValid, cleanWeek, wholeNumber, type WeekHours } from '../utils/teamHours'
 
 type Agent = components['schemas']['Agent']
 
@@ -11,7 +11,7 @@ type Agent = components['schemas']['Agent']
  * conversations they hold against their capacity, whether they are on shift, and their teams. It follows status
  * changes live. Owners and admins set a person's capacity, their own hours (a shift) or their status.
  */
-const props = defineProps<{ canManage: boolean; roleLabel: (role: string | null | undefined) => string }>()
+const props = defineProps<{ canManage: boolean; roleLabel: (role: string | null | undefined) => string; /** The workspace's default capacity (null: no limit), for the edit form's hint. */ defaultCapacity?: number | null }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const toast = useToast()
@@ -41,10 +41,9 @@ watch(() => session.workspaceId, () => {
 const soon = settle(load, 600)
 onRealtime((e) => {
   if (e.type === 'agent.status_changed') {
-    // show the new status at once; the refetch brings the counts
-    const a = agents.value.find((x) => x.user_id === e.user_id)
-    if (a) Object.assign(a, { status: e.status, status_source: e.source, status_changed_at: e.at })
-    soon()
+    // the event carries the status and the load (#553): no refetch, unless it is someone the list doesn't have yet
+    if (agents.value.some((x) => x.user_id === e.user_id)) agents.value = agents.value.map((x) => (x.user_id === e.user_id ? applyAgentEvent(x, e) : x))
+    else soon()
   }
   if (e.type === 'conversation.updated' || e.type === 'resync') soon()
 })
@@ -52,7 +51,9 @@ let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && void load(), 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
 
-const rows = computed(() => sortAgents(agents.value).map((a) => ({ ...a, id: a.user_id, load: loadOf(a.open_conversations, a.capacity) })))
+const rows = computed(() => sortAgents(agents.value).map((a) => ({ ...a, id: a.user_id, limit: limitOf(a), load: loadOf(a.open_conversations, limitOf(a)) })))
+/** The capacity that applies: their own, else the workspace's default (`effective_capacity`); null: no limit. */
+const limitOf = (a: Agent) => (a.effective_capacity !== undefined ? a.effective_capacity : a.capacity) ?? null
 const counts = computed(() => Object.fromEntries(AGENT_STATUSES.map((s) => [s, agents.value.filter((a) => a.status === s).length])) as Record<AgentStatus, number>)
 const nameOf = (a: Agent) => (a.user_id === session.user?.id ? t('teamHours.panel.you', { name: a.name ?? '' }) : a.name ?? t('inbox.teammate'))
 const teamNames = (a: Agent) => a.team_ids.map((id) => teams.value.find((x) => x.id === id)?.name).filter((n): n is string => !!n)
@@ -144,10 +145,10 @@ async function save() {
           </template>
           <template #cell-load="{ row: a }">
             <span class="whitespace-nowrap tabular-nums" :class="a.load.full ? 'font-semibold text-warning' : ''">
-              <bdi dir="ltr">{{ a.capacity ? `${num(a.open_conversations)} / ${num(a.capacity)}` : num(a.open_conversations) }}</bdi>
+              <bdi dir="ltr">{{ a.limit ? `${num(a.open_conversations)} / ${num(a.limit)}` : num(a.open_conversations) }}</bdi>
             </span>
             <span v-if="a.load.ratio !== null" class="mt-1 block h-1.5 w-24 overflow-hidden rounded-chip bg-line" aria-hidden="true"><span class="block h-full rounded-chip" :class="a.load.full ? 'bg-warning' : 'bg-indigo'" :style="{ width: `${Math.round(a.load.ratio * 100)}%` }" /></span>
-            <span class="block text-caption text-muted">{{ a.load.full ? t('teamHours.panel.full') : a.capacity ? t('teamHours.panel.open') : t('teamHours.panel.noLimit') }}</span>
+            <span class="block text-caption text-muted">{{ a.load.full ? t('teamHours.panel.full') : !a.limit ? t('teamHours.panel.noLimit') : a.capacity ? t('teamHours.panel.open') : t('teamHours.panel.openDefault') }}</span>
           </template>
           <template #cell-shift="{ row: a }">
             <UiBadge :tone="a.on_shift ? 'success' : 'neutral'">{{ t(a.on_shift ? 'teamHours.panel.onShift' : 'teamHours.panel.offShift') }}</UiBadge>
@@ -176,7 +177,7 @@ async function save() {
       <form id="agent-form" class="space-y-5" novalidate @submit.prevent="save">
         <div class="grid gap-4 sm:grid-cols-2">
           <UiSelect v-model="status" :label="t('teamHours.panel.col.status')" :hint="t('teamHours.panel.statusHint')" :options="AGENT_STATUSES.map((s) => ({ value: s, label: t(`agentStatus.${s}`) }))" />
-          <UiInput v-model="capacity" inputmode="numeric" dir="ltr" :label="t('teamHours.panel.capacity')" :hint="t('teamHours.panel.capacityHint')" :placeholder="t('teamHours.panel.noLimit')" :error="capacityValue === 'invalid' ? t('teamHours.panel.capacityError') : undefined" />
+          <UiInput v-model="capacity" inputmode="numeric" dir="ltr" :label="t('teamHours.panel.capacity')" :hint="defaultCapacity ? t('teamHours.panel.capacityHintDefault', { n: num(defaultCapacity) }) : t('teamHours.panel.capacityHint')" :placeholder="defaultCapacity ? num(defaultCapacity) : t('teamHours.panel.noLimit')" :error="capacityValue === 'invalid' ? t('teamHours.panel.capacityError') : undefined" />
         </div>
         <UiSwitch v-model="ownShift" :label="t('teamHours.panel.ownShift')" :description="t('teamHours.panel.ownShiftHint')" />
         <template v-if="ownShift">

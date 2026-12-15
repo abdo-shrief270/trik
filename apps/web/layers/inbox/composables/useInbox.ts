@@ -4,7 +4,7 @@ import { lastSeenMessageId, mergeNotes, type Priority, type SnoozeChoice, type V
 import type { TemplatePayload } from '../utils/templates'
 
 export type Conversation = components['schemas']['Conversation']
-export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string } }
+export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string; force?: boolean } }
 export type Order = components['schemas']['Order']
 export type Note = components['schemas']['InboxNote']
 
@@ -215,7 +215,7 @@ export function useConversation(id: Ref<string | null>) {
     const temp: Message = {
       id: `local-${key}`, direction: 'out', type: 'text', status: 'queued', created_at: new Date().toISOString(),
       // The contract leaves `content` open (the Cloud API object); this is the text shape the API stores.
-      content: { type: 'text', text: { body: text } } as unknown as Message['content'], local: { state: 'sending', key, text },
+      content: { type: 'text', text: { body: text } } as unknown as Message['content'], local: { state: 'sending', key, text, force },
     }
     messages.value = [temp, ...messages.value.filter((m) => m.id !== temp.id)]
     try {
@@ -225,7 +225,7 @@ export function useConversation(id: Ref<string | null>) {
       }))
       messages.value = messages.value.map((m) => (m.id === temp.id && res.data ? (res.data as Message) : m))
     } catch (e) {
-      messages.value = messages.value.map((m) => (m.id === temp.id ? { ...m, local: { state: 'failed', key, text } } : m))
+      messages.value = messages.value.map((m) => (m.id === temp.id ? { ...m, local: { state: 'failed', key, text, force } } : m))
       throw e
     }
   }

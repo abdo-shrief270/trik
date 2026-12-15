@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyMention, applyQuickReply, bulkSummary, cleanShortcut, createHeartbeat, customUntil, filterPeople, filterQuickReplies, highlightParts,
   isInboxQueue, lastSeenMessageId, laterToday, mentionIds, mentionQuery, mergeNotes, narrowingCount, noteParts, othersPresent, parsePriorities,
-  sameFilters, searchTerm, selectRange, slashQuery, snoozeBounds, stateFromFilters, TAG_COLORS, TAG_DOT, toggleTag, untilLabel, viewFilters, withNotes, isNoteMark,
+  sameFilters, searchTerm, selectRange, slashQuery, snippetParts, snoozeBounds, stateFromFilters, TAG_COLORS, TAG_DOT, toggleTag, untilLabel, viewFilters, withNotes, isNoteMark,
   type InboxViewState,
 } from '../../layers/inbox/utils/tools'
 import { asEvent } from '../../app/utils/realtime'
 import { toProblem } from '../../app/utils/problem'
 
-const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, team: null, overdue: false, ...over })
+const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, team: null, overdue: false, number: null, ...over })
 
 describe('views and filters', () => {
   it('maps each queue to the list endpoint', () => {
@@ -31,6 +31,13 @@ describe('views and filters', () => {
     }
     expect(stateFromFilters({ status: 'open', q: '0101' })).toEqual({ state: view(), q: '0101' })
     expect(stateFromFilters(null).state).toEqual(view())
+  })
+
+  it('narrows by one WhatsApp number (#267), and a saved view keeps it', () => {
+    expect(viewFilters(view({ number: 'num-2' }))).toEqual({ status: 'open', number: 'num-2' })
+    expect(viewFilters(view()).number).toBeUndefined()
+    expect(stateFromFilters({ status: 'open', number: 'num-2' }).state).toEqual(view({ number: 'num-2' }))
+    expect(narrowingCount(view({ number: 'num-2', unread: true }))).toBe(2)
   })
 
   it('compares filter sets whatever their key order', () => {
@@ -289,6 +296,20 @@ describe('snooze', () => {
     expect(laterToday(new Date('2026-12-14T18:30:00Z'), 'Africa/Cairo')).toBeNull()
     // the browser's zone plays no part: the same instant in Riyadh (UTC+3) is 11:20 → 15:00
     expect(laterToday(new Date('2026-12-14T08:20:00Z'), 'Asia/Riyadh')).toBe('2026-12-14T12:00:00.000Z')
+    // never at or after 22:00: 17:10 in Cairo → 21:00 is the last one offered; 18:10 → 22:00 is not
+    expect(laterToday(new Date('2026-12-14T15:10:00Z'), 'Africa/Cairo')).toBe('2026-12-14T19:00:00.000Z')
+    expect(laterToday(new Date('2026-12-14T16:10:00Z'), 'Africa/Cairo')).toBeNull()
+    expect(laterToday(new Date('2026-12-14T16:00:00Z'), 'Africa/Cairo')).toBe('2026-12-14T19:00:00.000Z')
+  })
+
+  it('a search snippet is printed as text parts, the match marked', () => {
+    expect(snippetParts({ before: '…عايزة أغير ', text: 'العنوان', after: ' لو سمحت…' })).toEqual([{ text: '…عايزة أغير ' }, { text: 'العنوان', hit: true }, { text: ' لو سمحت…' }])
+    expect(snippetParts({ before: '', text: 'refund', after: '' })).toEqual([{ text: 'refund', hit: true }])
+    // one line: line breaks and runs of spaces collapse; markup stays text
+    expect(snippetParts({ before: 'line one\n\nline  two ', text: '<b>x</b>', after: '\nnext ' })).toEqual([{ text: 'line one line two ' }, { text: '<b>x</b>', hit: true }, { text: ' next' }])
+    expect(snippetParts(null)).toEqual([])
+    expect(snippetParts({ before: 'a', text: '', after: 'b' })).toEqual([])
+    expect(snippetParts({ text: 'x' })).toEqual([{ text: 'x', hit: true }])
   })
 
   it('a custom time is sent without an offset, so the API reads it in the workspace zone', () => {

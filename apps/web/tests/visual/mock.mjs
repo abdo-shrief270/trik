@@ -131,7 +131,7 @@ const MENTIONS = [
   ['@Abdo Sherif العميلة عايزة تغيّر العنوان قبل الشحن، ممكن تراجع؟', 0.4, 2, null],
   ['@Abdo Sherif approved the refund for order 1048?', 5, 1, null],
   ['محتاجين رد على سؤال المقاسات @Abdo Sherif', 30, 3, ago(20)],
-].map(([excerpt, hours, author, read_at], i) => ({ id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
+].map(([excerpt, hours, author, read_at], i) => ({ customer_name: pick(['منى أحمد', 'Karim Adel', null], i), id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
 
 function inboxTools(pathname, method, state) {
   if (!pathname.startsWith('/inbox/') || state === 'empty' || state === 'firstrun') return null
@@ -154,10 +154,12 @@ function inboxTools(pathname, method, state) {
 // Team and hours (#544): the rules, teams, the team panel, response times and a conversation's assignment timeline.
 const TEAMS = [['المبيعات', [0, 1, 3], null], ['خدمة العملاء', [2, 4, 5], 'least_busy'], ['المرتجعات', [1, 6], 'off']].map(([name, people, strategy], i) => ({ id: uuid('team', i), name, assignment_strategy: strategy, member_ids: people.map(member), created_at: ago(400) }))
 const DAY = [{ from: '10:00', to: '14:00' }, { from: '17:00', to: '22:00' }]
+/** The workspace's default capacity (#553): what an agent without their own gets. */
+const DEFAULT_CAPACITY = 15
 const RULES = {
   timezone: 'Africa/Cairo', open_now: true,
   hours: { enabled: true, days: { sat: DAY, sun: DAY, mon: DAY, tue: DAY, wed: DAY, thu: [{ from: '10:00', to: '16:00' }], fri: [] }, closures: [{ from: '2027-03-20', to: '2027-03-22', name: 'عيد الفطر' }, { from: '2027-04-25', to: '2027-04-25', name: 'عيد تحرير سيناء' }] },
-  assignment: { strategy: 'round_robin', reassign_offline: true, reassign_manual: false },
+  assignment: { strategy: 'round_robin', reassign_offline: true, reassign_manual: false, default_capacity: DEFAULT_CAPACITY },
   auto_away_minutes: 10,
   messages: {
     cooldown_hours: 12,
@@ -168,7 +170,7 @@ const RULES = {
 }
 const RULES_OFF = {
   timezone: 'Africa/Cairo', open_now: true, hours: { enabled: false, days: { sat: [], sun: [], mon: [], tue: [], wed: [], thu: [], fri: [] }, closures: [] },
-  assignment: { strategy: 'off', reassign_offline: false, reassign_manual: false }, auto_away_minutes: 10,
+  assignment: { strategy: 'off', reassign_offline: false, reassign_manual: false, default_capacity: null }, auto_away_minutes: 10,
   messages: { cooldown_hours: 12, welcome: { enabled: false, text: { ar: null, en: null } }, away: { enabled: false, text: { ar: null, en: null } } },
   response_targets: { first_response_minutes: null, next_response_minutes: null, business_hours: true },
 }
@@ -176,7 +178,7 @@ const AGENTS = [
   ['online', 'manual', 7, 10, true, null, 'supervisor'], ['online', 'manual', 12, 12, true, null, 'agent'], ['away', 'auto', 4, 10, true, null, 'agent'], ['online', 'manual', 2, null, true, null, 'agent'],
   ['offline', 'manual', 0, 8, false, { sat: [{ from: '16:00', to: '24:00' }], sun: [{ from: '16:00', to: '24:00' }], mon: [], tue: [], wed: [], thu: [], fri: [] }, 'confirmation_agent'], ['offline', 'auto', 3, 10, true, null, 'agent'],
 ].map(([status, source, open, capacity, onShift, shift, role], i) => ({
-  user_id: member(i), name: NAMES[i], role, status, status_source: source, status_changed_at: ago(0.3 + i), last_seen_at: ago(0.2 + i * 0.7), capacity, shift, on_shift: onShift, open_conversations: open,
+  user_id: member(i), name: NAMES[i], role, status, status_source: source, status_changed_at: ago(0.3 + i), last_seen_at: ago(0.2 + i * 0.7), capacity, effective_capacity: capacity ?? DEFAULT_CAPACITY, shift, on_shift: onShift, open_conversations: open,
   team_ids: TEAMS.filter((t) => t.member_ids.includes(member(i))).map((t) => t.id),
 }))
 const ASSIGNMENTS = [
@@ -194,7 +196,7 @@ function teamPack(pathname, method, state) {
   if (pathname === '/team/teams') return method === 'GET' ? ok(blank ? [] : TEAMS) : ok(TEAMS[0], 201)
   if (/^\/team\/teams\//.test(pathname)) return ok(TEAMS[0])
   if (pathname === '/team/agents') return ok(blank ? [] : AGENTS)
-  if (pathname === '/team/agents/me/heartbeat' || pathname === '/team/agents/me/status') return ok({ ...AGENTS[0], status: blank ? 'offline' : 'online', status_source: 'manual' })
+  if (pathname === '/team/agents/me' || pathname === '/team/agents/me/heartbeat' || pathname === '/team/agents/me/status') return ok({ ...AGENTS[0], status: blank ? 'offline' : 'online', status_source: 'manual' })
   if (/^\/team\/agents\//.test(pathname)) return ok(AGENTS[0])
   if (pathname === '/team/response-times') return ok({ from: ago(168), to: ago(0), overdue_now: blank ? 0 : 3, breached: blank ? 0 : 17, first_response: { average_seconds: blank ? null : 540, count: blank ? 0 : 212 } })
   return null
@@ -267,13 +269,13 @@ const importReport = (over) => ({
   consent: null, ...over,
 })
 const IMPORTS = [
-  importReport({ id: uuid('import', 3), status: 'running', dry_run: false, rows: 18400, valid: 18211, preview: [], errors: [], created_at: ago(0.05), finished_at: null }),
-  importReport({ id: uuid('import', 2), status: 'done', dry_run: false, created: 1180, updated: 32, preview: [], created_at: ago(26), finished_at: ago(26) }),
-  importReport({ id: uuid('import', 1), status: 'failed', dry_run: false, rows: 40210, valid: 0, duplicates: 0, rejected: 0, errors: [], preview: [], error: 'import-failed', created_at: ago(400), finished_at: ago(400) }),
+  importReport({ id: uuid('import', 3), status: 'running', dry_run: false, rows: 18400, valid: 18211, preview: [], errors: [], created_at: ago(0.05), finished_at: null, error: null, progress: { processed: 7000, total: 18211 } }),
+  importReport({ id: uuid('import', 2), status: 'done', dry_run: false, created: 1180, updated: 32, preview: [], created_at: ago(26), finished_at: ago(25.98), error: null, progress: { processed: 1212, total: 1212 } }),
+  importReport({ id: uuid('import', 1), status: 'failed', dry_run: false, rows: 40210, valid: 0, duplicates: 0, rejected: 0, errors: [], preview: [], error: 'import-too-large', created_at: ago(400), finished_at: ago(400), progress: { processed: 0, total: null } }),
 ]
 const CONTACT_EXPORTS = [
   { id: uuid('cexport', 3), status: 'running', rows: null, size: null, filters: {}, error: null, created_at: ago(0.03), ready_at: null, expires_at: null },
-  { id: uuid('cexport', 2), status: 'ready', rows: 9120, size: 1_284_300, filters: {}, error: null, created_at: ago(20), ready_at: ago(19.9), expires_at: new Date(Date.now() + 52 * 3_600_000).toISOString() },
+  { id: uuid('cexport', 2), status: 'ready', rows: 412, size: 58_300, filters: { tier: 'vip', consent: { marketing: 'granted' } }, error: null, created_at: ago(20), ready_at: ago(19.9), expires_at: new Date(Date.now() + 52 * 3_600_000).toISOString() },
   { id: uuid('cexport', 1), status: 'expired', rows: 64, size: null, filters: { blocked: true }, error: null, created_at: ago(300), ready_at: ago(299.9), expires_at: ago(228) },
 ]
 /**
@@ -294,10 +296,127 @@ function contactsPack(pathname, method, state) {
     return { status: 200, body: { data: NAMES.map((name, i) => mask({
       id: uuid('id', i), name: i === 4 ? null : name, phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}`, email: i % 3 === 0 ? `customer${i + 1}@example.test` : null,
       blocked: i === 2 || i === 7, conversation_id: i % 4 === 3 ? null : uuid('id', i), created_at: ago(2 + i * 31),
+      // the value in the list and the flags (#555): a VIP, regulars, new ones (one who never ordered), a refuser
+      value: pick([
+        { orders: 14, delivery_success_rate: 0.93, refusal_rate: 0.07, tier: 'vip' }, { orders: 4, delivery_success_rate: 1, refusal_rate: 0, tier: 'regular' },
+        { orders: 6, delivery_success_rate: 0.4, refusal_rate: 0.6, tier: 'new' }, { orders: 0, delivery_success_rate: null, refusal_rate: null, tier: 'new' },
+        { orders: 3, delivery_success_rate: 0.67, refusal_rate: 0.33, tier: 'regular' }, { orders: 1, delivery_success_rate: null, refusal_rate: null, tier: 'new' },
+      ], i),
+      flags: i % 6 === 2 ? [{ code: 'refusals', source: 'risk', reason: null, data: { refused: 3, finished: 5, rate: 0.6 }, at: ago(40), by: null }] : i === 4 ? [{ code: 'manual', source: 'manual', reason: 'طلب مرتين وما استلمش', data: null, at: ago(90), by: member(1) }] : i === 6 ? [{ code: 'high_risk_order', source: 'risk', reason: null, data: { order_id: uuid('id', 3), score: 82, threshold: 70 }, at: ago(3), by: null }] : [],
     })), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
   }
   return null
 }
+
+// ---------- WhatsApp setup (#48, #52–#54, #267, #268) ----------
+// Two real numbers (one healthy, one with a quality warning near its limit) and the test number; templates in every
+// status with a rejection; the library in three dialects. Invented data only.
+export const WA_STATE = 'demostate'.padEnd(48, '0')
+const WA_NUMBER = (i) => uuid('number_id', i)
+const WA_HEALTH = [
+  { quality_rating: 'GREEN', messaging_tier: 'TIER_10K', throughput_level: 'STANDARD', name_status: 'APPROVED', account_status: 'CONNECTED', policy_flags: [], checked_at: ago(0.2) },
+  { quality_rating: 'YELLOW', messaging_tier: 'TIER_1K', throughput_level: 'STANDARD', name_status: 'PENDING_REVIEW', account_status: 'FLAGGED', policy_flags: [], checked_at: ago(0.4) },
+]
+const WA_NUMBERS = [
+  { id: WA_NUMBER(0), provider: '360dialog', external_id: 'ch_sales', waba_id: '100200300400', display_phone_number: '+20 10 1234 5678', verified_name: 'بيت القطن', status: 'active', capabilities: ['templates'], webhook_url: 'https://api.example.test/webhooks/whatsapp/demo', label: 'المبيعات', color: '#4F3BF0', default_team_id: null, test: false, webhook_verified_at: ago(300), health: WA_HEALTH[0], recent_alerts: 0 },
+  { id: WA_NUMBER(1), provider: '360dialog', external_id: 'ch_support', waba_id: '100200300400', display_phone_number: '+20 11 5550 1234', verified_name: 'بيت القطن - خدمة العملاء', status: 'active', capabilities: ['templates'], webhook_url: 'https://api.example.test/webhooks/whatsapp/demo2', label: 'خدمة العملاء', color: '#0F7B74', default_team_id: null, test: false, webhook_verified_at: null, health: WA_HEALTH[1], recent_alerts: 2 },
+  { id: WA_NUMBER(2), provider: 'lab', external_id: 'lab_test', waba_id: null, display_phone_number: '+20 10 0000 0001', verified_name: null, status: 'active', capabilities: ['templates'], webhook_url: '', label: 'Test number', color: '#5B6170', default_team_id: null, test: true, webhook_verified_at: ago(40), health: {}, recent_alerts: 0 },
+]
+const WA_FULL_HEALTH = [
+  { number_id: WA_NUMBER(0), test: false, error: null, ...WA_HEALTH[0], tier_usage: { tier: 'TIER_10K', limit: 10000, used: 1240, share: 0.124 }, messages_per_second: 80, alerts: [] },
+  {
+    number_id: WA_NUMBER(1), test: false, error: null, ...WA_HEALTH[1], tier_usage: { tier: 'TIER_1K', limit: 1000, used: 820, share: 0.82 }, messages_per_second: 80,
+    alerts: [
+      { id: uuid('alert', 0), number_id: WA_NUMBER(1), kind: 'quality_dropped', data: { from: 'GREEN', to: 'YELLOW' }, created_at: ago(3) },
+      { id: uuid('alert', 1), number_id: WA_NUMBER(1), kind: 'tier_limit_near', data: { tier: 'TIER_1K', limit: 1000, used: 820 }, created_at: ago(1.2) },
+    ],
+  },
+]
+const WA_TPL = (i, name, language, category, status, body, examples, over = {}) => ({
+  id: uuid('template', i), number_id: WA_NUMBER(0), test_number: false, name, language, category, status, header: null, body, examples, footer: null,
+  buttons: [], components: [], provider_template_id: status === 'draft' ? null : `9900${i}`, library_key: null, rejection: null,
+  submitted_at: status === 'draft' ? null : ago(50 + i * 9), status_changed_at: status === 'draft' ? null : ago(40 + i * 9), created_at: ago(90 + i * 9), updated_at: ago(40 + i * 9), ...over,
+})
+const QR = (...texts) => texts.map((text) => ({ type: 'quick_reply', text, url: null, phone_number: null, example: null }))
+const WA_TEMPLATES = [
+  WA_TPL(0, 'order_confirmation_ar', 'ar', 'utility', 'approved', 'أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟', ['منى', '1048', '950 ج.م'], { buttons: QR('تأكيد', 'تعديل', 'إلغاء'), library_key: 'order_confirmation.ar_eg' }),
+  WA_TPL(1, 'winter_offer_ar', 'ar', 'utility', 'rejected', 'يا {{1}}، خصم 20% على كل الملايات لحد آخر الأسبوع! اطلب دلوقتي من {{2}} قبل ما الكمية تخلص.', ['منى', 'https://store.example.test'], {
+    rejection: { reason: 'INCORRECT_CATEGORY', suggestion: { code: 'change-category', en: 'The category does not match the text. Use Utility only for a specific order or account update; anything that promotes or sells is Marketing.', ar: 'التصنيف مش مناسب للنص. "خدمي" (Utility) لتحديث عن طلب أو حساب معين بس، وأي حاجة فيها عرض أو بيع تبقى "تسويقي" (Marketing).' } },
+  }),
+  WA_TPL(2, 'shipping_out_for_delivery_ar', 'ar', 'utility', 'pending', 'أهلاً {{1}}، طلبك رقم {{2}} خرج للتوصيل النهارده. تابعه من هنا: {{3}} وخلي الموبايل جنبك.', ['منى', '1048', 'https://track.example.test/NX1'], { number_id: WA_NUMBER(1) }),
+  WA_TPL(3, 'review_request_en', 'en', 'utility', 'paused', 'Hi {{1}}, your order {{2}} was delivered. How was it? Your answer helps us do better.', ['Mona', '1048'], { buttons: QR('Great', 'Okay', 'Not good') }),
+  WA_TPL(4, 'reorder_reminder_ar', 'ar', 'marketing', 'draft', 'أهلاً {{1}} 👋 عدّى شهر على طلبك الأخير. تحب نجهزلك نفس الطلب تاني؟ اطلب من هنا: {{2}} في أي وقت.', ['منى', 'https://store.example.test'], { footer: 'ابعت إيقاف عشان نوقف الرسايل' }),
+  WA_TPL(5, 'order_confirmation_test', 'ar', 'utility', 'approved', 'أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟', ['منى', '1048', '950 ج.م'], { number_id: WA_NUMBER(2), test_number: true, buttons: QR('تأكيد', 'تعديل', 'إلغاء') }),
+]
+const LIB = (base, use_case, category, variables, texts) => Object.entries(texts).map(([dialect, t]) => ({
+  key: `${base}.${dialect}`, use_case, dialect, name: `${base}${dialect === 'ar_eg' ? '_ar' : dialect === 'ar_gulf' ? '_ar_gulf' : '_en'}`, language: dialect === 'en' ? 'en' : 'ar', category, variables,
+  body: t[0], examples: t[1], footer: t[3] ?? null, buttons: t[2] ?? [],
+}))
+const WA_LIBRARY = [
+  ...LIB('order_confirmation', 'confirmation', 'utility', ['customer_name', 'order_number', 'amount'], {
+    ar_eg: ['أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟', ['منى', '1048', '950 ج.م'], ['تأكيد', 'تعديل', 'إلغاء']],
+    ar_gulf: ['هلا {{1}} 👋 وصلنا طلبك رقم {{2}}، والمبلغ عند الاستلام {{3}}. نأكد الطلب؟', ['نورة', '1048', '250 ر.س'], ['تأكيد', 'تعديل', 'إلغاء']],
+    en: ['Hi {{1}} 👋 We got your order {{2}}. You pay {{3}} on delivery. Shall we confirm it?', ['Mona', '1048', 'EGP 950'], ['Confirm', 'Change', 'Cancel']],
+  }),
+  ...LIB('address_request', 'address_request', 'utility', ['customer_name', 'order_number'], {
+    ar_eg: ['أهلاً {{1}}، عشان نشحن طلبك رقم {{2}} محتاجين العنوان بالتفصيل: المحافظة والمنطقة والشارع ورقم العمارة.', ['منى', '1048']],
+    ar_gulf: ['هلا {{1}}، عشان نشحن طلبك رقم {{2}} نحتاج العنوان بالتفصيل: المدينة والحي والشارع ورقم المبنى.', ['نورة', '1048']],
+    en: ['Hi {{1}}, to ship order {{2}} we need your full address: city, area, street and building number.', ['Mona', '1048']],
+  }),
+  ...LIB('shipping_out_for_delivery', 'shipping_update', 'utility', ['customer_name', 'order_number', 'tracking_link'], {
+    ar_eg: ['أهلاً {{1}}، طلبك رقم {{2}} خرج للتوصيل النهارده. تابعه من هنا: {{3}} وخلي الموبايل جنبك.', ['منى', '1048', 'https://track.example.test/NX1']],
+    ar_gulf: ['هلا {{1}}، طلبك رقم {{2}} طلع للتوصيل اليوم. تابعه من هنا: {{3}} وخل الجوال قريب منك.', ['نورة', '1048', 'https://track.example.test/NX1']],
+    en: ['Hi {{1}}, order {{2}} is out for delivery today. Track it here: {{3}} and keep your phone nearby.', ['Mona', '1048', 'https://track.example.test/NX1']],
+  }),
+  ...LIB('review_request', 'review_request', 'utility', ['customer_name', 'order_number'], {
+    ar_eg: ['أهلاً {{1}}، طلبك رقم {{2}} وصلك. إيه رأيك فيه؟ ردك بيساعدنا نبقى أحسن.', ['منى', '1048'], ['ممتاز', 'كويس', 'مش كويس']],
+    ar_gulf: ['هلا {{1}}، وصلك طلبك رقم {{2}}. وش رايك فيه؟ ردك يساعدنا نتحسن.', ['نورة', '1048'], ['ممتاز', 'جيد', 'مو زين']],
+    en: ['Hi {{1}}, your order {{2}} was delivered. How was it? Your answer helps us do better.', ['Mona', '1048'], ['Great', 'Okay', 'Not good']],
+  }),
+  ...LIB('abandoned_cart', 'abandoned_cart', 'marketing', ['customer_name', 'cart_link'], {
+    ar_eg: ['أهلاً {{1}}، لسه في حاجات مستنياك في السلة. كمّل طلبك من هنا: {{2}} قبل ما الكمية تخلص.', ['منى', 'https://store.example.test/cart'], [], 'ابعت إيقاف عشان نوقف الرسايل'],
+    ar_gulf: ['هلا {{1}}، باقي أغراض تنتظرك في السلة. كمّل طلبك من هنا: {{2}} قبل لا تخلص الكمية.', ['نورة', 'https://store.example.test/cart'], [], 'أرسل إيقاف لإيقاف الرسائل'],
+    en: ['Hi {{1}}, you left something in your cart. Finish your order here: {{2}} while it is in stock.', ['Mona', 'https://store.example.test/cart'], [], 'Reply STOP to stop these messages'],
+  }),
+]
+function whatsappPack(pathname, method, state, url) {
+  if (!pathname.startsWith('/whatsapp/')) return null
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, status = 200, meta) => ({ status, body: meta ? { data, meta } : { data } })
+  const problem = (status, code, extra = {}) => ({ status, body: { type: 'about:blank', title: code, status, code, ...extra } })
+  const numbers = blank ? [] : WA_NUMBERS.map((n, i) => ({ ...n, default_team_id: i === 0 ? TEAMS[0].id : i === 1 ? TEAMS[1].id : null }))
+  if (pathname === '/whatsapp/numbers' && method === 'GET') {
+    const list = state === 'wasingle' || state === 'waconnected' ? numbers.slice(0, 1).map((n) => ({ ...n, webhook_verified_at: state === 'waconnected' ? null : n.webhook_verified_at })) : numbers
+    const used = list.filter((n) => !n.test).length
+    return ok(list, 200, { limit: { used, limit: 2, plan: 'Growth', source: 'plan' } })
+  }
+  const health = pathname.match(/^\/whatsapp\/numbers\/([^/]+)\/health$/)
+  if (health) return ok(WA_FULL_HEALTH.find((h) => h.number_id === health[1]) ?? { number_id: health[1], test: true, alerts: [] })
+  if (/^\/whatsapp\/numbers\/[^/]+\/test-message$/.test(pathname)) return ok({ message_id: uuid('message', 1), status: 'queued', test: false }, 202)
+  if (/^\/whatsapp\/numbers\/[^/]+$/.test(pathname) && method !== 'GET') return ok(numbers[0])
+  if (pathname === '/whatsapp/onboarding') return ok({ id: uuid('onboarding', 0), provider: 'fake', status: 'pending', failure_code: null, number_id: null, expires_at: new Date(Date.now() + 3_600_000).toISOString(), completed_at: null, created_at: ago(0), state: WA_STATE, launch: { kind: 'instant', url: null, config: {} } }, 201)
+  if (/^\/whatsapp\/onboarding\/[^/]+\/complete$/.test(pathname)) {
+    if (state === 'waconnecting') return { hang: true }
+    if (state === 'wafailed') return problem(409, 'number-registered-elsewhere')
+    if (state === 'walimit') return problem(402, 'plan-number-limit', { limit: 2, plan: 'Growth' })
+    return ok({ onboarding: { id: uuid('onboarding', 0), provider: '360dialog', status: 'completed', number_id: WA_NUMBER(0) }, number: { ...WA_NUMBERS[0], webhook_verified_at: null } }, 201)
+  }
+  if (pathname === '/whatsapp/test-number') return ok(WA_NUMBERS[2])
+  if (pathname === '/whatsapp/test-number/inbound') return ok({ number_id: WA_NUMBER(2), message_id: 'wamid.demo', test: true }, 202)
+  if (pathname === '/whatsapp/template-library') return ok(WA_LIBRARY)
+  if (/^\/whatsapp\/template-library\/[^/]+\/use$/.test(pathname)) return ok(WA_TEMPLATES[4], 201)
+  if (pathname === '/whatsapp/templates' && method === 'GET') {
+    const q = new URL(url).searchParams
+    const list = blank ? [] : WA_TEMPLATES.filter((t) => (!q.get('status') || t.status === q.get('status')) && (!q.get('number_id') || t.number_id === q.get('number_id')))
+    return ok(list, 200, { next_cursor: null, prev_cursor: null })
+  }
+  const tpl = pathname.match(/^\/whatsapp\/templates\/([^/]+)(\/submit)?$/)
+  if (tpl) return ok(WA_TEMPLATES.find((t) => t.id === tpl[1]) ?? WA_TEMPLATES[0])
+  if (pathname === '/whatsapp/templates') return ok(WA_TEMPLATES[4], 201)
+  return null
+}
+/** A template of the mock by its name (the pages open the rejected one in the editor). */
+export const waTemplateId = (name) => WA_TEMPLATES.find((t) => t.name === name)?.id
 
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view', 'workspace.teams.view', 'workspace.teams.manage', 'contacts.pii.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage']
@@ -326,7 +445,7 @@ function sellerHandlers(state, locale = 'ar') {
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true } } }),
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, whatsapp_onboarding: state !== 'walegacy' } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -574,7 +693,7 @@ function staffBilling(pathname, method) {
 }
 
 /** Realism on top of the generated bodies: rates that look like rates, a chat that reads like one. */
-function polish(pathname, body, state) {
+function polish(pathname, body, state, url = '') {
   if (!body || typeof body !== 'object') return body
   settingsPack(pathname, body, state)
   if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
@@ -604,7 +723,7 @@ function polish(pathname, body, state) {
     })
   }
   if (/\/messages$/.test(pathname) && Array.isArray(body.data)) {
-    body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text } }))
+    body.data = TEXTS.map((text, i) => ({ id: `m${i}`, direction: i % 2 ? 'out' : 'in', type: 'text', status: i % 2 ? pick(['read', 'delivered', 'sent'], i) : 'received', created_at: ago(6 - i * 0.8), content: { text: i === 1 ? 'أهلاً بيك في بيت القطن! وصلتنا رسالتك وهنرد عليك في أقرب وقت.' : text }, automatic: i === 1 }))
     // internal notes between the messages: a teammate's with a mention, and one of the signed-in person's own (editable)
     body.notes = state === 'empty' ? [] : [
       NOTE(1, 1.6, uuid('user', 1), 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.', [], true),
@@ -622,12 +741,18 @@ function polish(pathname, body, state) {
       o.snoozed_until = i % 7 === 2 ? new Date(Date.now() + 26 * 3_600_000).toISOString() : null
       o.snoozed_by = i % 7 === 2 ? uuid('user', 1) : null
       if (i % 7 === 0) o.assignee_id = member(2)
+      o.number_id = WA_NUMBER(i % 5 === 4 ? 2 : i % 2)
       // teams, the response target (one overdue, one due soon) and an automatic last message
       o.team_id = [TEAMS[1].id, TEAMS[0].id, null, TEAMS[0].id, null, TEAMS[2].id, null][i % 7]
       o.assignment_source = i % 7 === 0 ? 'person' : 'auto'
       o.response = i % 7 === 0 ? { awaiting_since: ago(1.4), due_at: ago(0.9), overdue: true, breached_at: ago(0.9) } : i % 7 === 5 ? { awaiting_since: ago(0.1), due_at: new Date(Date.now() + 8 * 60_000).toISOString(), overdue: false, breached_at: null } : { awaiting_since: null, due_at: null, overdue: false, breached_at: null }
       if (o.last_message) o.last_message.automatic = i % 7 === 4
       if (i % 7 === 4 && o.last_message) Object.assign(o.last_message, { direction: 'out', preview: 'أهلاً بيك في بيت القطن! وصلتنا رسالتك.' })
+      // only a search says where it matched (#548): a message (its words around the match), else the name
+      const q = pathname === '/inbox/conversations' && url ? new URL(url).searchParams.get('q') : null
+      if (!q) delete o.match
+      else if (i % 3 === 1) o.match = { in: 'message', message_id: uuid('message', i), at: ago(30 + i), snippet: pick([{ before: '…الأوردر باسم ', text: q, after: ' والعنوان اتغيّر، ممكن تأكدوا قبل الشحن؟…' }, { before: 'أنا ', text: q, after: '، طلبت امبارح ومحدش كلمني' }], i) }
+      else o.match = { in: 'contact' }
     })
   }
   if (/^\/(orders|addresses|inbox)/.test(pathname)) {
@@ -663,7 +788,9 @@ function polish(pathname, body, state) {
  * `state`: `data` (lists with rows), `empty` and `firstrun` (a new workspace), `error` (every load fails with a 500),
  * `loading` (nothing ever answers), `guest` (signed out), `closed` / `closedsheet` (inbox with the 24-hour window shut),
  * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
- * 409 conversation-changed). `locale` is the signed-in person's language.
+ * 409 conversation-changed), `walegacy` (Connect WhatsApp is not turned on: the old WhatsApp settings), `waconnecting` /
+ * `wafailed` / `walimit` / `waconnected` (the return from the provider: still connecting, refused, over the plan,
+ * connected), `wasingle` (one number). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
@@ -689,6 +816,9 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     }
     const tools = app === 'web' ? (teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state)) : null
     if (tools) return json(tools.status, tools.body)
+    const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
+    if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"
+    if (wa) return json(wa.status, wa.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())
@@ -701,7 +831,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
       if (pathname === '/analytics/pilot' && body.data) Object.assign(body.data, { live_at: null, baseline: null, after: null, change: null, daily: [] })
     }
     if (body?.meta && 'next_cursor' in body.meta) body.meta.next_cursor = null
-    body = polish(pathname, body, state)
+    body = polish(pathname, body, state, req.url())
     return json(gen.status === 204 ? 200 : gen.status, body ?? {})
   })
 }

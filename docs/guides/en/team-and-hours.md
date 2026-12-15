@@ -2,7 +2,7 @@
 title: Team and working hours
 description: Set your working hours, group people in teams, share out conversations automatically, greet customers and keep reply times in check.
 order: 11.5
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Team and working hours
@@ -85,8 +85,10 @@ their capacity. If nobody fits, the conversation stays unassigned.
 - **Also reassign conversations a person assigned** includes the ones someone assigned by hand. Off, those stay with
   the agent.
 
-Set each person's limit in **Team now**: choose **Edit** next to a person and type a **Capacity** (the most open
-conversations automatic assignment gives them; empty means no limit). There you can also turn on **Own working
+**Default capacity** is the most open conversations automatic assignment gives an agent who has no capacity of
+their own (empty means no limit). To give one person a different limit, open **Team now**, choose **Edit** next to
+them and type a **Capacity** (empty: the workspace default applies; **Team now** then shows "of the workspace
+default"). There you can also turn on **Own working
 hours** for someone whose shift differs from the workspace's hours.
 
 In a conversation, the customer panel has an **Assignment** section. **Show assignment history** lists every change:

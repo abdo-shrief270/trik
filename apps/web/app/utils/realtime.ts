@@ -4,7 +4,7 @@ import { getCurrentScope, onScopeDispose } from 'vue'
 export type RealtimeEvent =
   | { type: 'conversation.updated'; id: string; status: string; assignee_id: string | null; unread_count: number; last_message_at: string; priority?: string; snoozed_until?: string | null; team_id?: string | null }
   // team and hours (#86, #231): someone's status changed; a customer has waited past the response target
-  | { type: 'agent.status_changed'; user_id: string; status: 'online' | 'away' | 'offline'; source: 'manual' | 'auto'; at: string }
+  | { type: 'agent.status_changed'; user_id: string; status: 'online' | 'away' | 'offline'; source: 'manual' | 'auto'; at: string; open_count?: number; capacity?: number | null }
   | { type: 'conversation.response_overdue'; id: string; assignee_id: string | null; team_id: string | null; due_at: string }
   // inbox tools (#62, #63, #67, #68): notes, who is looking at a conversation, the tag catalogue
   | { type: 'note.created' | 'note.updated' | 'note.deleted'; id: string; conversation_id: string; author_id: string }
@@ -17,13 +17,15 @@ export type RealtimeEvent =
   | { type: 'confirmation.escalated'; order_id: string; contact_id: string | null; reason: string }
   | { type: 'change_request.updated'; id: string; order_id: string; kind: string; status: string }
   | { type: 'review.unhappy'; order_id: string; contact_id: string | null }
+  // number health (#54): a quality drop, a restriction, 80% of the messaging limit… (a hint to refetch)
+  | { type: 'whatsapp.number_alert'; number_id: string; kind: string }
   | { type: 'badges.updated'; workspace_id: string; unread: number; assigned_to_me: number }
   | { type: 'resync' }
 
 const EVENT_TYPES = new Set([
   'conversation.updated', 'order.updated', 'confirmation.escalated', 'badges.updated', 'change_request.updated', 'review.unhappy',
   'note.created', 'note.updated', 'note.deleted', 'presence.updated', 'tags.updated', 'mention.created', 'conversation.snooze_ended',
-  'agent.status_changed', 'conversation.response_overdue',
+  'agent.status_changed', 'conversation.response_overdue', 'whatsapp.number_alert',
 ])
 
 /** Recognises our messages; anything else is ignored (never trust a payload's shape blindly). */

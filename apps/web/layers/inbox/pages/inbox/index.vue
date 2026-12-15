@@ -29,11 +29,12 @@ const state = computed<InboxViewState>(() => ({
   unread: unreadOnly.value,
   team: typeof route.query.team === 'string' && route.query.team ? route.query.team : null,
   overdue: route.query.od === '1',
+  number: typeof route.query.num === 'string' && route.query.num ? route.query.num : null,
 }))
 function setState(patch: Partial<InboxViewState>) {
   const next = { ...state.value, ...patch }
   unreadOnly.value = next.unread
-  void router.replace({ query: { ...route.query, f: next.queue, tag: next.tag ?? undefined, pr: next.priority.join(',') || undefined, team: next.team ?? undefined, od: next.overdue ? '1' : undefined, c: 'queue' in patch ? undefined : route.query.c, p: 'queue' in patch ? undefined : route.query.p } })
+  void router.replace({ query: { ...route.query, f: next.queue, tag: next.tag ?? undefined, pr: next.priority.join(',') || undefined, team: next.team ?? undefined, od: next.overdue ? '1' : undefined, num: next.number ?? undefined, c: 'queue' in patch ? undefined : route.query.c, p: 'queue' in patch ? undefined : route.query.p } })
 }
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 
@@ -96,6 +97,13 @@ const confirm = useConfirm()
 const filtersOpen = ref(false)
 // Teams (#84): the filter, the row's team and "move to a team". Empty for someone who can't see teams.
 const { teams, nameOf: teamNameOf } = useTeams()
+// Numbers (#267): with more than one connected, a filter and a coloured marker on each conversation.
+const { active: waNumbers, byId: numberById } = useWhatsAppNumbers()
+const manyNumbers = computed(() => waNumbers.value.length > 1)
+const numberLabel = (id: string) => {
+  const n = numberById(id)
+  return n ? n.label?.trim() || n.display_phone_number || n.external_id || t('inbox.number.one') : t('inbox.number.one')
+}
 const saved = useSavedViews()
 const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, filters.value))?.id ?? null)
 function applyView(v: InboxView) {
@@ -137,11 +145,12 @@ const applied = computed(() => [
   ...(state.value.tag ? [{ id: 'tag', label: tags.value.find((x) => x.id === state.value.tag)?.name ?? t('inbox.tags.one') }] : []),
   ...(state.value.team ? [{ id: 'team', label: state.value.team === 'none' ? t('inbox.team.none') : teamNameOf(state.value.team) ?? t('inbox.team.one') }] : []),
   ...(state.value.overdue ? [{ id: 'overdue', label: t('inbox.due.filter') }] : []),
+  ...(state.value.number ? [{ id: 'number', label: numberLabel(state.value.number) }] : []),
 ])
 function dropFilter(id: string) {
-  setState(id === 'unread' ? { unread: false } : id === 'priority' ? { priority: [] } : id === 'team' ? { team: null } : id === 'overdue' ? { overdue: false } : { tag: null })
+  setState(id === 'unread' ? { unread: false } : id === 'priority' ? { priority: [] } : id === 'team' ? { team: null } : id === 'overdue' ? { overdue: false } : id === 'number' ? { number: null } : { tag: null })
 }
-const clearFilters = () => setState({ unread: false, priority: [], tag: null, team: null, overdue: false })
+const clearFilters = () => setState({ unread: false, priority: [], tag: null, team: null, overdue: false, number: null })
 
 // Mentions: the list opens from the bell here, from the rail and from the phone top bar (?mentions=1).
 const mentionsOpen = computed({
@@ -337,7 +346,8 @@ async function runBulk(action: Omit<BulkBody, 'conversation_ids'>) {
 }
 
 function retry(m: Message) {
-  if (m.local) void send(m.local.text, m.local.key)
+  // a reply sent "anyway" over a teammate's (409 conversation-changed) stays forced when it is tried again
+  if (m.local) void send(m.local.text, m.local.key, m.local.force === true)
 }
 
 async function assign(userId: string | null) {
@@ -536,6 +546,7 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
         :members="members"
         :can-assign-others="can('inbox.conversations.assign')"
         :tags="tags"
+        :teams="teams"
         :can-manage-tags="can('inbox.tags.manage')"
         :time-zone="timeZone"
         :busy="busyBulk"
@@ -584,6 +595,7 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
               :active="c.id === selected"
               :assignee-name="nameOf(c.assignee_id)"
               :team-name="teamNameOf(c.team_id)"
+              :number="manyNumbers ? numberById(c.number_id) : null"
               :highlight="search.trim() ? (term?.q ?? search.trim()) : null"
               :selecting="selecting"
               :selected="picked.includes(c.id as string)"
@@ -693,6 +705,7 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
       :state="state"
       :tags="tags"
       :teams="teams"
+      :numbers="manyNumbers ? waNumbers : []"
       :views="saved.views.value"
       :active-view="activeView"
       :save-view="saveView"

@@ -25,9 +25,9 @@ export function parsePriorities(v: unknown): Priority[] {
 
 /**
  * What the list shows: a queue, narrowed by a tag, priorities, "unread only", a team (`none`: conversations of no
- * team, #84) and "past the response target" (#231).
+ * team, #84), "past the response target" (#231) and one WhatsApp number (#267).
  */
-export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean; team?: string | null; overdue?: boolean }
+export interface InboxViewState { queue: InboxQueue; tag: string | null; priority: Priority[]; unread: boolean; team?: string | null; overdue?: boolean; number?: string | null }
 
 /** The list filters of GET /inbox/conversations (and what a saved view keeps). */
 export interface ViewFilters {
@@ -42,6 +42,8 @@ export interface ViewFilters {
   /** A team id, or `none`. */
   team?: string
   overdue?: boolean
+  /** A WhatsApp number's id (#267). */
+  number?: string
 }
 
 /**
@@ -59,6 +61,7 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   if (state.unread) f.unread = true
   if (state.team) f.team = state.team
   if (state.overdue) f.overdue = true
+  if (state.number) f.number = state.number
   if (q) {
     f.q = q
     if (state.queue === 'open') Object.assign(f, { status: 'all', snoozed: 'include' })
@@ -70,7 +73,7 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
 export function stateFromFilters(f: ViewFilters | null | undefined): { state: InboxViewState; q: string } {
   const v = f ?? {}
   const queue: InboxQueue = v.mentioned ? 'mentions' : v.snoozed === 'only' ? 'snoozed' : v.status === 'closed' ? 'closed' : v.assignee === 'me' ? 'mine' : v.assignee === 'unassigned' ? 'unassigned' : 'open'
-  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true }, q: v.q ?? '' }
+  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true, number: v.number || null }, q: v.q ?? '' }
 }
 
 /** Two filter sets ask for the same list (key order and empty values aside). */
@@ -80,7 +83,7 @@ export function sameFilters(a: ViewFilters, b: ViewFilters): boolean {
 }
 
 /** How many narrowing filters are on (the number on the "Filters" button). */
-export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0)
+export const narrowingCount = (s: InboxViewState): number => (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0) + (s.number ? 1 : 0)
 
 // ---------- response targets (#231) ----------
 
@@ -160,6 +163,21 @@ export function highlightParts(text: string, q: string | null | undefined): { te
   }
   if (from < text.length) parts.push({ text: text.slice(from) })
   return parts
+}
+
+/**
+ * A search result's snippet (#548) as parts to print: what came before the match, the match (marked) and what came
+ * after. The API sends the three as plain text, so they are printed as text, never as HTML; line breaks and runs of
+ * spaces become one space (a list row is one line). `[]` when there is nothing to show.
+ */
+export function snippetParts(snippet: { before?: string | null; text?: string | null; after?: string | null } | null | undefined): { text: string; hit?: boolean }[] {
+  if (!snippet) return []
+  const flat = (v: string | null | undefined) => (typeof v === 'string' ? v.replace(/\s+/g, ' ') : '')
+  const before = flat(snippet.before).replace(/^ /, '')
+  const text = flat(snippet.text)
+  const after = flat(snippet.after).replace(/ $/, '')
+  if (!text.trim()) return []
+  return [...(before ? [{ text: before }] : []), { text, hit: true }, ...(after ? [{ text: after }] : [])]
 }
 
 // ---------- notes and mentions ----------
@@ -393,7 +411,7 @@ export function wallClock(at: Date, timeZone: string): string {
 export function laterToday(now: Date, timeZone: string): string | null {
   const at = new Date(Math.ceil((now.getTime() + 3 * 3_600_000) / 3_600_000) * 3_600_000)
   const wall = wallClock(at, timeZone)
-  if (wall.slice(0, 10) !== wallClock(now, timeZone).slice(0, 10) || Number(wall.slice(11, 13)) > 22) return null
+  if (wall.slice(0, 10) !== wallClock(now, timeZone).slice(0, 10) || Number(wall.slice(11, 13)) >= 22) return null
   return at.toISOString()
 }
 
