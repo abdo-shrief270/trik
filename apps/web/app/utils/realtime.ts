@@ -17,13 +17,15 @@ export type RealtimeEvent =
   | { type: 'confirmation.escalated'; order_id: string; contact_id: string | null; reason: string }
   | { type: 'change_request.updated'; id: string; order_id: string; kind: string; status: string }
   | { type: 'review.unhappy'; order_id: string; contact_id: string | null }
+  // number health (#54): a quality drop, a restriction, 80% of the messaging limit… (a hint to refetch)
+  | { type: 'whatsapp.number_alert'; number_id: string; kind: string }
   | { type: 'badges.updated'; workspace_id: string; unread: number; assigned_to_me: number }
   | { type: 'resync' }
 
 const EVENT_TYPES = new Set([
   'conversation.updated', 'order.updated', 'confirmation.escalated', 'badges.updated', 'change_request.updated', 'review.unhappy',
   'note.created', 'note.updated', 'note.deleted', 'presence.updated', 'tags.updated', 'mention.created', 'conversation.snooze_ended',
-  'agent.status_changed', 'conversation.response_overdue',
+  'agent.status_changed', 'conversation.response_overdue', 'whatsapp.number_alert',
 ])
 
 /** Recognises our messages; anything else is ignored (never trust a payload's shape blindly). */

@@ -299,6 +299,116 @@ function contactsPack(pathname, method, state) {
   return null
 }
 
+// ---------- WhatsApp setup (#48, #52–#54, #267, #268) ----------
+// Two real numbers (one healthy, one with a quality warning near its limit) and the test number; templates in every
+// status with a rejection; the library in three dialects. Invented data only.
+export const WA_STATE = 'demostate'.padEnd(48, '0')
+const WA_NUMBER = (i) => uuid('number_id', i)
+const WA_HEALTH = [
+  { quality_rating: 'GREEN', messaging_tier: 'TIER_10K', throughput_level: 'STANDARD', name_status: 'APPROVED', account_status: 'CONNECTED', policy_flags: [], checked_at: ago(0.2) },
+  { quality_rating: 'YELLOW', messaging_tier: 'TIER_1K', throughput_level: 'STANDARD', name_status: 'PENDING_REVIEW', account_status: 'FLAGGED', policy_flags: [], checked_at: ago(0.4) },
+]
+const WA_NUMBERS = [
+  { id: WA_NUMBER(0), provider: '360dialog', external_id: 'ch_sales', waba_id: '100200300400', display_phone_number: '+20 10 1234 5678', verified_name: 'بيت القطن', status: 'active', capabilities: ['templates'], webhook_url: 'https://api.example.test/webhooks/whatsapp/demo', label: 'المبيعات', color: '#4F3BF0', default_team_id: null, test: false, webhook_verified_at: ago(300), health: WA_HEALTH[0], recent_alerts: 0 },
+  { id: WA_NUMBER(1), provider: '360dialog', external_id: 'ch_support', waba_id: '100200300400', display_phone_number: '+20 11 5550 1234', verified_name: 'بيت القطن - خدمة العملاء', status: 'active', capabilities: ['templates'], webhook_url: 'https://api.example.test/webhooks/whatsapp/demo2', label: 'خدمة العملاء', color: '#0F7B74', default_team_id: null, test: false, webhook_verified_at: null, health: WA_HEALTH[1], recent_alerts: 2 },
+  { id: WA_NUMBER(2), provider: 'lab', external_id: 'lab_test', waba_id: null, display_phone_number: '+20 10 0000 0001', verified_name: null, status: 'active', capabilities: ['templates'], webhook_url: '', label: 'Test number', color: '#5B6170', default_team_id: null, test: true, webhook_verified_at: ago(40), health: {}, recent_alerts: 0 },
+]
+const WA_FULL_HEALTH = [
+  { number_id: WA_NUMBER(0), test: false, error: null, ...WA_HEALTH[0], tier_usage: { tier: 'TIER_10K', limit: 10000, used: 1240, share: 0.124 }, messages_per_second: 80, alerts: [] },
+  {
+    number_id: WA_NUMBER(1), test: false, error: null, ...WA_HEALTH[1], tier_usage: { tier: 'TIER_1K', limit: 1000, used: 820, share: 0.82 }, messages_per_second: 80,
+    alerts: [
+      { id: uuid('alert', 0), number_id: WA_NUMBER(1), kind: 'quality_dropped', data: { from: 'GREEN', to: 'YELLOW' }, created_at: ago(3) },
+      { id: uuid('alert', 1), number_id: WA_NUMBER(1), kind: 'tier_limit_near', data: { tier: 'TIER_1K', limit: 1000, used: 820 }, created_at: ago(1.2) },
+    ],
+  },
+]
+const WA_TPL = (i, name, language, category, status, body, examples, over = {}) => ({
+  id: uuid('template', i), number_id: WA_NUMBER(0), test_number: false, name, language, category, status, header: null, body, examples, footer: null,
+  buttons: [], components: [], provider_template_id: status === 'draft' ? null : `9900${i}`, library_key: null, rejection: null,
+  submitted_at: status === 'draft' ? null : ago(50 + i * 9), status_changed_at: status === 'draft' ? null : ago(40 + i * 9), created_at: ago(90 + i * 9), updated_at: ago(40 + i * 9), ...over,
+})
+const QR = (...texts) => texts.map((text) => ({ type: 'quick_reply', text, url: null, phone_number: null, example: null }))
+const WA_TEMPLATES = [
+  WA_TPL(0, 'order_confirmation_ar', 'ar', 'utility', 'approved', 'أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟', ['منى', '1048', '950 ج.م'], { buttons: QR('تأكيد', 'تعديل', 'إلغاء'), library_key: 'order_confirmation.ar_eg' }),
+  WA_TPL(1, 'winter_offer_ar', 'ar', 'utility', 'rejected', 'يا {{1}}، خصم 20% على كل الملايات لحد آخر الأسبوع! اطلب دلوقتي من {{2}} قبل ما الكمية تخلص.', ['منى', 'https://store.example.test'], {
+    rejection: { reason: 'INCORRECT_CATEGORY', suggestion: { code: 'change-category', en: 'The category does not match the text. Use Utility only for a specific order or account update; anything that promotes or sells is Marketing.', ar: 'التصنيف مش مناسب للنص. "خدمي" (Utility) لتحديث عن طلب أو حساب معين بس، وأي حاجة فيها عرض أو بيع تبقى "تسويقي" (Marketing).' } },
+  }),
+  WA_TPL(2, 'shipping_out_for_delivery_ar', 'ar', 'utility', 'pending', 'أهلاً {{1}}، طلبك رقم {{2}} خرج للتوصيل النهارده. تابعه من هنا: {{3}} وخلي الموبايل جنبك.', ['منى', '1048', 'https://track.example.test/NX1'], { number_id: WA_NUMBER(1) }),
+  WA_TPL(3, 'review_request_en', 'en', 'utility', 'paused', 'Hi {{1}}, your order {{2}} was delivered. How was it? Your answer helps us do better.', ['Mona', '1048'], { buttons: QR('Great', 'Okay', 'Not good') }),
+  WA_TPL(4, 'reorder_reminder_ar', 'ar', 'marketing', 'draft', 'أهلاً {{1}} 👋 عدّى شهر على طلبك الأخير. تحب نجهزلك نفس الطلب تاني؟ اطلب من هنا: {{2}} في أي وقت.', ['منى', 'https://store.example.test'], { footer: 'ابعت إيقاف عشان نوقف الرسايل' }),
+  WA_TPL(5, 'order_confirmation_test', 'ar', 'utility', 'approved', 'أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟', ['منى', '1048', '950 ج.م'], { number_id: WA_NUMBER(2), test_number: true, buttons: QR('تأكيد', 'تعديل', 'إلغاء') }),
+]
+const LIB = (base, use_case, category, variables, texts) => Object.entries(texts).map(([dialect, t]) => ({
+  key: `${base}.${dialect}`, use_case, dialect, name: `${base}${dialect === 'ar_eg' ? '_ar' : dialect === 'ar_gulf' ? '_ar_gulf' : '_en'}`, language: dialect === 'en' ? 'en' : 'ar', category, variables,
+  body: t[0], examples: t[1], footer: t[3] ?? null, buttons: t[2] ?? [],
+}))
+const WA_LIBRARY = [
+  ...LIB('order_confirmation', 'confirmation', 'utility', ['customer_name', 'order_number', 'amount'], {
+    ar_eg: ['أهلاً {{1}} 👋 طلبك رقم {{2}} وصلنا، والمطلوب عند الاستلام {{3}}. تأكد الطلب؟', ['منى', '1048', '950 ج.م'], ['تأكيد', 'تعديل', 'إلغاء']],
+    ar_gulf: ['هلا {{1}} 👋 وصلنا طلبك رقم {{2}}، والمبلغ عند الاستلام {{3}}. نأكد الطلب؟', ['نورة', '1048', '250 ر.س'], ['تأكيد', 'تعديل', 'إلغاء']],
+    en: ['Hi {{1}} 👋 We got your order {{2}}. You pay {{3}} on delivery. Shall we confirm it?', ['Mona', '1048', 'EGP 950'], ['Confirm', 'Change', 'Cancel']],
+  }),
+  ...LIB('address_request', 'address_request', 'utility', ['customer_name', 'order_number'], {
+    ar_eg: ['أهلاً {{1}}، عشان نشحن طلبك رقم {{2}} محتاجين العنوان بالتفصيل: المحافظة والمنطقة والشارع ورقم العمارة.', ['منى', '1048']],
+    ar_gulf: ['هلا {{1}}، عشان نشحن طلبك رقم {{2}} نحتاج العنوان بالتفصيل: المدينة والحي والشارع ورقم المبنى.', ['نورة', '1048']],
+    en: ['Hi {{1}}, to ship order {{2}} we need your full address: city, area, street and building number.', ['Mona', '1048']],
+  }),
+  ...LIB('shipping_out_for_delivery', 'shipping_update', 'utility', ['customer_name', 'order_number', 'tracking_link'], {
+    ar_eg: ['أهلاً {{1}}، طلبك رقم {{2}} خرج للتوصيل النهارده. تابعه من هنا: {{3}} وخلي الموبايل جنبك.', ['منى', '1048', 'https://track.example.test/NX1']],
+    ar_gulf: ['هلا {{1}}، طلبك رقم {{2}} طلع للتوصيل اليوم. تابعه من هنا: {{3}} وخل الجوال قريب منك.', ['نورة', '1048', 'https://track.example.test/NX1']],
+    en: ['Hi {{1}}, order {{2}} is out for delivery today. Track it here: {{3}} and keep your phone nearby.', ['Mona', '1048', 'https://track.example.test/NX1']],
+  }),
+  ...LIB('review_request', 'review_request', 'utility', ['customer_name', 'order_number'], {
+    ar_eg: ['أهلاً {{1}}، طلبك رقم {{2}} وصلك. إيه رأيك فيه؟ ردك بيساعدنا نبقى أحسن.', ['منى', '1048'], ['ممتاز', 'كويس', 'مش كويس']],
+    ar_gulf: ['هلا {{1}}، وصلك طلبك رقم {{2}}. وش رايك فيه؟ ردك يساعدنا نتحسن.', ['نورة', '1048'], ['ممتاز', 'جيد', 'مو زين']],
+    en: ['Hi {{1}}, your order {{2}} was delivered. How was it? Your answer helps us do better.', ['Mona', '1048'], ['Great', 'Okay', 'Not good']],
+  }),
+  ...LIB('abandoned_cart', 'abandoned_cart', 'marketing', ['customer_name', 'cart_link'], {
+    ar_eg: ['أهلاً {{1}}، لسه في حاجات مستنياك في السلة. كمّل طلبك من هنا: {{2}} قبل ما الكمية تخلص.', ['منى', 'https://store.example.test/cart'], [], 'ابعت إيقاف عشان نوقف الرسايل'],
+    ar_gulf: ['هلا {{1}}، باقي أغراض تنتظرك في السلة. كمّل طلبك من هنا: {{2}} قبل لا تخلص الكمية.', ['نورة', 'https://store.example.test/cart'], [], 'أرسل إيقاف لإيقاف الرسائل'],
+    en: ['Hi {{1}}, you left something in your cart. Finish your order here: {{2}} while it is in stock.', ['Mona', 'https://store.example.test/cart'], [], 'Reply STOP to stop these messages'],
+  }),
+]
+function whatsappPack(pathname, method, state, url) {
+  if (!pathname.startsWith('/whatsapp/')) return null
+  const blank = state === 'empty' || state === 'firstrun'
+  const ok = (data, status = 200, meta) => ({ status, body: meta ? { data, meta } : { data } })
+  const problem = (status, code, extra = {}) => ({ status, body: { type: 'about:blank', title: code, status, code, ...extra } })
+  const numbers = blank ? [] : WA_NUMBERS.map((n, i) => ({ ...n, default_team_id: i === 0 ? TEAMS[0].id : i === 1 ? TEAMS[1].id : null }))
+  if (pathname === '/whatsapp/numbers' && method === 'GET') {
+    const list = state === 'wasingle' || state === 'waconnected' ? numbers.slice(0, 1).map((n) => ({ ...n, webhook_verified_at: state === 'waconnected' ? null : n.webhook_verified_at })) : numbers
+    const used = list.filter((n) => !n.test).length
+    return ok(list, 200, { limit: { used, limit: 2, plan: 'Growth', source: 'plan' } })
+  }
+  const health = pathname.match(/^\/whatsapp\/numbers\/([^/]+)\/health$/)
+  if (health) return ok(WA_FULL_HEALTH.find((h) => h.number_id === health[1]) ?? { number_id: health[1], test: true, alerts: [] })
+  if (/^\/whatsapp\/numbers\/[^/]+\/test-message$/.test(pathname)) return ok({ message_id: uuid('message', 1), status: 'queued', test: false }, 202)
+  if (/^\/whatsapp\/numbers\/[^/]+$/.test(pathname) && method !== 'GET') return ok(numbers[0])
+  if (pathname === '/whatsapp/onboarding') return ok({ id: uuid('onboarding', 0), provider: 'fake', status: 'pending', failure_code: null, number_id: null, expires_at: new Date(Date.now() + 3_600_000).toISOString(), completed_at: null, created_at: ago(0), state: WA_STATE, launch: { kind: 'instant', url: null, config: {} } }, 201)
+  if (/^\/whatsapp\/onboarding\/[^/]+\/complete$/.test(pathname)) {
+    if (state === 'waconnecting') return { hang: true }
+    if (state === 'wafailed') return problem(409, 'number-registered-elsewhere')
+    if (state === 'walimit') return problem(402, 'plan-number-limit', { limit: 2, plan: 'Growth' })
+    return ok({ onboarding: { id: uuid('onboarding', 0), provider: '360dialog', status: 'completed', number_id: WA_NUMBER(0) }, number: { ...WA_NUMBERS[0], webhook_verified_at: null } }, 201)
+  }
+  if (pathname === '/whatsapp/test-number') return ok(WA_NUMBERS[2])
+  if (pathname === '/whatsapp/test-number/inbound') return ok({ number_id: WA_NUMBER(2), message_id: 'wamid.demo', test: true }, 202)
+  if (pathname === '/whatsapp/template-library') return ok(WA_LIBRARY)
+  if (/^\/whatsapp\/template-library\/[^/]+\/use$/.test(pathname)) return ok(WA_TEMPLATES[4], 201)
+  if (pathname === '/whatsapp/templates' && method === 'GET') {
+    const q = new URL(url).searchParams
+    const list = blank ? [] : WA_TEMPLATES.filter((t) => (!q.get('status') || t.status === q.get('status')) && (!q.get('number_id') || t.number_id === q.get('number_id')))
+    return ok(list, 200, { next_cursor: null, prev_cursor: null })
+  }
+  const tpl = pathname.match(/^\/whatsapp\/templates\/([^/]+)(\/submit)?$/)
+  if (tpl) return ok(WA_TEMPLATES.find((t) => t.id === tpl[1]) ?? WA_TEMPLATES[0])
+  if (pathname === '/whatsapp/templates') return ok(WA_TEMPLATES[4], 201)
+  return null
+}
+/** A template of the mock by its name (the pages open the rejected one in the editor). */
+export const waTemplateId = (name) => WA_TEMPLATES.find((t) => t.name === name)?.id
+
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view', 'workspace.teams.view', 'workspace.teams.manage', 'contacts.pii.view']
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage']
 
@@ -326,7 +436,7 @@ function sellerHandlers(state, locale = 'ar') {
     // `masked`: someone who sees phones masked (#85) and reads the team settings without changing them
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true } } }),
+    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, whatsapp_onboarding: state !== 'walegacy' } } }),
     // No real-time server here: the app falls back to polling.
     '/realtime/token': () => ({ __status: 404, code: 'not-found', status: 404 }),
   }
@@ -622,6 +732,7 @@ function polish(pathname, body, state) {
       o.snoozed_until = i % 7 === 2 ? new Date(Date.now() + 26 * 3_600_000).toISOString() : null
       o.snoozed_by = i % 7 === 2 ? uuid('user', 1) : null
       if (i % 7 === 0) o.assignee_id = member(2)
+      o.number_id = WA_NUMBER(i % 5 === 4 ? 2 : i % 2)
       // teams, the response target (one overdue, one due soon) and an automatic last message
       o.team_id = [TEAMS[1].id, TEAMS[0].id, null, TEAMS[0].id, null, TEAMS[2].id, null][i % 7]
       o.assignment_source = i % 7 === 0 ? 'person' : 'auto'
@@ -663,7 +774,9 @@ function polish(pathname, body, state) {
  * `state`: `data` (lists with rows), `empty` and `firstrun` (a new workspace), `error` (every load fails with a 500),
  * `loading` (nothing ever answers), `guest` (signed out), `closed` / `closedsheet` (inbox with the 24-hour window shut),
  * `featureoff` (Campaigns is not turned on for the workspace), `collision` (a teammate is typing, and a reply meets
- * 409 conversation-changed). `locale` is the signed-in person's language.
+ * 409 conversation-changed), `walegacy` (Connect WhatsApp is not turned on: the old WhatsApp settings), `waconnecting` /
+ * `wafailed` / `walimit` / `waconnected` (the return from the provider: still connecting, refused, over the plan,
+ * connected), `wasingle` (one number). `locale` is the signed-in person's language.
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
@@ -689,6 +802,9 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     }
     const tools = app === 'web' ? (teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state)) : null
     if (tools) return json(tools.status, tools.body)
+    const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
+    if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"
+    if (wa) return json(wa.status, wa.body)
     const customers = app === 'web' ? contactsPack(pathname, req.method(), state) : null
     if (customers) return json(customers.status, customers.body)
     const gen = fromSpec(pathname, req.method())

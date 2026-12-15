@@ -85,6 +85,15 @@ export function inWorkspace(): { header: { 'X-Workspace-Id': string } } {
 }
 
 /**
+ * The headers of a write the contract marks `idempotency:required`: the workspace and a new key for this action
+ * (`api.POST('/whatsapp/test-number', { params: inWorkspaceOnce() })`). Reuse the returned object to retry the
+ * same action with the same key.
+ */
+export function inWorkspaceOnce(): { header: { 'X-Workspace-Id': string; 'Idempotency-Key': string } } {
+  return { header: { ...inWorkspace().header, 'Idempotency-Key': crypto.randomUUID() } }
+}
+
+/**
  * Unwraps an openapi-fetch result. A signed-out 401 resets the session and sends the user to sign in
  * (unless the caller handles it: `{ quiet401: true }`).
  */

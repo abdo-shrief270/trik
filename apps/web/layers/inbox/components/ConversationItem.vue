@@ -8,6 +8,8 @@ const props = defineProps<{
   assigneeName?: string | null
   /** The team (queue) it belongs to, when this person can see teams (#84). */
   teamName?: string | null
+  /** The WhatsApp number it is on, when the workspace has more than one (#267): a coloured marker with its name. */
+  number?: { label?: string | null; display_phone_number?: string | null; external_id?: string; color?: string | null; test?: boolean } | null
   /** The search that found this row: its match is marked in the name and the last message. */
   highlight?: string | null
   /** Rows show a tick box (bulk actions). */
@@ -18,6 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{ toggle: [shift: boolean] }>()
 const { t, locale } = useI18n()
 
+const numberLabel = computed(() => (props.number ? props.number.label?.trim() || props.number.display_phone_number || props.number.external_id || '' : ''))
+const numberTint = computed(() => (/^#[0-9a-fA-F]{6}$/.test(props.number?.color ?? '') ? (props.number?.color as string) : '#5B6170'))
 const name = computed(() => props.conversation.contact?.name || formatPhone(props.conversation.contact?.phone))
 const unhappy = useUnhappyReviews()
 const isUnhappy = computed(() => !!props.conversation.contact?.id && unhappy.value.includes(props.conversation.contact.id))
@@ -81,6 +85,7 @@ const phoneHit = computed(() => !!props.highlight && !!props.conversation.contac
           <span v-if="snoozed" class="inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-1.5 py-0.5 text-muted"><UiIcon name="clock" :size="12" />{{ t('inbox.snooze.until') }} <span dir="ltr">{{ snoozed }}</span></span>
           <span v-if="assigneeName" class="inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-1.5 py-0.5 text-muted"><UiIcon name="user" :size="12" />{{ assigneeName }}</span>
           <span v-if="teamName" class="inline-flex max-w-32 items-center gap-1 rounded-md bg-ink/[.06] px-1.5 py-0.5 text-muted"><UiIcon name="building" :size="12" /><span class="truncate" dir="auto">{{ teamName }}</span></span>
+          <span v-if="number && numberLabel" class="inline-flex max-w-36 items-center gap-1 rounded-md bg-ink/[.06] px-1.5 py-0.5 text-muted" :title="t('inbox.number.on', { name: numberLabel })" data-number-marker><span class="size-2 shrink-0 rounded-chip" :style="{ backgroundColor: numberTint }" aria-hidden="true" /><span class="sr-only">{{ t('inbox.number.label') }}:</span><span class="truncate" :dir="number.label ? 'auto' : 'ltr'">{{ numberLabel }}</span><span v-if="number.test">· {{ t('whatsapp.list.test') }}</span></span>
           <span v-if="conversation.window && !conversation.window.open && conversation.status !== 'closed'" class="inline-flex items-center gap-1 rounded-md bg-warning-bg px-1.5 py-0.5 text-warning"><UiIcon name="clock" :size="12" />{{ t('inbox.windowClosedShort') }}</span>
           <InboxTagChip v-for="tag in tags.slice(0, 2)" :key="tag.id" :tag="tag" class="!max-w-28" />
           <span v-if="tags.length > 2" class="text-muted" dir="ltr">+{{ tags.length - 2 }}</span>

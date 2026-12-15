@@ -38,5 +38,9 @@ export function useFeatures() {
   onScopeDispose(() => clearTimeout(timer))
 
   const enabled = (feature: ShellFeature) => featureEnabled(data.value, feature)
-  return { enabled, loaded: computed(() => status.value === 'success' && data.value !== null) }
+  /** An opt-in feature (`whatsapp_onboarding`): on only when the list says so. */
+  const optIn = (feature: string) => optInEnabled(data.value, feature)
+  /** The first answer has not arrived yet (opt-in screens wait for it instead of showing the old one first). */
+  const pending = computed(() => (status.value === 'pending' || status.value === 'idle') && data.value === null)
+  return { enabled, optIn, pending, loaded: computed(() => status.value === 'success' && data.value !== null) }
 }

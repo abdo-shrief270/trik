@@ -279,11 +279,14 @@ describe('features cache', () => {
     const store = { get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
     cacheFeatures(store, 'w1', { risk: false })
     cacheFeatures(store, 'w2', { risk: true })
+    store.setItem('trik.wa.onboarding.w1', '{}')
     expect(readCachedFeatures(store, 'w1')).toEqual({ risk: false })
     expect(readCachedFeatures(store, 'w2')).toEqual({ risk: true })
     clearCachedFeatures(store)
     expect(readCachedFeatures(store, 'w1')).toBeNull()
     expect(readCachedFeatures(store, 'w2')).toBeNull()
     expect(m.get('other')).toBe('x')
+    // a WhatsApp signup left half-way does not outlive the session
+    expect(m.has('trik.wa.onboarding.w1')).toBe(false)
   })
 })

@@ -27,6 +27,16 @@ Nothing here is live until the next release is published.
   webhooks) with alerts at 80% of the tier and on quality drops, and the stored tier capping daily broadcasts; a test
   number per workspace that never calls WhatsApp; label, colour and default team per number, an inbox filter by
   number and the plan's number limit enforced; per-number send rates with a whole-number pause on 429s.
+- **WhatsApp setup screens** (the web part of #48, #52, #53, #54, #267, #268; API in [#556](https://github.com/abdo-shrief270/trik/pull/556)): with the
+  `whatsapp_onboarding` flag, Settings › WhatsApp becomes three tabs. **Numbers**: a guided "Connect WhatsApp" flow
+  (what you need, the provider's signup, the return checked against the signup this browser started, every failure
+  with its reason and next step, then a test message), a health card per number (quality, messaging limit and usage,
+  send speed, display name, account status, alerts you can dismiss, live updates), label, colour and default team,
+  the plan's number limit, and the test number with "a customer writes". **Templates**: status chips, WhatsApp's
+  reason and the suggested fix, an editor with a live WhatsApp-style preview and Meta's rules checked as you type,
+  edit and send again, delete. **Template library**: the ready templates by use and dialect, "Use this" makes a
+  draft. The inbox filters by number and marks each chat with its number's colour once there are two. Without the
+  flag the screen is unchanged. Guides updated (connect a number, number health, templates).
 - **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
   customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
   the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts

@@ -15,6 +15,11 @@ export interface ApiProblem {
   reason?: string
   /** The newer reply, on 409 `conversation-changed` (someone else answered this customer meanwhile). */
   message?: Record<string, unknown>
+  /**
+   * The rest of the problem body, for codes that carry their own fields (`failure_code` on `onboarding-closed`,
+   * `limit` and `plan` on `plan-number-limit`, `problems` on `template-invalid`). Read it defensively.
+   */
+  extra?: Record<string, unknown>
 }
 
 export class ApiError extends Error {
@@ -53,6 +58,7 @@ export function toProblem(status: number, body: unknown): ApiProblem {
       retryAfter: retryAfterSeconds(b.retry_after),
       reason: typeof b.reason === 'string' ? b.reason : undefined,
       message: b.message && typeof b.message === 'object' && !Array.isArray(b.message) ? (b.message as Record<string, unknown>) : undefined,
+      extra: body as Record<string, unknown>,
     }
   }
 

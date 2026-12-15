@@ -833,6 +833,13 @@
         "team": "Moved to a team",
         "agent_offline": "The agent went offline"
       }
+    },
+    "number": {
+      "label": "WhatsApp number",
+      "filter": "Filter by WhatsApp number",
+      "any": "Any number",
+      "one": "Number",
+      "on": "On {name}"
     }
   },
   "board": {
@@ -2007,6 +2014,546 @@
       "number-connected-elsewhere": "This number is connected to another Trik workspace. Disconnect it there first.",
       "number-disconnected": "This number is disconnected. Connect it again first.",
       "field": "This doesn't look right."
+    },
+    "setupSub": "The numbers your team chats and confirms orders from, how healthy they are with WhatsApp, and the message templates they send.",
+    "tabs": {
+      "label": "WhatsApp sections",
+      "numbers": "Numbers",
+      "templates": "Templates",
+      "library": "Template library"
+    },
+    "onboard": {
+      "title": "Connect WhatsApp",
+      "sub": "Connect the number your customers know. You sign in at the WhatsApp provider, pick the number, and Trik finishes the setup.",
+      "stepsLabel": "Steps to connect a number",
+      "steps": {
+        "1": "What you need",
+        "2": "Sign in and pick the number",
+        "3": "Check that messages arrive"
+      },
+      "need": {
+        "title": "Before you start, have these ready",
+        "number": {
+          "title": "A phone number that is not on the WhatsApp app",
+          "body": "A number can't be on the WhatsApp or WhatsApp Business app and on Trik at once. Use a new number, or delete its WhatsApp account from the phone first. It must be able to receive an SMS or a call for the code."
+        },
+        "facebook": {
+          "title": "A Facebook account for your business",
+          "body": "You sign in with Facebook and choose your business (Meta Business). If you don't have one, the window creates it with you."
+        },
+        "details": {
+          "title": "Your business details",
+          "body": "The business name customers will see, your website or store page, and about 10 minutes."
+        },
+        "what": "A window from the WhatsApp provider opens. When you finish there you come back here, and Trik checks the number and sets up the messages."
+      },
+      "email": {
+        "title": "Confirm your email first",
+        "body": "Trik connects a number only after the email on your account is confirmed.",
+        "action": "Go to your account"
+      },
+      "start": "Connect WhatsApp",
+      "guide": "Read the guide",
+      "tryTest": "Not ready yet? Create a test number below and try everything without WhatsApp.",
+      "tryTestHave": "Not ready yet? Keep trying things on your test number below.",
+      "resumable": "You started connecting a number in this browser and didn't finish. Choose Connect WhatsApp to start again.",
+      "providerGeneric": "the provider",
+      "provider": {
+        "title": "Continue at {provider}",
+        "body": "Sign in, choose your business and the number, and accept the permissions. You come back here by yourself when you finish."
+      },
+      "completing": {
+        "title": "Connecting your number…",
+        "body": "Trik is checking the number, setting up the messages and reading its quality. This takes a few seconds."
+      },
+      "demo": {
+        "title": "Demo provider",
+        "body": "This environment has no real WhatsApp provider, so nothing leaves Trik. Pick how the signup ends to see each result.",
+        "outcome": "How it ends",
+        "phone": "Phone number (optional)",
+        "finish": "Finish the signup",
+        "outcomes": {
+          "success": "The number connects",
+          "cancelled": "The window was closed",
+          "rejected": "WhatsApp refuses the number",
+          "number_registered": "The number is on WhatsApp elsewhere",
+          "token_invalid": "The sign-in is refused"
+        }
+      },
+      "next": "What to do:",
+      "actions": {
+        "billing": "See plans",
+        "support": "Contact support",
+        "retry": "Try again",
+        "restart": "Start again"
+      },
+      "problemsGuide": "Connection problems and fixes",
+      "nextTemplates": "Next: message templates",
+      "failures": {
+        "onboarding-cancelled": {
+          "title": "You closed the WhatsApp window before finishing.",
+          "body": "Nothing was connected and nothing changed on your number.",
+          "next": "Start again and go to the end of the window, until it sends you back to Trik."
+        },
+        "onboarding-rejected": {
+          "title": "WhatsApp didn't accept this number.",
+          "body": "The provider refused the number or the business. This often means the business details are incomplete or the number can't be used on the WhatsApp Business API.",
+          "next": "Check the business name and details in the provider's window, then start again. If it is refused again, contact support."
+        },
+        "number-registered-elsewhere": {
+          "title": "This number is registered on WhatsApp somewhere else.",
+          "body": "It is still in use in the WhatsApp app on a phone, or with another provider.",
+          "next": "Delete the WhatsApp account on the phone (Settings, Account, Delete account) or ask the other provider to release the number, wait a few minutes, then start again."
+        },
+        "number-connected-elsewhere": {
+          "title": "This number is connected to another Trik workspace.",
+          "body": "A number can be connected to one workspace only.",
+          "next": "Switch to the other workspace and disconnect it there, or ask its owner to, then start again."
+        },
+        "number-already-connected": {
+          "title": "This number is already connected here.",
+          "body": "It is in your list of numbers already.",
+          "next": "Nothing to do. To add a different number, start again and pick that one."
+        },
+        "onboarding-token-invalid": {
+          "title": "The sign-in with WhatsApp expired or was refused.",
+          "body": "The window took too long, or the permission Trik needs was removed.",
+          "next": "Start again and accept the permissions in the window."
+        },
+        "onboarding-expired": {
+          "title": "This connection took more than an hour.",
+          "body": "For your safety a started connection is only valid for 60 minutes.",
+          "next": "Start again. Nothing you did at the provider is lost: pick the same number."
+        },
+        "onboarding-state-invalid": {
+          "title": "This link doesn't match the connection you started.",
+          "body": "Trik only finishes a connection that was started from this browser, so nothing was connected.",
+          "next": "Start again from here. If you didn't open this link yourself, ignore it."
+        },
+        "onboarding-closed": {
+          "title": "This connection has already ended.",
+          "body": "It was finished or cancelled before.",
+          "next": "Start a new one."
+        },
+        "plan-number-limit": {
+          "title": "Your plan allows {n} WhatsApp numbers.",
+          "body": "You have connected all the numbers the {plan} plan includes. The test number doesn't count.",
+          "next": "Disconnect a number you don't use, or choose a bigger plan."
+        },
+        "number-limit": {
+          "title": "You have reached the limit of {n} WhatsApp numbers.",
+          "body": "A workspace can have up to {n} connected numbers. The test number doesn't count.",
+          "next": "Disconnect a number you don't use, or ask support to raise the limit."
+        },
+        "onboarding-provider-unavailable": {
+          "title": "The WhatsApp provider isn't answering right now.",
+          "body": "Your connection is saved: nothing is lost.",
+          "next": "Wait a minute, then try again. You don't need to sign in at the provider again."
+        },
+        "onboarding-unavailable": {
+          "title": "Connect WhatsApp isn't set up here yet.",
+          "body": "Trik hasn't finished setting up the provider for this environment.",
+          "next": "Contact support and we'll connect your number with you."
+        },
+        "email-not-verified": {
+          "title": "Confirm your email first.",
+          "body": "Trik connects a number only after the email on your account is confirmed.",
+          "next": "Open the confirmation email we sent you, or send it again from your account."
+        },
+        "state-missing": {
+          "title": "We couldn't find the connection you started.",
+          "body": "This page was opened without a connection started from this browser (another browser, private mode, or cleared data), so nothing was connected.",
+          "next": "Start again from this browser and finish in the same window."
+        },
+        "state-forged": {
+          "title": "This link doesn't match the connection you started.",
+          "body": "Trik only finishes a connection that was started from this browser, so nothing was connected.",
+          "next": "Start again from here. If you didn't open this link yourself, ignore it."
+        },
+        "popup-blocked": {
+          "title": "Your browser blocked the WhatsApp window.",
+          "body": "The signup opens in a new window and the browser stopped it.",
+          "next": "Allow pop-ups for Trik, then start again."
+        },
+        "sdk-blocked": {
+          "title": "The WhatsApp signup window couldn't open.",
+          "body": "An ad blocker or your network stopped Facebook's signup from loading.",
+          "next": "Turn off the ad blocker for Trik or try another browser, then start again."
+        },
+        "network": {
+          "title": "We couldn't reach Trik.",
+          "body": "Your internet connection dropped while the number was being connected.",
+          "next": "Check your connection, then try again."
+        },
+        "server": {
+          "title": "Something went wrong on our side.",
+          "body": "The number was not connected yet.",
+          "next": "Try again in a minute. If it keeps happening, contact support."
+        },
+        "unknown": {
+          "title": "The number couldn't be connected.",
+          "body": "The provider answered something Trik didn't expect.",
+          "next": "Start again. If it happens again, contact support."
+        }
+      }
+    },
+    "list": {
+      "test": "Test",
+      "testNote": "Nothing it sends reaches WhatsApp.",
+      "team": "New chats go to {name}",
+      "noTeam": "No default team",
+      "unverified": "Messages not checked yet",
+      "edit": "Edit",
+      "editOne": "Edit {name}",
+      "disconnectOne": "Disconnect {name}",
+      "add": "Add a number",
+      "limit": "{used} of {limit} numbers",
+      "limitPlan": "{used} of {limit} numbers on {plan}",
+      "limitFull": "You have connected every number a workspace can have. Disconnect one to add another, or ask support.",
+      "limitFullPlan": "You have connected every number your plan includes. Disconnect one to add another, or choose a bigger plan.",
+      "failed": "We couldn't load your WhatsApp numbers.",
+      "noneTitle": "No number yet",
+      "noneReadOnly": "An owner or admin connects the workspace's WhatsApp number.",
+      "form": {
+        "title": "Settings for {number}",
+        "label": "Label",
+        "labelHint": "A name your team understands. Customers never see it.",
+        "labelPlaceholder": "Sales",
+        "color": "Colour",
+        "colorHint": "Shown next to this number's conversations in the Inbox.",
+        "team": "Default team",
+        "teamHint": "New conversations on this number start in this team's queue.",
+        "teamNone": "You have no teams yet. Add them in Settings, Team and hours.",
+        "noTeam": "No team",
+        "save": "Save",
+        "saved": "Number settings saved.",
+        "long": "Keep the label to 60 characters.",
+        "invalid": "These settings couldn't be saved. Check them and try again.",
+        "teamGone": "That team no longer exists. Pick another one."
+      }
+    },
+    "testMessage": {
+      "title": "Check that messages arrive",
+      "body": "Send a test message from this number to your own phone. When WhatsApp reports it delivered, Trik knows messages reach it.",
+      "doneBody": "WhatsApp already reported to Trik for this number. You're ready.",
+      "to": "Your phone number",
+      "toHint": "With the country code. It must have WhatsApp.",
+      "send": "Send a test message",
+      "again": "Send again",
+      "waiting": "Sent. Waiting for WhatsApp to report it delivered…",
+      "lateTitle": "Nothing came back yet",
+      "lateBody": "Check the message reached your phone. If it did and this still shows, WhatsApp's reports aren't reaching Trik: see the guide or contact support.",
+      "verified": "Messages arrive",
+      "invalid": "Type a phone number with the country code, for example +201012345678."
+    },
+    "health": {
+      "title": "Number health",
+      "help": "What WhatsApp reports about this number: how customers rate your messages, how many customers you can start conversations with in a day, and whether the account has restrictions.",
+      "checked": "Checked {when}",
+      "refresh": "Check now",
+      "refreshed": "Health checked.",
+      "refreshWait": "You checked a moment ago. Try again in a minute.",
+      "failed": "We couldn't load this number's health. It will be tried again shortly.",
+      "stale": "The last check couldn't reach WhatsApp, so this may be out of date.",
+      "qualityLabel": "Quality",
+      "quality": {
+        "green": "Green",
+        "yellow": "Yellow",
+        "red": "Red",
+        "unknown": "Not rated yet"
+      },
+      "qualityHint": {
+        "green": "Customers are happy with your messages.",
+        "yellow": "More customers are blocking or reporting you. Send only what they expect.",
+        "red": "At risk of limits. Pause campaigns and fix the messages.",
+        "unknown": "WhatsApp rates a number after it has sent some messages."
+      },
+      "limitLabel": "Messaging limit",
+      "limitNone": "No limit",
+      "limitValue": "{n} customers in 24 hours",
+      "limitHint": "Different customers you can start conversations with in 24 hours.",
+      "unknown": "Not known yet",
+      "usedLabel": "Used in the last 24 hours",
+      "usedOf": "{used} of {limit}",
+      "usedOnly": "{used} customers",
+      "usage": {
+        "near": "Close to the limit. Campaigns stop for the day when it is reached.",
+        "full": "The limit is reached. New conversations wait until tomorrow."
+      },
+      "speedLabel": "Sending speed",
+      "speedValue": "{n} messages a second",
+      "nameLabel": "Display name",
+      "name": {
+        "approved": "Approved",
+        "pending_review": "In review",
+        "declined": "Declined",
+        "available_without_review": "Approved",
+        "expired": "Expired",
+        "none": "Not set",
+        "unknown": "Not known yet"
+      },
+      "accountLabel": "Account",
+      "account": {
+        "connected": "Connected",
+        "flagged": "Flagged",
+        "restricted": "Restricted",
+        "disabled": "Disabled",
+        "banned": "Banned",
+        "pending": "Being set up",
+        "unknown": "Not known yet"
+      },
+      "flags": {
+        "ACCOUNT_VIOLATION": "Policy violation",
+        "ACCOUNT_RESTRICTION": "Account restriction"
+      },
+      "alerts": {
+        "tier_limit_near": {
+          "title": "Close to the messaging limit",
+          "body": "This number has started conversations with {used} of {limit} customers in 24 hours. Campaigns stop for the day at the limit."
+        },
+        "quality_dropped": {
+          "title": "Quality dropped",
+          "body": "WhatsApp lowered this number's quality from {from} to {to}. Send only messages customers expect, and pause campaigns until it recovers."
+        },
+        "number_flagged": {
+          "title": "WhatsApp flagged this number",
+          "body": "Quality has been low for a while. If it doesn't improve in 7 days, WhatsApp lowers the messaging limit."
+        },
+        "number_restricted": {
+          "title": "WhatsApp restricted this number",
+          "body": "The account has a restriction. Some messages may not be sent. Check Meta Business for the reason, or contact support."
+        },
+        "name_declined": {
+          "title": "Display name declined",
+          "body": "WhatsApp declined the name {name}. Change it with your provider to match your business name."
+        }
+      }
+    },
+    "testNumber": {
+      "title": "Test number",
+      "sub": "A number that behaves like a real one but never sends anything to WhatsApp. Try confirmations, replies and templates safely before you connect your own.",
+      "have": "Your test number is ready. Play a customer below, then watch what Trik does in the Inbox.",
+      "create": "Create a test number",
+      "created": "Test number created.",
+      "points": {
+        "safe": "Nothing it sends reaches WhatsApp or a customer.",
+        "templates": "Templates on it are approved at once.",
+        "plan": "It doesn't count towards your plan's numbers."
+      },
+      "errors": {
+        "from": "Type the customer's phone number with the country code.",
+        "text": "Write a shorter message."
+      },
+      "inbound": {
+        "title": "A customer writes",
+        "sub": "The message goes through Trik as if a customer sent it: it opens a conversation, and automatic replies and confirmation buttons work.",
+        "from": "Customer's phone",
+        "fromHint": "Any number: nothing is sent to it.",
+        "name": "Customer's name (optional)",
+        "text": "Message",
+        "textPlaceholder": "Is my order on the way?",
+        "send": "A customer writes",
+        "sent": "Message received.",
+        "open": "Open the Inbox"
+      }
+    },
+    "manager": {
+      "back": "Back to templates",
+      "editSent": "Edit and send again",
+      "editDraft": "Edit draft",
+      "status": {
+        "draft": "Draft",
+        "pending": "Waiting for approval",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "paused": "Paused",
+        "disabled": "Disabled",
+        "flagged": "Flagged",
+        "in_appeal": "Waiting for approval",
+        "unknown": "Unknown"
+      },
+      "statusNote": {
+        "paused": "Customers reported or blocked this template too often, so WhatsApp paused it for a few hours. Improve the wording and send it again.",
+        "disabled": "WhatsApp turned this template off after repeated pauses. Create a new one with different wording.",
+        "flagged": "Customers are reporting this template. Improve the wording before WhatsApp pauses it."
+      },
+      "rejected": {
+        "title": "WhatsApp rejected this template",
+        "reason": "WhatsApp's reason:",
+        "fix": "What to change:"
+      },
+      "sentNote": "WhatsApp has seen this template, so its name and language stay as they are. Change the text and send it for approval again.",
+      "testNote": "This template is on your test number: it is approved at once and never sent to WhatsApp.",
+      "sections": {
+        "basics": "Name, language and category",
+        "header": "Header (optional)",
+        "body": "Message",
+        "buttons": "Buttons (optional)"
+      },
+      "nameFixed": "The name can't change after the template was sent.",
+      "categories": {
+        "utility": "Utility (orders, delivery)",
+        "marketing": "Marketing (offers)",
+        "authentication": "Authentication (codes)"
+      },
+      "categoryShort": {
+        "utility": "Utility",
+        "marketing": "Marketing",
+        "authentication": "Authentication"
+      },
+      "categoryHint": {
+        "utility": "For an update about a specific order or account.",
+        "marketing": "Anything that promotes or sells. Tell customers how to stop it.",
+        "authentication": "One-time codes only."
+      },
+      "languages": {
+        "ar": "Arabic (ar)",
+        "en": "English (en)",
+        "en_US": "English, US (en_US)",
+        "en_GB": "English, UK (en_GB)"
+      },
+      "header": {
+        "label": "Header",
+        "none": "No header",
+        "text": "Text",
+        "image": "Picture",
+        "video": "Video",
+        "document": "Document",
+        "textHint": "A short title, up to 60 characters, with at most one value: {v}.",
+        "sample": "Sample file link",
+        "sampleHint": "A link to an example file WhatsApp can review. The real file is chosen when the message is sent."
+      },
+      "addValue": "Add value {v}",
+      "examples": "An example for each value",
+      "examplesHint": "WhatsApp reviews the examples. Use realistic ones.",
+      "footerHint": "Up to 60 characters, no values.",
+      "buttons": {
+        "hint": "Up to 10 in all: quick replies, at most 2 links and 1 phone number.",
+        "type": "Button {n}",
+        "text": "Button text",
+        "url": "Link",
+        "urlHint": "A full https link. It can end with {v} for a value such as an order number.",
+        "urlExample": "Example for {v} in the link",
+        "phone": "Phone number",
+        "remove": "Remove",
+        "removeOne": "Remove button {n}",
+        "types": {
+          "quick_reply": "Quick reply",
+          "url": "Link",
+          "phone_number": "Phone number"
+        },
+        "add": {
+          "quick_reply": "Quick reply",
+          "url": "Link",
+          "phone_number": "Phone number"
+        }
+      },
+      "preview": {
+        "title": "Preview",
+        "sub": "As the customer sees it, with your examples.",
+        "empty": "Your message shows here."
+      },
+      "warnings": "WhatsApp often rejects this:",
+      "ready": "Ready to send for approval.",
+      "resubmit": "Send for approval again",
+      "saveDraft": "Save as draft",
+      "issues": {
+        "number-missing": "Choose the number this template is for.",
+        "name-invalid": "The name takes lowercase letters, numbers and _ only.",
+        "body-missing": "Write the message.",
+        "body-too-long": "The message is longer than {max} characters.",
+        "variables-not-sequential": "Number the values 1, 2, 3 without gaps.",
+        "variable-at-edge": "The message can't start or end with a value. Add words before and after it.",
+        "examples-missing": "Give an example for every value.",
+        "too-many-variables": "The message is mostly values. Add more fixed words around them.",
+        "header-format-invalid": "Choose a header type.",
+        "header-text-invalid": "Write the header text, up to 60 characters.",
+        "header-variables": "A header takes one value at most, numbered 1.",
+        "header-sample-missing": "A media header needs a sample file link.",
+        "footer-invalid": "The footer takes up to 60 characters and no values.",
+        "too-many-buttons": "Too many buttons: up to 10 in all, 2 links and 1 phone number.",
+        "button-invalid": "Every button needs text of up to 25 characters.",
+        "button-url-invalid": "A link button needs a full link that starts with https://.",
+        "button-phone-invalid": "Type the phone number with the country code, digits only.",
+        "marketing-opt-out-missing": "A marketing message should say how to stop it, for example a Stop button or footer.",
+        "other": "WhatsApp would refuse something in this template. Check each field."
+      },
+      "errors": {
+        "draft": "Fix these to save the draft:",
+        "fix": "Fix these before sending for approval:",
+        "template-exists": "This number already has a template with this name and language. Use another name.",
+        "template-not-editable": "WhatsApp is reviewing this template. Wait for its decision before you change it.",
+        "template-edit-unsupported": "This number's provider can't change a template after it was sent. Save it under a new name and send that one.",
+        "template-refused": "WhatsApp refused the template. Check the text and the examples, then send it again.",
+        "templates-unavailable": "We couldn't reach WhatsApp for this number's templates. Try again in a minute.",
+        "number-disconnected": "This number is disconnected. Connect it again first.",
+        "capability-unsupported": "This number's provider doesn't manage templates.",
+        "template-invalid": "WhatsApp would reject this template. Open it to see what to fix."
+      },
+      "allNumbers": "All numbers",
+      "allStatuses": "All",
+      "statusFilter": "Filter by status",
+      "missing": "This template no longer exists.",
+      "savedDraft": "Draft saved.",
+      "approvedNow": "Template approved.",
+      "deleteTitle": "Delete {name}?",
+      "deleteDraft": "The draft is removed. It was never sent to WhatsApp.",
+      "deleteSent": "The template is removed from WhatsApp for this number, in every language with this name. Confirmation rules and campaigns that use it stop working until you choose another.",
+      "delete": "Delete",
+      "deleted": "Template deleted.",
+      "fromLibrary": "Start from a ready template",
+      "noneFiltered": "No templates match these filters.",
+      "noneTitle": "No templates yet",
+      "noneBody": "WhatsApp needs an approved template to start a conversation. Start from a ready one: the order confirmation takes a minute.",
+      "editOne": "Edit {name}",
+      "editAgain": "Edit and send again"
+    },
+    "library": {
+      "title": "Template library",
+      "help": "Ready templates for what Trik sends, written to pass WhatsApp's review. Use one as it is or change the wording.",
+      "sub": "Ready templates for confirmations, addresses, shipping, reviews and reminders, in three dialects. Use one and it becomes a draft you can change.",
+      "dialect": "Dialect",
+      "use": "Filter by use",
+      "allUses": "All",
+      "uses": {
+        "confirmation": "Order confirmation",
+        "address_request": "Address request",
+        "shipping_update": "Shipping updates",
+        "review_request": "Review request",
+        "reorder": "Re-order reminder",
+        "abandoned_cart": "Abandoned cart"
+      },
+      "dialects": {
+        "ar_eg": "Egyptian Arabic",
+        "ar_gulf": "Gulf Arabic",
+        "en": "English"
+      },
+      "variables": {
+        "customer_name": "customer name",
+        "order_number": "order number",
+        "amount": "amount",
+        "tracking_link": "tracking link",
+        "store_link": "store link",
+        "cart_link": "cart link"
+      },
+      "names": {
+        "order_confirmation": "Order confirmation",
+        "address_request": "Ask for the address",
+        "shipping_picked_up": "Picked up by the courier",
+        "shipping_in_transit": "On the way",
+        "shipping_out_for_delivery": "Out for delivery",
+        "shipping_failed_attempt": "Delivery attempt failed",
+        "shipping_delivered": "Delivered",
+        "shipping_returned": "Returned",
+        "review_request": "Ask for a review",
+        "reorder_reminder": "Re-order reminder",
+        "abandoned_cart": "Abandoned cart"
+      },
+      "none": "No ready templates for this use in this dialect.",
+      "useThis": "Use this",
+      "useOne": "Use this: {name}",
+      "useTitle": "Use: {name}",
+      "useBody": "Trik saves it as a draft. You can change the wording before you send it for approval."
     }
   },
   "suspended": {

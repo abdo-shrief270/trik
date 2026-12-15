@@ -8,7 +8,7 @@ import {
 import { asEvent } from '../../app/utils/realtime'
 import { toProblem } from '../../app/utils/problem'
 
-const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, team: null, overdue: false, ...over })
+const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, team: null, overdue: false, number: null, ...over })
 
 describe('views and filters', () => {
   it('maps each queue to the list endpoint', () => {
@@ -31,6 +31,13 @@ describe('views and filters', () => {
     }
     expect(stateFromFilters({ status: 'open', q: '0101' })).toEqual({ state: view(), q: '0101' })
     expect(stateFromFilters(null).state).toEqual(view())
+  })
+
+  it('narrows by one WhatsApp number (#267), and a saved view keeps it', () => {
+    expect(viewFilters(view({ number: 'num-2' }))).toEqual({ status: 'open', number: 'num-2' })
+    expect(viewFilters(view()).number).toBeUndefined()
+    expect(stateFromFilters({ status: 'open', number: 'num-2' }).state).toEqual(view({ number: 'num-2' }))
+    expect(narrowingCount(view({ number: 'num-2', unread: true }))).toBe(2)
   })
 
   it('compares filter sets whatever their key order', () => {

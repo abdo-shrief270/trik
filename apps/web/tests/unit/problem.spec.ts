@@ -3,9 +3,16 @@ import { ApiError, isSuspension, maintenanceMessage, problemMessageKey, signInFa
 
 describe('toProblem', () => {
   it('reads RFC 9457 problem+json from the API', () => {
-    expect(toProblem(422, { type: 'x', title: 'x', status: 422, code: 'validation-failed', detail: 'Bad', errors: { email: ['Taken'] }, request_id: 'r1' })).toEqual({
-      status: 422, code: 'validation-failed', detail: 'Bad', errors: { email: ['Taken'] }, requestId: 'r1',
+    const body = { type: 'x', title: 'x', status: 422, code: 'validation-failed', detail: 'Bad', errors: { email: ['Taken'] }, request_id: 'r1' }
+    expect(toProblem(422, body)).toEqual({
+      status: 422, code: 'validation-failed', detail: 'Bad', errors: { email: ['Taken'] }, requestId: 'r1', extra: body,
     })
+  })
+
+  it('keeps a code\'s own fields (a plan limit, how a closed signup ended)', () => {
+    expect(toProblem(402, { code: 'plan-number-limit', limit: 2, plan: 'Growth' }).extra).toMatchObject({ limit: 2, plan: 'Growth' })
+    expect(toProblem(409, { code: 'onboarding-closed', failure_code: 'onboarding-cancelled' }).extra?.failure_code).toBe('onboarding-cancelled')
+    expect(toProblem(502, '<html>').extra).toBeUndefined()
   })
 
   it('copes with anything else (proxy HTML, empty body, no network)', () => {
