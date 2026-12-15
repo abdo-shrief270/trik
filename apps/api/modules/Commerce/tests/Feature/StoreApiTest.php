@@ -55,14 +55,17 @@ describe('keys', function (): void {
     it('rotates with an overlap, revokes at once, and refuses malformed, unknown and forged keys', function (): void {
         [$store, $old] = customStore($this->owner);
         $id = inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$store}/api-keys")->json('data.0.id');
-        $new = inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$id}/rotate")->assertCreated()->json('data.key');
+        $rotated = inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$id}/rotate")->assertCreated();
+        [$new, $newId] = [$rotated->json('data.key'), $rotated->json('data.id')];
 
         storeApi($old, 'GET', 'ping')->assertOk()->assertJsonPath('data.store.id', $store); // still works for 24 hours
         storeApi($new, 'GET', 'ping')->assertOk();
-        $this->travel(25)->hours();
+        // rotating the old key again makes another key but never extends the old one's 24 hours
+        $this->travel(20)->hours();
+        inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$id}/rotate")->assertCreated();
+        $this->travel(5)->hours();
         storeApi($old, 'GET', 'ping')->assertUnauthorized()->assertJsonPath('code', 'invalid-api-key');
 
-        $newId = inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$store}/api-keys")->json('data.0.id');
         inboxAs($this->owner['headers'])->deleteJson("/v1/commerce/stores/{$store}/api-keys/{$newId}")->assertNoContent();
         storeApi($new, 'GET', 'ping')->assertUnauthorized();
 
@@ -86,10 +89,11 @@ describe('orders', function (): void {
         [, $key] = customStore($this->owner);
 
         storeApi($key, 'POST', 'orders', apiOrder())->assertStatus(400)->assertJsonPath('code', 'idempotency-key-missing');
-        $first = storeApi($key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated()
+        $order = apiOrder(); // one body: apiOrder()'s updated_at moves with the clock, a retry must send the same bytes
+        $first = storeApi($key, 'POST', 'orders', $order, ['Idempotency-Key' => 'push-1'])->assertCreated()
             ->assertJsonPath('data.external_id', 'A-1001')->assertJsonPath('data.number', '1001')->assertJsonPath('data.status', 'new')
             ->assertJsonPath('data.result', 'recorded');
-        storeApi($key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated()->assertHeader('Idempotent-Replayed', 'true')
+        storeApi($key, 'POST', 'orders', $order, ['Idempotency-Key' => 'push-1'])->assertCreated()->assertHeader('Idempotent-Replayed', 'true')
             ->assertJsonPath('data.id', $first->json('data.id'));
         storeApi($key, 'POST', 'orders', apiOrder(['number' => '9']), ['Idempotency-Key' => 'push-1'])->assertUnprocessable()->assertJsonPath('code', 'idempotency-key-reused');
 
@@ -107,6 +111,17 @@ describe('orders', function (): void {
                 ->and($order->customer_phone)->toBe('201012345678')
                 ->and($order->address['governorate'] ?? null)->toBe('GZ');
         });
+    });
+
+    it('refuses an order push once the workspace spent its idempotency budget, before it runs', function (): void {
+        config(['trik.idempotency.budget.workspace_bytes_per_window' => 600]);
+        [, $key] = customStore($this->owner);
+        $order = apiOrder();
+        storeApi($key, 'POST', 'orders', $order, ['Idempotency-Key' => 'b-1'])->assertCreated();
+        storeApi($key, 'POST', 'orders', $order, ['Idempotency-Key' => 'b-1'])->assertCreated()->assertHeader('Idempotent-Replayed', 'true');
+        storeApi($key, 'POST', 'orders', apiOrder(['external_id' => 'A-2']), ['Idempotency-Key' => 'b-2'])->assertStatus(429)
+            ->assertJsonPath('code', 'idempotency-budget-exceeded')->assertHeader('Retry-After');
+        inWs($this->ws, fn () => expect(Order::query()->count())->toBe(1));
     });
 
     it('refuses unknown fields, bad orders and keys without the scope', function (): void {

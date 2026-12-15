@@ -148,4 +148,6 @@ it('lets only managers of the workspace see or change endpoints', function (): v
 
     inboxAs($this->owner['headers'])->deleteJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}")->assertNoContent();
     expect(inWs($this->ws, fn () => DB::table('commerce_webhook_endpoints')->count()))->toBe(0);
+    inboxAs($this->owner['headers'])->deleteJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}")
+        ->assertNotFound()->assertJsonPath('code', 'endpoint-not-found');
 });

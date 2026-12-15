@@ -800,7 +800,7 @@ if r.status_code == 201:  # needs public DNS for example.com
     check("listing webhook endpoints never returns the signing secret", r.status_code == 200 and secret not in r.text and "secret\"" not in r.text, r.text[:160])
     r = pcall("DELETE", f"/v1/commerce/stores/{out_store}/webhooks/{endpoint}", SC_OUT["token"], SC_OUT["ws"])
     left = data_sql(f"select count(*) from commerce_webhook_endpoints where id = '{endpoint}'")
-    check("IDOR: another workspace cannot delete an endpoint through its own store (the idempotent 204 removes nothing)", r.status_code in (204, 404) and left == "1", f"{r.status_code} left={left}")
+    check("IDOR: another workspace cannot delete an endpoint through its own store", r.status_code == 404 and left == "1", f"{r.status_code} left={left}")
     for m, path in [("GET", "deliveries"), ("POST", "rotate-secret"), ("POST", "test")]:
         r = pcall(m, f"/v1/commerce/stores/{out_store}/webhooks/{endpoint}/{path}", SC_OUT["token"], SC_OUT["ws"], {} if m == "POST" else None,
                   headers={"Idempotency-Key": str(uuid.uuid4())})

@@ -152,6 +152,7 @@ Errors are JSON (`application/problem+json`) with a stable `code`:
 | 409 | orders-through-platform | Only custom stores send orders here (a WooCommerce key sends carts only). |
 | 422 | invalid-order, idempotency-key-reused | The body is wrong: `errors` says which field. |
 | 429 | rate-limited | More than 300 requests a minute for the key (600 for the workspace), or too many wrong keys from your address. Wait `Retry-After` seconds. |
+| 429 | idempotency-budget-exceeded | The workspace pushed more orders this hour than Trik keeps answers for retries; the order was not recorded. Send it again after `Retry-After` seconds. |
 
 **Replace** on a key gives a new key and keeps the old one working for 24 hours, so you can deploy without downtime.
 **Revoke** stops a key at once.

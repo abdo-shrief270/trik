@@ -135,11 +135,8 @@ final class DeveloperController
 
     public function deleteWebhook(Request $request, string $store, string $endpoint, OutboundWebhooks $webhooks): Response
     {
-        $model = $this->store($store);
-        $found = Str::isUuid($endpoint) ? WebhookEndpoint::query()->where('store_id', $model->id)->find($endpoint) : null;
-        if ($found !== null) {
-            $webhooks->delete($found, $this->actor($request));
-        }
+        // like every other id here, another workspace's (or an already removed) endpoint is a 404, never a silent 204
+        $webhooks->delete($this->endpoint($this->store($store), $endpoint), $this->actor($request));
 
         return response()->noContent();
     }

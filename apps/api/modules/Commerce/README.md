@@ -208,7 +208,8 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 - **Store API** (`/v1/store-api/*`, `AuthenticateStoreKey`): the key's store is found by its hash through the definer
   function `commerce_store_by_api_key()` (ids only), then everything runs in that workspace. Limits: 300 requests a
   minute per key, 600 per workspace, 30 failed key checks a minute per IP. Orders need `Idempotency-Key`
-  (`StoreApiIdempotency`, 24 hours, per store and path; a different body with the same key is 422) and are versioned by
+  (`StoreApiIdempotency`, 24 hours, per store and path; a different body with the same key is 422; the kept answers count
+  against the workspace's idempotency budget, `trik.idempotency.budget`, and a push over it is 429 before it runs) and are versioned by
   `updated_at`. Products, customers and carts take batches of 100. Unknown fields are refused.
 - **Outbound webhooks** (`OutboundWebhooks`, `OutboundWebhookListener`, `DeliverStoreWebhooks`): up to 5 https endpoints
   per store, events `order.created`, `order.status_changed`, `order.address_fixed`, `order.delivery_changed` (never the

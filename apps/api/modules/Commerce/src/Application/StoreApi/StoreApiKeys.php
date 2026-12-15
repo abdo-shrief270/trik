@@ -80,7 +80,9 @@ final class StoreApiKeys
         }
 
         [$new, $key] = DB::transaction(function () use ($store, $old, $actorId): array {
-            $old->update(['expires_at' => now()->addHours((int) config('commerce.store_api.rotation_overlap_hours', 24))]);
+            // a key rotated before keeps its earlier end: rotating again never extends an old key's life
+            $end = now()->addHours((int) config('commerce.store_api.rotation_overlap_hours', 24));
+            $old->update(['expires_at' => $old->expires_at !== null && $old->expires_at->lt($end) ? $old->expires_at : $end]);
 
             return $this->insert($store, $old->name, $old->scopes, $actorId);
         });

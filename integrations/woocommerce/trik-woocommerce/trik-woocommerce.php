@@ -50,6 +50,9 @@ add_action('admin_menu', static function (): void {
     add_options_page('Trik', 'Trik', 'manage_woocommerce', 'trik-woocommerce', 'trik_wc_settings_page');
 });
 
+// options.php asks for manage_options by default: shop managers who can open the page can also save it
+add_filter('option_page_capability_trik_woocommerce', static fn (): string => 'manage_woocommerce');
+
 add_action('admin_init', static function (): void {
     register_setting('trik_woocommerce', TRIK_WC_OPTION, [
         'type' => 'array',

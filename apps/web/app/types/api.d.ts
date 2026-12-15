@@ -5433,7 +5433,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a webhook endpoint
-         * @description Requires `commerce.stores.manage`. Its pending deliveries are dropped. Idempotent. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         * @description Requires `commerce.stores.manage`. Its pending deliveries are dropped. Audited. An unknown or already removed endpoint, or one of another store, is a 404 `endpoint-not-found`. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
          */
         delete: operations["deleteStoreWebhook"];
         options?: never;
@@ -24631,7 +24631,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description A new value per order push, reused on retries: a retry gets the first answer again (24 hours, `Idempotent-Replayed: true`); the same key with another body is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`. */
+                /** @description A new value per order push, reused on retries: a retry gets the first answer again (24 hours, `Idempotent-Replayed: true`); the same key with another body is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`. The kept answers count against the workspace's hourly idempotency budget: with it spent, a push is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
                 "Idempotency-Key": string;
             };
             path?: never;

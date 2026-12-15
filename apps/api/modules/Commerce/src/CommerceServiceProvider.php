@@ -37,8 +37,11 @@ final class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(OrderChanged::class, [OutboundWebhookListener::class, 'orderChanged']);
         Event::listen(OrderDeliveryChanged::class, [OutboundWebhookListener::class, 'deliveryChanged']);
 
-        // Google Sheets (#120): Google, or sheets kept by Trik (tests, local, the System Lab); resolved per use
-        $this->app->bind(SheetsClient::class, fn (): SheetsClient => config('commerce.sheets.driver') === 'google' ? app(GoogleSheetsClient::class) : app(FakeSheetsClient::class));
+        // Google Sheets (#120): Google, or sheets kept by Trik (tests, local); resolved per use. Production always talks to
+        // Google whatever GOOGLE_SHEETS_DRIVER says (the fake would let anyone "connect" a sheet that isn't theirs); the
+        // System Lab's sandbox workspaces still get the fake inside GoogleSheetsClient.
+        $this->app->bind(SheetsClient::class, fn (): SheetsClient => config('commerce.sheets.driver') === 'google' || $this->app->isProduction()
+            ? app(GoogleSheetsClient::class) : app(FakeSheetsClient::class));
 
         if ($this->app->runningInConsole()) {
             $this->commands([SweepCommand::class, SheetsSyncCommand::class]);

@@ -29,6 +29,12 @@ it('refuses what could reach Trik itself or a private network', function (string
     ['https://127.0.0.1', 'host', []],
     ['https://[::1]', 'host', []],
     ['https://2130706433', 'host', []],
+    ['https://127.1', 'host', []],
+    ['https://0177.0.0.1', 'host', []],
+    ['https://0x7f.0.0.1', 'host', []],
+    ['https://0x7f000001', 'host', []],
+    ['https://169.254.169.254.', 'host', []],
+    ['https://[::ffff:127.0.0.1]', 'host', []],
     ['https://localhost', 'host', []],
     ['https://api.internal', 'host', []],
     ['https://nowhere.example', 'unresolvable', []],
@@ -42,6 +48,8 @@ it('refuses what could reach Trik itself or a private network', function (string
     ['https://a.example', 'private-address', ['*' => ['fd00::1']]],
     ['https://a.example', 'private-address', ['*' => ['fe80::1']]],
     ['https://a.example', 'private-address', ['*' => ['::ffff:10.0.0.1']]],
+    ['https://a.example', 'private-address', ['*' => ['::7f00:1']]], // IPv4-compatible ::127.0.0.1
+    ['https://a.example', 'private-address', ['*' => ['100.100.100.200']]], // Alibaba metadata
     ['https://a.example', 'private-address', ['*' => ['64:ff9b::a9fe:a9fe']]],
     ['https://a.example', 'private-address', ['*' => ['93.184.216.34', '10.0.0.1']]], // any private answer refuses
 ]);
