@@ -23,6 +23,7 @@ use Modules\Contacts\Domain\ConsentSource;
 use Modules\Platform\Application\PlatformAccountLimits;
 use Modules\WhatsApp\Application\BroadcastStats;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\DailyBroadcastLimit;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\LabNumbers;
 use Modules\WhatsApp\Application\ProviderRegistry;
@@ -717,6 +718,16 @@ describe('sending in parts (over the daily broadcast limit)', function (): void 
         campaignTick($this->ws);
         expect(campaignSentTo())->toHaveCount(3)
             ->and(inWs($this->ws, fn () => app(BroadcastStats::class)->dailyUsage()))->toMatchArray(['cap' => 2, 'used' => 1, 'remaining' => 1]);
+    });
+
+    it('starts the next part at 00:00 the day after Cairo\'s clocks go forward at midnight (not 01:00)', function (): void {
+        // 2027-04-30 00:00 EET does not exist (clocks jump to 01:00 EEST); 2027-05-01 starts at 00:00 EEST = 21:00 UTC
+        $this->travelTo(CarbonImmutable::parse('2027-04-30 10:00', 'Africa/Cairo'));
+        campaignOptIns($this->ws, 3);
+        $id = campaignCreate($this->owner['headers'], $this->number->id, 'order_update')->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        expect(campaignGet($this->owner['headers'], $id)['parts']['next_at'])->toBe('2027-04-30T21:00:00+00:00')
+            ->and(inWs($this->ws, fn () => app(DailyBroadcastLimit::class)->nextDayStart($this->ws)->toIso8601String()))->toBe('2027-04-30T21:00:00+00:00');
     });
 
     it('re-checks consent for each later part: a customer who opted out or was blocked after the start gets nothing more', function (): void {

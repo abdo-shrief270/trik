@@ -17,22 +17,37 @@ use Illuminate\Support\Facades\DB;
  * - campaigns_pending_recipients: the frozen audience still to send, in order (`ordinal`). A part takes the next rows,
  *   re-checks their consent, queues them and deletes them, in one transaction. Contact ids are the workspace's contacts
  *   (no foreign key: another module's table; a deleted contact is simply not allowed any more).
- * Adds columns with defaults and a new table: the previous release keeps working (it never reads them).
+ * Adds columns with defaults and a new table: the previous release keeps working (it never reads them). Safe on a large
+ * campaigns_campaigns (the inbox routing migration's pattern): constant defaults (no rewrite), the check added NOT VALID
+ * and validated afterwards (no scan under the ACCESS EXCLUSIVE lock), the index built CONCURRENTLY. Not in a
+ * transaction (concurrent builds can't run in one): every step is safe to run again, and an interrupted build's INVALID
+ * index is dropped and built again on the next run.
  */
 return new class extends Migration
 {
+    public $withinTransaction = false;
+
     public function up(): void
     {
         DB::statement(<<<'SQL'
             alter table campaigns_campaigns
                 add column if not exists part integer not null default 0,
                 add column if not exists parts_estimated integer,
-                add column if not exists remaining_count integer not null default 0 check (remaining_count >= 0),
+                add column if not exists remaining_count integer not null default 0,
                 add column if not exists next_part_at timestamptz,
                 add column if not exists remaining_cancelled_at timestamptz,
                 add column if not exists deferred_for_daily_limit boolean not null default false
             SQL);
-        DB::statement("create index if not exists campaigns_campaigns_next_part_idx on campaigns_campaigns (next_part_at) where status = 'sending' and next_part_at is not null");
+        if (DB::selectOne("select 1 as found from pg_constraint where conname = 'campaigns_campaigns_remaining_count_check' and conrelid = 'campaigns_campaigns'::regclass") === null) {
+            DB::statement('alter table campaigns_campaigns add constraint campaigns_campaigns_remaining_count_check check (remaining_count >= 0) not valid');
+        }
+        DB::statement('alter table campaigns_campaigns validate constraint campaigns_campaigns_remaining_count_check');
+
+        $invalid = DB::selectOne('select not i.indisvalid as invalid from pg_index i where i.indexrelid = to_regclass(?)', ['public.campaigns_campaigns_next_part_idx']);
+        if ($invalid !== null && (bool) $invalid->invalid) {
+            DB::statement('drop index concurrently if exists campaigns_campaigns_next_part_idx');
+        }
+        DB::statement("create index concurrently if not exists campaigns_campaigns_next_part_idx on campaigns_campaigns (next_part_at) where status = 'sending' and next_part_at is not null");
 
         DB::statement(<<<'SQL'
             create table if not exists campaigns_pending_recipients (
@@ -50,7 +65,8 @@ return new class extends Migration
     public function down(): void
     {
         DB::statement('drop table if exists campaigns_pending_recipients');
-        DB::statement('drop index if exists campaigns_campaigns_next_part_idx');
+        DB::statement('drop index concurrently if exists campaigns_campaigns_next_part_idx');
+        DB::statement('alter table campaigns_campaigns drop constraint if exists campaigns_campaigns_remaining_count_check');
         DB::statement('alter table campaigns_campaigns drop column if exists part, drop column if exists parts_estimated, drop column if exists remaining_count,'
             .' drop column if exists next_part_at, drop column if exists remaining_cancelled_at, drop column if exists deferred_for_daily_limit');
     }

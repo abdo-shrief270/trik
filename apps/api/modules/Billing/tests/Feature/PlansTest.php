@@ -49,6 +49,15 @@ it('lets only owner staff read and change plans', function (): void {
     expect(Catalog::table('billing_plans')->where('key', 'starter')->value('monthly_price'))->toBe(49_900);
 });
 
+it('needs a fresh step-up to change a plan', function (): void {
+    $this->travel(11)->minutes(); // signing in counted as a step-up; it's stale now
+    paAs($this->owner)->getJson('/v1/admin/billing/plans')->assertOk(); // reading needs none
+    paAs($this->owner)->patchJson('/v1/admin/billing/plans/starter', ['monthly_price' => 1, 'reason' => 'cheap'])
+        ->assertUnauthorized()->assertJsonPath('code', 'step-up-required');
+    expect(Catalog::table('billing_plans')->where('key', 'starter')->value('monthly_price'))->toBe(49_900)
+        ->and(Catalog::table('platform_audit_events')->where('action', 'billing.plan_changed')->count())->toBe(0);
+});
+
 it('changes only the fields sent, audits before and after, and serves the change at once', function (): void {
     paAs($this->owner)->patchJson('/v1/admin/billing/plans/growth', ['monthly_price' => 159_900, 'daily_broadcast_limit' => 60_000, 'name_ar' => 'النمو بلس', 'reason' => 'new prices 2027'])
         ->assertOk()->assertJsonPath('data.monthly_price', 159_900)->assertJsonPath('data.annual_price', intdiv(159_900 * 12 * 85, 100))

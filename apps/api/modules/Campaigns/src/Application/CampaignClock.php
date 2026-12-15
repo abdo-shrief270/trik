@@ -46,7 +46,8 @@ final class CampaignClock
      */
     public function nextDayStart(ConsentPurpose $purpose, int $count, string $workspaceId, ?CarbonImmutable $after = null): CarbonImmutable
     {
-        $midnight = ($after ?? CarbonImmutable::now())->setTimezone($this->locale->timezone($workspaceId))->startOfDay()->addDay();
+        // the day added before its start is taken: right after clocks go forward at midnight, the next day starts at 00:00
+        $midnight = ($after ?? CarbonImmutable::now())->setTimezone($this->locale->timezone($workspaceId))->addDay()->startOfDay();
         if ($purpose !== ConsentPurpose::Marketing) {
             return $midnight->utc();
         }

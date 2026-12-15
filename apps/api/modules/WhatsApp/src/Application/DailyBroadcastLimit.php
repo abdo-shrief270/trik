@@ -59,10 +59,14 @@ final class DailyBroadcastLimit
         return ($at ?? CarbonImmutable::now())->setTimezone($this->locale->timezone($workspaceId))->startOfDay()->utc();
     }
 
-    /** The start of the workspace's next day after $at (default now), as a UTC instant. */
+    /**
+     * The start of the workspace's next day after $at (default now), as a UTC instant. The day is added before its start
+     * is taken: on the day clocks go forward at midnight (Cairo, end of April) that day starts at 01:00, and the next one
+     * at 00:00 again, not 01:00.
+     */
     public function nextDayStart(string $workspaceId, ?CarbonImmutable $at = null): CarbonImmutable
     {
-        return ($at ?? CarbonImmutable::now())->setTimezone($this->locale->timezone($workspaceId))->startOfDay()->addDay()->utc();
+        return ($at ?? CarbonImmutable::now())->setTimezone($this->locale->timezone($workspaceId))->addDay()->startOfDay()->utc();
     }
 
     public function timezone(string $workspaceId): string
