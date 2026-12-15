@@ -10,7 +10,7 @@ import { isCallReason } from '../../utils/board'
 type Call = components['schemas']['Call']
 type Outcome = 'no_answer' | 'wrong_number' | 'call_back' | 'confirmed' | 'cancelled' | 'refused'
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
@@ -179,7 +179,7 @@ const minCallback = computed(() => new Date(Date.now() + 5 * 60_000 - new Date()
           <li v-for="c in data.calls" :key="c.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
             <div class="min-w-0 flex-1">
               <p class="truncate font-medium"><bdi>{{ c.order?.customer_name || formatPhone(c.order?.phone) }}</bdi> <span class="text-caption text-muted" dir="ltr">#{{ orderNo(c.order?.number ?? '') }}</span></p>
-              <p class="text-caption text-muted">{{ reason(c) }} · <bdi dir="ltr">{{ money(c.order?.cod_amount) }}</bdi><template v-if="c.last_outcome"> · {{ t(`calls.last.${c.last_outcome}`) }}</template></p>
+              <p class="text-caption text-muted">{{ reason(c) }} · <bdi dir="ltr">{{ money(c.order?.cod_amount) }}</bdi><template v-if="c.last_outcome && te(`calls.last.${c.last_outcome}`)"> · {{ t(`calls.last.${c.last_outcome}`) }}</template></p>
             </div>
             <UiBadge v-if="c.status === 'claimed'" :tone="c.mine ? 'indigo' : 'neutral'">{{ c.mine ? t('calls.yours') : t('calls.taken') }}</UiBadge>
             <UiButton v-else-if="!current" size="sm" variant="secondary" :loading="busy === `claim:${c.id}`" @click="claim(c)">{{ t('calls.take') }}</UiButton>

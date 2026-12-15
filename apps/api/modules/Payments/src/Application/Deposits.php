@@ -118,6 +118,11 @@ final class Deposits
      */
     public function markReceived(string $orderId, string $via, ?int $amount, UploadedFile $proof, ?string $note, string $actorId): array
     {
+        // more than the order costs would wipe out the cash on delivery for nothing: a typo, or a way round the deposit
+        $order = $this->orders->find($orderId);
+        if ($amount !== null && $order !== null && $amount > $order->total) {
+            throw Problem::invalid(['amount' => ['The amount received can\'t be more than the order\'s total.']]);
+        }
         $disk = (string) config('payments.proof_disk', 'local');
         $stored = null;
         // the bytes decide, not the name or the browser's word: a JPEG, PNG or WebP image, nothing else
@@ -260,11 +265,19 @@ final class Deposits
     /** One reminder at half the time, inside the 24-hour window only (a free-form message). */
     public function remind(string $depositId): void
     {
-        $deposit = Deposit::query()->find($depositId);
-        if ($deposit === null || $deposit->status !== DepositStatus::Requested || $deposit->reminded_at !== null) {
+        // claimed under the row lock first: a retry or an overlapping tick never sends a second reminder
+        $deposit = DB::transaction(function () use ($depositId): ?Deposit {
+            $deposit = Deposit::query()->lockForUpdate()->find($depositId);
+            if ($deposit === null || $deposit->status !== DepositStatus::Requested || $deposit->reminded_at !== null) {
+                return null;
+            }
+            $deposit->fill(['reminded_at' => now()])->save();
+
+            return $deposit;
+        });
+        if ($deposit === null) {
             return;
         }
-        $deposit->fill(['reminded_at' => now()])->save();
         $order = $this->orders->find($deposit->order_id);
         if ($order !== null) {
             $message = $this->messages->tell($deposit, $order, reminder: true);

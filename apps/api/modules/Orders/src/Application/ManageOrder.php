@@ -56,6 +56,13 @@ final class ManageOrder
             if ($locked->status !== $from) {
                 throw Problem::conflict('order-changed', 'The order changed meanwhile. Reload it and try again.');
             }
+            // a hold or a deposit request that landed between the checks above and this lock still blocks (#190, #191)
+            if ($to === OrderStatus::Confirmed && $locked->held_at !== null) {
+                throw Problem::conflict('order-on-hold', 'This order is on hold. Release it before confirming.');
+            }
+            if ($to === OrderStatus::Confirmed && $locked->depositOutstanding()) {
+                throw Problem::conflict('deposit-required', 'This order needs its deposit first: mark it received or waive it.');
+            }
 
             $order->status = $to;
             if (! $to->isPendingConfirmation()) {
@@ -134,7 +141,7 @@ final class ManageOrder
      */
     public function hold(string $orderId, string $reason): bool
     {
-        $order = Order::query()->findOrFail($orderId);
+        $order = Order::query()->lockForUpdate()->findOrFail($orderId); // the engine's transaction: a confirm waits for it
         if ($order->held_at !== null || ! $order->status->isPendingConfirmation()) {
             return false;
         }

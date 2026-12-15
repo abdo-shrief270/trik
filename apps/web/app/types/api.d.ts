@@ -5428,7 +5428,7 @@ export interface paths {
         put?: never;
         /**
          * Mark the deposit received, with its proof
-         * @description Requires the `payments.deposits.record` permission in the workspace. For InstaPay, a wallet or a bank transfer (#192). Multipart: `proof` (JPEG, PNG or WebP, up to 5 MB; required), `via`, optional `amount` (piastres, default the amount asked) and `note`. The cash-on-delivery amount goes down by what was paid, and the order is confirmed when the deposit was all that was missing (`confirmed: true`). Audited (`orders.deposit_received`). 409 `deposit-not-open`. Returns 404 where `deposits` is off (feature flag).
+         * @description Requires the `payments.deposits.record` permission in the workspace. For InstaPay, a wallet or a bank transfer (#192). Multipart: `proof` (JPEG, PNG or WebP, up to 5 MB; required), `via`, optional `amount` (piastres, default the amount asked, at most the order's total) and `note`. The cash-on-delivery amount goes down by what was paid, and the order is confirmed when the deposit was all that was missing (reload the order to see it). Audited (`orders.deposit_received`). 409 `deposit-not-open`. Returns 404 where `deposits` is off (feature flag).
          */
         post: operations["markDepositReceived"];
         delete?: never;

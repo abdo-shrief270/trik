@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\UploadedFile;
@@ -11,7 +12,9 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Confirmation\Infrastructure\Models\Call;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\RecordOrder;
+use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Payments\Application\Deposits;
 use Modules\Payments\Application\Jobs\ExpireDeposit;
@@ -153,4 +156,33 @@ it('finds a link payment for a workspace on a second shard', function (): void {
         }
         leaveSecondShard();
     }
+});
+
+it('refuses a received amount larger than the order, and keeps the deposit open', function (): void {
+    $s = confirmationWorkspace('Deposit Store');
+    $order = inWs($s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('G-9')));
+    askDeposit($s['owner']['headers'], $order->id, ['method' => 'manual', 'mode' => 'fixed', 'value' => 10000])->assertCreated();
+
+    inboxAs($s['owner']['headers'])->post("/v1/orders/{$order->id}/deposit/received", ['via' => 'wallet', 'amount' => 95001, 'proof' => UploadedFile::fake()->image('p.jpg')], ['Accept' => 'application/json'])
+        ->assertStatus(422)->assertJsonPath('errors.amount.0', fn ($m) => is_string($m));
+
+    $row = inWs($s['ws'], fn () => Order::query()->find($order->id));
+    expect($row->deposit_status)->toBe('requested')->and($row->cod_amount)->toBe(95000);
+});
+
+it('refuses to confirm an order held or asked for a deposit after it was read (the locked row decides)', function (): void {
+    $s = confirmationWorkspace('Deposit Store');
+    $order = inWs($s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('G-10')));
+    $stale = inWs($s['ws'], fn () => Order::query()->find($order->id));
+    inWs($s['ws'], fn () => DB::table('orders_orders')->where('id', $order->id)->update(['held_at' => now(), 'hold_reason' => 'risk_hold']));
+
+    expect(fn () => inWs($s['ws'], fn () => app(ManageOrder::class)->moveTo($stale, OrderStatus::Confirmed, null)))
+        ->toThrow(Problem::class);
+    expect(inWs($s['ws'], fn () => Order::query()->find($order->id)->status))->not->toBe(OrderStatus::Confirmed);
+
+    inWs($s['ws'], fn () => DB::table('orders_orders')->where('id', $order->id)->update(['held_at' => null, 'deposit_status' => 'requested', 'deposit_due' => 1000]));
+    $stale = inWs($s['ws'], fn () => Order::query()->find($order->id));
+    $stale->deposit_status = null; // what an earlier read saw
+    expect(fn () => inWs($s['ws'], fn () => app(ManageOrder::class)->moveTo($stale, OrderStatus::Confirmed, null)))
+        ->toThrow(Problem::class);
 });

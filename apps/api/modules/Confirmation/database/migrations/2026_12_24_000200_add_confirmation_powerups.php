@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Schema;
  * Confirmation power-ups (WP19):
  *  - confirmation_settings: one jsonb object per area (ladder, risk actions, deposits, checks, upsell, calls), the
  *    defaults in PHP (ConfirmationSettings::DEFAULTS), so a missing key never needs a migration;
- *  - confirmation_runs.customer_phone: a customer's text stops the ladder (#194), found set-based per webhook batch;
+ *  - confirmation_runs.customer_phone: a customer's text stops the ladder (#194), found set-based per webhook batch (its
+ *    indexes are built concurrently by the next migration);
  *  - confirmation_calls: the call queue (#193), one row per order, claimed by one agent at a time;
  *  - confirmation_attempts: every step of the ladder with its estimated cost (#194), calls included;
  *  - confirmation_upsells: the add-on offered after Confirm and what the customer did (#188).
@@ -31,8 +32,6 @@ return new class extends Migration
                 add column if not exists calls jsonb
             SQL);
         DB::statement('alter table confirmation_runs add column if not exists customer_phone varchar(32)');
-        DB::statement("create index if not exists confirmation_runs_phone_idx on confirmation_runs (workspace_id, customer_phone) where status = 'sent'");
-        DB::statement('create index if not exists confirmation_runs_message_idx on confirmation_runs (last_message_id) where last_message_id is not null');
 
         DB::statement(<<<'SQL'
             create table confirmation_calls (
@@ -109,8 +108,6 @@ return new class extends Migration
         Schema::dropIfExists('confirmation_upsells');
         Schema::dropIfExists('confirmation_attempts');
         Schema::dropIfExists('confirmation_calls');
-        DB::statement('drop index if exists confirmation_runs_message_idx');
-        DB::statement('drop index if exists confirmation_runs_phone_idx');
         DB::statement('alter table confirmation_runs drop column if exists customer_phone');
         DB::statement('alter table confirmation_settings drop column if exists ladder, drop column if exists risk_actions, drop column if exists deposits,'
             .' drop column if exists checks, drop column if exists upsell, drop column if exists calls');
