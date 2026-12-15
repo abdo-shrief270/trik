@@ -129,11 +129,14 @@ type Past = ImportReport & { created_at?: string | null; finished_at?: string | 
 const history = ref<Past[] | null>(null)
 const historyFailed = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
+let gone = false
 async function loadHistory() {
   clearTimeout(timer)
-  if (!mayImport.value) return
+  if (gone || !mayImport.value) return
   try {
-    history.value = (await call(useApi().GET('/contacts/imports', { params: inWorkspace() }))).data ?? []
+    const list = (await call(useApi().GET('/contacts/imports', { params: inWorkspace() }))).data ?? []
+    if (gone) return
+    history.value = list
     historyFailed.value = false
     if (history.value.some((i) => importActive(i.status))) timer = setTimeout(loadHistory, 5000)
   } catch (e) {
@@ -142,7 +145,7 @@ async function loadHistory() {
   }
 }
 watch(mayImport, loadHistory, { immediate: true })
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => { gone = true; clearTimeout(timer) })
 /** The queued import of this visit, as the list last saw it (so the result card follows it to "Done"). */
 const live = computed<ImportReport | null>(() => {
   const r = result.value

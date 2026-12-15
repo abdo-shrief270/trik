@@ -30,7 +30,8 @@ const typed = ref(phoneFromQuery(route.query.phone))
 const settled = ref(typed.value)
 const search = computed(() => phoneSearch(typed.value))
 /** What the list is filtered by: a number of 4 digits or more, or nothing. */
-const phone = computed(() => { const s = phoneSearch(settled.value); return s.state === 'ready' ? s.phone : '' })
+// a ?phone= in the address is ignored for people who see phones masked (#85): the API would refuse it
+const phone = computed(() => { const s = phoneSearch(settled.value); return s.state === 'ready' && (!permsLoaded.value || maySearch.value) ? s.phone : '' })
 const filter = ref<ListFilter>(listFilterFromQuery(route.query.blocked))
 watch([phone, filter], ([p, f]) => router.replace({ query: { ...route.query, phone: p || undefined, blocked: f === 'blocked' ? '1' : undefined } }))
 

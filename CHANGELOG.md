@@ -9,7 +9,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 Nothing here is live until the next release is published.
 
 ### Added
-- **Customers screens** (the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
+- **Customers screens** ([#555](https://github.com/abdo-shrief270/trik/pull/555), the web part of [#547](https://github.com/abdo-shrief270/trik/pull/547)): Contacts opens a
   customer profile (value and tier, risk flags, block and unblock, consent, latest orders and the activity timeline),
   the inbox customer panel shows the same summary with a quick block, Settings has a Custom fields page, and Contacts
   can be imported from a CSV (checked first, Arabic or English column names) and exported. New Customers guide.
