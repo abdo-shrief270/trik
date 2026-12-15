@@ -6,6 +6,7 @@ type ExportReport = 'dashboard' | 'funnel' | 'agents' | 'campaigns' | 'costs'
 export function useReportExport() {
   const { t } = useI18n()
   const toast = useToast()
+  const { timeZone } = useWorkspaceSettings()
   const exporting = ref(false)
   async function download(report: ExportReport, range: DayRange | null, extra: { by?: 'source' | 'governorate' | 'courier' | 'agent'; source?: string } = {}) {
     if (exporting.value) return
@@ -14,7 +15,7 @@ export function useReportExport() {
       const query = { ...(range ?? {}), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => !!v)) }
       const file = await call(useApi().GET('/analytics/exports/{report}', { params: { ...inWorkspace(), path: { report }, query }, parseAs: 'blob' }))
       const url = URL.createObjectURL(file as Blob)
-      const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(report, range, new Date().toISOString().slice(0, 10)) })
+      const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(report, range, todayIn(timeZone.value)) })
       document.body.appendChild(a)
       a.click()
       a.remove()

@@ -64,7 +64,7 @@ const inboxOn = computed(() => enabled('inbox'))
 <template>
   <ReportsFrame report="dashboard" :ranged="false" :export-extra="{ source: source || undefined }">
     <template #filters>
-      <div class="max-sm:w-full"><UiSegmented v-model="period" block :label="t('reports.periodLabel')" :options="periods" /></div>
+      <div class="max-sm:w-full sm:w-[22rem] sm:shrink-0"><UiSegmented v-model="period" block :label="t('reports.periodLabel')" :options="periods" /></div>
       <UiSelect v-if="sources.length > 1" v-model="source" class="max-sm:w-full sm:w-52" :label="t('reports.source')" hide-label :options="sourceOptions" />
     </template>
 
