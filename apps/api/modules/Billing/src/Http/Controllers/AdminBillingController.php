@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Billing\Application\AdminBilling;
 use Modules\Billing\Application\Coupons;
+use Modules\Billing\Application\PlanEditor;
 use Modules\Billing\Application\Plans;
 use Modules\Platform\Application\PlatformAudit;
 use Modules\Platform\Application\StaffContext;
@@ -51,6 +52,50 @@ final class AdminBillingController
         $billing->applyCoupon($workspace, (string) $data['code'], (string) $data['reason']);
 
         return response()->json(['data' => $billing->show($workspace)]);
+    }
+
+    /** The plan catalogue, hidden plans too (owner staff: platform.plans.manage). */
+    public function plans(PlanEditor $editor): JsonResponse
+    {
+        return response()->json(['data' => $editor->list()]);
+    }
+
+    /**
+     * Changes a plan (step-up, a reason, audited as billing.plan_changed). Only the fields sent change; a change applies
+     * to new subscriptions and renewals (PlanEditor).
+     */
+    public function updatePlan(Request $request, string $plan, PlanEditor $editor): JsonResponse
+    {
+        $rules = ['reason' => ['required', 'string', 'min:3', 'max:500'],
+            'name_en' => ['sometimes', 'string', 'min:1', 'max:60'], 'name_ar' => ['sometimes', 'string', 'min:1', 'max:60'],
+            'active' => ['sometimes', 'boolean']];
+        foreach (PlanEditor::LIMITS as $field => [$min, $max]) {
+            // strict: "12" and 12.0 are not numbers of anything
+            $rules[$field] = ['sometimes', 'integer:strict', "min:{$min}", "max:{$max}"];
+        }
+        $data = $request->validate($rules);
+        $extra = array_diff(array_keys((array) $request->json()->all()), array_keys($rules));
+        if ($extra !== []) {
+            throw Problem::invalid(array_fill_keys(array_values($extra), ['This field can\'t be changed.']));
+        }
+        if (array_key_exists('active', $data) && ! is_bool($request->json('active'))) {
+            throw Problem::invalid(['active' => ['Must be true or false.']]);
+        }
+        $reason = (string) $data['reason'];
+        unset($data['reason']);
+        foreach (['name_en', 'name_ar'] as $name) {
+            if (isset($data[$name])) {
+                $data[$name] = trim((string) $data[$name]);
+                if ($data[$name] === '') {
+                    throw Problem::invalid([$name => ['Required.']]);
+                }
+            }
+        }
+        /** @var array{name_en?: string, name_ar?: string, monthly_price?: int, included_orders?: int, overage_price?: int, seats?: int, numbers?: int, daily_broadcast_limit?: int, annual_discount_percent?: int, active?: bool, sort_order?: int} $data */
+        $editor->update($plan, $data, $reason);
+        $updated = array_values(array_filter($editor->list(), fn (array $p): bool => $p['key'] === $plan));
+
+        return response()->json(['data' => $updated[0] ?? throw Problem::notFound()]);
     }
 
     public function coupons(Coupons $coupons): JsonResponse

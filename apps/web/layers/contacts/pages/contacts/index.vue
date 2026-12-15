@@ -124,7 +124,7 @@ function clear() {
         </div>
         <UiFilterChips v-model="filter" :label="t('customers.filter.label')" :chips="chips" class="pb-0.5" />
       </div>
-      <p v-if="permsLoaded && !maySearch" class="mt-3 flex items-start gap-2 text-caption text-muted"><UiIcon name="eyeOff" :size="15" class="mt-0.5" />{{ t('customers.maskedNote') }}</p>
+      <p v-if="permsLoaded && !maySearch" class="mt-3 flex items-start gap-2 text-caption text-muted"><UiIcon name="eyeOff" :size="15" class="mt-0.5" />{{ t('contacts.masked') }}</p>
 
       <UiAlert v-if="searchRefused" tone="warning" class="mt-4" :title="t('customers.piiRequired')">
         {{ t('customers.piiRequiredBody') }}

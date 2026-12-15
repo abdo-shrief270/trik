@@ -1,0 +1,193 @@
+---
+title: Team and working hours
+description: Set your working hours, group people in teams, share out conversations automatically, greet customers and keep reply times in check.
+order: 11.5
+updated: 2026-12-14
+---
+
+# Team and working hours
+
+## What it's for
+
+**Settings** › **Team & hours** is where you tell Trik how your team works: when you are open, who gets a new
+conversation, what a customer hears when nobody is there, and how fast a person should reply.
+
+Everything automatic is off until you turn it on. With nothing set you are **Always open**, conversations wait in
+**Unassigned**, and no automatic message is sent.
+
+Owners and admins change these settings. Supervisors and read-only members can open the page and read it. The page
+has four tabs: **Hours & messages**, **Assignment & targets**, **Teams** and **Team now**. The chip at the top says
+**Open now**, **Closed now** or **Always open**.
+
+<a id="working-hours"></a>
+
+## Set your working hours
+
+1. Go to **Settings** › **Team & hours** › **Hours & messages**.
+2. Turn on **Set working hours**.
+3. For each day, turn the switch on and pick the opening and closing times. A day that is off shows **Closed**.
+4. For a split day (10:00 to 14:00, then 17:00 to 22:00) choose **Add hours**. A day takes up to 4 sets of hours.
+   Pick **Midnight** as the closing time to stay open until the end of the day.
+5. To give every day the same hours, set one day and choose **Copy to all days**.
+6. Choose **Save**.
+
+Times are in your workspace's time zone. Change it with **Change the time zone** (it opens **Settings** ›
+**Workspace**).
+
+Working hours decide three things: who is on shift for automatic assignment, when the away message goes out, and
+whether response targets pause while you are closed.
+
+### Closures and holidays
+
+Under **Closures and holidays**, choose **Add a closure**, pick the **First day** (and the **Last day** for more than
+one day), give it a name if you like, then choose **Save**. The whole day counts as closed, whatever the weekly hours
+say. Closures only apply while working hours are on.
+
+<a id="auto-messages"></a>
+
+## Greet customers automatically
+
+In **Hours & messages**, under **Automatic messages**:
+
+1. Turn on **Welcome message**, **Away message**, or both.
+2. Write the **Text in Arabic**, the **Text in English**, or both. Trik answers in the language the customer wrote
+   in and falls back to the other one.
+3. Set **Don't repeat within** (12 hours unless you change it): each customer gets at most one welcome and one away
+   message in that period.
+4. Choose **Save**.
+
+| Message | When it is sent |
+|---|---|
+| **Welcome message** | A customer starts a conversation, or writes again after it was closed. |
+| **Away message** | A customer writes outside your working hours. It replaces the welcome message then. |
+
+Customers who opted out never get these messages. In the inbox an automatic message is marked **Automatic**, it does
+not mark the conversation as read, and it does not stop the response clock. The away message needs working hours: with
+hours off you are always open, so it is never sent.
+
+<a id="auto-assignment"></a>
+
+## Share out conversations automatically
+
+In **Assignment & targets**, under **Automatic assignment**, pick one:
+
+| Method | What it does |
+|---|---|
+| **Off** | Conversations wait in **Unassigned** until someone takes them. |
+| **Take turns** | Each new conversation goes to the next available agent in turn, so everyone gets the same number. |
+| **Least busy first** | Each new conversation goes to the available agent with the fewest open conversations. |
+
+Trik assigns a new conversation, and one a customer reopened, only to people who are **Online**, on shift and under
+their capacity. If nobody fits, the conversation stays unassigned.
+
+- **Reassign when an agent goes offline** sends that agent's automatically assigned open conversations to someone
+  available.
+- **Also reassign conversations a person assigned** includes the ones someone assigned by hand. Off, those stay with
+  the agent.
+
+Set each person's limit in **Team now**: choose **Edit** next to a person and type a **Capacity** (the most open
+conversations automatic assignment gives them; empty means no limit). There you can also turn on **Own working
+hours** for someone whose shift differs from the workspace's hours.
+
+In a conversation, the customer panel has an **Assignment** section. **Show assignment history** lists every change:
+who was assigned, by whom or **Automatic**, and why (**New conversation**, **The customer wrote again**, **Moved to a
+team**, **The agent went offline**).
+
+## Create teams
+
+A team groups people by what they handle, such as Sales or Support.
+
+1. Go to **Team & hours** › **Teams** and choose **New team**.
+2. Type the **Team name** and tick its **Members**. A person can be in several teams.
+3. Under **Assignment in this team**, keep the workspace's rule or pick a different one for this team.
+4. Choose **Save team**.
+
+To send a conversation to a team, open it in the inbox, open the customer panel and use **Move to a team**. It joins
+that team's queue; if nobody holds it, the team's assignment rule picks one of its members. In the inbox, **Filters**
+has a **Team** filter (including **No team**), and you can keep it in a saved view.
+
+Deleting a team leaves its conversations in the inbox with no team.
+
+<a id="agent-status"></a>
+
+## Set your status
+
+Everyone who answers conversations has a status, shown with a dot beside the menu (on a phone: **More** › **Your
+status**).
+
+| Status | What it means |
+|---|---|
+| **Online** | New conversations can be assigned to you. |
+| **Away** | A short break: you keep your conversations, no new ones arrive. |
+| **Offline** | Done for now: no new conversations. |
+
+Everyone starts **Offline**: set yourself **Online** when you start work. With **Mark inactive agents away** on
+(**Assignment & targets** › **Automatic away**), an online agent whose app has been closed or hidden for the time you
+set (10 minutes unless you change it) becomes **Away**, and **Offline** an hour later. Opening the app again brings
+you back from an automatic **Away**. It never changes a status you chose yourself.
+
+**Team now** shows everyone's status, their open conversations against their capacity, whether they are **On shift**
+and their teams. Owners and admins can change a person's status there for someone who forgot.
+
+<a id="response-targets"></a>
+
+## Set response targets
+
+1. In **Assignment & targets**, under **Response targets**, turn on **First reply**, **Following replies**, or both.
+2. Type the time and pick minutes or hours.
+3. Leave **Count working hours only** on to pause the clock while you are closed: a message at night is then due the
+   next morning.
+4. Choose **Save**.
+
+The clock starts when a customer writes and stops when a person replies. Automatic messages and order confirmations
+don't stop it. In the inbox a waiting conversation shows **Due in** during its last 15 minutes and **Overdue** after
+that. Use **Filters** › **Overdue only** to see them, and save it as a view.
+
+**Results** › **Response times** shows **Overdue now**, **Missed the target** and **Average first reply** for the
+last 7, 30 or 90 days.
+
+A new target applies from each customer's next message.
+
+## What each label means
+
+| Label | What it means |
+|---|---|
+| **Always open** | Working hours are off: every hour counts as open. |
+| **Open now** / **Closed now** | Whether this moment is inside your working hours. |
+| **On shift** / **Off shift** | Whether the person's hours (their own, or the workspace's) include this moment. |
+| **At capacity** | The person holds as many open conversations as their capacity allows. |
+| **Set automatically** | Trik changed the status after the person was inactive. |
+| **Overdue** | The customer has waited longer than the response target. |
+| **Automatic** | A welcome or away message, or an assignment Trik made. |
+
+## Common problems
+
+### Conversations stay unassigned
+
+Automatic assignment needs someone who is **Online**, on shift and under their capacity. Check **Team now**: people
+start **Offline** until they set themselves **Online**.
+
+### "No day has hours yet. Open at least one day, or turn working hours off."
+
+Working hours can't be saved with every day closed. Open a day, or turn **Set working hours** off.
+
+### "These hours overlap. Change one of them."
+
+Two sets of hours on the same day cover the same time. Change one so the second starts when the first ends, or later.
+
+### The away message isn't sent
+
+It goes out only outside working hours, once per customer in the **Don't repeat within** period, and never to
+customers who opted out. Check that **Set working hours** is on.
+
+### I can't search by phone number
+
+Some roles see phone numbers partly hidden (for example +2010••••5678) and can't search by number. Ask the owner or
+an admin for a role that shows full numbers.
+
+## Related guides
+
+- [The inbox](./inbox.md)
+- [Team and roles](./team-and-roles.md)
+- [Workspace settings](./workspace-settings.md)
+- [Results](./results.md)

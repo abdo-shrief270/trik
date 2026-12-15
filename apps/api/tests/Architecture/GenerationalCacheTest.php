@@ -16,6 +16,7 @@ it('keeps cached security state on generations: no direct cache calls in the cla
         'app/Support/Maintenance/Maintenance.php',
         'modules/Platform/src/Application/PlatformAccountLimits.php',
         'modules/Billing/src/Application/AccessCache.php',
+        'modules/Billing/src/Application/Plans.php',
     ];
     $offenders = [];
     foreach ($classes as $file) {

@@ -126,6 +126,9 @@
       },
       "billing": {
         "manage": "Manage billing"
+      },
+      "plans": {
+        "manage": "Change plan prices, bundles and limits"
       }
     }
   },
@@ -148,7 +151,8 @@
       "platform": "Platform",
       "governance": "Governance"
     },
-    "coupons": "Codes"
+    "coupons": "Codes",
+    "plans": "Plans and prices"
   },
   "roles": {
     "owner": "Owner",
@@ -1019,7 +1023,9 @@
       "default": "Default",
       "overrideBy": "set by {by} {when}",
       "defaultLine": "platform default",
-      "overrideByDeleted": "set by a deleted staff account {when}"
+      "overrideByDeleted": "set by a deleted staff account {when}",
+      "plan": "Plan",
+      "planLine": "from the {plan} plan"
     },
     "dialog": {
       "title": "Change limit: {label}",
@@ -1427,6 +1433,73 @@
         "expires": "Pick a time in the future.",
         "reason": "Say why, in 3 to 500 characters."
       }
+    }
+  },
+  "plans": {
+    "sub": "The plans sellers choose from: prices, bundles, people, WhatsApp numbers and the daily broadcast limit.",
+    "rule": "Changes apply to new subscriptions and renewals. A seller's current month (or year) keeps the price and terms they signed up with.",
+    "columns": {
+      "plan": "Plan",
+      "price": "Price",
+      "bundle": "Orders",
+      "people": "Team and numbers",
+      "broadcast": "Broadcasts a day"
+    },
+    "perMonth": "a month",
+    "yearly": "{price} a year ({pct}% off)",
+    "orders": "{n} orders a month",
+    "overage": "{price} per order over",
+    "seatsNumbers": "People: {seats} · WhatsApp numbers: {numbers}",
+    "version": "version {v}",
+    "hidden": "Hidden",
+    "onSale": "On sale",
+    "edit": "Edit",
+    "editTitle": "Edit plan: {plan}",
+    "empty": "No plans yet.",
+    "fields": {
+      "name_ar": "Name in Arabic",
+      "name_en": "Name in English",
+      "monthly_price": "Monthly price",
+      "included_orders": "Orders included each month",
+      "overage_price": "Price per order over the bundle",
+      "seats": "People",
+      "numbers": "WhatsApp numbers",
+      "daily_broadcast_limit": "Daily broadcast limit",
+      "annual_discount_percent": "Discount when paid yearly",
+      "active": "On sale to new subscribers",
+      "sort_order": "Order in the list"
+    },
+    "broadcastHint": "Campaign messages a day. A bigger campaign sends the rest the next day.",
+    "sortHint": "Smaller numbers come first.",
+    "activeHint": "Off hides the plan from new sellers. Sellers already on it keep it.",
+    "invalid": {
+      "name_ar": "Enter a name (up to 60 characters).",
+      "name_en": "Enter a name (up to 60 characters).",
+      "monthly_price": "An amount in EGP, up to 1,000,000.",
+      "included_orders": "A whole number from 0 to 10,000,000.",
+      "overage_price": "An amount in EGP, up to 1,000.",
+      "seats": "A whole number from 1 to 10,000.",
+      "numbers": "A whole number from 1 to 1,000.",
+      "daily_broadcast_limit": "A whole number from 0 to 1,000,000.",
+      "annual_discount_percent": "A whole number from 0 to 100.",
+      "sort_order": "A whole number from 0 to 10,000.",
+      "active": "Choose on or off.",
+      "reason": "Write a reason (3 to 500 characters)."
+    },
+    "noChanges": "Nothing changed.",
+    "review": "Review changes",
+    "back": "Back",
+    "save": "Save changes",
+    "confirmTitle": "What changes",
+    "confirmHint": "New subscriptions get these terms now; current subscribers get them at their next renewal.",
+    "reasonLine": "Reason: {reason}",
+    "yearlyPrice": "Yearly price",
+    "saved": "{plan} saved.",
+    "errors": {
+      "stepUp": "Changing a plan needs a fresh authenticator code. Save again and enter it.",
+      "trialHidden": "This is the trial plan: it stays on sale.",
+      "forbidden": "Only the owner can change plans.",
+      "notFound": "This plan no longer exists. Reload the page."
     }
   }
 }

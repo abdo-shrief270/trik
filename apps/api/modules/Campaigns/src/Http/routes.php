@@ -16,5 +16,6 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:campa
         Route::post('preview', [CampaignController::class, 'preview'])->middleware('can:campaigns.campaigns.view')->name('preview');
         Route::post('send', [CampaignController::class, 'send'])->middleware(['can:campaigns.campaigns.send', 'idempotency:required'])->name('send');
         Route::post('cancel', [CampaignController::class, 'cancel'])->middleware('can:campaigns.campaigns.cancel')->name('cancel');
+        Route::post('cancel-remaining', [CampaignController::class, 'cancelRemaining'])->middleware('can:campaigns.campaigns.cancel')->name('cancel-remaining');
     });
 });

@@ -36,7 +36,8 @@ enum PlatformRole: string
         'platform.staff.view' => 'See platform staff',
         'platform.staff.manage' => 'Manage platform staff',
         'platform.audit.view' => 'Read the platform audit log',
-        'platform.billing.manage' => 'Plans, invoices and credits',
+        'platform.billing.manage' => 'Trials, invoices, credits and codes',
+        'platform.plans.manage' => 'Change plan prices, bundles and limits (the owner only; applies to new subscriptions and renewals)',
     ];
 
     /** @return list<string> */

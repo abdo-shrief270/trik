@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Billing\BillingGate;
 use App\Support\Cache\Generational;
 use App\Support\Limits\AccountLimits;
 use App\Support\Limits\Limit;
@@ -11,8 +12,8 @@ use App\Support\Limits\LimitScope;
 use App\Support\Sharding\Catalog;
 
 /**
- * Per-account limits (#424): the override staff set in Trik HQ (`platform_limit_overrides`), else config
- * `trik.limits.<key>.default`. One workspace's or organization's overrides are cached in the shared cache (Redis)
+ * Per-account limits (#424): the override staff set in Trik HQ (`platform_limit_overrides`), else the plan's value (the
+ * daily broadcast limit: BillingGate, where billing is on), else config `trik.limits.<key>.default`. One workspace's or organization's overrides are cached in the shared cache (Redis)
  * for 5 minutes as key => value, under a **generation**: `limits:{scope}:{id}:{gen}`, where `limits:gen:{scope}:{id}`
  * is bumped by every change (LimitOverrides), in the write's transaction and again after it commits. A reader reads
  * the generation first, so a read that loaded the catalog before a change committed can only refill the cache under
@@ -33,7 +34,35 @@ final class PlatformAccountLimits implements AccountLimits
 
     public function value(Limit $limit, string $subjectId): int
     {
-        return $this->overrides($limit->scope(), $subjectId)[$limit->value] ?? $limit->default();
+        return $this->explain($limit, $subjectId)['value'];
+    }
+
+    public function explain(Limit $limit, string $subjectId): array
+    {
+        $override = $this->overrides($limit->scope(), $subjectId)[$limit->value] ?? null;
+        if ($override !== null) {
+            return ['value' => $override, 'source' => 'override', 'plan' => null];
+        }
+
+        return self::baseline($limit, $subjectId);
+    }
+
+    /**
+     * What applies without an override: the plan's daily broadcast limit (Billing, where it is on for the workspace),
+     * else the config default.
+     *
+     * @return array{value: int, source: 'plan'|'default', plan: string|null}
+     */
+    public static function baseline(Limit $limit, string $subjectId): array
+    {
+        if ($limit === Limit::BroadcastDailyCap) {
+            $plan = app(BillingGate::class)->planBroadcastLimit($subjectId);
+            if ($plan !== null) {
+                return ['value' => $plan['limit'], 'source' => 'plan', 'plan' => $plan['plan']];
+            }
+        }
+
+        return ['value' => $limit->default(), 'source' => 'default', 'plan' => null];
     }
 
     /** @return array<string, int> the subject's overrides, key => value */

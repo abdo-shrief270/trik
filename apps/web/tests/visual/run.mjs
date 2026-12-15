@@ -130,6 +130,14 @@ async function act(page, job) {
     await page.waitForTimeout(900)
   }
   if (job.name === 'settings-quick-replies-new' || job.name === 'settings-tags-new') await click('main header button:not([aria-haspopup])')
+  // team and hours
+  if (job.name === 'settings-team-hours-team-new') await click('main [data-new-team]')
+  if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
+  if (job.name === 'inbox-assignment') await click('main [data-assignment-toggle]')
+  if (job.name === 'shell-status') {
+    if (job.viewport.phone) await click('nav button[aria-haspopup=dialog]')
+    else await click('[data-agent-status=rail]')
+  }
   if (job.state === 'closedsheet') await click('main button[aria-haspopup=dialog].w-full')
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')
@@ -143,6 +151,13 @@ async function act(page, job) {
   if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
   if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
   if (job.name === 'coupons-new') await click('main header button')
+  if (job.name === 'plans-edit' || job.name === 'plans-confirm') await click('main [data-row-key] button')
+  if (job.name === 'plans-confirm') {
+    const fields = page.locator('dialog[open] form input')
+    await fields.nth(2).fill('599')
+    await fields.last().fill('New prices from January')
+    await click('dialog[open] footer button[type=submit]')
+  }
   if (job.name === 'settings-workspace-search') {
     const search = page.locator('main input[type=search]').first()
     if (await search.count()) await search.fill('+3')

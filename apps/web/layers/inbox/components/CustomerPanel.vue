@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Conversation, Order } from '../composables/useInbox'
+import type { Team } from '~/composables/useTeams'
 
 const props = defineProps<{
   conversation: Conversation
@@ -11,8 +12,12 @@ const props = defineProps<{
   busyOrder: { id: string; action: 'confirm' | 'cancel' | 'resend' } | null
   /** `h1` when the panel is the whole screen (a phone), else `h2`. */
   headingTag?: 'h1' | 'h2'
+  /** Teams this person can see (#84), whether they may move the conversation, and how to name a teammate. */
+  teams?: Team[]
+  canMoveTeam?: boolean
+  nameOf?: (id?: string | null) => string | null
 }>()
-const emit = defineEmits<{ orderAction: [Order, 'confirm' | 'cancel' | 'resend']; back: []; createOrder: [] }>()
+const emit = defineEmits<{ orderAction: [Order, 'confirm' | 'cancel' | 'resend']; back: []; createOrder: []; team: [string | null] }>()
 const { t } = useI18n()
 
 const name = computed(() => props.conversation.contact?.name || formatPhone(props.conversation.contact?.phone))
@@ -54,6 +59,18 @@ const stats = computed(() => {
     <UiAlert v-if="isUnhappy" tone="danger" class="m-4" :title="t('ops.review.unhappyTitle')">{{ t('ops.review.unhappyBody') }}</UiAlert>
 
     <ContactInboxSummary :conversation-id="conversation.id" @loaded="hasValue = !!$event?.contact.value" />
+
+    <AssignmentTimeline
+      v-if="conversation.id"
+      :conversation-id="conversation.id"
+      :assignee-id="conversation.assignee_id"
+      :team-id="conversation.team_id"
+      :source="conversation.assignment_source"
+      :teams="teams ?? []"
+      :can-move="!!canMoveTeam"
+      :name-of="nameOf ?? (() => null)"
+      @team="emit('team', $event)"
+    />
 
     <ContactConsent :contact-id="conversation.contact?.id" />
 

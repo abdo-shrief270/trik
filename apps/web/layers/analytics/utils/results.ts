@@ -27,3 +27,16 @@ export function change(points: number | null | undefined, metric: Metric, locale
 export function duration(minutes: number | null | undefined, units: { h: string; min: string }, locale = 'en'): string {
   return formatDuration(minutes, locale, units)
 }
+
+/** The last `days` days up to now, for GET /team/response-times (`from`, `to`; at most 92 days). */
+export function responsePeriod(days: number, now: Date = new Date()): { from: string; to: string } {
+  const span = Math.min(92, Math.max(1, Math.round(days)))
+  return { from: new Date(now.getTime() - span * 86_400_000).toISOString(), to: now.toISOString() }
+}
+
+/** Seconds as "45 s", "13 min", "1 h 30 min"; null → "—". */
+export function secondsLabel(seconds: number | null | undefined, units: { h: string; min: string; s: string }, locale = 'en'): string {
+  if (seconds === null || seconds === undefined) return '—'
+  if (seconds < 60) return `${formatNumber(Math.max(0, Math.round(seconds)), locale, { maximumFractionDigits: 0 })} ${units.s}`
+  return formatDuration(seconds / 60, locale, units)
+}

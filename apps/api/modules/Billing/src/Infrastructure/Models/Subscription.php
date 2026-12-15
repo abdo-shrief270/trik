@@ -17,6 +17,7 @@ use Modules\Billing\Domain\SubscriptionStatus;
  * @property string $id
  * @property string $workspace_id
  * @property string $plan
+ * @property array<string, mixed>|null $terms the plan's terms as they were when the current term began (Plans::forSubscription)
  * @property Interval $interval
  * @property SubscriptionStatus $status
  * @property Carbon|null $plan_chosen_at
@@ -56,6 +57,7 @@ final class Subscription extends Model
     protected function casts(): array
     {
         return [
+            'terms' => 'array',
             'interval' => Interval::class,
             'pending_interval' => Interval::class,
             'status' => SubscriptionStatus::class,

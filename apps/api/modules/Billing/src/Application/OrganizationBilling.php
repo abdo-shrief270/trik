@@ -53,7 +53,7 @@ final class OrganizationBilling
                 $restriction = $status === null ? null : Access::restriction($status,
                     $s->trial_ends_at !== null ? CarbonImmutable::parse((string) $s->trial_ends_at) : null,
                     $s->past_due_since !== null ? CarbonImmutable::parse((string) $s->past_due_since) : null, $grace, $now);
-                $plan = $s !== null ? $this->plans->get((string) $s->plan) : null;
+                $plan = $s !== null ? $this->plans->fromRow((string) $s->plan, $s->terms ?? null) : null;
                 $out[] = [
                     'workspace' => ['id' => $id, 'name' => $name],
                     'status' => $status?->value,

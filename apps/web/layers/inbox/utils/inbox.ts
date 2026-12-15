@@ -1,4 +1,5 @@
 /** Pure helpers for the inbox (tested in tests/unit/inbox.spec.ts). */
+import { isMaskedPhone } from '../../ui/utils/format'
 
 export type InboxFilter = 'open' | 'mine' | 'unassigned' | 'closed'
 
@@ -144,7 +145,8 @@ export function matchesConversation(c: { contact?: { name?: string | null; phone
   const q = search.trim().toLowerCase()
   if (!q) return true
   const digits = q.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, '')
-  if (digits.length >= 3 && (c.contact?.phone ?? '').replace(/\D/g, '').includes(digits.replace(/^0+/, ''))) return true
+  // a masked phone (#85) has only its first and last digits: never matched
+  if (digits.length >= 3 && !isMaskedPhone(c.contact?.phone) && (c.contact?.phone ?? '').replace(/\D/g, '').includes(digits.replace(/^0+/, ''))) return true
   return (c.contact?.name ?? '').toLowerCase().includes(q) || (c.last_message?.preview ?? '').toLowerCase().includes(q)
 }
 

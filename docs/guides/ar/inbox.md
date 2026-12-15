@@ -242,3 +242,4 @@ updated: 2026-12-14
 - [الطلبات](./orders.md)
 - [العملاء](./customers.md)
 - [الفريق والأدوار](./team-and-roles.md)
+- [الفريق ومواعيد الشغل](./team-and-hours.md)

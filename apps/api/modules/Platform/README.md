@@ -137,14 +137,14 @@ row-level security, not mirrored on shards).
 
 | Route | Permission | Effect |
 |---|---|---|
-| `GET workspaces/{ws}/limits`, `GET organizations/{org}/limits` | `platform.workspaces.view` | every key of the scope: effective value, default, ceiling, `source` (`override` or `default`), who set it, why, when |
+| `GET workspaces/{ws}/limits`, `GET organizations/{org}/limits` | `platform.workspaces.view` | every key of the scope: effective value, default, ceiling, `source` (`override`, `plan` or `default`; `plan` names the subscription's plan for `broadcast_daily_cap` where billing is on), who set it, why, when |
 | `PUT workspaces/{ws}/limits/{key}`, `PUT organizations/{org}/limits/{key}` | `platform.accounts.manage` + step-up | `{value: 0..1000000 \| null, reason}`; `null` clears the override. Audited as `limit.changed` (key, before, after, override before and after, ceiling, above_ceiling). No email to the seller |
 
 | Key | Scope | Default / ceiling (env) | Enforced in |
 |---|---|---|---|
 | `max_workspaces_per_organization` | organization | 10 / 50 (`MAX_WORKSPACES_PER_ORGANIZATION`, `LIMIT_CEILING_WORKSPACES_PER_ORGANIZATION`) | `Workspaces\CreateWorkspace` (403 `workspace-limit`) |
 | `max_open_invitations` | workspace | 100 / 500 (`MAX_OPEN_INVITATIONS`, `LIMIT_CEILING_OPEN_INVITATIONS`) | `Workspaces\Invitations` (403 `invitation-limit`) |
-| `broadcast_daily_cap` | workspace | 10,000 / 100,000 (`BROADCAST_DAILY_CAP`, `LIMIT_CEILING_BROADCAST_DAILY_CAP`) | `WhatsApp\SendBroadcast`: sends since midnight UTC + the broadcast's unique recipients; over the cap, the whole broadcast is refused (403 `broadcast-daily-cap`), under a per-workspace advisory lock |
+| `broadcast_daily_cap` | workspace | the plan's limit where billing is on (Billing, from the subscription's terms), else 50,000 / ceiling 100,000 (`BROADCAST_DAILY_CAP`, `LIMIT_CEILING_BROADCAST_DAILY_CAP`; the ceiling bounds overrides, not plans) | `WhatsApp\DailyBroadcastLimit` (sends since midnight in the workspace's time zone, under a per-workspace advisory lock; never above WhatsApp's tier when known). `SendBroadcast` refuses a broadcast over what is left (403 `broadcast-daily-cap`); campaigns send what fits and the rest in parts the next days (Campaigns README) |
 
 - **Rules:** 0 turns the thing off. Lowering is always allowed, and lowering below what the account uses removes
   nothing. A value above the ceiling (and above the current one) also needs `platform.limits.above_ceiling`, which only

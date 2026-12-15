@@ -179,7 +179,7 @@ it('upgrades at once with a prorated charge, and downgrades at the end of the te
 });
 
 it('bills orders past the bundle at the end of the month', function (): void {
-    config(['billing.plans.starter.included_orders' => 2]);
+    setPlan('starter', ['included_orders' => 2]);
     billActive($this->h, 'starter');
     foreach (['A', 'B', 'C', 'D', 'E'] as $id) {
         billOrder($this->ws, $id);
@@ -197,7 +197,7 @@ it('bills orders past the bundle at the end of the month', function (): void {
 });
 
 it('bills an annual plan once a year and its overage every month', function (): void {
-    config(['billing.plans.growth.included_orders' => 1]);
+    setPlan('growth', ['included_orders' => 1]);
     billActive($this->h, 'growth', 'year');
     billOrder($this->ws, 'A');
     billOrder($this->ws, 'B');
@@ -269,7 +269,8 @@ it('cancels a subscription still unpaid 30 days after the first failure', functi
 });
 
 it('adds VAT when it is on, rounded half up to the piastre', function (): void {
-    config(['billing.vat.enabled' => true, 'billing.plans.starter.monthly_price' => 49_999]);
+    config(['billing.vat.enabled' => true]);
+    setPlan('starter', ['monthly_price' => 49_999]);
     $r = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data.invoice');
     expect($r)->toMatchArray(['subtotal' => 49_999, 'tax_rate_basis_points' => 1400, 'tax' => 7000, 'total' => 56_999]);
 });

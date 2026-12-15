@@ -10,7 +10,7 @@ use Modules\Campaigns\Infrastructure\Models\Campaign;
 
 /**
  * The scheduler's work for one workspace (TickCommand finds the workspaces on every shard and runs this inside each):
- * queue the start of due campaigns, then complete or wake the ones sending (CampaignProgress).
+ * queue the start of due campaigns, then complete, wake or continue (the next part) the ones sending (CampaignProgress).
  */
 final class CampaignTick
 {
@@ -19,7 +19,7 @@ final class CampaignTick
     /**
      * @param  list<string>|null  $due  ids already found (the tick's cross-shard read); null: look in this workspace
      * @param  list<string>|null  $sending  likewise
-     * @return array{queued: int, completed: int, resumed: int}
+     * @return array{queued: int, completed: int, resumed: int, continued: int}
      */
     public function run(?array $due = null, ?array $sending = null): array
     {
@@ -30,6 +30,6 @@ final class CampaignTick
             StartCampaignJob::dispatch($id);
         }
 
-        return ['queued' => count($due), ...($sending === [] ? ['completed' => 0, 'resumed' => 0] : $this->progress->check($sending))];
+        return ['queued' => count($due), ...($sending === [] ? ['completed' => 0, 'resumed' => 0, 'continued' => 0] : $this->progress->check($sending))];
     }
 }

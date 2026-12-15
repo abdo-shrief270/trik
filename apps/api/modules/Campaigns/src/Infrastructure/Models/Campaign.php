@@ -24,6 +24,12 @@ use Modules\Campaigns\Domain\CampaignStatus;
  * @property Carbon|null $schedule_at
  * @property bool $deferred_for_quiet_hours
  * @property int|null $audience_count
+ * @property int $part parts queued so far (0 before the start)
+ * @property int|null $parts_estimated
+ * @property int $remaining_count recipients frozen at the start, not queued yet (the next parts)
+ * @property Carbon|null $next_part_at
+ * @property Carbon|null $remaining_cancelled_at
+ * @property bool $deferred_for_daily_limit
  * @property array{code: string, detail: string}|null $failure
  * @property Carbon|null $scheduled_at
  * @property Carbon|null $started_at
@@ -56,6 +62,12 @@ final class Campaign extends Model
             'failure' => 'array',
             'deferred_for_quiet_hours' => 'boolean',
             'audience_count' => 'integer',
+            'part' => 'integer',
+            'parts_estimated' => 'integer',
+            'remaining_count' => 'integer',
+            'next_part_at' => 'datetime',
+            'remaining_cancelled_at' => 'datetime',
+            'deferred_for_daily_limit' => 'boolean',
             'schedule_at' => 'datetime',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',

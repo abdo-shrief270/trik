@@ -48,9 +48,11 @@ return [
             'default' => (int) env('MAX_OPEN_INVITATIONS', 100),
             'ceiling' => (int) env('LIMIT_CEILING_OPEN_INVITATIONS', 500),
         ],
-        // broadcast sends queued by one workspace per UTC day (a broadcast that would pass it is refused whole)
+        // broadcast sends queued by one workspace per day (its time zone). The plan's daily broadcast limit applies where
+        // billing is on (Starter 10,000 · Growth 50,000 · Pro 250,000, edited in HQ → Plans); this default where billing is
+        // off or there is no plan. A campaign bigger than what is left today sends the rest the next day(s), in parts.
         'broadcast_daily_cap' => [
-            'default' => (int) env('BROADCAST_DAILY_CAP', 10000),
+            'default' => (int) env('BROADCAST_DAILY_CAP', 50000),
             'ceiling' => (int) env('LIMIT_CEILING_BROADCAST_DAILY_CAP', 100000),
         ],
     ],

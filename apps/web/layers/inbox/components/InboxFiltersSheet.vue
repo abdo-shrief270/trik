@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import type { InboxTag, InboxView } from '../composables/useInboxTools'
+import type { Team } from '~/composables/useTeams'
 import { PRIORITIES, narrowingCount, type InboxViewState, type Priority } from '../utils/tools'
 
 /**
  * The inbox's filters and saved views, in one sheet (a drawer from `md`, a bottom sheet on a phone): unread only,
- * priority, tag, and the person's saved views (apply, rename, delete, save the current filters as a new one).
+ * past the response target, priority, tag, team, and the person's saved views (apply, rename, delete, save the current filters as a new one).
  */
 const props = defineProps<{
   state: InboxViewState
   tags: InboxTag[]
+  /** The workspace's teams (empty: no teams, or this person can't see them: the team filter hides). */
+  teams?: Team[]
   views: InboxView[]
   /** The saved view the current filters match, if any. */
   activeView: string | null
@@ -28,6 +31,11 @@ const tag = computed({
   set: (v: string | string[] | undefined) => emit('change', { tag: typeof v === 'string' && v !== 'any' ? v : null }),
 })
 const unread = computed({ get: () => props.state.unread, set: (v: boolean) => emit('change', { unread: v }) })
+const overdue = computed({ get: () => !!props.state.overdue, set: (v: boolean) => emit('change', { overdue: v }) })
+const team = computed({
+  get: () => props.state.team ?? 'any',
+  set: (v: string | string[] | undefined) => emit('change', { team: typeof v === 'string' && v !== 'any' ? v : null }),
+})
 
 // Save the current filters under a name, or rename a view: one small form for both.
 const name = ref('')
@@ -70,6 +78,7 @@ const full = computed(() => props.views.length >= 20)
   <UiSheet v-model="open" :title="t('inbox.views.sheetTitle')">
     <div class="space-y-6">
       <UiSwitch v-model="unread" :label="t('inbox.unreadOnlyLong')" />
+      <UiSwitch v-model="overdue" :label="t('inbox.due.filterLong')" :description="t('inbox.due.filterHint')" data-filter="overdue" />
 
       <section>
         <h3 class="mb-2 text-sm font-semibold">{{ t('inbox.priority.label') }}</h3>
@@ -80,6 +89,11 @@ const full = computed(() => props.views.length >= 20)
         <h3 class="mb-2 text-sm font-semibold">{{ t('inbox.tags.label') }}</h3>
         <UiFilterChips v-if="tags.length" v-model="tag" wrap :label="t('inbox.tags.filter')" :chips="[{ id: 'any', label: t('inbox.tags.any') }, ...tags.map((x) => ({ id: x.id, label: x.name }))]" />
         <p v-else class="text-sm text-muted">{{ t('inbox.tags.empty') }}</p>
+      </section>
+
+      <section v-if="teams?.length" data-filter="team">
+        <h3 class="mb-2 text-sm font-semibold">{{ t('inbox.team.label') }}</h3>
+        <UiFilterChips v-model="team" wrap :label="t('inbox.team.filter')" :chips="[{ id: 'any', label: t('inbox.team.any') }, ...teams.map((x) => ({ id: x.id, label: x.name })), { id: 'none', label: t('inbox.team.none') }]" />
       </section>
 
       <section>

@@ -9,7 +9,8 @@ import type { TemplatePayload } from '../../utils/templates'
 import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 
 // The shared inbox: queues and filters · conversations · chat · customer and orders. State lives in the URL
-// (?f= queue, ?tag=, ?pr= priorities, ?c= conversation, ?p=customer, ?mentions=1).
+// (?f= queue, ?tag=, ?pr= priorities, ?team= a team or `none`, ?od=1 past the response target, ?c= conversation,
+// ?p=customer, ?mentions=1).
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -26,11 +27,13 @@ const state = computed<InboxViewState>(() => ({
   tag: typeof route.query.tag === 'string' && route.query.tag ? route.query.tag : null,
   priority: parsePriorities(route.query.pr),
   unread: unreadOnly.value,
+  team: typeof route.query.team === 'string' && route.query.team ? route.query.team : null,
+  overdue: route.query.od === '1',
 }))
 function setState(patch: Partial<InboxViewState>) {
   const next = { ...state.value, ...patch }
   unreadOnly.value = next.unread
-  void router.replace({ query: { ...route.query, f: next.queue, tag: next.tag ?? undefined, pr: next.priority.join(',') || undefined, c: 'queue' in patch ? undefined : route.query.c, p: 'queue' in patch ? undefined : route.query.p } })
+  void router.replace({ query: { ...route.query, f: next.queue, tag: next.tag ?? undefined, pr: next.priority.join(',') || undefined, team: next.team ?? undefined, od: next.overdue ? '1' : undefined, c: 'queue' in patch ? undefined : route.query.c, p: 'queue' in patch ? undefined : route.query.p } })
 }
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 
@@ -50,6 +53,8 @@ const shown = computed(() => (searched.value ? list.items.value : list.items.val
 const searchHint = computed(() => {
   if (!search.value.trim()) return undefined
   if (!term.value) return t('inbox.search.tooShort')
+  // phones are masked for this person (#85): the API does not search numbers for them
+  if (term.value.kind === 'phone' && permsLoaded.value && !can('contacts.pii.view')) return t('inbox.search.noPhone')
   if (term.value.shortPhone) return t('inbox.search.shortPhone')
   return t(term.value.kind === 'text' && !term.value.messages ? 'inbox.search.namesOnly' : 'inbox.search.scope')
 })
@@ -89,6 +94,8 @@ const { tags, reload: reloadTags } = useInboxTags()
 const { timeZone } = useWorkspaceSettings()
 const confirm = useConfirm()
 const filtersOpen = ref(false)
+// Teams (#84): the filter, the row's team and "move to a team". Empty for someone who can't see teams.
+const { teams, nameOf: teamNameOf } = useTeams()
 const saved = useSavedViews()
 const activeView = computed(() => saved.views.value.find((v) => sameFilters(v.filters ?? {}, filters.value))?.id ?? null)
 function applyView(v: InboxView) {
@@ -128,11 +135,13 @@ const applied = computed(() => [
   ...(state.value.unread ? [{ id: 'unread', label: t('inbox.unreadOnly') }] : []),
   ...(state.value.priority.length ? [{ id: 'priority', label: state.value.priority.map((p) => t(`inbox.priority.${p}`)).join(locale.value === 'ar' ? '، ' : ', ') }] : []),
   ...(state.value.tag ? [{ id: 'tag', label: tags.value.find((x) => x.id === state.value.tag)?.name ?? t('inbox.tags.one') }] : []),
+  ...(state.value.team ? [{ id: 'team', label: state.value.team === 'none' ? t('inbox.team.none') : teamNameOf(state.value.team) ?? t('inbox.team.one') }] : []),
+  ...(state.value.overdue ? [{ id: 'overdue', label: t('inbox.due.filter') }] : []),
 ])
 function dropFilter(id: string) {
-  setState(id === 'unread' ? { unread: false } : id === 'priority' ? { priority: [] } : { tag: null })
+  setState(id === 'unread' ? { unread: false } : id === 'priority' ? { priority: [] } : id === 'team' ? { team: null } : id === 'overdue' ? { overdue: false } : { tag: null })
 }
-const clearFilters = () => setState({ unread: false, priority: [], tag: null })
+const clearFilters = () => setState({ unread: false, priority: [], tag: null, team: null, overdue: false })
 
 // Mentions: the list opens from the bell here, from the rail and from the phone top bar (?mentions=1).
 const mentionsOpen = computed({
@@ -336,6 +345,16 @@ async function assign(userId: string | null) {
     await chat.update({ assignee_id: userId })
     toast.success(userId ? t('inbox.assignedTo', { name: nameOf(userId) ?? t('inbox.teammate') }) : t('inbox.unassignedDone'))
     void session.load()
+  } catch (e) {
+    toast.error(explain(e))
+  }
+}
+
+// Move the conversation to a team's queue (#84). Unassigned, it goes through that team's assignment.
+async function moveTeam(teamId: string | null) {
+  try {
+    await chat.update({ team_id: teamId })
+    toast.success(teamId ? t('inbox.team.moved', { name: teamNameOf(teamId) ?? t('inbox.team.one') }) : t('inbox.team.removed'))
   } catch (e) {
     toast.error(explain(e))
   }
@@ -564,6 +583,7 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
               :conversation="c"
               :active="c.id === selected"
               :assignee-name="nameOf(c.assignee_id)"
+              :team-name="teamNameOf(c.team_id)"
               :highlight="search.trim() ? (term?.q ?? search.trim()) : null"
               :selecting="selecting"
               :selected="picked.includes(c.id as string)"
@@ -653,6 +673,10 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
           :can-update="can('orders.orders.update')"
           :can-create-order="canCreateOrder"
           :busy-order="busyOrder"
+          :teams="teams"
+          :can-move-team="can('inbox.conversations.reply') && (can('inbox.conversations.assign') || !chat.conversation.value.assignee_id || chat.conversation.value.assignee_id === session.user?.id)"
+          :name-of="nameOf"
+          @team="moveTeam"
           @back="closeCustomer"
           @order-action="orderAction"
           @create-order="openCreate"
@@ -668,6 +692,7 @@ const listTag = computed(() => (md.value || view.value === 'list' ? 'h1' : 'h2')
       v-model="filtersOpen"
       :state="state"
       :tags="tags"
+      :teams="teams"
       :views="saved.views.value"
       :active-view="activeView"
       :save-view="saveView"

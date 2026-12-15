@@ -77,6 +77,14 @@ onRealtime((e) => {
     toast.info(t('inbox.snooze.endedToast'), { action: { label: t('inbox.mentions.open'), onClick: () => void navigateTo({ path: '/inbox', query: { c: e.conversation_id } }) } })
   }
 })
+// The person's own status (#86): a heartbeat about once a minute while the app is visible keeps an online agent
+// online. Only for someone who answers conversations, where the inbox is on.
+const presenceOn = computed(() => permsLoaded.value && can('inbox.conversations.reply') && enabled('inbox') && !session.suspended)
+const agentStatus = useAgentStatus()
+useAgentPresence(presenceOn, () => {
+  toast.info(t('agentStatus.autoOffline'), { action: { label: t('agentStatus.goOnline'), onClick: () => void agentStatus.set('online').catch(() => {}) } })
+})
+
 let timer: ReturnType<typeof setInterval> | undefined
 function poll() {
   if (document.visibilityState !== 'visible' || realtimeConnected.value) return

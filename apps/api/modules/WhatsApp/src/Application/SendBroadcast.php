@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Http\Problem;
-use App\Support\Limits\AccountLimits;
-use App\Support\Limits\Limit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
@@ -28,7 +26,7 @@ final class SendBroadcast
     /** Rows per insert statement. */
     private const INSERT_CHUNK = 1000;
 
-    public function __construct(private readonly AccountLimits $limits) {}
+    public function __construct(private readonly DailyBroadcastLimit $limits) {}
 
     /**
      * @param  list<PhoneNumber>  $recipients
@@ -56,8 +54,9 @@ final class SendBroadcast
      * @param  int|null  $expected  the expected count, to refuse an over-cap broadcast before inserting anything
      * @return int sends queued
      *
-     * @throws Problem 403 broadcast-daily-cap when the workspace's sends today (UTC) plus these would pass its daily
-     *                 cap (#424): the whole broadcast is refused, nothing is queued; 409 number-disconnected
+     * @throws Problem 403 broadcast-daily-cap when the workspace's sends today (its time zone) plus these would pass its
+     *                 daily limit (DailyBroadcastLimit): the whole broadcast is refused, nothing is queued (Campaigns asks
+     *                 DailyBroadcastLimit::reserve() first and queues only what fits); 409 number-disconnected
      */
     public function stream(WhatsAppNumber|string $number, string $broadcastId, TemplateMessage $template, iterable $chunks, ?int $expected = null): int
     {
@@ -69,13 +68,10 @@ final class SendBroadcast
 
         $now = now();
         $workspaceId = (string) $number->workspace_id;
-        $cap = $this->limits->value(Limit::BroadcastDailyCap, $workspaceId);
 
-        $queued = DB::transaction(function () use ($chunks, $number, $broadcastId, $template, $now, $workspaceId, $cap, $expected): int {
-            // one broadcast at a time per workspace past this point, so two can't both fit under the cap
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['broadcast-cap:'.$workspaceId]);
-            $today = DB::table('whatsapp_broadcast_sends')->where('workspace_id', $workspaceId)
-                ->where('created_at', '>=', $now->copy()->utc()->startOfDay())->count();
+        $queued = DB::transaction(function () use ($chunks, $number, $broadcastId, $template, $now, $workspaceId, $expected): int {
+            // one broadcast at a time per workspace past this point, so two can't both fit under the limit
+            ['cap' => $cap, 'used' => $today] = $this->limits->reserve($workspaceId, $number->id);
 
             if ($expected !== null && $today + $expected > $cap) {
                 throw self::overCap($cap, $today);
@@ -150,6 +146,6 @@ final class SendBroadcast
 
     private static function overCap(int $cap, int $today): Problem
     {
-        return Problem::forbidden('broadcast-daily-cap', "This workspace can send {$cap} broadcast messages a day (UTC); {$today} are queued or sent today. Send fewer, or try again tomorrow.");
+        return Problem::forbidden('broadcast-daily-cap', "This workspace can send {$cap} broadcast messages a day; {$today} are queued or sent today. Send fewer, or try again tomorrow.");
     }
 }

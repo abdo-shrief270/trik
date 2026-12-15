@@ -55,6 +55,7 @@ final class Subscriptions
                 'id' => (string) Str::uuid7(),
                 'workspace_id' => $workspaceId,
                 'plan' => $this->plans->trialPlan(),
+                'terms' => json_encode($this->plans->get($this->plans->trialPlan())->terms(), JSON_THROW_ON_ERROR),
                 'interval' => Interval::Month->value,
                 'status' => SubscriptionStatus::Trialing->value,
                 'trial_ends_at' => $ends,
@@ -97,12 +98,13 @@ final class Subscriptions
 
     /**
      * Starts a paid term now (a plan chosen after the trial, after cancelling, or paid early during the trial): the
-     * anchor moves to now, the first usage period and term begin.
+     * anchor moves to now, the first usage period and term begin, under the plan's terms as they are now.
      */
     public function startTerm(Subscription $sub, string $plan, Interval $interval, CarbonImmutable $at): void
     {
+        $this->plans->snapshot($sub, $plan);
         $sub->forceFill([
-            'plan' => $plan, 'interval' => $interval, 'status' => SubscriptionStatus::Active, 'plan_chosen_at' => $sub->plan_chosen_at ?? $at,
+            'interval' => $interval, 'status' => SubscriptionStatus::Active, 'plan_chosen_at' => $sub->plan_chosen_at ?? $at,
             'trial_ends_at' => $sub->status === SubscriptionStatus::Trialing ? $at : $sub->trial_ends_at,
             'anchor_at' => $at, 'cycle' => 0, 'period_start' => $at, 'period_end' => $at->addMonthNoOverflow(), 'term_ends_at' => $interval->after($at),
             'pending_plan' => null, 'pending_interval' => null, 'cancel_at_period_end' => false, 'cancelled_at' => null, 'ended_at' => null,
@@ -160,7 +162,7 @@ final class Subscriptions
 
         return [
             'status' => $sub->status->value,
-            'plan' => $this->plans->present($this->plans->get($sub->plan)),
+            'plan' => $this->plans->present($this->plans->forSubscription($sub)),
             'interval' => $sub->interval->value,
             'plan_chosen' => $sub->plan_chosen_at !== null,
             'access' => [
