@@ -127,7 +127,7 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 
 | Provider | Launch | Complete with | What Trik checks and does |
 |---|---|---|---|
-| 360dialog | `redirect` to the Hub's partner permission page (`D360_PARTNER_ID`) | `client_id`, `channel_id` from the redirect | the channel is the partner's and that client's (Partner API, `D360_PARTNER_API_KEY`); creates the channel's API key |
+| 360dialog | `redirect` to the Hub's partner permission page (`D360_PARTNER_ID`) | `client_id`, `channel_id` from the redirect | the channel is the partner's and that client's (Partner API, with the partner credentials from the vault); creates the channel's API key |
 | Meta | `embedded_signup` config (`META_APP_ID`, `META_ES_CONFIG_ID`) for the web app's FB SDK | `code`, `waba_id`, `phone_number_id` | exchanges the code (app secret), the number is in that WABA, subscribes the app, registers the number (a random PIN, kept encrypted) |
 | Fake | `instant` | `outcome` (success, cancelled, rejected, number_registered, token_invalid), `phone` | nothing leaves Trik |
 
