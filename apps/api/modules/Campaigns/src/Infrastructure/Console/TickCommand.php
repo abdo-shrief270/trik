@@ -25,7 +25,7 @@ final class TickCommand extends Command
     public function handle(TenantContext $tenant, Shards $shards, CampaignTick $tick): int
     {
         $limit = max(1, (int) $this->option('limit'));
-        $totals = ['queued' => 0, 'completed' => 0, 'resumed' => 0];
+        $totals = ['queued' => 0, 'completed' => 0, 'resumed' => 0, 'continued' => 0];
 
         foreach ($shards->shardOwners() as $connection) {
             $rows = DB::connection($connection)->select(
@@ -49,7 +49,7 @@ final class TickCommand extends Command
             }
         }
 
-        $this->info("Queued {$totals['queued']} start(s), completed {$totals['completed']}, resumed {$totals['resumed']}.");
+        $this->info("Queued {$totals['queued']} start(s), completed {$totals['completed']}, resumed {$totals['resumed']}, continued {$totals['continued']}.");
 
         return self::SUCCESS;
     }

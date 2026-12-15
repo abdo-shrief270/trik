@@ -120,7 +120,9 @@ const rowTo = (c: Campaign) => (c.status === 'draft' && can('campaigns.campaigns
       <template #cell-status="{ row: c }">
         <span class="inline-flex flex-wrap items-center gap-1.5 max-md:justify-end">
           <UiBadge :tone="campaignTone(c.status)">{{ t(`campaigns.status.${c.status}`) }}</UiBadge>
-          <UiBadge v-if="c.status === 'scheduled' && c.deferred_for_quiet_hours" tone="warning"><UiIcon name="clock" :size="13" />{{ t('campaigns.quietShort') }}</UiBadge>
+          <UiBadge v-if="c.status === 'scheduled' && c.deferred_for_daily_limit" tone="warning"><UiIcon name="clock" :size="13" />{{ t('campaigns.limitShort') }}</UiBadge>
+          <UiBadge v-else-if="c.status === 'scheduled' && c.deferred_for_quiet_hours" tone="warning"><UiIcon name="clock" :size="13" />{{ t('campaigns.quietShort') }}</UiBadge>
+          <UiBadge v-if="c.parts && c.parts.total > 1" tone="neutral">{{ t('campaigns.parts.badge', { current: formatNumber(c.parts.current, locale), total: formatNumber(c.parts.total, locale) }) }}</UiBadge>
         </span>
       </template>
       <template #cell-template="{ row: c }">

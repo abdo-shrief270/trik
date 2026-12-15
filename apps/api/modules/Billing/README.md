@@ -8,20 +8,36 @@ The flag gates the seller endpoints, the hourly cycle (trial emails, invoices, c
 usage meter always runs, so a workspace's history is there the day billing is turned on. The public plan catalogue
 and Trik HQ's billing pages are not behind the flag.
 
-## Plans (#147, #148)
+## Plans (#147, #148): in the database, edited in Trik HQ
 
-`config/billing.php`. Money is integer piastres (1 EGP = 100), never floats. Bundles and seats come from the landing
-page (`apps/landing/app/utils/plans.ts`, the 1 / 5 / 50 people in its copy). The landing page shows no prices, so the
-prices are **placeholders: Abdo sets prices** (`BILLING_STARTER_PRICE`, `BILLING_GROWTH_PRICE`, `BILLING_PRO_PRICE`).
+The catalogue is the catalog table `billing_plans` (one row per plan: names in Arabic and English, monthly price,
+included orders, overage price, seats, numbers, daily broadcast limit, annual discount, on sale or hidden, order,
+version). Money is integer piastres (1 EGP = 100), never floats. The migration seeds the launch prices once
+(`on conflict do nothing`); after that only Trik HQ changes them. `Application\Plans` is the single reader (cached with
+`Generational`, invalidated in the edit's transaction).
 
-| Plan | Monthly | Orders included | Each order over | Seats | Numbers |
-|---|---|---|---|---|---|
-| Starter | 499 EGP | 300 | 1.50 EGP | 1 | 1 |
-| Growth | 1,499 EGP | 1,500 | 1.00 EGP | 5 | 2 |
-| Pro | 3,999 EGP | 5,000 | 0.75 EGP | 50 | 5 |
+| Plan | Monthly | Orders included | Each order over | Seats | Numbers | Broadcasts a day |
+|---|---|---|---|---|---|---|
+| Starter | 499 EGP | 300 | 1.50 EGP | 1 | 1 | 10,000 |
+| Growth | 1,499 EGP | 1,500 | 1.00 EGP | 5 | 2 | 50,000 |
+| Pro | 3,999 EGP | 5,000 | 0.75 EGP | 50 | 5 | 250,000 |
 
-Annual: 12 months less 15% (`intdiv(monthly × 12 × 85, 100)`), paid up front; its overage is billed monthly. Seats
-and numbers are shown, not enforced yet (follow-up).
+Annual: 12 months less the plan's discount (15% at launch, `intdiv(monthly × 12 × (100 − discount), 100)`), paid up
+front; its overage is billed monthly. Seats and numbers are shown, not enforced yet (follow-up). The daily broadcast
+limit is enforced (`BillingGate::planBroadcastLimit()`, read by `PlatformAccountLimits` as the workspace's baseline
+where billing is on; an HQ override wins).
+
+**The rule: a change never touches a running term.** Each subscription keeps a copy of its plan's terms
+(`billing_subscriptions.terms`, jsonb) taken when a term starts (`Plans::snapshot()`: the trial, the first term, each
+renewal, an upgrade). Invoices, the usage meter, the bundle and the daily broadcast limit read that copy
+(`Plans::forSubscription()`). So a new price reaches new subscriptions at once and existing ones at their next renewal;
+the period that ends is billed (overage) at its old terms. A hidden plan (`active` false) is not offered or choosable;
+subscribers on it keep it and renew on it. The trial plan can't be hidden (409 `plan-trial-hidden`).
+
+**Trik HQ** (`platform.plans.manage`, the Owner role only; Finance has `platform.billing.manage`, not this):
+`GET /v1/admin/billing/plans` and `PATCH /v1/admin/billing/plans/{plan}` (`PlanEditor`; a fresh step-up, a `reason`,
+only the fields sent, integers strict, unknown fields 422). Each change bumps `version` and writes
+`billing.plan_changed` to the HQ audit log with the fields before and after.
 
 ## Lifecycle
 
@@ -134,7 +150,8 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 |---|---|
 | `App\Support\Billing\BillingGate` | `restriction($workspaceId)`: null or the reason new campaigns are refused |
 | `Application\UsageMeter` | `record()`, `reconcile()`, `count()`, `byDay()` |
-| `Application\Plans` | the catalogue |
+| `Application\Plans` | the catalogue (the only reader of `billing_plans`), `forSubscription()` / `snapshot()` for a subscription's own terms |
+| `Application\PlanEditor` | Trik HQ's plan list and edit (audited) |
 | `Application\Contracts\PaymentGateway` | a payment provider |
 
 ## Events
@@ -145,6 +162,6 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 
 ## Decisions for Abdo
 
-Prices; the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
+Prices (now in Trik HQ, Plans and prices); the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
 the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds); VAT
 (off; registration and the issuer's details are his); the meter's 7-day history rule; which gateway first.

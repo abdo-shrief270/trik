@@ -30,24 +30,29 @@ final class LimitOverrides
     /**
      * Every limit of the scope, read from the catalog (not the cache).
      *
-     * @return list<array{key: string, scope: string, value: int, default: int, ceiling: int, source: string, overridden_by: array{id: string|null, email: string|null}|null, reason: string|null, updated_at: string|null}>
+     * `default` is what applies without an override: the plan's value for the daily broadcast limit where billing is
+     * on (`source` plan, `plan` names it), else config.
+     *
+     * @return list<array{key: string, scope: string, value: int, default: int, ceiling: int, source: string, plan: string|null, overridden_by: array{id: string|null, email: string|null}|null, reason: string|null, updated_at: string|null}>
      */
     public function list(LimitScope $scope, string $subjectId): array
     {
         $rows = Catalog::table('platform_limit_overrides')->where(PlatformAccountLimits::column($scope), $subjectId)->get()->keyBy('key');
         $by = $this->users->find(array_values(array_unique(array_filter($rows->pluck('updated_by')->map(fn (mixed $id): string => (string) $id)->all()))));
 
-        return array_map(function (Limit $limit) use ($rows, $by, $scope): array {
+        return array_map(function (Limit $limit) use ($rows, $by, $scope, $subjectId): array {
             $row = $rows[$limit->value] ?? null;
             $staffId = $row?->updated_by !== null ? (string) $row->updated_by : null;
+            $baseline = PlatformAccountLimits::baseline($limit, $subjectId);
 
             return [
                 'key' => $limit->value,
                 'scope' => $scope->value,
-                'value' => $row !== null ? (int) $row->value : $limit->default(),
-                'default' => $limit->default(),
+                'value' => $row !== null ? (int) $row->value : $baseline['value'],
+                'default' => $baseline['value'],
                 'ceiling' => $limit->ceiling(),
-                'source' => $row !== null ? 'override' : 'default',
+                'source' => $row !== null ? 'override' : $baseline['source'],
+                'plan' => $baseline['plan'],
                 'overridden_by' => $row === null ? null : ['id' => $staffId, 'email' => $staffId !== null ? ($by[$staffId]['email'] ?? null) : null],
                 'reason' => $row !== null ? (string) $row->reason : null,
                 'updated_at' => $row !== null ? Carbon::parse((string) $row->updated_at)->toIso8601String() : null,
@@ -72,7 +77,8 @@ final class LimitOverrides
 
             $existing = Catalog::table('platform_limit_overrides')->where($column, $subjectId)->where('key', $limit->value)->first();
             $overrideBefore = $existing !== null ? (int) $existing->value : null;
-            $before = $overrideBefore ?? $limit->default();
+            $baseline = PlatformAccountLimits::baseline($limit, $subjectId)['value'];
+            $before = $overrideBefore ?? $baseline;
             $ceiling = $limit->ceiling();
 
             // lowering is always allowed; raising past the ceiling is the owner's call
@@ -104,7 +110,7 @@ final class LimitOverrides
                 [
                     'key' => $limit->value,
                     'before' => $before,
-                    'after' => $value ?? $limit->default(),
+                    'after' => $value ?? $baseline,
                     'override_before' => $overrideBefore,
                     'override' => $value,
                     'ceiling' => $ceiling,

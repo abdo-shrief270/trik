@@ -156,7 +156,7 @@ export const WORKSPACES = [uuid('ws', 1), uuid('ws', 2), uuid('ws', 3)]
 export const FIRST_ID = uuid('id', 0)
 
 const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'couriers.shipments.create', 'campaigns.campaigns.cancel', 'campaigns.campaigns.create', 'campaigns.campaigns.send', 'campaigns.campaigns.view', 'contacts.consent.manage', 'contacts.consent.view', 'analytics.reports.manage', 'analytics.reports.view', 'commerce.stores.manage', 'commerce.stores.view', 'compliance.requests.export', 'compliance.requests.view', 'confirmation.settings.manage', 'confirmation.settings.view', 'inbox.conversations.view', 'inbox.conversations.assign', 'inbox.conversations.reply', 'inbox.notes.create', 'inbox.tags.manage', 'inbox.quick_replies.manage', 'orders.orders.view', 'orders.orders.confirm', 'orders.orders.create', 'orders.orders.update', 'risk.settings.manage', 'risk.settings.view', 'whatsapp.numbers.manage', 'whatsapp.numbers.view', 'whatsapp.templates.manage', 'whatsapp.templates.view', 'workspace.members.manage', 'workspace.members.view']
-const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage']
+const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
 const SETTINGS_PERMS = ['workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
@@ -318,8 +318,8 @@ function orderOps(pathname, body, state) {
 
 // ---------- billing (#147–#153, #292, #371) ----------
 const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString()
-const PLAN = (key, name, monthly, included, overage, seats, numbers) => ({ key, name, currency: 'EGP', monthly_price: monthly, annual_price: Math.floor((monthly * 12 * 85) / 100), annual_discount_percent: 15, included_orders: included, overage_price: overage, seats, numbers })
-const PLANS = [PLAN('starter', 'Starter', 49900, 300, 150, 1, 1), PLAN('growth', 'Growth', 149900, 1500, 100, 5, 2), PLAN('pro', 'Pro', 399900, 5000, 75, 50, 5)]
+const PLAN = (key, name, ar, monthly, included, overage, seats, numbers, broadcasts) => ({ key, name, names: { ar, en: name }, currency: 'EGP', monthly_price: monthly, annual_price: Math.floor((monthly * 12 * 85) / 100), annual_discount_percent: 15, included_orders: included, overage_price: overage, seats, numbers, daily_broadcast_limit: broadcasts })
+const PLANS = [PLAN('starter', 'Starter', 'البداية', 49900, 300, 150, 1, 1, 10000), PLAN('growth', 'Growth', 'النمو', 149900, 1500, 100, 5, 2, 50000), PLAN('pro', 'Pro', 'المحترفين', 399900, 5000, 75, 50, 5, 250000)]
 const CONTACT = { email: 'accounts@example.test', company_name: 'بيت القطن للتجارة', tax_id: '100-200-300', address: 'المعادي، القاهرة', updated_at: ago(300) }
 const invoice = (i, over = {}) => {
   const plan = 149900
@@ -411,6 +411,9 @@ function staffBilling(pathname, method) {
     } }
   }
   if (pathname === '/billing/plans') return sellerBilling(pathname, method, 'data')
+  if (pathname === '/admin/billing/plans') {
+    return { data: PLANS.map((p, i) => ({ ...p, active: i < 2, sort_order: (i + 1) * 10, version: [3, 1, 2][i], updated_at: ago(900 * (i + 1)), updated_by: i === 1 ? null : { id: uuid('staff', 1), email: 'owner@example.test' } })) }
+  }
   if (pathname === '/admin/billing/coupons') {
     const coupon = (i, over) => ({ id: uuid('coupon', i), code: 'PARTNER20', kind: 'percent', value: 20, duration: 'repeating', duration_months: 3, plans: null, partner: null, expires_at: null, max_uses: null, used_count: 0, active: true, created_at: ago(200 * i), ...over })
     return { data: [
@@ -428,6 +431,19 @@ function polish(pathname, body, state) {
   if (!body || typeof body !== 'object') return body
   settingsPack(pathname, body, state)
   if (pathname === '/announcements' && Array.isArray(body.data)) body.data = body.data.slice(0, 1)
+  // campaigns: sent in one go, unless the run shows one over the daily limit (part 1 sent, the rest tomorrow)
+  if (/^\/campaigns(\/[^/]+)?$/.test(pathname)) {
+    const list = Array.isArray(body.data) ? body.data : body.data ? [body.data] : []
+    list.forEach((c, i) => {
+      if (!c || typeof c !== 'object' || !('status' in c)) return
+      c.deferred_for_daily_limit = false
+      c.parts = null
+      if (state === 'parts' && i === 0) {
+        Object.assign(c, { status: 'sending', completed_at: null, cancelled_at: null, failed_at: null, failure: null, parts: { current: 1, total: 2, remaining_recipients: 3_420, next_at: days(1), remaining_cancelled_at: null } })
+        if (c.stats) Object.assign(c.stats, { total: 10_000, queued: 1_250, sent: 8_750, delivered: 8_100, read: 5_200, failed: 0, cancelled: 0 })
+      }
+    })
+  }
   if (pathname.startsWith('/analytics')) {
     walk(body, (o, k, v) => {
       if (k === 'rates' && v) Object.keys(v).forEach((name, i) => { v[name] = pick([0.71, 0.12, 0.09, 0.64, 0.18], i) })

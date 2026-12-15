@@ -51,15 +51,17 @@ export const WEB_STATES = {
   closed: ['inbox-chat'],
   closedsheet: ['inbox-chat'],
   // order ops: a delivered order with its shipping timeline, and a confirmed one waiting for "Book shipment"
+  // a campaign over the daily limit: part 1 sent, the rest waiting for tomorrow (#554)
+  parts: ['campaign', 'campaigns'],
   shipped: ['order'],
   book: ['order'],
 }
 
 export const ADMIN = [
-  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['workspace-billing', `/workspaces/${ORDER}?tab=billing`], ['workspace-billing-credit', `/workspaces/${ORDER}?tab=billing`], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['user', `/users/${ORDER}`],
+  ['overview', '/'], ['desk', '/desk'], ['desk-ticket', `/desk/${ORDER}`], ['workspaces', '/workspaces'], ['workspace', `/workspaces/${ORDER}`], ['workspace-billing', `/workspaces/${ORDER}?tab=billing`], ['workspace-billing-credit', `/workspaces/${ORDER}?tab=billing`], ['plans', '/plans'], ['plans-edit', '/plans'], ['plans-confirm', '/plans'], ['coupons', '/coupons'], ['coupons-new', '/coupons'], ['users', '/users'], ['user', `/users/${ORDER}`],
   ['health', '/health'], ['operations', '/operations'], ['announcements', '/announcements'], ['status', '/status'], ['deletions', '/deletions'], ['audit', '/audit'], ['lab', '/lab'], ['staff', '/staff'],
 ]
-export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
+export const ADMIN_STATES = { empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans'], error: ['overview', 'workspaces', 'health'], loading: ['overview', 'workspaces'] }
 
 /** Arabic at the root, English under /en. */
 export const LANDING = [

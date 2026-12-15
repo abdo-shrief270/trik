@@ -25,8 +25,9 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  * 1. **Trial:** reminder emails `billing.trial.reminder_days` before the end; at the end, a chosen plan starts its
  *    first term (an invoice charged to a saved method, else due at a checkout: past_due from then); no plan: `expired`
  *    (limited: a banner and no new campaigns, orders keep being confirmed). Orders during the trial are free.
- * 2. **Each month** (period end): the meter is reconciled, orders past the bundle are billed (in arrears); at a term's
- *    end the next term's price is billed (in advance) with them and a pending downgrade applies, or a cancellation
+ * 2. **Each month** (period end): the meter is reconciled, orders past the bundle are billed (in arrears, at the terms
+ *    the month ran under); at a term's end the next term's price is billed (in advance, at the plan's terms as they are
+ *    then: HQ price changes apply from renewals) with them and a pending downgrade applies, or a cancellation
  *    ends the subscription (`cancelled`). Months the cycle missed are caught up, one invoice each.
  * 3. **Dunning:** past_due retries the saved method after `billing.dunning.retry_days`; after `grace_days` the workspace
  *    is limited; after `cancel_after_days` the subscription is cancelled.
@@ -136,12 +137,14 @@ final class BillingCycle
         $this->invoices->voidOpen(InvoiceKind::Start);
         $interval = $sub->pending_interval ?? $sub->interval;
         $termEnd = $ends->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
+        // a new subscription's first term: the plan's terms as they are now
+        $plan = $this->plans->snapshot($sub, $sub->pending_plan ?? $sub->plan);
         $sub->forceFill([
-            'status' => SubscriptionStatus::Active, 'interval' => $interval, 'plan' => $sub->pending_plan ?? $sub->plan, 'pending_plan' => null, 'pending_interval' => null,
+            'status' => SubscriptionStatus::Active, 'interval' => $interval, 'pending_plan' => null, 'pending_interval' => null,
             'anchor_at' => $ends, 'cycle' => 0, 'period_start' => $ends, 'period_end' => $ends->addMonthNoOverflow(), 'term_ends_at' => $termEnd,
         ]);
         $collect($this->invoices->issue($sub, $sub->plan, $interval, InvoiceKind::Subscription,
-            [$this->invoices->planLine($sub->plan, $interval, $ends, $termEnd)], $ends, $termEnd, 'term:'.$ends->format('Uu')));
+            [$this->invoices->planLine($plan, $interval, $ends, $termEnd)], $ends, $termEnd, 'term:'.$ends->format('Uu')));
     }
 
     /** @param callable(?Invoice): void $collect */
@@ -150,8 +153,9 @@ final class BillingCycle
         $from = CarbonImmutable::parse($sub->period_start);
         $to = CarbonImmutable::parse($sub->period_end);
         $this->meter->reconcile($from, $to);
-        $plan = $this->plans->get($sub->plan);
-        $overage = $this->invoices->overageLine($sub->plan, $this->meter->count($from, $to), $plan->includedOrders, $from, $to);
+        // the month just ended is billed at the terms it ran under (the copy taken when the term began)
+        $plan = $this->plans->forSubscription($sub);
+        $overage = $this->invoices->overageLine($plan, $this->meter->count($from, $to), $plan->includedOrders, $from, $to);
         $next = $sub->cycle + 1;
 
         if ($to->greaterThanOrEqualTo(CarbonImmutable::parse($sub->term_ends_at))) {
@@ -166,8 +170,10 @@ final class BillingCycle
             $interval = $sub->pending_interval ?? $sub->interval;
             $planKey = $sub->pending_plan ?? $sub->plan;
             $termEnd = CarbonImmutable::parse($sub->anchor_at)->addMonthsNoOverflow($next + ($interval === Interval::Year ? 12 : 1));
-            $sub->forceFill(['plan' => $planKey, 'interval' => $interval, 'pending_plan' => null, 'pending_interval' => null, 'term_ends_at' => $termEnd]);
-            $lines = [$this->invoices->planLine($planKey, $interval, $to, $termEnd)];
+            // a renewal: the next term takes the plan's terms as they are now (a price changed in HQ applies from here)
+            $renewed = $this->plans->snapshot($sub, $planKey);
+            $sub->forceFill(['interval' => $interval, 'pending_plan' => null, 'pending_interval' => null, 'term_ends_at' => $termEnd]);
+            $lines = [$this->invoices->planLine($renewed, $interval, $to, $termEnd)];
             if ($overage !== null) {
                 $lines[] = $overage;
             }

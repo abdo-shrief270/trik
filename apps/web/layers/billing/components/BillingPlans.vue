@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { annualDiscount, annualSaving, billingErrorKey, canChoose, isCouponProblem, money, planChange, planPrice, subscriptionBody, type Interval, type Plan, type Subscription } from '../utils/billing'
+import { annualDiscount, annualSaving, billingErrorKey, canChoose, isCouponProblem, money, planChange, planLabel, planPrice, subscriptionBody, type Interval, type Plan, type Subscription } from '../utils/billing'
 
 /**
  * The plan catalogue (#147, #148) and choosing one (#151): monthly or annual, a code (#292), and one confirmation
@@ -51,7 +51,7 @@ async function submit() {
     if (!res) return // a call is already on its way
     if (res.checkout && goToCheckout(res.checkout)) return
     picked.value = null
-    toast.success(t(res.charging ? 'billing.plans.done.charging' : `billing.plans.done.${pickedChange.value}`, { plan: plan.name }))
+    toast.success(t(res.charging ? 'billing.plans.done.charging' : `billing.plans.done.${pickedChange.value}`, { plan: planLabel(plan, locale.value) }))
     emit('changed')
   } catch (e) {
     if (e instanceof ApiError && isCouponProblem(e.problem)) {
@@ -82,7 +82,7 @@ async function submit() {
           :class="['current', 'keep'].includes(change(plan)) ? 'border-indigo bg-indigo-soft/40' : 'border-line'"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="font-display text-title font-bold"><bdi>{{ plan.name }}</bdi></h3>
+            <h3 class="font-display text-title font-bold"><bdi>{{ planLabel(plan, locale) }}</bdi></h3>
             <UiBadge v-if="['current', 'keep'].includes(change(plan))" tone="indigo">{{ t('billing.plans.current') }}</UiBadge>
             <UiBadge v-else-if="change(plan) === 'pending'" tone="warning">{{ t('billing.plans.pending') }}</UiBadge>
           </div>
@@ -98,12 +98,13 @@ async function submit() {
             <li class="flex gap-2"><UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-indigo" /><span>{{ t('billing.plans.overage', { price: egp(plan.overage_price, plan) }) }}</span></li>
             <li class="flex gap-2"><UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-indigo" /><span>{{ t(`billing.plans.seats.${pluralForm(plan.seats, locale)}`, { n: n(plan.seats) }) }}</span></li>
             <li class="flex gap-2"><UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-indigo" /><span>{{ t(`billing.plans.numbers.${pluralForm(plan.numbers, locale)}`, { n: n(plan.numbers) }) }}</span></li>
+            <li class="flex gap-2"><UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-indigo" /><span>{{ t('billing.plans.broadcast', { n: n(plan.daily_broadcast_limit) }) }}</span></li>
           </ul>
           <UiButton
             v-if="canManage" class="mt-4" block
             :variant="change(plan) === 'upgrade' || change(plan) === 'start' ? 'primary' : 'secondary'"
             :disabled="!canChoose(change(plan), sub?.status)"
-            :aria-label="t(`billing.plans.action.${change(plan)}`) + ' · ' + plan.name"
+            :aria-label="t(`billing.plans.action.${change(plan)}`) + ' · ' + planLabel(plan, locale)"
             @click="pick(plan)"
           >{{ t(`billing.plans.action.${change(plan)}`) }}</UiButton>
         </li>

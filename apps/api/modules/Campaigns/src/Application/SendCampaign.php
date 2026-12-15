@@ -17,7 +17,8 @@ use Modules\WhatsApp\Application\BroadcastStats;
 /**
  * "Send" on a draft: checks everything that can be checked now and refuses with a problem (the campaign stays a
  * draft), then schedules it, now or at `schedule_at`, moved out of quiet hours for marketing. The start itself is a
- * job (StartCampaignJob): the audience is frozen and queued there, never inside the request.
+ * job (StartCampaignJob): the audience is frozen and queued there, never inside the request. A campaign bigger than
+ * what is left of today's broadcast limit is accepted: it sends in parts, one a day (StartCampaign, CampaignParts).
  */
 final class SendCampaign
 {
@@ -33,7 +34,8 @@ final class SendCampaign
     /**
      * @throws Problem 402 billing-required (the trial ended without a plan, an invoice is unpaid past the grace period,
      *                 or the subscription was cancelled: #150, #149); 409 campaign-state (not a draft) / number-disconnected; 422 template-not-approved,
-     *                 template-category-not-allowed, campaign-audience-empty; 403 broadcast-daily-cap;
+     *                 template-category-not-allowed, campaign-audience-empty; 403 broadcast-daily-cap (the daily limit
+     *                 is 0: bigger than what is left today is fine, the rest continues tomorrow);
      *                 503 templates-unavailable
      */
     public function handle(string $campaignId, ?CarbonImmutable $scheduleAt, ?string $actorId): Campaign
@@ -57,9 +59,13 @@ final class SendCampaign
         }
 
         ['at' => $at, 'deferred' => $deferred] = $this->clock->startAt($purpose, $count, $scheduleAt);
-        $this->ensureFitsDailyCap($count, $at);
+        // over what is left today is fine (the rest continues tomorrow, in parts); only a limit of 0 can never send
+        $limit = $this->stats->dailyUsage($campaign->number_id);
+        if ($limit['cap'] <= 0) {
+            throw self::neverFits($limit['cap']);
+        }
 
-        $campaign = DB::transaction(function () use ($campaignId, $at, $deferred, $category, $count, $actorId): Campaign {
+        $campaign = DB::transaction(function () use ($campaignId, $at, $deferred, $category, $count, $actorId, $limit): Campaign {
             $campaign = $this->lifecycle->lock($campaignId) ?? throw Problem::notFound();
             if ($campaign->status !== CampaignStatus::Draft) {
                 throw CampaignLifecycle::wrongState($campaign);
@@ -71,7 +77,7 @@ final class SendCampaign
                 'scheduled_at' => now(),
                 'template_category' => $category,
                 'updated_by' => $actorId,
-            ], $actorId, ['schedule_at' => $at->toIso8601String(), 'deferred_for_quiet_hours' => $deferred, 'audience_count' => $count]);
+            ], $actorId, ['schedule_at' => $at->toIso8601String(), 'deferred_for_quiet_hours' => $deferred, 'audience_count' => $count, 'daily_limit' => $limit['cap']]);
 
             if ($at->lessThanOrEqualTo(now())) {
                 StartCampaignJob::dispatch($campaign->id)->afterCommit();
@@ -84,22 +90,12 @@ final class SendCampaign
     }
 
     /**
-     * The daily cap (#424) as WhatsApp will apply it at the start: a campaign bigger than the cap never fits; one
-     * starting today must fit in what is left today (UTC).
-     *
-     * @throws Problem 403 broadcast-daily-cap
+     * The one refusal left for the daily broadcast limit: a limit of 0 (turned off for this workspace in HQ), so no part
+     * can ever be sent. A campaign bigger than what is left today is not refused: it continues tomorrow, in parts.
      */
-    private function ensureFitsDailyCap(int $count, CarbonImmutable $at): void
+    public static function neverFits(int $limit): Problem
     {
-        ['cap' => $cap, 'used' => $used, 'remaining' => $remaining] = $this->stats->dailyUsage();
-        $today = $at->utc()->isSameDay(CarbonImmutable::now('UTC'));
-
-        if ($count > $cap || ($today && $count > $remaining)) {
-            throw Problem::make(403, 'broadcast-daily-cap', $count > $cap
-                ? "This campaign has {$count} recipients; this workspace can send {$cap} broadcast messages a day (UTC)."
-                : "This campaign has {$count} recipients; this workspace can send {$cap} broadcast messages a day (UTC) and {$used} are queued or sent today. Schedule it for tomorrow.",
-                ['cap' => $cap, 'used_today' => $used, 'audience_count' => $count]);
-        }
+        return Problem::make(403, 'broadcast-daily-cap', "This workspace can send {$limit} broadcast messages a day: no campaign can be sent. Ask Trik's team.", ['cap' => $limit]);
     }
 
     public static function emptyAudience(string $purpose): Problem

@@ -12,4 +12,13 @@ interface BillingGate
 {
     /** null: full access; else why the workspace is limited (`trial_ended`, `payment_overdue`, `cancelled`). */
     public function restriction(string $workspaceId): ?string;
+
+    /**
+     * The daily broadcast limit of the workspace's plan: the terms its subscription took when the term began (a trial
+     * counts as its plan). Null where billing is off for the workspace, or there is no running subscription (none yet,
+     * expired, cancelled): the default applies then (`trik.limits.broadcast_daily_cap.default`).
+     *
+     * @return array{plan: string, limit: int}|null
+     */
+    public function planBroadcastLimit(string $workspaceId): ?array;
 }
