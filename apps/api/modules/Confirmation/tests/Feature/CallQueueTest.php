@@ -114,7 +114,7 @@ it('cancels or marks a fake order from the call', function (string $outcome, str
     callAs($this->a)->postJson("/v1/calls/{$call->id}/claim")->assertOk();
     callAs($this->a)->postJson("/v1/calls/{$call->id}/outcome", ['outcome' => $outcome, 'reason_code' => $outcome === 'cancelled' ? 'price' : null])->assertOk();
     expect(inWs($this->ws, fn () => Order::query()->find($this->small->id)->status->value))->toBe('cancelled');
-    $change = inWs($this->ws, fn () => DB::table('orders_events')->where('order_id', $this->small->id)->where('type', 'status_changed')->orderByDesc('created_at')->orderByDesc('id')->value('data'));
+    $change = inWs($this->ws, fn () => DB::table('orders_events')->where('order_id', $this->small->id)->where('type', 'status_changed')->where('data->to', 'cancelled')->value('data')); // not by time: same-second events tie
     expect(json_decode((string) $change, true))->toMatchArray(['to' => 'cancelled', 'reason_code' => $reason, 'channel' => 'call']);
 })->with([['cancelled', 'price'], ['refused', 'fake']]);
 

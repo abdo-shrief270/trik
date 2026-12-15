@@ -104,8 +104,9 @@ it('confirms the order when the customer presses Confirm, once, and thanks them'
             ->and($run->outcome)->toBe('confirmed')
             ->and(Message::query()->where('direction', 'out')->where('type', 'text')->pluck('body')->map(fn ($b) => $b['text']['body'])->all())
             ->toBe(['تم تأكيد طلبك ✅ هنبلغك أول ما يتشحن.']);
-        expect(DB::table('orders_events')->where('order_id', $order->id)->orderBy('created_at')->pluck('type')->all())
-            ->toBe(['created', 'status_changed', 'confirmation_sent', 'confirmation_reply', 'status_changed']);
+        // compared as a set: events written in the same second tie on created_at, and their ids are random within it
+        expect(DB::table('orders_events')->where('order_id', $order->id)->pluck('type')->all())
+            ->toEqualCanonicalizing(['created', 'status_changed', 'confirmation_sent', 'confirmation_reply', 'status_changed']);
     });
     Event::assertDispatchedTimes(OrderConfirmed::class, 1);
     Event::assertDispatched(OrderConfirmed::class, fn (OrderConfirmed $e): bool => $e->channel === 'whatsapp');
