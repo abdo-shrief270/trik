@@ -55,6 +55,14 @@ interface WhatsAppProvider
      */
     public function createTemplate(string $name, string $language, string $category, array $components): string;
 
+    /**
+     * Changes a submitted template in place and sends it for review again (Capability::TemplateEdits; #52). Meta allows
+     * it for rejected, paused and approved templates (approved: once a day, 10 times a month).
+     *
+     * @param  list<array<string, mixed>>  $components
+     */
+    public function editTemplate(string $templateId, string $category, array $components): void;
+
     public function deleteTemplate(string $name): void;
 
     public function downloadMedia(string $mediaId): MediaFile;

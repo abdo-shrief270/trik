@@ -8,6 +8,8 @@ use App\Support\Limits\AccountLimits;
 use App\Support\Limits\Limit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Modules\WhatsApp\Domain\MessagingTier;
+use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
@@ -16,7 +18,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * - **The limit:** the per-workspace override staff set in Trik HQ (#424), else the daily broadcast limit of the
  *   workspace's plan (Starter 10,000 · Growth 50,000 · Pro 250,000, edited in HQ → Plans; where billing is on), else
  *   the default (`trik.limits.broadcast_daily_cap.default`, 50,000). Then the lower of that and the number's Meta
- *   messaging tier, once we know it (tierLimit(): Meta's tier isn't stored yet, so it is null today).
+ *   messaging tier where it is known (tierLimit(): stored by the number health check, #54).
  * - **The day:** midnight to midnight in the workspace's time zone (its settings, default Africa/Cairo), counted by
  *   when the sends were queued (`whatsapp_broadcast_sends.created_at`, index (workspace_id, created_at)).
  *
@@ -41,16 +43,21 @@ final class DailyBroadcastLimit
     }
 
     /**
-     * The number's Meta messaging tier (unique customers a day in business-initiated conversations: 1K, 10K, 100K,
-     * unlimited) once WhatsApp tells us. The hook for it: 360dialog gives no number info, so it isn't stored yet and
-     * nothing lowers the limit for it unless config `whatsapp.tier_limits` names the number (number id => messages a
-     * day; empty by default). When the tier is stored (ADR 0009's Tech Provider path), read it here.
+     * The number's Meta messaging tier (unique customers a day in business-initiated conversations: 250, 1K, 10K, 100K,
+     * unlimited), as the number health check stores it (#54: Meta's number info and `phone_number_quality_update`
+     * webhooks). Config `whatsapp.tier_limits` (number id => messages a day) overrides it for a number; an unlimited or
+     * unknown tier (360dialog reports none until a webhook tells us) sets no limit. Read in the active workspace.
      */
     public function tierLimit(string $numberId): ?int
     {
         $tier = ((array) config('whatsapp.tier_limits', []))[$numberId] ?? null;
+        if (is_numeric($tier)) {
+            return max(0, (int) $tier);
+        }
 
-        return is_numeric($tier) ? max(0, (int) $tier) : null;
+        $stored = WhatsAppNumber::query()->whereKey($numberId)->value('messaging_tier');
+
+        return MessagingTier::limit(is_string($stored) ? $stored : null);
     }
 
     /** The start of the workspace's day containing $at (default now), as a UTC instant. */

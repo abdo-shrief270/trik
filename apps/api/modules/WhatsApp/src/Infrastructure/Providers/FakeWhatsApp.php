@@ -6,6 +6,7 @@ namespace Modules\WhatsApp\Infrastructure\Providers;
 
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
+use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Template;
 
@@ -32,6 +33,11 @@ final class FakeWhatsApp
 
     /** How long listing takes: a caller whose deadline comes sooner gets a retryable failure. */
     public int $templatesTakeSeconds = 0;
+
+    /** What numberInfo() answers (null: a healthy number with no messaging limit, so Fake and dev campaigns aren't capped), or how it fails. */
+    public ?NumberInfo $numberInfo = null;
+
+    public ?ProviderRequestFailed $numberInfoFailure = null;
 
     /** @var array<string, array{url: string, secret: string}> */
     public array $webhooks = [];

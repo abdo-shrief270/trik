@@ -79,8 +79,10 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
     (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
 
     // not 120 × n: a fixed set per batch (the inbox, address replies #108, change-request replies #111, Team's routing
-    // check #58: cached per workspace, so a statement only on a miss, plus the shard's tenant settings with two shards…)
-    expect($queries)->toBeLessThan(17);
+    // check #58: cached per workspace, so a statement only on a miss, plus the shard's tenant settings with two shards, and
+    // one read of the numbers' default teams for new conversations #267; the webhook check #48 rides on the mark-processed
+    // statement…)
+    expect($queries)->toBeLessThan(18);
     $this->ctx->run($this->owner['workspace'], function (): void {
         expect(Message::query()->count())->toBe(120)
             ->and(WebhookEvent::query()->whereNull('processed_at')->count())->toBe(0);

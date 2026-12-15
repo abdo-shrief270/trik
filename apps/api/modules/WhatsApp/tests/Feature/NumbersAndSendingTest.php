@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\Message;
@@ -98,7 +99,7 @@ it('validates the recipient', function (): void {
     ])->assertUnprocessable()->assertJsonValidationErrors('to');
 });
 
-it('keeps a message queued and retries when the provider is throttling', function (): void {
+it('keeps a message queued, pauses the number for the provider\'s Retry-After when it throttles, then sends it (#330)', function (): void {
     $owner = ownerWithWorkspace();
     $number = connectFake($owner['headers']);
 
@@ -107,21 +108,47 @@ it('keeps a message queued and retries when the provider is throttling', functio
             'number_id' => $number, 'direction' => 'out', 'contact_phone' => '201012345678',
             'type' => 'text', 'body' => [], 'status' => 'queued',
         ]);
-        app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('slow down', true, 429, '130429'));
+        app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('slow down', true, 429, '130429', retryAfter: 30));
         $job = new SendOutgoingMessage($row->id, PhoneNumber::fromString('01012345678'), new TextMessage('hi'));
 
-        expect(fn () => app()->call([$job, 'handle']))->toThrow(ProviderRequestFailed::class);
+        app()->call([$job, 'handle']); // released for the Retry-After, not thrown (the backoff schedule isn't spent)
         expect($row->fresh()->status->value)->toBe('queued')
             ->and($row->fresh()->attempts)->toBe(1)
-            ->and($row->fresh()->error['retryable'])->toBeTrue();
+            ->and($row->fresh()->error['retryable'])->toBeTrue()
+            ->and(SendRate::coolingFor($number))->toBeGreaterThan(25)->toBeLessThanOrEqual(30);
 
-        // second attempt succeeds
+        // while the number cools down nothing is asked of the provider
+        app()->call([$job, 'handle']);
+        expect($row->fresh()->attempts)->toBe(1)->and(app(FakeWhatsApp::class)->sent)->toBeEmpty();
+
+        // after it, the send goes through
+        $this->travel(31)->seconds();
         app()->call([$job, 'handle']);
         expect($row->fresh()->status->value)->toBe('sent');
 
         // and a re-delivered job never sends twice
         app()->call([$job, 'handle']);
         expect(app(FakeWhatsApp::class)->sent)->toHaveCount(1);
+    });
+});
+
+it('retries a provider outage (5xx) with the job\'s backoff, without pausing the number (#330)', function (): void {
+    $owner = ownerWithWorkspace();
+    $number = connectFake($owner['headers']);
+
+    app(TenantContext::class)->run($owner['workspace'], function () use ($number): void {
+        $row = Message::query()->create([
+            'number_id' => $number, 'direction' => 'out', 'contact_phone' => '201012345678',
+            'type' => 'text', 'body' => [], 'status' => 'queued',
+        ]);
+        app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('bad gateway', true, 502));
+        $job = new SendOutgoingMessage($row->id, PhoneNumber::fromString('01012345678'), new TextMessage('hi'));
+
+        expect(fn () => app()->call([$job, 'handle']))->toThrow(ProviderRequestFailed::class);
+        expect($row->fresh()->status->value)->toBe('queued')->and(SendRate::coolingFor($number))->toBe(0);
+
+        app()->call([$job, 'handle']);
+        expect($row->fresh()->status->value)->toBe('sent');
     });
 });
 

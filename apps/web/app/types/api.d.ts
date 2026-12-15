@@ -389,13 +389,13 @@ export interface paths {
         };
         /**
          * Connected WhatsApp numbers
-         * @description Requires the `whatsapp.numbers.view` permission in the workspace.
+         * @description Each number with its label, colour, default team, test flag, webhook check and health (#54, #267, #268); `meta.limit` says how many more can be connected. Requires the `whatsapp.numbers.view` permission in the workspace.
          */
         get: operations["listNumbers"];
         put?: never;
         /**
          * Connect a number with provider credentials (pilot onboarding)
-         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Requires the `whatsapp.numbers.manage` permission in the workspace.
+         * @description Connects a number with the provider credentials from onboarding: a 360dialog API key and channel id, or a Meta Cloud phone number id, WABA id and access token. Trik registers the webhook where the provider allows it (360dialog); for Meta Cloud, set `webhook_url` in the Meta dashboard. Connecting a number this workspace disconnected brings it back, with its history. 409 `number-already-connected` (here, active) or `number-connected-elsewhere` (another workspace: disconnect it there first); 422 `provider-rejected` when the provider refuses the credentials. Over the number limit: 402 `plan-number-limit` (the plan's numbers, where billing is on) or 409 `number-limit` (#267). Requires the `whatsapp.numbers.manage` permission in the workspace.
          */
         post: operations["connectNumber"];
         delete?: never;
@@ -1837,7 +1837,11 @@ export interface paths {
         delete: operations["disconnectNumber"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Label, colour and default team of a number
+         * @description Only the fields sent change (#267). `default_team_id` must be a team of this workspace (422 otherwise); new conversations on the number start with it. Audited (`whatsapp.number_updated`). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        patch: operations["updateNumber"];
         trace?: never;
     };
     "/admin/overview": {
@@ -4561,6 +4565,262 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/whatsapp/numbers/{number}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Number health panel
+         * @description Quality rating, messaging tier and its use in the last 24 hours, throughput, display name and account status, policy flags and the latest alerts (#54). Refreshed hourly (`whatsapp:health`) and by Meta's webhooks; alerts (in the app and by email to owners) at 80% of the tier, on a quality drop, a restriction or a declined name. Requires the `whatsapp.numbers.view` permission in the workspace.
+         */
+        get: operations["numberHealth"];
+        put?: never;
+        /**
+         * Refresh a number's health now
+         * @description Asks the provider now (where it reports number info) and answers the panel. Once a minute per number (429 `rate-limited` with Retry-After). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["refreshNumberHealth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/numbers/{number}/test-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message from a number
+         * @description Sends a short text to `to` (the seller's own phone) to check the number sends and its webhook answers: the first delivery back sets `webhook_verified_at` (#48). Fake and test numbers simulate that delivery. Counts against the `template-sends` limit (429). 409 `number-disconnected`. Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["sendTestMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting a number (in-app signup)
+         * @description Starts the provider's signup (#48, #330): 360dialog integrated onboarding, Meta Embedded Signup, or the Fake provider outside production. `provider` defaults to `whatsapp.onboarding.provider`. Answers the onboarding, its `state` (shown once; send it back to complete) and `launch`. Expires after `whatsapp.onboarding.expires_minutes` (60). 402 `plan-number-limit` / 409 `number-limit` when the workspace has no room for a number; 503 `onboarding-unavailable` until the provider's partner or app credentials are set. Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["startOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/onboarding/{onboarding}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An onboarding
+         * @description Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        get: operations["showOnboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/onboarding/{onboarding}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete connecting a number
+         * @description Sends back what the provider returned: always `state` (403 `onboarding-state-invalid` when it isn't this onboarding's: nothing changes), then 360dialog `client_id` + `channel_id`, Meta `code` + `waba_id` + `phone_number_id`, or Fake `outcome` (success, cancelled, rejected, number_registered, token_invalid) and `phone`; or `error: cancelled` when the seller closed the signup. Trik checks the ids belong to that signup, stores the WABA id, phone number id and token (encrypted), subscribes the webhooks and reads the number's health. 201 with the number; 200 when it was completed already (idempotent). Failures, stable codes: 409 `onboarding-cancelled`, 422 `onboarding-rejected`, 409 `number-registered-elsewhere` (on WhatsApp elsewhere), 422 `onboarding-token-invalid`, 409 `number-connected-elsewhere` (another Trik workspace), 410 `onboarding-expired`, 409 `onboarding-closed` (already failed, with `failure_code`), 402 `plan-number-limit`, 409 `number-limit`; 503 `onboarding-provider-unavailable` (the provider did not answer: it stays pending, try again). Audited (`whatsapp.number_connected`, `whatsapp.onboarding_failed`). Behind the `whatsapp_onboarding` feature (404 where it is off; on outside production by default). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["completeOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/test-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the workspace's test number
+         * @description A sandbox number on the Lab provider (#268): nothing it sends reaches WhatsApp, templates on it are approved at once, it doesn't count against the number limit and is never the default number. One per workspace: 201 when created, 200 with the existing one. Audited (`whatsapp.test_number_created`). Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["createTestNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/test-number/inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A customer writes to the test number
+         * @description Simulates a customer's message to the test number through the real webhook intake (#268): the inbox, auto-replies and confirmation replies run as they would. 404 `test-number-not-found` until the test number exists. Requires the `whatsapp.numbers.manage` permission in the workspace.
+         */
+        post: operations["testNumberInbound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Templates made and tracked in Trik
+         * @description Drafts and submitted templates across the workspace's numbers, newest first (#52), with their status (from the provider's webhooks), rejection reason and suggested fix. Cursor pagination. Requires the `whatsapp.templates.view` permission in the workspace.
+         */
+        get: operations["listManagedTemplates"];
+        put?: never;
+        /**
+         * Create a template (draft or submitted)
+         * @description Header (text or a media placeholder), body with variables and examples, footer and buttons, per number and language (#52). With `submit`, it goes to the provider for review (the test number approves at once). 422 `template-invalid` with `problems` when WhatsApp would reject it (a draft is only refused beyond the fields' limits); 409 `template-exists` (same number, name and language) or `number-disconnected`; 422 `template-refused` when the provider refuses it; 503 `templates-unavailable` when the provider is down. Requires the `whatsapp.templates.manage` permission in the workspace.
+         */
+        post: operations["createManagedTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A template
+         * @description Requires the `whatsapp.templates.view` permission in the workspace.
+         */
+        get: operations["showManagedTemplate"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a template
+         * @description A draft goes at once. A submitted one is deleted at the provider too: WhatsApp deletes every language of that name, so Trik drops them all. Audited (`whatsapp.template_deleted`). Requires the `whatsapp.templates.manage` permission in the workspace.
+         */
+        delete: operations["deleteManagedTemplate"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a template (and resubmit)
+         * @description Only the fields sent change. A draft changes freely; a rejected, paused, approved or disabled one keeps its name and language and, with `submit`, is edited at the provider and reviewed again (422 `template-edit-unsupported` where the provider can't: 360dialog). 409 `template-not-editable` while it is pending review. Requires the `whatsapp.templates.manage` permission in the workspace.
+         */
+        patch: operations["updateManagedTemplate"];
+        trace?: never;
+    };
+    "/whatsapp/templates/{template}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a template for review
+         * @description A draft is created at the provider; a rejected, paused, approved or disabled one is edited and reviewed again. Status becomes `pending` (`approved` at once on the test number). 422 `template-invalid` with `problems`. Audited (`whatsapp.template_submitted`). Requires the `whatsapp.templates.manage` permission in the workspace.
+         */
+        post: operations["submitManagedTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/template-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready templates
+         * @description Templates in Egyptian Arabic, Gulf Arabic and English for confirmation, address requests, shipping updates, review requests, re-orders and abandoned carts (#53), with the variables Trik's flows fill in. Requires the `whatsapp.templates.view` permission in the workspace.
+         */
+        get: operations["templateLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/whatsapp/template-library/{key}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use a ready template
+         * @description Copies the library template to a number as a draft (or submits it with `submit`), optionally under another `name`. 404 `library-template-not-found`; 409 `template-exists`. Requires the `whatsapp.templates.manage` permission in the workspace.
+         */
+        post: operations["useLibraryTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4662,6 +4922,25 @@ export interface components {
             status?: string;
             capabilities?: string[];
             webhook_url?: string;
+            /** @description A name for the number in Trik (#267) */
+            label?: string | null;
+            /** @description A colour for the number in the inbox (#267) */
+            color?: string | null;
+            /**
+             * Format: uuid
+             * @description New conversations on this number start with this team (#267, #544)
+             */
+            default_team_id?: string | null;
+            /** @description The workspace's test number (#268): the Lab provider, nothing reaches WhatsApp */
+            test?: boolean;
+            /**
+             * Format: date-time
+             * @description When the first webhook delivery for the number arrived (#48)
+             */
+            webhook_verified_at?: string | null;
+            health?: components["schemas"]["NumberHealthSummary"];
+            /** @description Health alerts of the last 7 days (list only) */
+            recent_alerts?: number;
         };
         Template: {
             id?: string | null;
@@ -7926,6 +8205,11 @@ export interface components {
             team?: string;
             /** @description Past the response target (#231) */
             overdue?: boolean;
+            /**
+             * Format: uuid
+             * @description The WhatsApp number (#267)
+             */
+            number?: string;
         };
         /**
          * InboxView
@@ -8457,6 +8741,177 @@ export interface components {
                 text: string;
                 after: string;
             };
+        };
+        /** @description What WhatsApp reports about the number (#54), Meta's values as they come. */
+        NumberHealthSummary: {
+            /** @description GREEN, YELLOW, RED or UNKNOWN */
+            quality_rating?: string | null;
+            /** @description TIER_50, TIER_250, TIER_1K, TIER_2K, TIER_10K, TIER_100K or TIER_UNLIMITED */
+            messaging_tier?: string | null;
+            /** @description STANDARD (80 messages a second) or HIGH (1,000) */
+            throughput_level?: string | null;
+            /** @description The display name review: APPROVED, PENDING_REVIEW, DECLINED… */
+            name_status?: string | null;
+            /** @description CONNECTED, FLAGGED, RESTRICTED, DISABLED… */
+            account_status?: string | null;
+            /** @description From account_update webhooks: ACCOUNT_VIOLATION, ACCOUNT_RESTRICTION, the violation or restriction type… */
+            policy_flags?: string[];
+            /** Format: date-time */
+            checked_at?: string | null;
+        };
+        NumberAlert: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            number_id: string;
+            /** @enum {string} */
+            kind: "tier_limit_near" | "quality_dropped" | "number_flagged" | "number_restricted" | "name_declined";
+            data?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        NumberHealth: {
+            /** Format: uuid */
+            number_id?: string;
+            test?: boolean;
+            /** @description Why the last check could not ask the provider */
+            error?: string | null;
+            /** @description Unique customers in business-initiated conversations in the last 24 hours against the tier (alert at 80%) */
+            tier_usage?: {
+                tier?: string | null;
+                limit?: number | null;
+                used?: number;
+                share?: number | null;
+            };
+            /** @description The send rate Trik keeps to for this number (#330) */
+            messages_per_second?: number;
+            alerts?: components["schemas"]["NumberAlert"][];
+        } & components["schemas"]["NumberHealthSummary"];
+        /** @description Numbers connected (test numbers excluded) against the limit: the plan's `numbers` where billing is on, else Trik's ceiling */
+        NumberLimitUsage: {
+            used?: number;
+            limit?: number;
+            plan?: string | null;
+            /** @enum {string} */
+            source?: "plan" | "ceiling";
+        };
+        WhatsAppOnboarding: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            provider: "360dialog" | "meta_cloud" | "fake";
+            /** @enum {string} */
+            status: "pending" | "completed" | "failed";
+            /** @description The problem code it ended with (onboarding-cancelled, onboarding-rejected, number-registered-elsewhere, onboarding-token-invalid, number-connected-elsewhere, onboarding-expired, plan-number-limit, number-limit) */
+            failure_code?: string | null;
+            /** Format: uuid */
+            number_id?: string | null;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        /** @description What the browser does next: `redirect` (open `url`: 360dialog; it comes back to Settings › WhatsApp with `onboarding`, `state`, `client` and `channels`), `embedded_signup` (run Meta's Embedded Signup with `config`: app_id, config_id, graph_version, state, extras), `instant` (Fake: complete at once). */
+        WhatsAppOnboardingLaunch: {
+            /** @enum {string} */
+            kind: "redirect" | "embedded_signup" | "instant";
+            url?: string | null;
+            config?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description What WhatsApp would reject (`errors`: a submission is refused with 422 `template-invalid`) or may reject (`warnings`). Codes: body-missing, body-too-long, variables-not-sequential, variable-at-edge, examples-missing, too-many-variables, header-format-invalid, header-text-invalid, header-variables, header-sample-missing, footer-invalid, too-many-buttons, button-invalid, button-url-invalid, button-phone-invalid, marketing-opt-out-missing. */
+        TemplateProblems: {
+            errors?: {
+                code?: string;
+                field?: string;
+            }[];
+            warnings?: {
+                code?: string;
+                field?: string;
+            }[];
+        };
+        ManagedTemplate: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            number_id: string;
+            /** @description On the test number (#268): approved at once, never sent to WhatsApp */
+            test_number?: boolean;
+            name: string;
+            language: string;
+            /** @enum {string} */
+            category: "utility" | "marketing" | "authentication";
+            /** @enum {string} */
+            status: "draft" | "pending" | "approved" | "rejected" | "paused" | "disabled" | "flagged" | "in_appeal";
+            header?: {
+                /** @enum {string} */
+                format: "text" | "image" | "video" | "document";
+                /** @description Text headers: at most one variable, {{1}} */
+                text?: string | null;
+                /** @description The variable's example (text), or a media sample (an upload handle or URL) */
+                example?: string | null;
+            } | null;
+            body?: string;
+            examples?: string[];
+            footer?: string | null;
+            buttons?: {
+                /** @enum {string} */
+                type: "quick_reply" | "url" | "phone_number";
+                text: string;
+                /** @description https; may end with {{1}} (then give `example`) */
+                url?: string | null;
+                phone_number?: string | null;
+                example?: string | null;
+            }[];
+            /** @description As submitted to WhatsApp (Meta's shape) */
+            components?: {
+                [key: string]: unknown;
+            }[];
+            provider_template_id?: string | null;
+            library_key?: string | null;
+            rejection?: {
+                /** @description Meta's reason (INVALID_FORMAT, INCORRECT_CATEGORY, ABUSIVE_CONTENT, TAG_CONTENT_MISMATCH, SCAM…) */
+                reason?: string | null;
+                suggestion?: {
+                    /** @description fix-format, change-category, use-marketing, remove-abusive-content, remove-misleading-content, fix-variables, make-unique, fix-links, review-policy */
+                    code?: string;
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
+            problems?: components["schemas"]["TemplateProblems"];
+            /** Format: date-time */
+            submitted_at?: string | null;
+            /** Format: date-time */
+            status_changed_at?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        LibraryTemplate: {
+            /** @description `<base>.<dialect>`, e.g. `order_confirmation.ar_eg` */
+            key: string;
+            /** @enum {string} */
+            use_case: "confirmation" | "address_request" | "shipping_update" | "review_request" | "reorder" | "abandoned_cart";
+            /** @enum {string} */
+            dialect: "ar_eg" | "ar_gulf" | "en";
+            name: string;
+            language: string;
+            /** @enum {string} */
+            category: "utility" | "marketing";
+            /** @description What each {{n}} is (customer_name, order_number, amount, tracking_link…), as Trik's flows fill them */
+            variables?: string[];
+            body: string;
+            examples?: string[];
+            footer?: string | null;
+            /** @description Quick replies, in order */
+            buttons?: string[];
         };
     };
     responses: {
@@ -9416,6 +9871,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["WhatsAppNumber"][];
+                        meta?: {
+                            limit?: components["schemas"]["NumberLimitUsage"];
+                        };
                     };
                 };
             };
@@ -9461,6 +9919,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            /** @description Over the plan's numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
@@ -10183,6 +10650,8 @@ export interface operations {
                 team?: string;
                 /** @description Only conversations a person still has to answer, past their response target (#231) */
                 overdue?: boolean;
+                /** @description Only the conversations on this WhatsApp number (#267) */
+                number?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -13000,6 +13469,46 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    updateNumber: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label?: string | null;
+                    color?: string | null;
+                    /** Format: uuid */
+                    default_team_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Number */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumber"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     adminOverview: {
@@ -20000,6 +20509,785 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    numberHealth: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NumberHealth"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    refreshNumberHealth: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NumberHealth"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    sendTestMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    to: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            message_id?: string;
+                            status?: string;
+                            test?: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    startOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    provider?: "360dialog" | "meta_cloud" | "fake";
+                };
+            };
+        };
+        responses: {
+            /** @description Started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            state?: string;
+                            launch?: components["schemas"]["WhatsAppOnboardingLaunch"];
+                        } & components["schemas"]["WhatsAppOnboarding"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Over the plan's numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `number-limit` (Trik's ceiling, `whatsapp.max_numbers`), and the other conflicts named above */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            /** @description `onboarding-unavailable`: the provider is not set up here yet */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    showOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                onboarding: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Onboarding */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppOnboarding"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    completeOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                onboarding: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                    /** @enum {string} */
+                    error?: "cancelled";
+                    /** @description 360dialog */
+                    client_id?: string;
+                    /** @description 360dialog */
+                    channel_id?: string;
+                    /** @description Meta */
+                    code?: string;
+                    /** @description Meta */
+                    waba_id?: string;
+                    /** @description Meta */
+                    phone_number_id?: string;
+                    /**
+                     * @description Fake
+                     * @enum {string}
+                     */
+                    outcome?: "success" | "cancelled" | "rejected" | "number_registered" | "token_invalid";
+                    /** @description Fake */
+                    phone?: string;
+                } & {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Completed already */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            onboarding?: components["schemas"]["WhatsAppOnboarding"];
+                            number?: components["schemas"]["WhatsAppNumber"];
+                        };
+                    };
+                };
+            };
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            onboarding?: components["schemas"]["WhatsAppOnboarding"];
+                            number?: components["schemas"]["WhatsAppNumber"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Over the plan's numbers (`plan-number-limit`, with `limit` and `plan`): upgrade to connect another (#267, #554) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `onboarding-expired` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            /** @description `onboarding-provider-unavailable` (Retry-After) or `onboarding-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createTestNumber: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumber"];
+                    };
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppNumber"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    testNumberInbound: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    from: string;
+                    text: string;
+                    name?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            number_id?: string;
+                            message_id?: string;
+                            test?: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listManagedTemplates: {
+        parameters: {
+            query?: {
+                number_id?: string;
+                status?: "draft" | "pending" | "approved" | "rejected" | "paused" | "disabled" | "flagged" | "in_appeal";
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedTemplate"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createManagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    number_id: string;
+                    name: string;
+                    /** @description Meta's code, matched exactly (ar, en, en_US…) */
+                    language: string;
+                    /** @enum {string} */
+                    category: "utility" | "marketing" | "authentication";
+                    header?: {
+                        /** @enum {string} */
+                        format: "text" | "image" | "video" | "document";
+                        /** @description Text headers: at most one variable, {{1}} */
+                        text?: string | null;
+                        /** @description The variable's example (text), or a media sample (an upload handle or URL) */
+                        example?: string | null;
+                    } | null;
+                    /** @description Variables {{1}}…{{n}} in order, never first or last */
+                    body: string;
+                    /** @description One example per body variable */
+                    examples?: string[];
+                    footer?: string | null;
+                    buttons?: {
+                        /** @enum {string} */
+                        type: "quick_reply" | "url" | "phone_number";
+                        text: string;
+                        /** @description https; may end with {{1}} (then give `example`) */
+                        url?: string | null;
+                        phone_number?: string | null;
+                        example?: string | null;
+                    }[];
+                    /** @description Submit to WhatsApp now (else it stays a draft, or keeps its status) */
+                    submit?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedTemplate"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description `templates-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    showManagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedTemplate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteManagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description `templates-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateManagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @description Meta's code, matched exactly (ar, en, en_US…) */
+                    language?: string;
+                    /** @enum {string} */
+                    category?: "utility" | "marketing" | "authentication";
+                    header?: {
+                        /** @enum {string} */
+                        format: "text" | "image" | "video" | "document";
+                        /** @description Text headers: at most one variable, {{1}} */
+                        text?: string | null;
+                        /** @description The variable's example (text), or a media sample (an upload handle or URL) */
+                        example?: string | null;
+                    } | null;
+                    /** @description Variables {{1}}…{{n}} in order, never first or last */
+                    body?: string;
+                    /** @description One example per body variable */
+                    examples?: string[];
+                    footer?: string | null;
+                    buttons?: {
+                        /** @enum {string} */
+                        type: "quick_reply" | "url" | "phone_number";
+                        text: string;
+                        /** @description https; may end with {{1}} (then give `example`) */
+                        url?: string | null;
+                        phone_number?: string | null;
+                        example?: string | null;
+                    }[];
+                    /** @description Submit to WhatsApp now (else it stays a draft, or keeps its status) */
+                    submit?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedTemplate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description `templates-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submitManagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submitted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedTemplate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description `templates-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    templateLibrary: {
+        parameters: {
+            query?: {
+                use_case?: "confirmation" | "address_request" | "shipping_update" | "review_request" | "reorder" | "abandoned_cart";
+                dialect?: "ar_eg" | "ar_gulf" | "en";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LibraryTemplate"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    useLibraryTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    number_id: string;
+                    name?: string;
+                    submit?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedTemplate"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description `templates-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }

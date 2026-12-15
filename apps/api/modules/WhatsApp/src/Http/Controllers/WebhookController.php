@@ -105,9 +105,13 @@ final class WebhookController
 
         // One delivery can carry several numbers: store one event per number, in its own workspace.
         foreach ($this->splitByNumber($payload) as $phoneNumberId => $part) {
-            $route = $this->router->byExternalId(Provider::MetaCloud, (string) $phoneNumberId);
+            // account-level changes (template statuses, quality, account updates: #52, #54) name the WABA: one event per
+            // workspace that has a number on it, stored on that workspace's first such number
+            $routes = str_starts_with((string) $phoneNumberId, 'waba:')
+                ? $this->router->byWaba(Provider::MetaCloud, substr((string) $phoneNumberId, 5))
+                : array_filter([$this->router->byExternalId(Provider::MetaCloud, (string) $phoneNumberId)]);
 
-            if ($route !== null) {
+            foreach ($routes as $route) {
                 $this->context->run($route['workspace_id'], fn () => $this->accept->handle($route['number_id'], Provider::MetaCloud, $part));
             }
         }
@@ -153,6 +157,10 @@ final class WebhookController
         foreach ((array) ($payload['entry'] ?? []) as $entry) {
             foreach ((array) (is_array($entry) ? ($entry['changes'] ?? []) : []) as $change) {
                 $id = is_array($change) ? data_get($change, 'value.metadata.phone_number_id') : null;
+                $waba = is_array($entry) && is_scalar($entry['id'] ?? null) ? (string) $entry['id'] : '';
+                if ((! is_string($id) || $id === '') && is_array($change) && ($change['field'] ?? 'messages') !== 'messages' && preg_match('/^\d{1,25}$/', $waba) === 1) {
+                    $id = 'waba:'.$waba;
+                }
 
                 if (is_string($id) && $id !== '') {
                     $parts[$id] ??= ['object' => $payload['object'] ?? 'whatsapp_business_account', 'entry' => []];

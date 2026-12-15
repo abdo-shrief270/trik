@@ -109,6 +109,22 @@ final class LabProvider implements WhatsAppProvider
         return "lab-{$name}";
     }
 
+    /** Approved again at once, like a create (the Lab never reviews). */
+    public function editTemplate(string $templateId, string $category, array $components): void
+    {
+        $created = Durable::store()->get($this->cacheKey(), []);
+        foreach ($created as $name => $t) {
+            if ("lab-{$name}" === $templateId) {
+                $created[$name] = ['language' => $t['language'], 'category' => strtolower($category), 'components' => array_values($components)];
+                Durable::store()->put($this->cacheKey(), $created, now()->addDays(30));
+
+                return;
+            }
+        }
+
+        throw new ProviderRequestFailed('No such template.', retryable: false, httpStatus: 404, providerCode: '100');
+    }
+
     public function deleteTemplate(string $name): void
     {
         $created = Durable::store()->get($this->cacheKey(), []);
@@ -123,7 +139,7 @@ final class LabProvider implements WhatsAppProvider
 
     public function numberInfo(): NumberInfo
     {
-        return new NumberInfo('+20 100 555 0000', 'Trik Lab', 'GREEN', 'TIER_1K');
+        return new NumberInfo('+20 100 555 0000', 'Trik Lab', 'GREEN', 'TIER_UNLIMITED', 'STANDARD', 'APPROVED', 'CONNECTED');
     }
 
     public function configureWebhook(string $url, string $secret): void {}

@@ -82,6 +82,12 @@ final class Dialog360Provider extends CloudApiProvider
         return is_scalar($id) ? (string) $id : $name;
     }
 
+    /** 360dialog's API has no template edit: submit a new name instead. */
+    public function editTemplate(string $templateId, string $category, array $components): void
+    {
+        throw UnsupportedCapability::for($this->provider(), Capability::TemplateEdits);
+    }
+
     public function deleteTemplate(string $name): void
     {
         $this->guard(Capability::Templates);

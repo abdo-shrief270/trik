@@ -18,9 +18,9 @@ conversation_id, value, flags, created_at}`. `value` is compact (`orders`, `deli
 `refusals`, `high_risk_order`, `any`), `consent[marketing|utility]` (`granted`, `revoked`, `none`: the latest entry),
 `q` (`ContactDirectory::search`: names, and phone starts for people who see phones; the 200 newest matches) and
 `blocked`. The order and consent filters are `in` a set computed once per query (orders grouped by customer, or the
-latest consent per contact): a semi join, or for `new` and `none` a hashed subplan (`not coalesce(… in …, false)`:
-a top-level `not in` became an anti join that re-ran the aggregate per contact on stale statistics). Never a
-subquery per contact: 20–220 ms a page on 50,000 contacts and 60,000 orders.
+latest consent per contact), kept a hashed subplan (`coalesce(… in …, false)`, `CustomerValueFilters::once()`): as a
+semi or anti join Postgres re-ran the aggregate per contact on stale statistics. 20–220 ms a page on 50,000 contacts
+and 60,000 orders.
 `?phone=` takes a number or its start as people type it (`010…`, `+20…`, `0020…`, Arabic-Indic or Persian digits,
 spaces, dashes): `PhoneNumber::searchPrefix()` makes it international digits (a leading 0 takes
 `whatsapp.default_country_code`) and the list matches the start of the stored digits (a whole number matches itself),

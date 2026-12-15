@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Http\Problem;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
@@ -116,6 +117,10 @@ final class SendBroadcast
 
         if ($queued > 0) {
             $this->drain($number->id, $broadcastId, $template, $queued);
+            // the tier warning (#54): at most once a minute per number (a campaign queues in many parts)
+            if (Cache::add('whatsapp-tier-check:'.$number->id, 1, 60)) {
+                app(NumberHealth::class)->checkTier($number);
+            }
         }
 
         return $queued;

@@ -22,4 +22,12 @@ interface BillingGate
      * @return array{plan: string, limit: int}|null
      */
     public function planBroadcastLimit(string $workspaceId): ?array;
+
+    /**
+     * How many WhatsApp numbers the workspace's plan includes (#267, #554), read like planBroadcastLimit(): null where
+     * billing is off for the workspace or no subscription is running (no plan limit then).
+     *
+     * @return array{plan: string, limit: int}|null
+     */
+    public function planNumbers(string $workspaceId): ?array;
 }

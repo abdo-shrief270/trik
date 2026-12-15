@@ -26,8 +26,9 @@ use Throwable;
  */
 final class AccessCache implements BillingGate
 {
-    // v2: the entry carries the plan and its daily broadcast limit (a new name: entries cached by the previous release aren't read)
-    private const string NAME = 'billing-access-v2';
+    // v3: the entry carries the plan, its daily broadcast limit and its numbers (a new name: entries cached by the previous
+    // release aren't read)
+    private const string NAME = 'billing-access-v3';
 
     private const int TTL = 60;
 
@@ -65,10 +66,24 @@ final class AccessCache implements BillingGate
         return ['plan' => $state['plan'], 'limit' => min(Limit::BroadcastDailyCap->default(), $state['daily_broadcast_limit'])];
     }
 
-    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null} */
+    public function planNumbers(string $workspaceId): ?array
+    {
+        if (! Features::enabled('billing', $workspaceId)) {
+            return null;
+        }
+        $state = $this->state($workspaceId);
+        $running = $state['status'] !== null && SubscriptionStatus::from($state['status'])->isRunning();
+        if (! $running || $state['plan'] === null || $state['numbers'] === null) {
+            return null;
+        }
+
+        return ['plan' => $state['plan'], 'limit' => $state['numbers']];
+    }
+
+    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null} */
     public function state(string $workspaceId): array
     {
-        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null} */
+        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null} */
         return Generational::remember(self::NAME, $workspaceId, self::TTL, function () use ($workspaceId): array {
             // inside the workspace whatever the caller's context: its shard, and the row-level security that shows its row
             $row = app(TenantContext::class)->run($workspaceId, fn (): ?object => DB::table('billing_subscriptions')
@@ -79,6 +94,7 @@ final class AccessCache implements BillingGate
             return [
                 'plan' => $plan?->key,
                 'daily_broadcast_limit' => $plan?->dailyBroadcastLimit,
+                'numbers' => $plan?->numbers,
                 'status' => $row !== null ? (string) $row->status : null,
                 'trial_ends_at' => $row?->trial_ends_at !== null ? CarbonImmutable::parse((string) $row->trial_ends_at)->toIso8601String() : null,
                 'past_due_since' => $row?->past_due_since !== null ? CarbonImmutable::parse((string) $row->past_due_since)->toIso8601String() : null,

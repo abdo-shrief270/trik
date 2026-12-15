@@ -8,10 +8,10 @@ use App\Support\Tenancy\TenantContext;
 
 /**
  * Customer value (#74) and refusal history (#79) as SQL conditions on a list of contacts (the contacts list and its
- * export, #555). Each is `in` an uncorrelated set computed once from the workspace's orders (grouped by customer):
- * a semi join or a hashed subplan, one pass over the orders whatever the page walks. Never correlated: a correlated
- * aggregate, and an anti join over the grouped set (which re-ran the aggregate per contact while the statistics were
- * stale), took minutes on 50,000 contacts. Nothing is stored twice. The rules are
+ * export, #555). Each is `in` an uncorrelated set computed once from the workspace's orders (grouped by customer),
+ * kept a subplan (once()): one pass over the orders, then a hash lookup per contact the page walks. Never correlated
+ * and never a join: a correlated aggregate, and a semi or anti join over the grouped set, re-ran the aggregate per
+ * contact while the statistics were stale and took minutes on 50,000 contacts. Nothing is stored twice. The rules are
  * CustomerValue's, ValueTier's and CustomerRiskRule's, written in SQL; a test keeps both in step.
  */
 final class CustomerValueFilters
@@ -37,10 +37,7 @@ final class CustomerValueFilters
 
         $set = "{$contact} in (select o.contact_id from orders_orders o where o.workspace_id = ?::uuid and o.status = 'delivered' group by o.contact_id having {$having})";
 
-        // `not coalesce(…)`, not `not in`: Postgres turns a top-level `not in` into an anti join, and with the
-        // statistics of an import not analysed yet it re-ran the aggregate for every contact; inside an expression it
-        // stays a subplan run once (hashed)
-        return [$not === '' ? $set : "not coalesce({$set}, false)", [$this->tenant->require(), ...$bindings]];
+        return [self::once($set, $not !== ''), [$this->tenant->require(), ...$bindings]];
     }
 
     /**
@@ -52,9 +49,20 @@ final class CustomerValueFilters
     {
         $refused = "count(*) filter (where o.status = 'returned' and o.delivered_at is null)";
 
-        return ["{$contact} in (select o.contact_id from orders_orders o where o.workspace_id = ?::uuid and o.status in ('delivered', 'returned')"
-            ." group by o.contact_id having {$refused} > 0 and ({$refused} >= ? or (count(*) >= ? and round({$refused}::numeric / count(*), 3) >= ?)))",
+        return [self::once("{$contact} in (select o.contact_id from orders_orders o where o.workspace_id = ?::uuid and o.status in ('delivered', 'returned')"
+            ." group by o.contact_id having {$refused} > 0 and ({$refused} >= ? or (count(*) >= ? and round({$refused}::numeric / count(*), 3) >= ?)))"),
             [$this->tenant->require(), max(1, $minRefused), max(1, $minFinished), $rate]];
+    }
+
+    /**
+     * `x in (subquery)` kept as a subplan that runs once (hashed) and is looked up per contact: inside an expression
+     * Postgres never turns it into a join. As a join (a semi or anti join) it could pick the grouped orders as the
+     * inner side of a nested loop and run the aggregate again for every contact the page walks, which it did while the
+     * statistics were stale (an import not analysed yet): minutes on 50,000 contacts.
+     */
+    public static function once(string $in, bool $not = false): string
+    {
+        return ($not ? 'not ' : '')."coalesce({$in}, false)";
     }
 
     /**

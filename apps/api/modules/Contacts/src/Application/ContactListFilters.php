@@ -23,7 +23,7 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  * ContactDirectory::search, the 200 newest matches), `tier` (value tier), `flag` (`manual`, `refusals`,
  * `high_risk_order` or `any`) and `consent[marketing]` / `consent[utility]` (`granted`, `revoked`, `none`: the latest
  * entry of the ledger). Each is a condition on contacts_contacts, so the keyset page stays one query; the order- and
- * consent-based ones are `[not] in` a set computed once per query (one pass over the workspace's orders or
+ * consent-based ones are `[not] in` a set computed once per query (a subplan: CustomerValueFilters::once()) (one pass over the workspace's orders or
  * consents, joined), never a subquery per contact (CustomerValueFilters).
  */
 final class ContactListFilters
@@ -130,8 +130,8 @@ final class ContactListFilters
             $latest = "select distinct on (k.contact_id) k.contact_id, k.status from contacts_consents k where k.workspace_id = ?::uuid and k.channel = 'whatsapp'"
                 .' and k.purpose = ? order by k.contact_id, k.id desc';
             $where($state === ConsentStatus::None->value
-                ? ["not coalesce({$id} in (select s.contact_id from ({$latest}) s where s.status <> 'none'), false)", [$this->tenant->require(), $p->value]] // a subplan, never an anti join (CustomerValueFilters)
-                : ["{$id} in (select s.contact_id from ({$latest}) s where s.status = ?)", [$this->tenant->require(), $p->value, $state]]);
+                ? [CustomerValueFilters::once("{$id} in (select s.contact_id from ({$latest}) s where s.status <> 'none')", true), [$this->tenant->require(), $p->value]]
+                : [CustomerValueFilters::once("{$id} in (select s.contact_id from ({$latest}) s where s.status = ?)"), [$this->tenant->require(), $p->value, $state]]);
         }
 
         return $query;

@@ -1,0 +1,4 @@
+# gitleaks fingerprints of reviewed false positives (commit:file:rule:line). Never list a real secret here: a committed
+# secret is rotated. Each entry says why it is safe.
+# The environment variable's name (not a value) in a README table; the line was reworded in the next commit.
+3941d6806474d3ffffc08b0b029cc11497c37639:apps/api/modules/WhatsApp/README.md:generic-api-key:130
