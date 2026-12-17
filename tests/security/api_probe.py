@@ -1885,7 +1885,7 @@ if r.status_code == 201:  # needs public DNS for example.com
     r = call("DELETE", f"/v1/public/hooks/{hook}", out_dkey)
     check("IDOR: another workspace's key cannot remove a REST hook", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
     for m, path in [("GET", "deliveries"), ("POST", "rotate-secret"), ("POST", "test"), ("DELETE", "")]:
-        r = pcall(m, f"/v1/developer/webhooks/{hook}/{path}".rstrip("/"), DEV_OUT["token"], DEV_OUT["ws"], {} if m == "POST" else None)
+        r = pcall(m, f"/v1/developer/webhooks/{hook}/{path}".rstrip("/"), DEV_OUT["token"], DEV_OUT["ws"], {} if m == "POST" else None, headers=IDEM() if m == "POST" else None)
         check(f"IDOR: another workspace cannot {m} {path or 'a'} webhook", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
     r = pcall("GET", "/v1/developer/webhooks", A["token"], A["ws"])
     check("listing webhooks never returns a signing secret", r.status_code == 200 and "whsec_" not in r.text, r.text[:160])
