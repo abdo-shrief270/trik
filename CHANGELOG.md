@@ -22,6 +22,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Size caps on answers from servers Trik doesn't control:** WooCommerce sites and Google 5 MB, webhook receivers 1 MB
   (`App\Support\Http\ResponseLimit`: uncompressed, the transfer stopped at the cap). Over it: `response-too-large`.
 - **Google access tokens are encrypted in the cache.**
+- **Dependencies:** guzzlehttp/guzzle 8.8.1 (psr7 3.7.0) and symfony/* 8.2.2 (error-handler, http-foundation,
+  http-kernel, mailer, mime, psr-http-message-bridge, routing), clearing the advisories `composer audit` reports.
 
 ### Fixed
 - Rotating a store API key at the 10-key limit no longer answers `key-limit`: a replaced key in its last 24 hours

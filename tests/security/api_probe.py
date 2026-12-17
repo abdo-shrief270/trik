@@ -767,7 +767,7 @@ r = pcall("POST", "/v1/commerce/shopify/claim", AGENT["token"], A["ws"], {"shop"
 check("an agent cannot claim a Shopify install", r.status_code == 403, r.status_code)
 r = pcall("POST", "/v1/commerce/shopify/claim", SC_OUT["token"], A["ws"], {"shop": SHOP})
 check("a non-member cannot claim a Shopify install into another workspace", r.status_code == 403, r.status_code)
-r = call("POST", "/v1/commerce/shopify/claim", A["token"], A["ws"], {"shop": SHOP, "workspace_id": SC_OUT["ws"], "token": "shpat_forged"},
+r = pcall("POST", "/v1/commerce/shopify/claim", A["token"], A["ws"], {"shop": SHOP, "workspace_id": SC_OUT["ws"], "token": "shpat_forged"},
          headers={"Cookie": "trik_consent_shopify_claim=" + "A" * 43})
 check("a forged claim cookie (or none) claims nothing", r.status_code == 404 and r.json().get("code") == "install-not-found", f"{r.status_code} {r.text[:120]}")
 
