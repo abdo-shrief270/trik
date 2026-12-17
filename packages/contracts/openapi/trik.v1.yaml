@@ -53,6 +53,10 @@ tags:
   description: 'Deposits for risky cash-on-delivery orders (#191, #192): a payment link on the seller''s own gateway (the fake gateway until Paymob or Fawry is connected) or a manual transfer with its proof. Trik never receives or holds funds (ADR 0005).'
 - name: Automations
   description: 'Rules, flows and journeys (WP21): triggers, conditions and steps; keyword answers; the recipe library. Behind the `automations` feature.'
+- name: Developer
+  description: 'Settings → Developers (WP24): API keys with scopes, limits and an IP allow-list (#286), usage, webhook subscriptions with their delivery log, replay and a test ping (#285). Owners and admins (`developer.api.manage`). Behind the feature flag `developer_api`.'
+- name: Public API
+  description: 'The public REST API (#284) under `/v1/public`, with a developer key (`developerApiKey`): contacts, conversations, messages, orders, templates, campaigns, reports, sending messages (#146) and one-time codes (#287), REST hooks for Zapier, Make and n8n (#208). Cursor pagination (`per_page`, `cursor`), problem+json errors with a stable `code`, `Idempotency-Key` on writes that send or create (24 hours, per workspace and key mode). Phones and emails are masked unless the key has `contacts.pii`. The filtered OpenAPI document is at `GET /v1/public/openapi.json`; the guide is docs/guides/en/developer-api.md.'
 paths:
   /auth/register:
     post:
@@ -18408,6 +18412,1274 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /developer/catalog:
+    get:
+      operationId: developerCatalog
+      summary: Scopes and events to choose from
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Each scope with the workspace permission a member needs to grant it, and whether the caller may grant it (orders:write also needs `orders.orders.create` and `orders.orders.confirm`). Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '200':
+          description: The catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      scopes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            scope:
+                              type: string
+                            needs_permission:
+                              type: string
+                            allowed:
+                              type: boolean
+                      events:
+                        type: array
+                        items:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /developer/keys:
+    get:
+      operationId: listDeveloperKeys
+      summary: API keys
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: include_revoked
+        schema:
+          type: boolean
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Newest first (at most 100); revoked ones with `include_revoked=1`. Never the keys themselves. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '200':
+          description: Keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeveloperApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createDeveloperKey
+      summary: Create an API key
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: developer.api.manage
+      description: 'Requires `developer.api.manage` (owners and admins). The full key (`trk_dev_…`, or `trk_test_…` for `mode: test`, the sandbox) is in the answer once; Trik keeps only its SHA-256. Each scope needs the member to hold its permission themselves (403 `scope-not-allowed`; 422 `unknown-scope`). At most 20 keys (409 `key-limit`). Audited (`developer.key_created`). Behind the feature flag `developer_api` (404 where it is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                mode:
+                  type: string
+                  enum:
+                  - live
+                  - test
+                scopes:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    enum:
+                    - contacts:read
+                    - contacts:write
+                    - contacts.pii
+                    - conversations:read
+                    - conversations:write
+                    - messages:read
+                    - messages:write
+                    - orders:read
+                    - orders:write
+                    - templates:read
+                    - campaigns:read
+                    - campaigns:write
+                    - reports:read
+                    - webhooks:read
+                    - webhooks:write
+                    - otp:write
+                ip_allowlist:
+                  type:
+                  - array
+                  - 'null'
+                  items:
+                    type: string
+                  maxItems: 20
+                  description: Addresses or CIDR ranges (IPv4 /8 or narrower, IPv6 /16 or narrower).
+                rate_limit_per_minute:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 1200
+                monthly_quota:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                expires_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+              required:
+              - name
+              - scopes
+      responses:
+        '201':
+          description: The key, shown once
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /developer/keys/{key}:
+    patch:
+      operationId: updateDeveloperKey
+      summary: Change a key
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Name, scopes (within the member's own permissions), allow-list and limits. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                scopes:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    enum:
+                    - contacts:read
+                    - contacts:write
+                    - contacts.pii
+                    - conversations:read
+                    - conversations:write
+                    - messages:read
+                    - messages:write
+                    - orders:read
+                    - orders:write
+                    - templates:read
+                    - campaigns:read
+                    - campaigns:write
+                    - reports:read
+                    - webhooks:read
+                    - webhooks:write
+                    - otp:write
+                ip_allowlist:
+                  type:
+                  - array
+                  - 'null'
+                  items:
+                    type: string
+                  maxItems: 20
+                  description: Addresses or CIDR ranges (IPv4 /8 or narrower, IPv6 /16 or narrower).
+                rate_limit_per_minute:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 1200
+                monthly_quota:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+      responses:
+        '200':
+          description: The key
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: revokeDeveloperKey
+      summary: Revoke a key
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: developer.api.manage
+      description: 'Requires `developer.api.manage` (owners and admins). Immediate: its next request is 401. The REST hooks it subscribed are removed. Audited. Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '204':
+          description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /developer/keys/{key}/rotate:
+    post:
+      operationId: rotateDeveloperKey
+      summary: Rotate a key
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: developer.api.manage
+      description: 'Requires `developer.api.manage` (owners and admins). A new key with the same scopes and limits (shown once), which becomes the rotating member''s: they must be able to grant every scope it has (403 `scope-not-allowed`); the old one works 24 more hours (never longer than an earlier rotation gave it). Its REST hooks move to the new key. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '201':
+          description: The new key, shown once
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /developer/usage:
+    get:
+      operationId: developerUsage
+      summary: Requests per key and month
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). The last 6 months (UTC), per key. This month is the live count. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key_id:
+                          type: string
+                          format: uuid
+                        name:
+                          type:
+                          - string
+                          - 'null'
+                        prefix:
+                          type:
+                          - string
+                          - 'null'
+                        month:
+                          type: string
+                          example: 2026-12
+                        requests:
+                          type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /developer/webhooks:
+    get:
+      operationId: listDeveloperWebhooks
+      summary: Webhook subscriptions
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: developer.api.manage
+      description: 'Requires `developer.api.manage` (owners and admins). Oldest first (at most 100), REST hooks of keys included (`source: hook`). Never the secrets. Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '200':
+          description: Subscriptions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeveloperWebhook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createDeveloperWebhook
+      summary: Subscribe a URL to events
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). The `whsec_` signing secret is in the answer once (stored encrypted). Events are expanded (`order.*`); 422 `unknown-event`, `no-events`, `unsafe-url`. At most 20 (409 `subscription-limit`). Audited. Behind the feature flag `developer_api` (404 where it is off).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  description: https on port 443, a public host (checked after DNS, again on every delivery).
+                events:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    description: 'An event name, or a wildcard: `order.*`, `*`.'
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+              required:
+              - url
+              - events
+      responses:
+        '201':
+          description: The subscription and its secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperWebhook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /developer/webhooks/{subscription}:
+    patch:
+      operationId: updateDeveloperWebhook
+      summary: Change a subscription
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: subscription
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Address, events, description, or `active`. Switching it back on clears the failure streak. Behind the feature flag `developer_api` (404 where it is off).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  description: https on port 443, a public host (checked after DNS, again on every delivery).
+                events:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    description: 'An event name, or a wildcard: `order.*`, `*`.'
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: The subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperWebhook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteDeveloperWebhook
+      summary: Delete a subscription
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: subscription
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Its delivery log goes with it. Audited. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /developer/webhooks/{subscription}/rotate-secret:
+    post:
+      operationId: rotateDeveloperWebhookSecret
+      summary: A new signing secret
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: subscription
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). The new `whsec_` secret is in the answer once; the old one stops at once. Audited. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '200':
+          description: The subscription and its new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperWebhook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /developer/webhooks/{subscription}/test:
+    post:
+      operationId: testDeveloperWebhook
+      summary: Send a test ping
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: subscription
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Queues a signed `ping` event; watch its delivery in the log. 409 `subscription-disabled`. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '202':
+          description: The queued delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperWebhookDelivery'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /developer/webhooks/{subscription}/deliveries:
+    get:
+      operationId: listDeveloperWebhookDeliveries
+      summary: The delivery log
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: subscription
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - pending
+          - delivered
+          - failed
+      - in: query
+        name: event
+        schema:
+          type: string
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). Newest first, cursor-paginated; kept 30 days. `status` and `event` filter. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '200':
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeveloperWebhookDelivery'
+                  meta:
+                    type: object
+                    properties:
+                      next_cursor:
+                        type:
+                        - string
+                        - 'null'
+                      prev_cursor:
+                        type:
+                        - string
+                        - 'null'
+                      per_page:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /developer/webhooks/{subscription}/deliveries/{delivery}/replay:
+    post:
+      operationId: replayDeveloperWebhookDelivery
+      summary: Send an event again
+      tags:
+      - Developer
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: subscription
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: delivery
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: developer.api.manage
+      description: Requires `developer.api.manage` (owners and admins). The same event (same `Trik-Webhook-Id`), signed when it is sent. 409 `delivery-pending`, `subscription-disabled`. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '202':
+          description: The new delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeveloperWebhookDelivery'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/workspaces/{workspace}/developer:
+    get:
+      operationId: adminWorkspaceDeveloper
+      summary: A workspace's API keys and webhooks
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.diagnostics.view
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: 'Keys: name, prefix, mode, scopes, limits, whether an allow-list is set, requests this month and last, last use, expiry and revocation. Webhooks: the host only, events, source, state, failure streak and failed deliveries in the last day. Never a key, a secret or a full address (#286).'
+      responses:
+        '200':
+          description: Keys and webhooks
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      keys:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+                      webhooks:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown workspace.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /public/openapi.json:
+    get:
+      operationId: publicOpenApi
+      summary: The public API's OpenAPI document
+      tags:
+      - Public API
+      security: []
+      description: Only the public API (`/public/*`, `/track/{token}`) and what it references, generated from this contract by `scripts/developer/public-api.py` (which writes the Postman collection too). No key needed; any site may read it. Behind the feature flag `developer_api` (404 where it is off).
+      responses:
+        '200':
+          description: OpenAPI 3.1 JSON
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /public/me:
+    get:
+      operationId: publicMe
+      summary: Check a key
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      description: 'The key''s workspace, mode and scopes (Zapier''s connection test). Scope: any live key. Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '200':
+          description: The key
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      workspace:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          name:
+                            type: string
+                      key:
+                        type: object
+                        properties:
+                          prefix:
+                            type: string
+                          mode:
+                            type: string
+                            enum:
+                            - live
+                            - test
+                          scopes:
+                            type: array
+                            items:
+                              type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/hooks:
+    get:
+      operationId: listPublicHooks
+      summary: This key's REST hooks
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      x-api-scope: webhooks:read
+      description: 'The subscriptions this key made (Zapier, Make, n8n). Scope: `webhooks:read`. Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '200':
+          description: Hooks
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicHook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      operationId: subscribePublicHook
+      summary: Subscribe a REST hook
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      x-api-scope: webhooks:write
+      description: 'Zapier''s REST Hook subscribe: `target_url` and `event` (or `events`, wildcards allowed). The key also needs the scope that reads the event''s data (`orders:read` for `order.*`, `conversations:read`, `messages:read`, `contacts:read`, `campaigns:read`; automation events need only `webhooks:write`). Deliveries are signed with the returned secret, retried and logged like any webhook (`DeveloperWebhookEvent`); revoking the key removes its hooks. 422 `unknown-event`, `unsafe-url`, `unknown-fields`; 409 `subscription-limit`. Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - target_url
+              properties:
+                target_url:
+                  type: string
+                  format: uri
+                event:
+                  type: string
+                events:
+                  type: array
+                  items:
+                    type: string
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+      responses:
+        '201':
+          description: The hook and its secret (shown once)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicHook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/hooks/{hook}:
+    delete:
+      operationId: unsubscribePublicHook
+      summary: Unsubscribe a REST hook
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: hook
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: webhooks:write
+      description: 'Only this key''s hooks (another key''s is a 404). Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/messages:
+    post:
+      operationId: publicSendMessage
+      summary: Send a WhatsApp message
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description: The same on retries of one request (24 hours, per workspace and key mode). Another body with the same key is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`.
+      x-api-scope: messages:write
+      description: 'A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text''s `purpose`, utility by default, or the template''s category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget''s hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off). At most 60 messages a minute per key (429 `rate-limited`, `DEVELOPER_API_MESSAGES_PER_MINUTE`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - to
+              - type
+              properties:
+                to:
+                  type: string
+                  example: '+201012345678'
+                number_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                type:
+                  type: string
+                  enum:
+                  - text
+                  - template
+                text:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - body
+                  properties:
+                    body:
+                      type: string
+                      maxLength: 4096
+                purpose:
+                  type: string
+                  enum:
+                  - utility
+                  - marketing
+                template:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - language
+                  properties:
+                    name:
+                      type: string
+                    language:
+                      type: string
+                      example: ar
+                    params:
+                      type: array
+                      maxItems: 20
+                      items:
+                        type: string
+                    components:
+                      type: array
+                      maxItems: 10
+                      items:
+                        type: object
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                        - queued
+                        - failed
+                        - sandbox
+                      to:
+                        type: string
+                      contact_id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      number_id:
+                        type: string
+                        format: uuid
+                      type:
+                        type: string
+                        enum:
+                        - text
+                        - template
+                      category:
+                        type: string
+                        enum:
+                        - service
+                        - utility
+                        - marketing
+                      estimated_cost_micros:
+                        type: integer
+                      window_open:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/otp:
+    post:
+      operationId: publicSendCode
+      summary: Send a one-time code
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description: The same on retries of one request (24 hours, per workspace and key mode). Another body with the same key is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`.
+      x-api-scope: otp:write
+      description: 'A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - to
+              properties:
+                to:
+                  type: string
+                channel:
+                  type: string
+                  enum:
+                  - whatsapp
+                  - sms
+                language:
+                  type: string
+                  enum:
+                  - ar
+                  - en
+                sms_fallback:
+                  type: boolean
+                number_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                template:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - language
+                  properties:
+                    name:
+                      type: string
+                    language:
+                      type: string
+      responses:
+        '202':
+          description: Sent (queued)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OneTimeCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/otp/{code}/verify:
+    post:
+      operationId: publicVerifyCode
+      summary: Verify a one-time code
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: code
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: otp:write
+      description: '`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+                  example: '123456'
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OneTimeCode'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /track/{token}:
+    get:
+      operationId: orderTrackingPage
+      summary: The order-tracking page's data
+      tags:
+      - Orders
+      - Public API
+      security: []
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{59}$
+      description: 'For whoever holds the order''s signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller''s own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items and the total; never the phone, the name or the address. Unknown, forged or switched off (feature flag `developer_api`) is 404. 60 requests a minute per address (#289).'
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderTrackingPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -18427,6 +19699,10 @@ components:
       type: http
       scheme: bearer
       description: A store API key (`trk_live_…`) created in Settings › Stores for a store. Scoped (`orders:write`, `orders:read`, `products:write`, `customers:write`, `carts:write`), rotatable, revocable; Trik keeps only its SHA-256. Behind the `commerce` feature and the store's connector feature (`commerce_custom`, or `commerce_woocommerce` for the WooCommerce plugin's carts; 404 where off). 423 `workspace-suspended`.
+    developerApiKey:
+      type: http
+      scheme: bearer
+      description: 'A developer key (#286): `Authorization: Bearer trk_dev_…` (live) or `trk_test_…` (sandbox: nothing is sent). Created in Settings → Developers by owners and admins. A key never does more than the member who made it (or last rotated or re-scoped it) can do now: demoted, its scopes shrink to what they still hold; gone from the workspace, the key is suspended (403 `key-suspended`). 401 `invalid-api-key`; 403 `ip-not-allowed`, `insufficient-scope`, `key-suspended`; 429 `rate-limited` (per key, default 120 a minute, and 600 per workspace), `monthly-quota-exceeded`; repeated failures from one address are 429. Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; sandbox answers `Trik-Sandbox: true`.'
   parameters:
     WorkspaceId:
       in: header
@@ -31658,6 +32934,529 @@ components:
               type: number
             estimate:
               type: boolean
+    DeveloperApiKey:
+      title: DeveloperApiKey
+      type: object
+      required:
+      - id
+      - name
+      - prefix
+      - mode
+      - scopes
+      - status
+      - created_at
+      description: A developer key (#286). Never the key itself, except `key` in the answer that creates or rotates it (shown once).
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+          description: '`trk_dev_1a2b3c4d` (live) or `trk_test_…` (sandbox)'
+        mode:
+          type: string
+          enum:
+          - live
+          - test
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+            - contacts:read
+            - contacts:write
+            - contacts.pii
+            - conversations:read
+            - conversations:write
+            - messages:read
+            - messages:write
+            - orders:read
+            - orders:write
+            - templates:read
+            - campaigns:read
+            - campaigns:write
+            - reports:read
+            - webhooks:read
+            - webhooks:write
+            - otp:write
+        ip_allowlist:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+        rate_limit_per_minute:
+          type:
+          - integer
+          - 'null'
+        monthly_quota:
+          type:
+          - integer
+          - 'null'
+        requests_this_month:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          type: string
+          enum:
+          - active
+          - rotating
+          - expired
+          - revoked
+          description: '`rotating`: has an end (a rotation replaced it, or it was created with `expires_at`) and works until then.'
+        key:
+          type: string
+          description: 'Only when created or rotated: the full key, shown once.'
+    DeveloperWebhook:
+      title: DeveloperWebhook
+      type: object
+      required:
+      - id
+      - url
+      - events
+      - source
+      - active
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+            enum:
+            - order.created
+            - order.updated
+            - order.status_changed
+            - order.address_fixed
+            - order.delivery_changed
+            - conversation.opened
+            - conversation.assigned
+            - conversation.closed
+            - message.received
+            - contact.created
+            - contact.updated
+            - campaign.started
+            - campaign.completed
+            - campaign.failed
+            - campaign.cancelled
+            - automation.run_completed
+            - automation.run_failed
+        description:
+          type:
+          - string
+          - 'null'
+        source:
+          type: string
+          enum:
+          - app
+          - hook
+          description: '`hook`: a REST hook a key subscribed (Zapier, Make, n8n).'
+        active:
+          type: boolean
+        consecutive_failures:
+          type: integer
+        failing_since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disabled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disabled_reason:
+          type:
+          - string
+          - 'null'
+          description: '`failing`: switched off after sustained failures (the owners were emailed).'
+        last_delivery_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        secret:
+          type: string
+          description: 'Only when created or its secret rotated: `whsec_…`, shown once.'
+    DeveloperWebhookDelivery:
+      title: DeveloperWebhookDelivery
+      type: object
+      required:
+      - id
+      - subscription_id
+      - event
+      - event_id
+      - status
+      - attempts
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription_id:
+          type: string
+          format: uuid
+        event:
+          type: string
+        event_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending
+          - delivered
+          - failed
+        attempts:
+          type: integer
+        next_attempt_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        response_status:
+          type:
+          - integer
+          - 'null'
+        response_excerpt:
+          type:
+          - string
+          - 'null'
+        error:
+          type:
+          - string
+          - 'null'
+          description: '`http-500`, `timeout`, `connection-failed`, `redirect-not-followed`, `unsafe-url`, `response-too-large`, `secret-unreadable`, `subscription-disabled`'
+        duration_ms:
+          type:
+          - integer
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DeveloperWebhookEvent:
+      title: DeveloperWebhookEvent
+      type: object
+      required:
+      - id
+      - type
+      - created_at
+      - workspace_id
+      - data
+      description: 'What Trik POSTs to a webhook subscription (#285). Headers: `Trik-Webhook-Id` (the event id: the same on retries and replays, de-duplicate on it), `Trik-Webhook-Timestamp` (Unix seconds) and `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the subscription secret>`. Check the signature with a constant-time comparison and refuse timestamps more than 5 minutes away (replays). Answer 2xx within 10 seconds; anything else is retried after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then marked failed (replay it from the delivery log). Redirects are not followed. A subscription that fails 10 times in a row for 72 hours without a success is switched off and the owners emailed. Phones and emails are masked for REST hooks whose key lacks `contacts.pii`. `data` by type: `order.*` → `order` (PublicOrder) plus `previous_status`, `origin` or `by`; `conversation.*` → `conversation` (ids, status, assignee); `message.received` → `message` (id, number_id, contact_id, from, name, type, text, from_ad, at); `contact.*` → `contact`; `campaign.*` → `campaign` (id, name, status, previous_status); `automation.*` → `run` (id, automation_id, contact_id, trigger, status, exit_reason, error).'
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - order.created
+          - order.updated
+          - order.status_changed
+          - order.address_fixed
+          - order.delivery_changed
+          - conversation.opened
+          - conversation.assigned
+          - conversation.closed
+          - message.received
+          - contact.created
+          - contact.updated
+          - campaign.started
+          - campaign.completed
+          - campaign.failed
+          - campaign.cancelled
+          - automation.run_completed
+          - automation.run_failed
+          - ping
+        created_at:
+          type: string
+          format: date-time
+        workspace_id:
+          type: string
+          format: uuid
+        data:
+          type: object
+          additionalProperties: true
+          properties:
+            order:
+              $ref: '#/components/schemas/PublicOrder'
+    PublicOrder:
+      title: PublicOrder
+      type: object
+      required:
+      - id
+      - number
+      - status
+      - total
+      - currency
+      - customer
+      description: An order as the public API and webhooks show it. Money in integer piastres. The phone is masked without `contacts.pii`. `tracking_token` opens the order-tracking page data (`GET /track/{token}`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+        source:
+          type:
+          - string
+          - 'null'
+        external_id:
+          type:
+          - string
+          - 'null'
+        payment_method:
+          type: string
+          enum:
+          - cod
+          - prepaid
+        total:
+          type: integer
+        cod_amount:
+          type: integer
+        currency:
+          type: string
+        customer:
+          type: object
+          properties:
+            contact_id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+            phone:
+              type: string
+        address:
+          type: object
+          additionalProperties:
+            type: string
+        address_needs_fix:
+          type: boolean
+        held:
+          type: boolean
+        risk_score:
+          type:
+          - integer
+          - 'null'
+        deposit_status:
+          type:
+          - string
+          - 'null'
+        delivery_status:
+          type:
+          - string
+          - 'null'
+        courier:
+          type:
+          - string
+          - 'null'
+        tracking_number:
+          type:
+          - string
+          - 'null'
+        tracking_url:
+          type:
+          - string
+          - 'null'
+        tracking_token:
+          type: string
+        placed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    OneTimeCode:
+      title: OneTimeCode
+      type: object
+      required:
+      - id
+      - status
+      - channel
+      - to
+      - attempts_left
+      - expires_at
+      - sandbox
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending
+          - verified
+          - expired
+          - failed
+        channel:
+          type: string
+          enum:
+          - whatsapp
+          - sms
+          description: '`sms` after a WhatsApp failure with `sms_fallback` (a new code was sent by SMS).'
+        to:
+          type: string
+          description: Masked without `contacts.pii`.
+        sms_fallback:
+          type: boolean
+        attempts_left:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sandbox:
+          type: boolean
+    PublicHook:
+      title: PublicHook
+      type: object
+      required:
+      - id
+      - target_url
+      - events
+      - active
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+            enum:
+            - order.created
+            - order.updated
+            - order.status_changed
+            - order.address_fixed
+            - order.delivery_changed
+            - conversation.opened
+            - conversation.assigned
+            - conversation.closed
+            - message.received
+            - contact.created
+            - contact.updated
+            - campaign.started
+            - campaign.completed
+            - campaign.failed
+            - campaign.cancelled
+            - automation.run_completed
+            - automation.run_failed
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        secret:
+          type: string
+          description: Only in the subscribe answer.
+    OrderTrackingPage:
+      title: OrderTrackingPage
+      type: object
+      required:
+      - number
+      - status
+      - store
+      - items
+      - total
+      - currency
+      description: 'Only what the customer already knows: never the phone, the name or the address.'
+      properties:
+        number:
+          type: string
+        status:
+          type: string
+        store:
+          type: string
+        delivery_status:
+          type:
+          - string
+          - 'null'
+        courier:
+          type:
+          - string
+          - 'null'
+        tracking_number:
+          type:
+          - string
+          - 'null'
+        tracking_url:
+          type:
+          - string
+          - 'null'
+        total:
+          type: integer
+        currency:
+          type: string
+        payment_method:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              variant:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+        placed_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
 webhooks:
   storeOrderChanged:
     post:
@@ -31675,3 +33474,19 @@ webhooks:
       responses:
         '200':
           description: Any 2xx acknowledges the delivery
+  developerEvent:
+    post:
+      operationId: developerEvent
+      summary: Something happened in the workspace (a webhook subscription or REST hook)
+      description: What Trik POSTs to a webhook subscription (#285) or a REST hook (#208); see `DeveloperWebhookEvent` for the headers, the signature, retries and the data of each event type.
+      tags:
+      - Public API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeveloperWebhookEvent'
+      responses:
+        2XX:
+          description: Received. Anything else (or no answer within 10 seconds) is retried.

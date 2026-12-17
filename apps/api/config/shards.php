@@ -53,6 +53,7 @@ return [
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
         'commerce_products', 'commerce_customers', 'commerce_carts', 'commerce_api_keys', 'commerce_webhook_endpoints',
         'commerce_webhook_deliveries', 'commerce_sheet_rows',
+        'developer_api_keys', 'developer_api_usage', 'developer_webhook_subscriptions', 'developer_webhook_deliveries', 'developer_otp_codes',
         'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests', 'confirmation_calls', 'confirmation_attempts', 'confirmation_upsells',
         'payments_deposits',
         'risk_settings', 'risk_assessments',

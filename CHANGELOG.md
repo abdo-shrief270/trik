@@ -49,6 +49,22 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `.manage` (owners, admins, marketers). Steps are checked again against the publisher's permissions when they run (a
   publisher who lost the permission or left fails the step, and a webhook drops the phone); a webhook's answer is read
   up to 64 KB; win-back and abandoned-cart triggers are queued per automation from the tick and paged.
+- **Developer platform (API, WP24: #286, #285, #146, #287, #288, #208, #289)**, behind the `developer_api` flag
+  (`none` in production). Workspace API keys (`trk_dev_…`, or `trk_test_…` for the sandbox) with read/write scopes per
+  resource and a `contacts.pii` scope (phones and emails masked without it), granted only within the member's own
+  permissions for the key's whole life (demoted makers' keys shrink, a maker who leaves suspends them, rotating needs
+  every scope); shown once and stored as SHA-256; per-key limits (120 a minute by default) and a workspace limit, monthly
+  usage and an optional quota, an IP allow-list, a 24-hour rotation overlap, immediate revocation, audited; HQ sees
+  them without secrets. Webhook subscriptions for `order.*`, `conversation.*`, `message.received`, `contact.*`,
+  `campaign.*` and `automation.*`, signed `v1=HMAC(ts.body)`, retried with backoff, a delivery log with replay and a
+  test ping, switched off after 3 days of failures with an email to the owners; SSRF-safe and answers read up to 1 MB.
+  The public API under `/v1/public`: send a WhatsApp text or template (consent, quiet hours, budget stop and blocked
+  customers respected; idempotent), send and verify one-time login codes through an authentication template or SMS
+  (hashed, 10 minutes, 5 attempts, per-phone and per-key limits, SMS fallback, never logged), Zapier-style REST hooks
+  (subscribe and unsubscribe), the public OpenAPI document at `/v1/public/openapi.json` and a Postman collection
+  (`scripts/developer/public-api.py`). Order tracking data for a signed token at `/v1/track/{token}` with nothing
+  personal (#289). Permission `developer.api.manage` (owners and admins). The store API keeps its behaviour and now
+  shares the key hashing, idempotency and signing code. Guide: `docs/guides/{en,ar}/developer-api.md`.
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

@@ -20,7 +20,7 @@ updated: 2026-12-15
 2. [ربط رقم WhatsApp](./connect-whatsapp.md): عن طريق 360dialog أو Meta Cloud API.
 3. [قوالب الرسائل ونافذة الـ 24 ساعة](./message-templates.md): احصل على موافقة Meta على رسالة التأكيد.
 4. [ربط المتجر](./connect-store.md): طلبات Shopify وEasyOrders وWooCommerce وGoogle Sheets ومتجرك الخاص تصل وحدها.
-   للمطوّرين: [واجهة المتاجر البرمجية](./custom-store-api.md).
+   للمطوّرين: [واجهة المتاجر البرمجية](./custom-store-api.md) و[واجهة تريك البرمجية للمطوّرين](./developer-api.md) (الرسائل ورموز الدخول والـ webhooks وZapier وMake وn8n).
 5. [قواعد التأكيد](./confirmation-rules.md): الرسالة والتذكيرات ومتى يتصل فريقك.
 6. [الفريق والأدوار](./team-and-roles.md): ادعُ فريقك واختر ما يستطيع كل شخص فعله.
 7. [الفريق ومواعيد الشغل](./team-and-hours.md): مواعيد الشغل والفِرق والتوزيع التلقائي ورسائل الترحيب وخارج المواعيد وأهداف وقت الرد.

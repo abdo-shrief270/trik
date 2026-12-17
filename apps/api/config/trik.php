@@ -266,5 +266,9 @@ return [
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.
         'automations' => env('FEATURE_AUTOMATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The developer platform (WP24: #286, #284, #285, #146, #287, #288, #208, #289): API keys, the public REST API under
+        // /v1/public, webhooks, the messaging and one-time code APIs, Zapier/Make/n8n hooks and the order tracking page.
+        // Off in production until Abdo turns it on for a pilot; on elsewhere. Off: keys answer 404 and nothing is sent.
+        'developer_api' => env('FEATURE_DEVELOPER_API', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

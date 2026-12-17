@@ -6211,6 +6211,426 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/developer/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scopes and events to choose from
+         * @description Requires `developer.api.manage` (owners and admins). Each scope with the workspace permission a member needs to grant it, and whether the caller may grant it (orders:write also needs `orders.orders.create` and `orders.orders.confirm`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["developerCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * API keys
+         * @description Requires `developer.api.manage` (owners and admins). Newest first (at most 100); revoked ones with `include_revoked=1`. Never the keys themselves. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["listDeveloperKeys"];
+        put?: never;
+        /**
+         * Create an API key
+         * @description Requires `developer.api.manage` (owners and admins). The full key (`trk_dev_…`, or `trk_test_…` for `mode: test`, the sandbox) is in the answer once; Trik keeps only its SHA-256. Each scope needs the member to hold its permission themselves (403 `scope-not-allowed`; 422 `unknown-scope`). At most 20 keys (409 `key-limit`). Audited (`developer.key_created`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["createDeveloperKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/keys/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a key
+         * @description Requires `developer.api.manage` (owners and admins). Immediate: its next request is 401. The REST hooks it subscribed are removed. Audited. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        delete: operations["revokeDeveloperKey"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a key
+         * @description Requires `developer.api.manage` (owners and admins). Name, scopes (within the member's own permissions), allow-list and limits. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        patch: operations["updateDeveloperKey"];
+        trace?: never;
+    };
+    "/developer/keys/{key}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate a key
+         * @description Requires `developer.api.manage` (owners and admins). A new key with the same scopes and limits (shown once), which becomes the rotating member's: they must be able to grant every scope it has (403 `scope-not-allowed`); the old one works 24 more hours (never longer than an earlier rotation gave it). Its REST hooks move to the new key. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["rotateDeveloperKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests per key and month
+         * @description Requires `developer.api.manage` (owners and admins). The last 6 months (UTC), per key. This month is the live count. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["developerUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Webhook subscriptions
+         * @description Requires `developer.api.manage` (owners and admins). Oldest first (at most 100), REST hooks of keys included (`source: hook`). Never the secrets. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["listDeveloperWebhooks"];
+        put?: never;
+        /**
+         * Subscribe a URL to events
+         * @description Requires `developer.api.manage` (owners and admins). The `whsec_` signing secret is in the answer once (stored encrypted). Events are expanded (`order.*`); 422 `unknown-event`, `no-events`, `unsafe-url`. At most 20 (409 `subscription-limit`). Audited. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["createDeveloperWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/webhooks/{subscription}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a subscription
+         * @description Requires `developer.api.manage` (owners and admins). Its delivery log goes with it. Audited. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        delete: operations["deleteDeveloperWebhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a subscription
+         * @description Requires `developer.api.manage` (owners and admins). Address, events, description, or `active`. Switching it back on clears the failure streak. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        patch: operations["updateDeveloperWebhook"];
+        trace?: never;
+    };
+    "/developer/webhooks/{subscription}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new signing secret
+         * @description Requires `developer.api.manage` (owners and admins). The new `whsec_` secret is in the answer once; the old one stops at once. Audited. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["rotateDeveloperWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/webhooks/{subscription}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test ping
+         * @description Requires `developer.api.manage` (owners and admins). Queues a signed `ping` event; watch its delivery in the log. 409 `subscription-disabled`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["testDeveloperWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/webhooks/{subscription}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The delivery log
+         * @description Requires `developer.api.manage` (owners and admins). Newest first, cursor-paginated; kept 30 days. `status` and `event` filter. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["listDeveloperWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/webhooks/{subscription}/deliveries/{delivery}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an event again
+         * @description Requires `developer.api.manage` (owners and admins). The same event (same `Trik-Webhook-Id`), signed when it is sent. 409 `delivery-pending`, `subscription-disabled`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["replayDeveloperWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/developer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace's API keys and webhooks
+         * @description Keys: name, prefix, mode, scopes, limits, whether an allow-list is set, requests this month and last, last use, expiry and revocation. Webhooks: the host only, events, source, state, failure streak and failed deliveries in the last day. Never a key, a secret or a full address (#286).
+         */
+        get: operations["adminWorkspaceDeveloper"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/openapi.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The public API's OpenAPI document
+         * @description Only the public API (`/public/*`, `/track/{token}`) and what it references, generated from this contract by `scripts/developer/public-api.py` (which writes the Postman collection too). No key needed; any site may read it. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicOpenApi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a key
+         * @description The key's workspace, mode and scopes (Zapier's connection test). Scope: any live key. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This key's REST hooks
+         * @description The subscriptions this key made (Zapier, Make, n8n). Scope: `webhooks:read`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["listPublicHooks"];
+        put?: never;
+        /**
+         * Subscribe a REST hook
+         * @description Zapier's REST Hook subscribe: `target_url` and `event` (or `events`, wildcards allowed). The key also needs the scope that reads the event's data (`orders:read` for `order.*`, `conversations:read`, `messages:read`, `contacts:read`, `campaigns:read`; automation events need only `webhooks:write`). Deliveries are signed with the returned secret, retried and logged like any webhook (`DeveloperWebhookEvent`); revoking the key removes its hooks. 422 `unknown-event`, `unsafe-url`, `unknown-fields`; 409 `subscription-limit`. Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["subscribePublicHook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/hooks/{hook}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unsubscribe a REST hook
+         * @description Only this key's hooks (another key's is a 404). Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        delete: operations["unsubscribePublicHook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a WhatsApp message
+         * @description A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off). At most 60 messages a minute per key (429 `rate-limited`, `DEVELOPER_API_MESSAGES_PER_MINUTE`).
+         */
+        post: operations["publicSendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/otp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a one-time code
+         * @description A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicSendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/otp/{code}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a one-time code
+         * @description `code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicVerifyCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/track/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order-tracking page's data
+         * @description For whoever holds the order's signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller's own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items and the total; never the phone, the name or the address. Unknown, forged or switched off (feature flag `developer_api`) is 404. 60 requests a minute per address (#289).
+         */
+        get: operations["orderTrackingPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -6227,6 +6647,26 @@ export interface webhooks {
          * @description What Trik POSTs to a store's webhook endpoint. Headers: `Trik-Webhook-Id` (the event id), `Trik-Webhook-Timestamp` (Unix seconds) and `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the endpoint secret>`. Check the signature with a constant-time comparison and refuse timestamps older than 5 minutes (replays). Answer 2xx within 10 seconds; anything else is retried after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then marked failed (replay it from the delivery log). Redirects are not followed.
          */
         post: operations["storeOrderChanged"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    developerEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Something happened in the workspace (a webhook subscription or REST hook)
+         * @description What Trik POSTs to a webhook subscription (#285) or a REST hook (#208); see `DeveloperWebhookEvent` for the headers, the signature, retries and the data of each event type.
+         */
+        post: operations["developerEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11639,6 +12079,206 @@ export interface components {
                 rate_per_usd?: number;
                 estimate?: boolean;
             };
+        };
+        /**
+         * DeveloperApiKey
+         * @description A developer key (#286). Never the key itself, except `key` in the answer that creates or rotates it (shown once).
+         */
+        DeveloperApiKey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description `trk_dev_1a2b3c4d` (live) or `trk_test_…` (sandbox) */
+            prefix: string;
+            /** @enum {string} */
+            mode: "live" | "test";
+            scopes: ("contacts:read" | "contacts:write" | "contacts.pii" | "conversations:read" | "conversations:write" | "messages:read" | "messages:write" | "orders:read" | "orders:write" | "templates:read" | "campaigns:read" | "campaigns:write" | "reports:read" | "webhooks:read" | "webhooks:write" | "otp:write")[];
+            ip_allowlist?: string[] | null;
+            rate_limit_per_minute?: number | null;
+            monthly_quota?: number | null;
+            requests_this_month?: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: date-time */
+            revoked_at?: string | null;
+            /**
+             * @description `rotating`: has an end (a rotation replaced it, or it was created with `expires_at`) and works until then.
+             * @enum {string}
+             */
+            status: "active" | "rotating" | "expired" | "revoked";
+            /** @description Only when created or rotated: the full key, shown once. */
+            key?: string;
+        };
+        /** DeveloperWebhook */
+        DeveloperWebhook: {
+            /** Format: uuid */
+            id: string;
+            url: string;
+            events: ("order.created" | "order.updated" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "conversation.opened" | "conversation.assigned" | "conversation.closed" | "message.received" | "contact.created" | "contact.updated" | "campaign.started" | "campaign.completed" | "campaign.failed" | "campaign.cancelled" | "automation.run_completed" | "automation.run_failed")[];
+            description?: string | null;
+            /**
+             * @description `hook`: a REST hook a key subscribed (Zapier, Make, n8n).
+             * @enum {string}
+             */
+            source: "app" | "hook";
+            active: boolean;
+            consecutive_failures?: number;
+            /** Format: date-time */
+            failing_since?: string | null;
+            /** Format: date-time */
+            disabled_at?: string | null;
+            /** @description `failing`: switched off after sustained failures (the owners were emailed). */
+            disabled_reason?: string | null;
+            /** Format: date-time */
+            last_delivery_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Only when created or its secret rotated: `whsec_…`, shown once. */
+            secret?: string;
+        };
+        /** DeveloperWebhookDelivery */
+        DeveloperWebhookDelivery: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            subscription_id: string;
+            event: string;
+            /** Format: uuid */
+            event_id: string;
+            /** @enum {string} */
+            status: "pending" | "delivered" | "failed";
+            attempts: number;
+            /** Format: date-time */
+            next_attempt_at?: string | null;
+            response_status?: number | null;
+            response_excerpt?: string | null;
+            /** @description `http-500`, `timeout`, `connection-failed`, `redirect-not-followed`, `unsafe-url`, `response-too-large`, `secret-unreadable`, `subscription-disabled` */
+            error?: string | null;
+            duration_ms?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            delivered_at?: string | null;
+        };
+        /**
+         * DeveloperWebhookEvent
+         * @description What Trik POSTs to a webhook subscription (#285). Headers: `Trik-Webhook-Id` (the event id: the same on retries and replays, de-duplicate on it), `Trik-Webhook-Timestamp` (Unix seconds) and `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the subscription secret>`. Check the signature with a constant-time comparison and refuse timestamps more than 5 minutes away (replays). Answer 2xx within 10 seconds; anything else is retried after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then marked failed (replay it from the delivery log). Redirects are not followed. A subscription that fails 10 times in a row for 72 hours without a success is switched off and the owners emailed. Phones and emails are masked for REST hooks whose key lacks `contacts.pii`. `data` by type: `order.*` → `order` (PublicOrder) plus `previous_status`, `origin` or `by`; `conversation.*` → `conversation` (ids, status, assignee); `message.received` → `message` (id, number_id, contact_id, from, name, type, text, from_ad, at); `contact.*` → `contact`; `campaign.*` → `campaign` (id, name, status, previous_status); `automation.*` → `run` (id, automation_id, contact_id, trigger, status, exit_reason, error).
+         */
+        DeveloperWebhookEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "order.created" | "order.updated" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "conversation.opened" | "conversation.assigned" | "conversation.closed" | "message.received" | "contact.created" | "contact.updated" | "campaign.started" | "campaign.completed" | "campaign.failed" | "campaign.cancelled" | "automation.run_completed" | "automation.run_failed" | "ping";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            workspace_id: string;
+            data: {
+                order?: components["schemas"]["PublicOrder"];
+            } & {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * PublicOrder
+         * @description An order as the public API and webhooks show it. Money in integer piastres. The phone is masked without `contacts.pii`. `tracking_token` opens the order-tracking page data (`GET /track/{token}`).
+         */
+        PublicOrder: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            status: string;
+            source?: string | null;
+            external_id?: string | null;
+            /** @enum {string} */
+            payment_method?: "cod" | "prepaid";
+            total: number;
+            cod_amount?: number;
+            currency: string;
+            customer: {
+                /** Format: uuid */
+                contact_id?: string;
+                name?: string | null;
+                phone?: string;
+            };
+            address?: {
+                [key: string]: string;
+            };
+            address_needs_fix?: boolean;
+            held?: boolean;
+            risk_score?: number | null;
+            deposit_status?: string | null;
+            delivery_status?: string | null;
+            courier?: string | null;
+            tracking_number?: string | null;
+            tracking_url?: string | null;
+            tracking_token?: string;
+            /** Format: date-time */
+            placed_at?: string | null;
+            /** Format: date-time */
+            delivered_at?: string | null;
+        };
+        /** OneTimeCode */
+        OneTimeCode: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "verified" | "expired" | "failed";
+            /**
+             * @description `sms` after a WhatsApp failure with `sms_fallback` (a new code was sent by SMS).
+             * @enum {string}
+             */
+            channel: "whatsapp" | "sms";
+            /** @description Masked without `contacts.pii`. */
+            to: string;
+            sms_fallback?: boolean;
+            attempts_left: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            verified_at?: string | null;
+            sandbox: boolean;
+        };
+        /** PublicHook */
+        PublicHook: {
+            /** Format: uuid */
+            id: string;
+            target_url: string;
+            events: ("order.created" | "order.updated" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "conversation.opened" | "conversation.assigned" | "conversation.closed" | "message.received" | "contact.created" | "contact.updated" | "campaign.started" | "campaign.completed" | "campaign.failed" | "campaign.cancelled" | "automation.run_completed" | "automation.run_failed")[];
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Only in the subscribe answer. */
+            secret?: string;
+        };
+        /**
+         * OrderTrackingPage
+         * @description Only what the customer already knows: never the phone, the name or the address.
+         */
+        OrderTrackingPage: {
+            number: string;
+            status: string;
+            store: string;
+            delivery_status?: string | null;
+            courier?: string | null;
+            tracking_number?: string | null;
+            tracking_url?: string | null;
+            total: number;
+            currency: string;
+            payment_method?: string;
+            items: {
+                title?: string;
+                variant?: string | null;
+                quantity?: number;
+            }[];
+            /** Format: date-time */
+            placed_at?: string;
+            /** Format: date-time */
+            delivered_at?: string | null;
         };
     };
     responses: {
@@ -27001,6 +27641,907 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    developerCatalog: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            scopes?: {
+                                scope?: string;
+                                needs_permission?: string;
+                                allowed?: boolean;
+                            }[];
+                            events?: string[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDeveloperKeys: {
+        parameters: {
+            query?: {
+                include_revoked?: boolean;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperApiKey"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createDeveloperKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @enum {string} */
+                    mode?: "live" | "test";
+                    scopes: ("contacts:read" | "contacts:write" | "contacts.pii" | "conversations:read" | "conversations:write" | "messages:read" | "messages:write" | "orders:read" | "orders:write" | "templates:read" | "campaigns:read" | "campaigns:write" | "reports:read" | "webhooks:read" | "webhooks:write" | "otp:write")[];
+                    /** @description Addresses or CIDR ranges (IPv4 /8 or narrower, IPv6 /16 or narrower). */
+                    ip_allowlist?: string[] | null;
+                    rate_limit_per_minute?: number | null;
+                    monthly_quota?: number | null;
+                    /** Format: date-time */
+                    expires_at?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The key, shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperApiKey"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    revokeDeveloperKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDeveloperKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    scopes?: ("contacts:read" | "contacts:write" | "contacts.pii" | "conversations:read" | "conversations:write" | "messages:read" | "messages:write" | "orders:read" | "orders:write" | "templates:read" | "campaigns:read" | "campaigns:write" | "reports:read" | "webhooks:read" | "webhooks:write" | "otp:write")[];
+                    /** @description Addresses or CIDR ranges (IPv4 /8 or narrower, IPv6 /16 or narrower). */
+                    ip_allowlist?: string[] | null;
+                    rate_limit_per_minute?: number | null;
+                    monthly_quota?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperApiKey"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rotateDeveloperKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new key, shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperApiKey"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    developerUsage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            key_id?: string;
+                            name?: string | null;
+                            prefix?: string | null;
+                            /** @example 2026-12 */
+                            month?: string;
+                            requests?: number;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDeveloperWebhooks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscriptions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhook"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createDeveloperWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description https on port 443, a public host (checked after DNS, again on every delivery).
+                     */
+                    url: string;
+                    events: string[];
+                    description?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The subscription and its secret */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhook"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteDeveloperWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                subscription: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDeveloperWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                subscription: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description https on port 443, a public host (checked after DNS, again on every delivery).
+                     */
+                    url?: string;
+                    events?: string[];
+                    description?: string | null;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhook"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rotateDeveloperWebhookSecret: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                subscription: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subscription and its new secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhook"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    testDeveloperWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                subscription: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued delivery */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhookDelivery"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listDeveloperWebhookDeliveries: {
+        parameters: {
+            query?: {
+                status?: "pending" | "delivered" | "failed";
+                event?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                subscription: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deliveries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhookDelivery"][];
+                        meta: {
+                            next_cursor?: string | null;
+                            prev_cursor?: string | null;
+                            per_page?: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    replayDeveloperWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                subscription: string;
+                delivery: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new delivery */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeveloperWebhookDelivery"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    adminWorkspaceDeveloper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Keys and webhooks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            keys?: {
+                                [key: string]: unknown;
+                            }[];
+                            webhooks?: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session; or an unknown workspace. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publicOpenApi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OpenAPI 3.1 JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publicMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            workspace?: {
+                                /** Format: uuid */
+                                id?: string;
+                                name?: string;
+                            };
+                            key?: {
+                                prefix?: string;
+                                /** @enum {string} */
+                                mode?: "live" | "test";
+                                scopes?: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listPublicHooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hooks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicHook"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    subscribePublicHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uri */
+                    target_url: string;
+                    event?: string;
+                    events?: string[];
+                    description?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The hook and its secret (shown once) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicHook"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    unsubscribePublicHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hook: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicSendMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same on retries of one request (24 hours, per workspace and key mode). Another body with the same key is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example +201012345678 */
+                    to: string;
+                    /** Format: uuid */
+                    number_id?: string | null;
+                    /** @enum {string} */
+                    type: "text" | "template";
+                    text?: {
+                        body: string;
+                    };
+                    /** @enum {string} */
+                    purpose?: "utility" | "marketing";
+                    template?: {
+                        name: string;
+                        /** @example ar */
+                        language: string;
+                        params?: string[];
+                        components?: Record<string, never>[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id?: string | null;
+                            /** @enum {string} */
+                            status?: "queued" | "failed" | "sandbox";
+                            to?: string;
+                            /** Format: uuid */
+                            contact_id?: string | null;
+                            /** Format: uuid */
+                            number_id?: string;
+                            /** @enum {string} */
+                            type?: "text" | "template";
+                            /** @enum {string} */
+                            category?: "service" | "utility" | "marketing";
+                            estimated_cost_micros?: number;
+                            window_open?: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicSendCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same on retries of one request (24 hours, per workspace and key mode). Another body with the same key is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    to: string;
+                    /** @enum {string} */
+                    channel?: "whatsapp" | "sms";
+                    /** @enum {string} */
+                    language?: "ar" | "en";
+                    sms_fallback?: boolean;
+                    /** Format: uuid */
+                    number_id?: string | null;
+                    template?: {
+                        name: string;
+                        language: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Sent (queued) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OneTimeCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicVerifyCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example 123456 */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OneTimeCode"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    orderTrackingPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderTrackingPage"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     storeOrderChanged: {
         parameters: {
             query?: never;
@@ -27016,6 +28557,28 @@ export interface operations {
         responses: {
             /** @description Any 2xx acknowledges the delivery */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    developerEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeveloperWebhookEvent"];
+            };
+        };
+        responses: {
+            /** @description Received. Anything else (or no answer within 10 seconds) is retried. */
+            "2XX": {
                 headers: {
                     [name: string]: unknown;
                 };
