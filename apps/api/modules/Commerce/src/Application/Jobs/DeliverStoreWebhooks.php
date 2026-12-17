@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Commerce\Application\Jobs;
 
 use App\Support\Encryption\UnreadableSecret;
+use App\Support\Http\ResponseLimit;
+use App\Support\Http\ResponseTooLarge;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
 use App\Support\Tenancy\TenantContext;
@@ -13,6 +15,8 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -94,7 +98,9 @@ final class DeliverStoreWebhooks implements ShouldBeUniqueUntilProcessing, Shoul
                 'Trik-Signature' => OutboundWebhooks::sign($secret, $timestamp, $body),
                 'User-Agent' => 'Trik-Webhooks/1.0 (+https://trik.chat)',
             ])->withBody($body, 'application/json')->timeout((int) config('commerce.outbound_webhooks.timeout', 10))->connectTimeout(5);
-            $response = $safe->send($http, 'POST', $endpoint->url);
+            // only the status and a short excerpt are kept: the answer is read up to 1 MB, never more
+            $limit = new ResponseLimit((int) config('commerce.outbound_webhooks.max_response_bytes', 1024 * 1024));
+            $response = $limit->send($http, fn (PendingRequest $h): Response => $safe->send($h, 'POST', $endpoint->url));
             $status = $response->status();
             $excerpt = Str::limit(trim((string) preg_replace('/\s+/', ' ', strip_tags($response->body()))), 290);
             if ($response->redirect()) {
@@ -102,6 +108,16 @@ final class DeliverStoreWebhooks implements ShouldBeUniqueUntilProcessing, Shoul
             } elseif (! $response->successful()) {
                 $error = 'http-'.$status;
             }
+        } catch (ResponseTooLarge $e) {
+            // the status line was read before the transfer was stopped: a 2xx is a delivery, whatever the body
+            $status = $e->status;
+            $excerpt = '('.$e->getMessage().')';
+            $error = match (true) {
+                $status === null => 'response-too-large',
+                $status >= 200 && $status < 300 => null,
+                $status >= 300 && $status < 400 => 'redirect-not-followed',
+                default => 'http-'.$status,
+            };
         } catch (UnsafeUrl) {
             $error = 'unsafe-url';
         } catch (UnreadableSecret $e) {

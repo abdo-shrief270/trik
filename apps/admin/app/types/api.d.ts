@@ -1087,9 +1087,29 @@ export interface paths {
         put?: never;
         /**
          * Start connecting a Shopify store (OAuth)
-         * @description Requires `commerce.stores.manage`. Returns the Shopify consent URL to send the browser to. Shopify then redirects to `GET /webhooks/shopify/oauth/callback`, which checks Shopify's HMAC, the shop, the age (10 minutes), the single-use state and that the member still has `commerce.stores.manage`, stores the token encrypted, starts the order backfill, and sends the browser to `{web}/settings/stores?shopify=connected&store=<id>` (or `?shopify_error=<code>`: `invalid-signature`, `invalid-shop`, `expired`, `shop-mismatch`, `forbidden`, `store-connected-elsewhere`, `denied`, `shopify-error`). 409 `store-connected-elsewhere` when another workspace has this shop; 503 `shopify-not-configured`. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).
+         * @description Requires `commerce.stores.manage`. Returns the Shopify consent URL to send the browser to. Shopify then redirects to `GET /webhooks/shopify/oauth/callback`, which checks Shopify's HMAC, the shop, the age (10 minutes), the single-use state, the browser (below) and that the member still has `commerce.stores.manage`, stores the token encrypted, starts the order backfill, and sends the browser to `{web}/settings/stores?shopify=connected&store=<id>` (or `?shopify_error=<code>`: `invalid-signature`, `invalid-shop`, `expired`, `shop-mismatch`, `forbidden`, `store-connected-elsewhere`, `denied`, `shopify-error`). The answer sets an HttpOnly, Secure, SameSite=Lax cookie (`trik_consent_shopify`, path `/webhooks/shopify/oauth`, as long as the consent lives) holding a random nonce; only its SHA-256 is kept with the consent. The callback refuses unless the same browser sends it back: a link forwarded to someone else, or opened in another browser, connects nothing and shows a page saying so (403, in Arabic and English) (#564 review). Call it from the browser that will go to the consent page, with cookies (`credentials: include`). Installs started in Shopify (App Store, install link) don't come here: see `claimShopify`. 409 `store-connected-elsewhere` when another workspace has this shop; 503 `shopify-not-configured`. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).
          */
         post: operations["installShopify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commerce/shopify/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim a Shopify install started in Shopify
+         * @description Requires `commerce.stores.manage`. A seller who installs Trik from Shopify (App Store, install link) has no Trik session: Shopify opens `GET /webhooks/shopify/app`, which starts OAuth at once, bound to that browser only (cookie `trik_consent_shopify`) and to no workspace. Shopify's callback then keeps the token, encrypted, as a pending install for 30 minutes, sets the cookie `trik_consent_shopify_claim` (HttpOnly, Secure, SameSite=Lax, path `/v1/commerce/shopify/claim`) and sends the browser to `{web}/settings/stores?connect=shopify&shop=<shop>&claim=1`. There the member signs in, picks the workspace and calls this, in the same browser and with cookies (`credentials: include`); a client that ignores `claim=1` and calls `installShopify` instead still works (Shopify approves the granted scopes at once and the bound flow finishes): the store connects to the workspace (backfill queued, as after `installShopify`). Single use. Without that browser's cookie (another browser, a forwarded link) there is nothing to claim: 404 `install-not-found`, also once expired. 409 `shop-mismatch` (the pending install is for another shop) or `store-connected-elsewhere`. A shop that is already connected opening the app URL goes to `{web}/settings/stores?shopify=open&shop=<shop>` instead. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`).
+         */
+        post: operations["claimShopify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5270,7 +5290,7 @@ export interface paths {
         put?: never;
         /**
          * Connect a WooCommerce store by approving Trik there
-         * @description Requires `commerce.stores.manage`. Returns WooCommerce's own approval page (`/wc-auth/v1/authorize`) to send the browser to. When the seller approves, WooCommerce creates a Read/Write key and POSTs it to `POST /webhooks/woocommerce/keys/{token}` (single use, 30 minutes, tied to the workspace, the member and the site; the member's permission is checked again), then sends the browser to `{web}/settings/stores?woocommerce=connected` (or `woocommerce_error=denied`). Then as for `connectWooCommerce`. The address must be https on port 443 and resolve only to public addresses (private, loopback, link-local and cloud metadata addresses are refused, also after DNS and redirects): 422 `unsafe-url`. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_woocommerce`).
+         * @description Requires `commerce.stores.manage`. Returns WooCommerce's own approval page (`/wc-auth/v1/authorize`) to send the browser to. When the seller approves, WooCommerce creates a Read/Write key and POSTs it to `POST /webhooks/woocommerce/keys/{token}`, where Trik keeps it encrypted without using it, then sends the browser to `GET /webhooks/woocommerce/return`. The store connects there, and only there: single use, 30 minutes, tied to the workspace, the member (whose permission is checked again), the site and the browser (below). The first return decides: a return before the keys arrived ends the approval too. Then the browser goes to `{web}/settings/stores?woocommerce=connected&store=<id>` (or `?woocommerce_error=<code>`: `expired`, `denied`, `not-received`, `forbidden`, `store-connected-elsewhere`), and it goes on as for `connectWooCommerce`. The answer sets an HttpOnly, Secure, SameSite=Lax cookie (`trik_consent_woocommerce`, path `/webhooks/woocommerce/return`, as long as the consent lives) holding a random nonce; only its SHA-256 is kept with the consent. The return refuses unless the same browser sends it back: a link forwarded to someone else, or opened in another browser, connects nothing and shows a page saying so (403, in Arabic and English) (#564 review). Call it from the browser that will go to the consent page, with cookies (`credentials: include`). The address must be https on port 443 and resolve only to public addresses (private, loopback, link-local and cloud metadata addresses are refused, also after DNS and redirects): 422 `unsafe-url`. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_woocommerce`).
          */
         post: operations["authorizeWooCommerce"];
         delete?: never;
@@ -5290,7 +5310,7 @@ export interface paths {
         put?: never;
         /**
          * Start connecting Google Sheets (Google sign-in)
-         * @description Requires `commerce.stores.manage`. Returns Google's consent page (scope `spreadsheets`, offline access) to send the browser to. Google redirects to `GET /webhooks/google/oauth/callback`, which checks the single-use state (10 minutes, tied to the workspace and the member, whose permission is checked again), stores the refresh token encrypted, and sends the browser to `{web}/settings/stores?sheets=connected&store=<id>` (or `?sheets_error=<code>`: `expired`, `denied`, `forbidden`, `google-error`). Then choose the spreadsheet with `PUT /commerce/stores/{store}/sheet`. 503 `sheets-not-configured` until Trik's Google OAuth client is set. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_sheets`).
+         * @description Requires `commerce.stores.manage`. Returns Google's consent page (scopes `spreadsheets` and `openid email`, offline access) to send the browser to. Google redirects to `GET /webhooks/google/oauth/callback`, which checks the single-use state (10 minutes, tied to the workspace, the member, whose permission is checked again, and the browser: below), stores the refresh token encrypted and the approving Google account (`account` on the store), and sends the browser to `{web}/settings/stores?sheets=connected&store=<id>` (or `?sheets_error=<code>`: `expired`, `denied`, `forbidden`, `google-error`). The answer sets an HttpOnly, Secure, SameSite=Lax cookie (`trik_consent_sheets`, path `/webhooks/google/oauth`, as long as the consent lives) holding a random nonce; only its SHA-256 is kept with the consent. The callback refuses unless the same browser sends it back: a link forwarded to someone else, or opened in another browser, connects nothing and shows a page saying so (403, in Arabic and English) (#564 review). Call it from the browser that will go to the consent page, with cookies (`credentials: include`). Then choose the spreadsheet with `PUT /commerce/stores/{store}/sheet`. 503 `sheets-not-configured` until Trik's Google OAuth client is set. 10 per minute. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or this connector is off (`commerce_sheets`).
          */
         post: operations["connectGoogleSheets"];
         delete?: never;
@@ -5354,7 +5374,7 @@ export interface paths {
         put?: never;
         /**
          * Create an API key for the store
-         * @description Requires `commerce.stores.manage`. The full key is in the answer once; Trik keeps only its SHA-256. At most 10 active keys per store (409 `key-limit`). Any store can have keys (the WooCommerce plugin uses one for carts). Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         * @description Requires `commerce.stores.manage`. The full key is in the answer once; Trik keeps only its SHA-256. At most 10 active keys per store (409 `key-limit`); a key replaced by a rotation, in its last 24 hours, doesn't count, but keys and replaced keys together stay under 20. Any store can have keys (the WooCommerce plugin uses one for carts). Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
          */
         post: operations["createStoreApiKey"];
         delete?: never;
@@ -5374,7 +5394,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate an API key
-         * @description Requires `commerce.stores.manage`. Creates a new key with the same name and scopes (shown once) and lets the old one work for 24 more hours, so you can deploy the new one without downtime. 409 `key-revoked`. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
+         * @description Requires `commerce.stores.manage`. Creates a new key with the same name and scopes (shown once) and lets the old one work for 24 more hours, so you can deploy the new one without downtime. The replaced key doesn't count toward the 10-key limit, so a store at the limit can rotate. 409 `key-revoked`; 409 `key-limit` when 20 keys, replaced ones included, still work. Audited. Returns 404 where store connectors are not rolled out yet (feature flag `commerce`) or the store's connector is off (`commerce_woocommerce`, `commerce_sheets` or `commerce_custom`).
          */
         post: operations["rotateStoreApiKey"];
         delete?: never;
@@ -7354,6 +7374,11 @@ export interface components {
             shop_domain: string;
             name?: string | null;
             /**
+             * @description Google Sheets: the Google account that approved Trik (so the member sees whose spreadsheets are connected); null for other platforms, and for Sheets stores connected before v1.8.0.
+             * @example laila@example.com
+             */
+            account?: string | null;
+            /**
              * @description `uninstalled`: the app was removed in the store (or its token stopped working); `disconnected`: disconnected from Trik.
              * @enum {string}
              */
@@ -7419,7 +7444,7 @@ export interface components {
                  * @description The last successful call to the store, sync or import page
                  */
                 last_sync_at: string | null;
-                /** @description A stable code the app explains in plain language: `credentials-rejected`, `store-unreachable`, `store-redirected`, `unsafe-url`, `permission-missing`, `rate-limited`, `sheet-not-found`, `sheet-access-denied`, `sheet-columns-invalid`, `sheet-invalid-status`, `webhooks-not-registered`, `store-error`. Cleared by the next success. */
+                /** @description A stable code the app explains in plain language: `credentials-rejected`, `store-unreachable`, `store-redirected`, `unsafe-url`, `permission-missing`, `rate-limited`, `sheet-not-found`, `sheet-access-denied`, `sheet-columns-invalid`, `sheet-invalid-status`, `webhooks-not-registered`, `response-too-large` (the store or Google answered with more than 5 MB), `store-error`. Cleared by the next success. */
                 last_error: string | null;
                 /** @description What the store said, shortened; never a credential */
                 last_error_detail?: string | null;
@@ -11514,7 +11539,7 @@ export interface components {
             response_status?: number | null;
             /** @description The first 300 characters the endpoint answered */
             response_excerpt?: string | null;
-            /** @description `timeout`, `connection-failed`, `unsafe-url`, `redirect-not-followed`, `http-<status>` */
+            /** @description `timeout`, `connection-failed`, `unsafe-url`, `redirect-not-followed`, `response-too-large` (no status and more than 1 MB: a receiver's answer is read up to 1 MB, and a 2xx over it still counts as delivered), `http-<status>` */
             error?: string | null;
             duration_ms?: number | null;
             /** Format: date-time */
@@ -15105,6 +15130,47 @@ export interface operations {
                             /** @example laila-fashion.myshopify.com */
                             shop_domain: string;
                         };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    claimShopify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The shop from the `shop` query parameter of the claim page.
+                     * @example laila-fashion.myshopify.com
+                     */
+                    shop: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Store"];
                     };
                 };
             };

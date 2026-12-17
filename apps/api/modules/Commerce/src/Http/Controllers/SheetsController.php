@@ -7,16 +7,18 @@ namespace Modules\Commerce\Http\Controllers;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Sheets\SheetColumns;
 use Modules\Commerce\Application\Sheets\SheetSetup;
 use Modules\Commerce\Application\Sheets\SheetsInstall;
 use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\StorePresenter;
 use Modules\Commerce\Domain\Platform;
+use Modules\Commerce\Http\ConsentErrorPage;
 use Modules\Commerce\Infrastructure\Models\Store;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Google Sheets (#120).
@@ -34,22 +36,30 @@ final class SheetsController
             throw Problem::make(503, 'sheets-not-configured', 'Google Sheets isn\'t set up on this Trik server yet.');
         }
 
-        return response()->json(['data' => ['authorize_url' => $install->start($tenant->require(), (string) $request->user()?->getAuthIdentifier())]]);
+        // the consent is bound to this browser: Google's redirect back refuses without the cookie (#564 review)
+        [$hash, $cookie] = BrowserBinding::issue(BrowserBinding::SHEETS, SheetsInstall::maxAge());
+
+        return response()->json(['data' => ['authorize_url' => $install->start($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $hash)]])
+            ->withCookie($cookie);
     }
 
-    public function callback(Request $request, SheetsInstall $install): RedirectResponse
+    public function callback(Request $request, SheetsInstall $install): Response
     {
         $web = rtrim((string) config('app.frontend_url'), '/').'/settings/stores';
         $state = $request->query('state');
         $code = $request->query('code');
         $error = $request->query('error');
         try {
-            $store = $install->finish(is_string($state) ? $state : '', is_string($code) ? $code : null, is_string($error) ? $error : null);
+            $store = $install->finish(is_string($state) ? $state : '', is_string($code) ? $code : null, is_string($error) ? $error : null, BrowserBinding::nonce($request, BrowserBinding::SHEETS));
         } catch (InstallFailed $e) {
-            return redirect()->away($web.'?'.http_build_query(['sheets_error' => $e->reason]));
+            if ($e->reason === 'browser-mismatch') {
+                return ConsentErrorPage::response(BrowserBinding::SHEETS);
+            }
+
+            return redirect()->away($web.'?'.http_build_query(['sheets_error' => $e->reason]))->withCookie(BrowserBinding::forget(BrowserBinding::SHEETS));
         }
 
-        return redirect()->away($web.'?'.http_build_query(['sheets' => 'connected', 'store' => $store->id]));
+        return redirect()->away($web.'?'.http_build_query(['sheets' => 'connected', 'store' => $store->id]))->withCookie(BrowserBinding::forget(BrowserBinding::SHEETS));
     }
 
     public function setUp(Request $request, string $store, SheetSetup $setup): JsonResponse

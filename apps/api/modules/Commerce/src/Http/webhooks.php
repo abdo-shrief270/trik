@@ -21,6 +21,7 @@ Route::prefix('easyorders')->name('commerce.easyorders.')->group(function (): vo
 });
 
 Route::prefix('woocommerce')->name('commerce.woocommerce.')->group(function (): void {
+    Route::get('return', [WooCommerceController::class, 'back'])->middleware('throttle:30,1')->name('return');
     Route::post('keys/{token}', [WooCommerceController::class, 'keys'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('keys');
     Route::post('{hook}', [WooCommerceController::class, 'webhook'])->where('hook', '[A-Za-z0-9]{48}')->name('webhook');
 });

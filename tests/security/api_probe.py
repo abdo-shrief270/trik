@@ -731,6 +731,72 @@ check("a forged Google OAuth callback connects nothing", r.status_code in (302, 
 r = pcall("POST", "/v1/commerce/sheets/connect", AGENT["token"], A["ws"], {})
 check("an agent cannot connect Google Sheets", r.status_code == 403, r.status_code)
 
+# Consent links bound to the browser that started them (#564 review): the connect call sets an HttpOnly, Secure,
+# SameSite=Lax nonce cookie; a callback without it (a forwarded link) connects nothing and never calls the platform.
+def consent_cookie(resp, name):
+    """The raw value of a Set-Cookie and whether it is HttpOnly, Secure, SameSite=Lax and path-scoped."""
+    for part in resp.raw.headers.getlist("Set-Cookie"):
+        if part.startswith(name + "="):
+            attrs = part.lower()
+            return part.split(";", 1)[0].split("=", 1)[1], ("httponly" in attrs and "secure" in attrs and "samesite=lax" in attrs and "path=/" in attrs)
+    return None, False
+
+
+def shopify_query(params):
+    params = {**params, "timestamp": str(int(time.time()))}
+    msg = "&".join(f"{k}={params[k]}" for k in sorted(params))
+    params["hmac"] = _hmac.new(args.shopify_secret.encode(), msg.encode(), hashlib.sha256).hexdigest()
+    return "&".join(f"{k}={requests.utils.quote(str(v), safe='')}" for k, v in params.items())
+
+
+r = pcall("POST", "/v1/commerce/shopify/install", A["token"], A["ws"], {"shop": SHOP})
+nonce, flags = consent_cookie(r, "trik_consent_shopify")
+check("the Shopify install sets an HttpOnly, Secure, SameSite=Lax consent cookie", r.status_code == 200 and nonce and flags, f"{r.status_code} {r.headers.get('Set-Cookie')}")
+if r.status_code == 200:
+    state = dict(x.split("=", 1) for x in r.json()["data"]["authorize_url"].split("?", 1)[1].split("&"))["state"]
+    fwd = requests.get(BASE + "/webhooks/shopify/oauth/callback?" + shopify_query({"code": "probe", "shop": SHOP, "state": state}), allow_redirects=False, timeout=30)
+    check("a forwarded Shopify consent link (no browser cookie) connects nothing", fwd.status_code == 403 and "text/html" in fwd.headers.get("Content-Type", ""), f"{fwd.status_code} {fwd.headers.get('Location')}")
+    again = requests.get(BASE + "/webhooks/shopify/oauth/callback?" + shopify_query({"code": "probe", "shop": SHOP, "state": state}), allow_redirects=False, timeout=30,
+                         headers={"Cookie": f"trik_consent_shopify={nonce}"})
+    check("the refused Shopify consent can't be finished afterwards, even by the member's browser", "shopify_error=expired" in again.headers.get("Location", ""), f"{again.status_code} {again.headers.get('Location')}")
+launch = requests.get(BASE + "/webhooks/shopify/app?" + shopify_query({"shop": "probe-unclaimed.myshopify.com"}), allow_redirects=False, timeout=30)
+_, flags = consent_cookie(launch, "trik_consent_shopify")
+check("an install started in Shopify goes to OAuth bound to that browser", launch.status_code in (302, 303) and launch.headers.get("Location", "").startswith("https://probe-unclaimed.myshopify.com/admin/oauth/authorize?") and flags,
+      f"{launch.status_code} {launch.headers.get('Location')}")
+r = pcall("POST", "/v1/commerce/shopify/claim", AGENT["token"], A["ws"], {"shop": SHOP})
+check("an agent cannot claim a Shopify install", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/commerce/shopify/claim", SC_OUT["token"], A["ws"], {"shop": SHOP})
+check("a non-member cannot claim a Shopify install into another workspace", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/commerce/shopify/claim", A["token"], A["ws"], {"shop": SHOP, "workspace_id": SC_OUT["ws"], "token": "shpat_forged"},
+         headers={"Cookie": "trik_consent_shopify_claim=" + "A" * 43})
+check("a forged claim cookie (or none) claims nothing", r.status_code == 404 and r.json().get("code") == "install-not-found", f"{r.status_code} {r.text[:120]}")
+
+r = pcall("POST", "/v1/commerce/woocommerce/authorize", A["token"], A["ws"], {"url": "https://example.com"})
+nonce, flags = consent_cookie(r, "trik_consent_woocommerce")
+check("WooCommerce's approval sets an HttpOnly, Secure, SameSite=Lax consent cookie", r.status_code == 200 and nonce and flags, f"{r.status_code} {r.headers.get('Set-Cookie')}")
+if r.status_code == 200:
+    q = dict(x.split("=", 1) for x in r.json()["data"]["authorize_url"].split("?", 1)[1].split("&"))
+    token = q["user_id"]
+    keys = pcall("POST", f"/webhooks/woocommerce/keys/{token}", body={"key_id": 1, "user_id": token, "consumer_key": "ck_" + "a" * 40, "consumer_secret": "cs_" + "b" * 40, "key_permissions": "read_write"})
+    check("WooCommerce's keys are taken but not used yet", keys.status_code == 200 and data_sql(f"select count(*) from commerce_stores where workspace_id = '{A['ws']}' and platform = 'woocommerce'") == "0", f"{keys.status_code} {keys.text[:120]}")
+    back = requests.get(BASE + f"/webhooks/woocommerce/return?success=1&user_id={token}", allow_redirects=False, timeout=30)
+    check("a forwarded WooCommerce approval (no browser cookie) connects nothing", back.status_code == 403, f"{back.status_code} {back.headers.get('Location')}")
+    back = requests.get(BASE + f"/webhooks/woocommerce/return?success=1&user_id={token}", allow_redirects=False, timeout=30, headers={"Cookie": f"trik_consent_woocommerce={nonce}"})
+    check("the member can't finish it afterwards: the first return decided", "woocommerce_error=expired" in back.headers.get("Location", "")
+          and data_sql(f"select count(*) from commerce_stores where workspace_id = '{A['ws']}' and platform = 'woocommerce'") == "0", f"{back.status_code} {back.headers.get('Location')}")
+
+r = pcall("POST", "/v1/commerce/sheets/connect", A["token"], A["ws"], {})
+if r.status_code == 200:
+    nonce, flags = consent_cookie(r, "trik_consent_sheets")
+    check("the Google sign-in sets an HttpOnly, Secure, SameSite=Lax consent cookie", bool(nonce) and flags, r.headers.get("Set-Cookie"))
+    url = r.json()["data"]["authorize_url"]
+    if url.startswith(BASE) or "/webhooks/google/oauth/callback?" in url:  # the fake driver: its consent page answers at once
+        back = requests.get(BASE + "/webhooks/google/oauth/callback?" + url.split("?", 1)[1], allow_redirects=False, timeout=30)
+        check("a forwarded Google consent link (no browser cookie) connects nothing", back.status_code == 403
+              and data_sql(f"select count(*) from commerce_stores where workspace_id = '{A['ws']}' and platform = 'sheets'") == "0", f"{back.status_code} {back.headers.get('Location')}")
+else:
+    check("connecting Google Sheets answers 503 until it is configured", r.status_code == 503, f"{r.status_code} {r.text[:120]}")
+
 r = pcall("POST", "/v1/commerce/custom/stores", AGENT["token"], A["ws"], {"name": "Agent store"})
 check("an agent cannot create a custom store", r.status_code == 403, r.status_code)
 r = pcall("POST", "/v1/commerce/custom/stores", A["token"], A["ws"], {"name": "Probe store", "workspace_id": SC_OUT["ws"], "platform": "shopify", "status": "active"})

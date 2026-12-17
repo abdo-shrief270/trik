@@ -9,6 +9,7 @@ use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Cache\Durable;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Str;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
 use Modules\Commerce\Application\StoreCallFailed;
@@ -18,7 +19,8 @@ use Modules\Commerce\Infrastructure\Models\Store;
 
 /**
  * Connecting Google Sheets (#120): Google's consent page, then GET /webhooks/google/oauth/callback with a code and our
- * state (random, single use, 10 minutes, tied to the workspace and the member, whose permission is checked again).
+ * state (random, single use, 10 minutes, tied to the workspace, the member, whose permission is checked again, and the
+ * member's browser: BrowserBinding::SHEETS).
  * The refresh token is stored encrypted on a new Sheets store; the spreadsheet is chosen next (SheetSetup).
  */
 final class SheetsInstall
@@ -40,20 +42,32 @@ final class SheetsInstall
         return $this->client->configured();
     }
 
-    public function start(string $workspaceId, string $userId): string
+    public static function maxAge(): int
+    {
+        return (int) config('commerce.sheets.oauth_max_age_seconds', 600);
+    }
+
+    /** $browserHash: the hash of the BrowserBinding::SHEETS nonce set in the member's browser. */
+    public function start(string $workspaceId, string $userId, string $browserHash): string
     {
         $state = Str::random(48);
-        Durable::store()->put(self::key($state), ['workspace_id' => $workspaceId, 'user_id' => $userId], (int) config('commerce.sheets.oauth_max_age_seconds', 600));
+        Durable::store()->put(self::key($state), [
+            'workspace_id' => $workspaceId, 'user_id' => $userId, 'browser' => $browserHash, 'expires' => now()->getTimestamp() + self::maxAge(),
+        ], self::maxAge());
 
         return $this->client->authorizeUrl($state, self::redirectUri());
     }
 
-    /** @throws InstallFailed expired, denied, forbidden, google-error */
-    public function finish(string $state, ?string $code, ?string $error): Store
+    /** @throws InstallFailed expired, browser-mismatch, denied, forbidden, google-error */
+    public function finish(string $state, ?string $code, ?string $error, ?string $browserNonce): Store
     {
-        $pending = strlen($state) === 48 ? Durable::store()->pull(self::key($state)) : null; // single use
-        if (! is_array($pending)) {
+        $pending = strlen($state) === 48 ? Durable::take(self::key($state)) : null; // single use, whatever happens next
+        if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < now()->getTimestamp()) {
             throw new InstallFailed('expired');
+        }
+        // Google sends the code to whichever browser approved: a forwarded link connects nothing (#564 review)
+        if (! BrowserBinding::matches($pending['browser'] ?? null, $browserNonce)) {
+            throw new InstallFailed('browser-mismatch');
         }
         if ($error !== null || $code === null || $code === '' || strlen($code) > 512) {
             throw new InstallFailed('denied');
@@ -78,7 +92,7 @@ final class SheetsInstall
             'shop_domain' => 'sheet:'.Str::uuid(),
             'name' => 'Google Sheets',
             'access_token' => $granted['refresh_token'],
-            'scopes' => (string) config('commerce.sheets.scope'),
+            'scopes' => implode(',', preg_split('/\s+/', trim((string) config('commerce.sheets.scope'))) ?: []),
             'status' => StoreStatus::Active,
             'installed_by' => $userId,
             'installed_at' => now(),

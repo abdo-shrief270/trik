@@ -56,10 +56,17 @@ final class StoreApiKeys
         return DB::transaction(function () use ($store, $name, $scopes, $actorId): array {
             // one creator at a time per store, so the limit holds under concurrent requests
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['commerce-api-keys:'.$store->id]);
-            $live = StoreApiKey::query()->where('store_id', $store->id)->whereNull('revoked_at')
-                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count();
-            if ($live >= (int) config('commerce.store_api.keys_per_store', 10)) {
-                throw Problem::conflict('key-limit', 'This store has the most keys it can have. Revoke one first.');
+            // A key replaced by a rotation (working for its last 24 hours) doesn't count toward the limit, so rotating at the
+            // limit works; keys and replaced keys together stay under twice the limit, so rotations can't pile them up.
+            $limit = (int) config('commerce.store_api.keys_per_store', 10);
+            $counts = StoreApiKey::query()->where('store_id', $store->id)->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->selectRaw('count(*) filter (where expires_at is null) as active, count(*) as working')->first();
+            if ((int) $counts?->getAttribute('active') >= $limit) {
+                throw Problem::conflict('key-limit', "This store has the most keys it can have ({$limit}). Revoke one first.");
+            }
+            if ((int) $counts?->getAttribute('working') >= 2 * $limit) {
+                throw Problem::conflict('key-limit', 'Too many keys are still working for this store, counting replaced keys in their last 24 hours. Revoke one first.');
             }
 
             $prefix = 'trk_live_'.bin2hex(random_bytes(4));

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { CONNECTOR_FEATURE, STORE_SETTINGS, backfillView, healthKey, platformName, returnNotice, type Platform } from '../../utils/stores'
+import { CONNECTOR_FEATURE, STORE_SETTINGS, backfillView, claimProblem, healthKey, platformName, returnNotice, type Platform } from '../../utils/stores'
 
 type Store = components['schemas']['Store']
 
@@ -47,11 +47,17 @@ onBeforeUnmount(() => clearInterval(timer))
 
 // back from Shopify or EasyOrders
 const arriving = ref<string | null>(null)
+// installed from Shopify (App Store, install link): the install waits in this browser until a member claims it
+const claimPending = ref(false)
+const claimIssue = ref<{ key: string; retry: boolean } | null>(null)
 onMounted(() => {
   const notice = returnNotice(route.query)
   if (notice?.kind === 'success') toast.success(t(notice.key))
   if (notice?.kind === 'error') toast.error(t(notice.key))
-  if (notice?.kind === 'connect') arriving.value = notice.shop
+  if (notice?.kind === 'connect') {
+    arriving.value = notice.shop
+    claimPending.value = notice.claim
+  }
   if (notice?.kind === 'sheet') {
     toast.success(t('stores.connected.sheets'))
     void refresh().then(() => openSheet(stores.value.find((s) => s.id === notice.store) ?? null))
@@ -75,6 +81,31 @@ async function connectShopify(domain?: string) {
     connecting.value = null
   }
 }
+// the claim cookie is HttpOnly on the API's host: useApi() sends it (credentials: include); another browser has nothing to claim
+async function claimShopify(domain: string) {
+  claimIssue.value = null
+  connecting.value = 'shopify'
+  try {
+    await call(useApi().POST('/commerce/shopify/claim', { params: inWorkspace(), body: { shop: domain } }))
+    arriving.value = null
+    toast.success(t('stores.connected.shopify'))
+    await refresh()
+  } catch (e) {
+    if (!(e instanceof ApiError)) toast.error(t('errors.generic'))
+    else if (e.code === 'install-not-found' || e.code === 'shop-mismatch' || e.code === 'store-connected-elsewhere' || e.code === 'forbidden') claimIssue.value = claimProblem(e.code)
+    else toast.error(t(problemMessageKey(e.problem)))
+  } finally {
+    // single use either way: what's left is a fresh connect from this workspace
+    claimPending.value = false
+    connecting.value = null
+  }
+}
+const connectArriving = (domain: string) => (claimPending.value ? claimShopify(domain) : connectShopify(domain))
+function dismissArriving() {
+  arriving.value = null
+  claimIssue.value = null
+}
+
 async function connectEasyOrders() {
   connecting.value = 'easyorders'
   try {
@@ -215,9 +246,10 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
       <section v-if="arriving && canManage" class="mb-6 rounded-2xl border-2 border-indigo/30 bg-indigo/5 p-6" aria-live="polite">
         <h2 class="text-lg font-bold">{{ t('stores.arriving.title', { shop: arriving }) }}</h2>
         <p class="mt-1 text-[15px] text-muted">{{ t('stores.arriving.body', { workspace: session.workspace?.name ?? '' }) }}</p>
+        <p v-if="claimIssue" class="mt-3 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning" role="alert" data-testid="claim-issue">{{ t(claimIssue.key) }}</p>
         <div class="mt-4 flex gap-2">
-          <UiButton :loading="connecting === 'shopify'" @click="connectShopify(arriving)">{{ t('stores.arriving.connect') }}</UiButton>
-          <UiButton variant="ghost" @click="arriving = null">{{ t('stores.arriving.notNow') }}</UiButton>
+          <UiButton v-if="!claimIssue || claimIssue.retry" :loading="connecting === 'shopify'" @click="connectArriving(arriving)">{{ t(claimIssue ? 'stores.claim.again' : 'stores.arriving.connect') }}</UiButton>
+          <UiButton variant="ghost" @click="dismissArriving">{{ t(claimIssue && !claimIssue.retry ? 'stores.claim.close' : 'stores.arriving.notNow') }}</UiButton>
         </div>
       </section>
 
@@ -237,6 +269,7 @@ const settingValue = (s: Store, key: string) => (s.settings as Record<string, bo
               <p class="text-sm font-semibold text-muted">{{ brandOf(s) }}</p>
               <h3 class="truncate text-lg font-bold"><bdi>{{ nameOf(s) }}</bdi></h3>
               <p v-if="domainShown(s)" class="truncate text-sm text-muted" dir="ltr">{{ s.shop_domain }}</p>
+              <p v-if="s.platform === 'sheets' && s.account" class="truncate text-sm text-muted">{{ t('stores.sheet.account') }} <bdi dir="ltr">{{ s.account }}</bdi></p>
               <a v-if="s.platform === 'sheets' && s.url" :href="s.url" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-indigo underline-offset-2 hover:underline">{{ s.sheet?.title || t('stores.sheet.open') }}</a>
             </div>
             <UiBadge :tone="statusTone(s.status)">{{ t(`stores.status.${s.status}`) }}</UiBadge>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STORE_SETTINGS, backfillView, defaultSheetColumns, deliveryError, deliveryTone, healthKey, platformName, returnNotice, sheetColumnsProblem, spreadsheetId } from '../../layers/settings/utils/stores'
+import { STORE_SETTINGS, backfillView, claimProblem, defaultSheetColumns, deliveryError, deliveryTone, healthKey, platformName, returnNotice, sheetColumnsProblem, spreadsheetId } from '../../layers/settings/utils/stores'
 import { eventView } from '../../layers/confirmations/utils/board'
 
 describe('backfillView', () => {
@@ -20,7 +20,7 @@ describe('returnNotice', () => {
     expect(returnNotice({ easyorders: 'connected' })).toEqual({ kind: 'success', key: 'stores.connected.easyorders' })
     expect(returnNotice({ shopify_error: 'store-connected-elsewhere' })).toEqual({ kind: 'error', key: 'stores.errors.store-connected-elsewhere' })
     expect(returnNotice({ shopify_error: '<script>' })).toEqual({ kind: 'error', key: 'stores.errors.shopify-error' })
-    expect(returnNotice({ connect: 'shopify', shop: 'laila.myshopify.com' })).toEqual({ kind: 'connect', shop: 'laila.myshopify.com' })
+    expect(returnNotice({ connect: 'shopify', shop: 'laila.myshopify.com' })).toEqual({ kind: 'connect', shop: 'laila.myshopify.com', claim: false })
     expect(returnNotice({ connect: 'shopify', shop: 'evil.com' })).toBeNull()
     expect(returnNotice({})).toBeNull()
   })
@@ -31,6 +31,21 @@ describe('returnNotice', () => {
     expect(returnNotice({ sheets: 'connected', store: '../evil' })).toBeNull()
     expect(returnNotice({ sheets_error: 'denied' })).toEqual({ kind: 'error', key: 'stores.sheetsErrors.denied' })
     expect(returnNotice({ sheets_error: '<img>' })).toEqual({ kind: 'error', key: 'stores.sheetsErrors.google-error' })
+    expect(returnNotice({ woocommerce_error: 'not-received' })).toEqual({ kind: 'error', key: 'stores.wooErrors.not-received' })
+    expect(returnNotice({ woocommerce_error: '<b>' })).toEqual({ kind: 'error', key: 'stores.wooErrors.expired' })
+  })
+
+  it('knows an install from Shopify waits to be claimed in this browser', () => {
+    expect(returnNotice({ connect: 'shopify', shop: 'laila.myshopify.com', claim: '1' })).toEqual({ kind: 'connect', shop: 'laila.myshopify.com', claim: true })
+    expect(returnNotice({ connect: 'shopify', shop: 'evil.com', claim: '1' })).toBeNull()
+    expect(returnNotice({ shopify: 'open', shop: 'laila.myshopify.com' })).toBeNull()
+  })
+
+  it('explains a failed claim and whether connecting again can fix it', () => {
+    expect(claimProblem('install-not-found')).toEqual({ key: 'stores.claim.expired', retry: true })
+    expect(claimProblem('shop-mismatch')).toEqual({ key: 'stores.claim.wrongShop', retry: true })
+    expect(claimProblem('store-connected-elsewhere')).toEqual({ key: 'stores.claim.elsewhere', retry: false })
+    expect(claimProblem('forbidden')).toEqual({ key: 'stores.claim.forbidden', retry: false })
   })
 })
 
@@ -39,6 +54,7 @@ describe('connectors', () => {
     expect(healthKey({ last_error: null })).toBeNull()
     expect(healthKey({ last_error: 'credentials-rejected' })).toBe('stores.health.credentials-rejected')
     expect(healthKey({ last_error: 'something-new' })).toBe('stores.health.store-error')
+    expect(healthKey({ last_error: 'response-too-large' })).toBe('stores.health.response-too-large')
   })
 
   it('checks a sheet set-up before sending it', () => {
@@ -54,6 +70,7 @@ describe('connectors', () => {
     expect(deliveryTone('pending')).toBe('info')
     expect(deliveryError('http-503')).toEqual({ key: 'stores.dev.error.http', params: { status: '503' } })
     expect(deliveryError('redirect-not-followed')?.key).toBe('stores.dev.error.redirect-not-followed')
+    expect(deliveryError('response-too-large')?.key).toBe('stores.dev.error.response-too-large')
     expect(deliveryError(null)).toBeNull()
   })
 })

@@ -12,7 +12,7 @@ use RuntimeException;
  */
 final class InstallFailed extends RuntimeException
 {
-    public const CODES = ['invalid-signature', 'invalid-shop', 'expired', 'shop-mismatch', 'forbidden', 'store-connected-elsewhere', 'denied', 'shopify-error', 'invalid-callback'];
+    public const CODES = ['invalid-signature', 'invalid-shop', 'expired', 'shop-mismatch', 'forbidden', 'store-connected-elsewhere', 'denied', 'shopify-error', 'invalid-callback', 'browser-mismatch', 'not-received'];
 
     public function __construct(public readonly string $reason)
     {

@@ -75,6 +75,30 @@ describe('keys', function (): void {
         $this->flushHeaders()->getJson('/v1/store-api/ping')->assertUnauthorized();
     });
 
+    it('lets a key be rotated at the limit: a replaced key in its last 24 hours does not count (#564 review)', function (): void {
+        config(['commerce.store_api.keys_per_store' => 3]);
+        [$store] = customStore($this->owner);
+        $create = fn () => inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys", ['name' => 'k', 'scopes' => ['orders:write']]);
+        $create()->assertCreated();
+        $create()->assertCreated();
+        $create()->assertConflict()->assertJsonPath('code', 'key-limit');
+
+        // at the limit, rotating still works: the replaced key stays out of the count
+        $ids = inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$store}/api-keys")->json('data.*.id');
+        inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$ids[0]}/rotate")->assertCreated();
+        inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$ids[1]}/rotate")->assertCreated();
+        $create()->assertConflict()->assertJsonPath('code', 'key-limit'); // three active keys again
+
+        // but rotations can't pile keys up: active and replaced keys together stay under twice the limit
+        inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$ids[2]}/rotate")->assertCreated(); // 3 active + 3 replaced
+        $newest = inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$store}/api-keys")->json('data.0.id');
+        inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$newest}/rotate")->assertConflict()->assertJsonPath('code', 'key-limit');
+
+        // once the replaced keys' 24 hours are over, they no longer count at all
+        $this->travel(25)->hours();
+        inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store}/api-keys/{$newest}/rotate")->assertCreated();
+    });
+
     it('slows down an address that keeps guessing keys', function (): void {
         config(['commerce.store_api.failures_per_minute' => 3]);
         foreach (range(1, 3) as $i) {

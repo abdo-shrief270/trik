@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Modules\Addresses\Domain\Address;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Jobs\SyncGoogleSheet;
+use Modules\Commerce\Application\StoreCallFailed;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Sheets\FakeSheetsClient;
+use Modules\Commerce\Infrastructure\Sheets\GoogleSheetsClient;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
@@ -20,13 +26,17 @@ use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
+require_once dirname(__DIR__).'/ConsentHelpers.php';
+
 const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG';
 const SHEET_COLUMNS = ['order_number' => 'A', 'status' => 'B', 'customer_name' => 'C', 'phone' => 'D', 'total' => 'E'];
 
 /** Connects Google (the fake's consent page answers at once) and returns the new store. */
 function sheetsConnected(array $owner): Store
 {
-    $url = inboxAs($owner['headers'])->postJson('/v1/commerce/sheets/connect')->assertOk()->json('data.authorize_url');
+    $response = inboxAs($owner['headers'])->postJson('/v1/commerce/sheets/connect')->assertOk();
+    keepConsentCookie($response, BrowserBinding::SHEETS); // the same browser comes back from Google
+    $url = $response->json('data.authorize_url');
     app('auth')->forgetGuards();
     $back = test()->flushHeaders()->get((string) parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY))->assertRedirect()->headers->get('Location');
     parse_str((string) parse_url((string) $back, PHP_URL_QUERY), $q);
@@ -167,11 +177,74 @@ it('says when Google Sheets is not set up on the server, and when the seller say
     inboxAs($this->owner['headers'])->postJson('/v1/commerce/sheets/connect')->assertStatus(503)->assertJsonPath('code', 'sheets-not-configured');
 
     config(['commerce.sheets.driver' => 'fake']);
-    $url = inboxAs($this->owner['headers'])->postJson('/v1/commerce/sheets/connect')->json('data.authorize_url');
+    $response = inboxAs($this->owner['headers'])->postJson('/v1/commerce/sheets/connect');
+    keepConsentCookie($response, BrowserBinding::SHEETS);
+    $url = $response->json('data.authorize_url');
     parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
     app('auth')->forgetGuards();
     $this->flushHeaders()->get('/webhooks/google/oauth/callback?'.http_build_query(['state' => $q['state'], 'error' => 'access_denied']))
         ->assertRedirect('https://app.trik.test/settings/stores?sheets_error=denied');
     $this->flushHeaders()->get('/webhooks/google/oauth/callback?'.http_build_query(['state' => $q['state'], 'code' => 'fake-x']))
         ->assertRedirect('https://app.trik.test/settings/stores?sheets_error=expired');
+});
+
+it('binds the Google sign-in to the browser that started it: a forwarded link connects nothing (#564 review)', function (): void {
+    $start = function (): array {
+        $response = inboxAs($this->owner['headers'])->postJson('/v1/commerce/sheets/connect')->assertOk();
+        $nonce = keepConsentCookie($response, BrowserBinding::SHEETS);
+
+        return [(string) parse_url((string) $response->json('data.authorize_url'), PHP_URL_PATH).'?'.parse_url((string) $response->json('data.authorize_url'), PHP_URL_QUERY), $nonce];
+    };
+
+    // forwarded: whoever approves in their own browser lands on the error page, and the attempt is over
+    [$callback, $nonce] = $start();
+    $page = browserWith()->get($callback)->assertForbidden();
+    expect($page->getContent())->toContain('Nothing was connected');
+    browserWith([BrowserBinding::name(BrowserBinding::SHEETS) => $nonce])->get($callback)
+        ->assertRedirect('https://app.trik.test/settings/stores?sheets_error=expired');
+
+    // expired, even in the right browser
+    [$callback] = $start();
+    $this->travel(11)->minutes();
+    $this->get($callback)->assertRedirect('https://app.trik.test/settings/stores?sheets_error=expired');
+    $this->travelBack();
+
+    // the same browser connects, once; the store shows the Google account that approved
+    [$callback] = $start();
+    $done = $this->get($callback)->assertRedirectContains('sheets=connected');
+    expect($done->getCookie(BrowserBinding::name(BrowserBinding::SHEETS), false)?->getExpiresTime())->toBeLessThan(now()->getTimestamp());
+    $this->get($callback)->assertRedirect('https://app.trik.test/settings/stores?sheets_error=expired');
+
+    inboxAs($this->owner['headers'])->getJson('/v1/commerce/stores')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.account', 'sheets@example.com')
+        ->assertJsonPath('data.0.scopes', ['openid', 'email', 'https://www.googleapis.com/auth/spreadsheets']);
+});
+
+it("keeps Google's access token encrypted in the cache, reads the approving account, and caps Google's answers (#564 review)", function (): void {
+    config(['commerce.sheets.client_id' => 'cid', 'commerce.sheets.client_secret' => 'shh']);
+    $claims = rtrim(strtr(base64_encode((string) json_encode(['email' => 'Laila@Example.com', 'sub' => '1'])), '+/', '-_'), '=');
+    $this->sheetAnswer = fn () => Http::response(['properties' => ['title' => 'Laila orders'], 'sheets' => [['properties' => ['title' => 'Orders']]]]);
+    Http::fake([
+        'oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.secret-access', 'expires_in' => 3599, 'refresh_token' => 'r1', 'id_token' => "e30.{$claims}.sig"]),
+        'sheets.googleapis.com/*' => fn () => ($this->sheetAnswer)(),
+    ]);
+    $client = app(GoogleSheetsClient::class);
+    expect($client->exchangeCode('code', 'https://api.trik.test/webhooks/google/oauth/callback'))->toBe(['refresh_token' => 'r1', 'account' => 'laila@example.com'])
+        ->and(GoogleSheetsClient::accountOf('not-a-jwt'))->toBeNull();
+
+    $store = inWs($this->ws, fn () => Store::query()->create([
+        'platform' => 'sheets', 'shop_domain' => 'sheet:x', 'name' => 'Google Sheets', 'access_token' => 'refresh-1', 'scopes' => 'spreadsheets',
+        'status' => 'active', 'installed_at' => now(), 'backfill' => ['status' => 'none'],
+    ]));
+    expect(inWs($this->ws, fn () => $client->spreadsheet($store, SHEET_ID))['title'])->toBe('Laila orders');
+    $cached = (string) Cache::get('commerce:google-token:'.$store->id);
+    expect($cached)->not->toBe('')->not->toContain('ya29')
+        ->and(Crypt::decryptString($cached))->toBe('ya29.secret-access');
+    inWs($this->ws, fn () => $client->spreadsheet($store, SHEET_ID));
+    Http::assertSentCount(4); // the code exchange, the access token once, then two reads with the cached token
+
+    config(['commerce.sheets.max_response_bytes' => 1024]);
+    $this->sheetAnswer = fn () => Http::response(['properties' => ['title' => str_repeat('x', 4096)]]);
+    expect(fn () => inWs($this->ws, fn () => $client->spreadsheet($store, SHEET_ID)))
+        ->toThrow(fn (StoreCallFailed $e) => expect($e->reason)->toBe('response-too-large'));
 });
