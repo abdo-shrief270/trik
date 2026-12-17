@@ -78,13 +78,14 @@ final class OrderReader
 
     /**
      * Customers whose newest order was placed in [$from, $to) (Automations' "no order for N days", WP21): one grouped
-     * query on `orders_orders_contact_idx`, at most `$limit` contacts.
+     * query on `orders_orders_contact_idx`, at most `$limit` contacts in id order, after `$after` (the previous page's
+     * last).
      *
      * @return list<string> contact ids
      */
-    public function contactsLastOrderedBetween(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 5000): array
+    public function contactsLastOrderedBetween(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 500, ?string $after = null): array
     {
-        return array_values(Order::query()->select('contact_id')->groupBy('contact_id')
+        return array_values(Order::query()->select('contact_id')->when($after !== null, fn ($q) => $q->where('contact_id', '>', $after))->groupBy('contact_id')
             ->havingRaw('max(placed_at) >= ? and max(placed_at) < ?', [$from, $to])
             ->orderBy('contact_id')->limit(max(1, min($limit, 10000)))
             ->pluck('contact_id')->map(fn (mixed $id): string => (string) $id)->all());

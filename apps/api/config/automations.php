@@ -20,8 +20,12 @@ return [
     // A run left "running" this long (its worker died) is queued again by the tick.
     'stuck_minutes' => 10,
 
-    // Webhook steps: seconds to answer.
+    // Scheduled triggers: abandoned carts read per tick, win-back customers per queued page.
+    'scheduled_batch' => 500,
+
+    // Webhook steps: seconds to answer, and the most of an answer read (only its status is used; longer answers are cut).
     'webhook_timeout' => 10,
+    'webhook_max_response_bytes' => 65536,
 
     // Finished runs (and their steps) are deleted after this many days (`automations:tick --prune`, daily).
     'keep_days' => (int) env('AUTOMATIONS_KEEP_DAYS', 90),

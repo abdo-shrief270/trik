@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Automations\Application;
 
+use App\Support\Authorization\PermissionRegistry;
+use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Features\Features;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -25,6 +28,7 @@ use Modules\Automations\Infrastructure\Models\Run;
 use Modules\Automations\Infrastructure\Models\RunStep;
 use Modules\Commerce\Application\AbandonedCarts;
 use Modules\Workspaces\Application\SandboxWorkspaces;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Moves a run through its steps (#245: idempotent and resumable).
@@ -37,6 +41,11 @@ use Modules\Workspaces\Application\SandboxWorkspaces;
  *
  * A wait (or marketing in quiet hours) puts the run to sleep (`waiting`, `next_at`); the minute tick queues it again
  * when it is due. A job takes at most `automations.steps_per_job` steps, then queues itself again.
+ *
+ * Steps act within the publisher's permissions as they are when the step runs, not as they were at publish: a step
+ * that needs a permission the publisher no longer holds (or a publisher who left the workspace) fails the run
+ * (`publisher-missing-permission`, shown as the automation's last error), and a webhook carries the phone only while
+ * the publisher may still see phones.
  */
 final class RunEngine
 {
@@ -44,6 +53,8 @@ final class RunEngine
         private readonly TenantContext $tenant,
         private readonly StepRunner $runner,
         private readonly SafeUrl $safe,
+        private readonly WorkspacePermissions $permissions,
+        private readonly PermissionRegistry $registry,
     ) {}
 
     public function advance(string $runId): void
@@ -61,6 +72,31 @@ final class RunEngine
             }
         }
         AdvanceRun::dispatch($runId); // more to do: a fresh job
+    }
+
+    /**
+     * The job gave up on the run (its tries are spent): the run fails (`error`) instead of being woken by the tick again
+     * and again. Needs the workspace (the queue's tenancy); without it nothing is changed.
+     */
+    public function giveUp(string $runId): void
+    {
+        if ($this->tenant->id() === null) {
+            return;
+        }
+        DB::transaction(function () use ($runId): void {
+            /** @var Run|null $run */
+            $run = Run::query()->lockForUpdate()->find($runId);
+            if ($run === null || ! $run->status->isLive()) {
+                return;
+            }
+            $automation = Automation::query()->find($run->automation_id);
+            if ($automation === null) {
+                $this->finish($run, RunStatus::Failed, null, ['code' => 'error', 'detail' => 'The run stopped on an error.']);
+
+                return;
+            }
+            $this->fail($run, $automation, 'error', (string) $run->current_step);
+        });
     }
 
     /**
@@ -116,6 +152,14 @@ final class RunEngine
         if ($type->sends() && $run->trigger_type === TriggerType::CartAbandoned->value && is_string($run->context['cart_id'] ?? null)
             && ! app(AbandonedCarts::class)->isOpen($run->context['cart_id'])) {
             $this->finish($run, RunStatus::Exited, 'cart-completed');
+
+            return false;
+        }
+
+        $permission = $type->permission();
+        if ($permission !== null && ! $this->publisherMay($workspaceId, $version->published_by, $permission)) {
+            $this->record($run, $stepId, $type, StepOutcome::failed('publisher-missing-permission', ['permission' => $permission]), null);
+            $this->fail($run, $automation, 'publisher-missing-permission', $stepId);
 
             return false;
         }
@@ -210,8 +254,9 @@ final class RunEngine
             'run_id' => $run->id,
             'step_id' => $stepId,
             'trigger' => $run->trigger_type,
-            // the phone only when the publisher could see phones (#85): an automation is no way round the mask
-            'contact' => ['id' => $run->contact_id, 'name' => $contact['name'] ?? null] + ($version->publisher_pii ? ['phone' => $contact['phone'] ?? null] : []),
+            // the phone only when the publisher could, and still can, see phones (#85): an automation is no way round the mask
+            'contact' => ['id' => $run->contact_id, 'name' => $contact['name'] ?? null]
+                + ($version->publisher_pii && $this->publisherMay($run->workspace_id, $version->published_by, 'contacts.pii.view') ? ['phone' => $contact['phone'] ?? null] : []),
             'order' => $order === null ? null : ['id' => $order->id, 'number' => $order->number, 'status' => $order->status->value, 'total' => $order->total, 'currency' => $order->currency],
             'cart' => $cart,
             'keyword' => $run->context['keyword'] ?? null,
@@ -226,21 +271,46 @@ final class RunEngine
         return ['run_id' => $run->id, 'step_row' => $row, 'url' => (string) $step['url'], 'payload' => $payload];
     }
 
-    /** @param array{run_id: string, step_row: string, url: string, payload: array<string, mixed>} $call */
+    /**
+     * Only the status of the answer is used: at most `automations.webhook_max_response_bytes` of it are read (asked for
+     * uncompressed; the transfer is cut past the cap, and an answer cut after a 2xx status still counts as delivered).
+     *
+     * @param  array{run_id: string, step_row: string, url: string, payload: array<string, mixed>}  $call
+     */
     private function callWebhook(array $call): void
     {
         $code = null;
         $status = null;
+        $cut = false;
+        $max = max(1024, (int) config('automations.webhook_max_response_bytes', 65536));
         try {
-            $http = Http::withHeaders(['User-Agent' => 'Trik-Automations/1.0 (+https://trik.chat)', 'Trik-Run-Id' => $call['run_id']])
-                ->timeout((int) config('automations.webhook_timeout', 10))->connectTimeout(5);
+            $http = Http::withHeaders(['User-Agent' => 'Trik-Automations/1.0 (+https://trik.chat)', 'Trik-Run-Id' => $call['run_id'], 'Accept-Encoding' => 'identity'])
+                ->timeout((int) config('automations.webhook_timeout', 10))->connectTimeout(5)
+                ->withOptions([
+                    'decode_content' => false,
+                    'on_headers' => function (ResponseInterface $r) use (&$status): void {
+                        $status = $r->getStatusCode();
+                    },
+                    'progress' => function (int $total, int $downloaded) use (&$cut, $max): bool {
+                        return $cut = $total > $max || $downloaded > $max; // true aborts the transfer
+                    },
+                ]);
             $response = $this->safe->send($http, 'POST', $call['url'], ['json' => $call['payload']]);
             $status = $response->status();
             $code = $response->successful() ? null : ($response->redirect() ? 'redirect-not-followed' : 'http-'.$status);
         } catch (UnsafeUrl $e) {
             $code = 'unsafe-url';
-        } catch (ConnectionException) {
-            $code = 'timeout';
+        } catch (HttpClientException $e) {
+            // the transfer stopped after the status line (cut past the cap, or too slow) or never got one
+            if ($e instanceof RequestException) {
+                $status = $e->response->status();
+            }
+            $code = match (true) {
+                $status !== null && $status >= 200 && $status < 300 => null,
+                $status !== null => 'http-'.$status,
+                $cut => 'response-too-large',
+                default => 'timeout',
+            };
         }
         DB::transaction(function () use ($call, $code, $status): void {
             $row = RunStep::query()->lockForUpdate()->find($call['step_row']);
@@ -249,6 +319,14 @@ final class RunEngine
             }
             $row->update(['status' => $code === null ? 'done' : 'failed', 'code' => $code, 'outcome' => [...($row->outcome ?? []), 'http_status' => $status]]);
         });
+    }
+
+    /** Does the publisher hold this permission in the workspace now (null when they left, or nobody published)? */
+    private function publisherMay(string $workspaceId, ?string $publisherId, string $permission): bool
+    {
+        $access = $publisherId === null ? null : $this->permissions->access($workspaceId, $publisherId);
+
+        return $access !== null && $this->registry->allows($access->grants, $permission);
     }
 
     private function record(Run $run, string $stepId, StepType $type, StepOutcome $outcome, ?string $next): void

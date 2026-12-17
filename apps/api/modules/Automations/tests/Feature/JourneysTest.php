@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Modules\Addresses\Domain\Address;
+use Modules\Automations\Application\Jobs\AdvanceRun;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Domain\ConsentPurpose;
@@ -20,6 +21,8 @@ use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
+use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 require_once __DIR__.'/../AutomationsHelpers.php';
 require_once __DIR__.'/../../../Commerce/tests/StoreApiHelpers.php';
@@ -236,6 +239,100 @@ it('starts a win-back journey for customers whose last order was the given days 
     expect(autoSent($this->a['ws'], '201022220008'))->toHaveCount(1)
         ->and(autoSent($this->a['ws'], '201022220009'))->toBe([])
         ->and(autoRuns($this->a['ws'], $id))->toHaveCount(1);
+});
+
+it('starts a win-back run for every customer of the day, not only the first (one trigger key each)', function (): void {
+    $id = autoLive($this->a['headers'], ['trigger' => ['type' => 'customer_inactive', 'days' => 30], 'steps' => [
+        ['id' => 'miss', 'type' => 'send_template', 'template' => ['name' => 'order_update', 'language' => 'ar', 'params' => ['{{contact.first_name}}', 'x']]],
+    ]], 'Win-back');
+    foreach (['01022220021', '01022220022', '01022220023'] as $i => $phone) {
+        autoOrder($this->a['ws'], 'AU-WB'.$i, $phone, now()->subDays(30)->startOfDay()->addHours(3));
+    }
+
+    autoTick($this->a['ws']);
+    autoTick($this->a['ws']);
+
+    expect(autoRuns($this->a['ws'], $id))->toHaveCount(3);
+    foreach (['201022220021', '201022220022', '201022220023'] as $phone) {
+        expect(autoSent($this->a['ws'], $phone))->toHaveCount(1);
+    }
+});
+
+it('pages a big win-back day through jobs instead of stopping at a cap', function (): void {
+    config(['automations.scheduled_batch' => 2]);
+    $id = autoLive($this->a['headers'], ['trigger' => ['type' => 'customer_inactive', 'days' => 30], 'steps' => [
+        ['id' => 'tag', 'type' => 'wait', 'minutes' => 60],
+    ]], 'Win-back');
+    foreach (['01022220031', '01022220032', '01022220033', '01022220034', '01022220035'] as $i => $phone) {
+        autoOrder($this->a['ws'], 'AU-WP'.$i, $phone, now()->subDays(30)->startOfDay()->addHours(3));
+    }
+
+    autoTick($this->a['ws']);
+    autoTick($this->a['ws']);
+
+    expect(autoRuns($this->a['ws'], $id))->toHaveCount(5);
+});
+
+it('starts a "contact tagged" run for each customer tagged in the same minute', function (): void {
+    $vip = inboxAs($this->a['headers'])->postJson('/v1/inbox/tags', ['name' => 'VIP', 'color' => 'purple'])->assertCreated()->json('data.id');
+    $id = autoLive($this->a['headers'], ['trigger' => ['type' => 'contact_tagged', 'tag_id' => $vip], 'steps' => [
+        ['id' => 'thanks', 'type' => 'send_text', 'text' => ['ar' => 'شكراً']],
+    ]], 'VIP thanks');
+    autoWrites($this->a['number'], '201022220041', 'السلام عليكم');
+    autoWrites($this->a['number'], '201022220042', 'السلام عليكم');
+    foreach (inboxAs($this->a['headers'])->getJson('/v1/inbox/conversations')->json('data.*.id') as $conversation) {
+        inboxAs($this->a['headers'])->patchJson("/v1/inbox/conversations/{$conversation}", ['tag_ids' => [$vip]])->assertOk();
+    }
+
+    expect(autoRuns($this->a['ws'], $id))->toHaveCount(2)
+        ->and(autoSent($this->a['ws'], '201022220041'))->toHaveCount(1)
+        ->and(autoSent($this->a['ws'], '201022220042'))->toHaveCount(1);
+});
+
+it('acts within the publisher\'s permissions as they are now: a publisher who left fails the step, and loses the phone', function (): void {
+    app()->instance(HostResolver::class, new StaticHostResolver(['*' => ['93.184.216.34']]));
+    Http::fake(['hooks.seller.example/*' => Http::response(['ok' => true])]);
+    $admin = teammate($this->a['ws'], WorkspaceRole::Admin);
+    $vip = inboxAs($this->a['headers'])->postJson('/v1/inbox/tags', ['name' => 'VIP', 'color' => 'purple'])->assertCreated()->json('data.id');
+    $tagger = autoLive($admin['headers'], ['trigger' => ['type' => 'keyword', 'keywords' => ['vip']], 'steps' => [
+        ['id' => 'tag', 'type' => 'tag', 'tag_id' => $vip],
+    ]], 'Tagger');
+    autoLive($admin['headers'], ['trigger' => ['type' => 'keyword', 'keywords' => ['refund']], 'steps' => [
+        ['id' => 'hook', 'type' => 'webhook', 'url' => 'https://hooks.seller.example/trik'],
+    ]], 'Hook');
+
+    // demoted to marketer: no longer sees phones, can't tag by hand
+    WorkspaceMember::query()->where('workspace_id', $this->a['ws'])->where('user_id', $admin['user']->id)->update(['role' => WorkspaceRole::Marketer->value]);
+    autoWrites($this->a['number'], '201022220051', 'refund');
+    Http::assertSent(fn (HttpRequest $r): bool => $r['contact']['id'] !== null && ! array_key_exists('phone', $r['contact']));
+
+    // left the workspace
+    WorkspaceMember::query()->where('workspace_id', $this->a['ws'])->where('user_id', $admin['user']->id)->delete();
+    autoWrites($this->a['number'], '201022220052', 'vip');
+    $run = autoRuns($this->a['ws'], $tagger)[0];
+    expect($run->status)->toBe('failed')
+        ->and(autoSteps($this->a['ws'], $run->id)[0]->code)->toBe('publisher-missing-permission')
+        ->and(inWs($this->a['ws'], fn () => DB::table('inbox_conversation_tags')->count()))->toBe(0)
+        ->and(inboxAs($this->a['headers'])->getJson("/v1/automations/{$tagger}")->json('data.last_error.code'))->toBe('publisher-missing-permission');
+});
+
+it('fails a run whose job gave up instead of waking it for ever', function (): void {
+    $id = autoLive($this->a['headers'], ['trigger' => ['type' => 'keyword', 'keywords' => ['hello']], 'steps' => [
+        ['id' => 'w', 'type' => 'wait', 'minutes' => 10],
+        ['id' => 'hi', 'type' => 'send_text', 'text' => ['en' => 'Hi there']],
+    ]], 'Rule');
+    autoWrites($this->a['number'], '201022220053', 'hello');
+    $run = autoRuns($this->a['ws'], $id)[0];
+    expect($run->status)->toBe('waiting');
+
+    inWs($this->a['ws'], fn () => (new AdvanceRun($run->id))->failed(new RuntimeException('provider down')));
+
+    $run = autoRuns($this->a['ws'], $id)[0];
+    expect($run->status)->toBe('failed')
+        ->and(json_decode((string) $run->error, true)['code'])->toBe('error');
+    $this->travel(11)->minutes();
+    autoTick($this->a['ws']);
+    expect(autoSent($this->a['ws'], '201022220053'))->toBe([]);
 });
 
 describe('on a second shard', function (): void {

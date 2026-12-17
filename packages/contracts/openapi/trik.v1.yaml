@@ -31432,7 +31432,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Why it was skipped or failed: window-closed, opted-out, contact-blocked, quiet-hours, message-budget-reached, missing-variable, template-not-approved, no-conversation, http-500, …'
+          description: 'Why it was skipped or failed: window-closed, opted-out, contact-blocked, quiet-hours, message-budget-reached, missing-variable, template-not-approved, no-conversation, publisher-missing-permission, outcome-unknown, timeout, response-too-large, http-500, …'
         outcome:
           type:
           - object

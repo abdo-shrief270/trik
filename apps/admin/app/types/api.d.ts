@@ -11542,7 +11542,7 @@ export interface components {
             type: "send_text" | "send_template" | "wait" | "branch" | "tag" | "assign" | "handoff" | "set_field" | "create_note" | "webhook" | "stop";
             /** @enum {string} */
             status: "pending" | "waiting" | "done" | "skipped" | "failed";
-            /** @description Why it was skipped or failed: window-closed, opted-out, contact-blocked, quiet-hours, message-budget-reached, missing-variable, template-not-approved, no-conversation, http-500, … */
+            /** @description Why it was skipped or failed: window-closed, opted-out, contact-blocked, quiet-hours, message-budget-reached, missing-variable, template-not-approved, no-conversation, publisher-missing-permission, outcome-unknown, timeout, response-too-large, http-500, … */
             code: string | null;
             outcome: {
                 [key: string]: unknown;

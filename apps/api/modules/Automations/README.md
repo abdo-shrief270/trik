@@ -65,8 +65,8 @@ Pause stops new runs (live runs carry on); archive ends them too.
 | `order_created`, `order_confirmed`, `order_shipped`, `order_delivered`, `order_cancelled` | `OrderChanged` | `order:<id>:<trigger>` |
 | `order_refused` | the order is returned without having been delivered | `order:<id>:order_refused` |
 | `cart_abandoned` | an open cart with a phone is `after_minutes` old (15 minutes to 7 days; the minute tick) | `cart:<id>` |
-| `contact_tagged` | a person (or the inbox's rules) adds the tag to the customer's conversation | `tag:<tag>:<minute>` |
-| `customer_inactive` | the customer's last order was `days` ago (7 to 365; the tick, once a day in the workspace's time zone) | `inactive:<date>` |
+| `contact_tagged` | a person (or the inbox's rules) adds the tag to the customer's conversation | `tag:<tag>:<customer>:<minute>` |
+| `customer_inactive` | the customer's last order was `days` ago (7 to 365; the tick, once a day in the workspace's time zone, page by page) | `inactive:<customer>:<date>` |
 
 ### Steps (`Domain\StepType`)
 
@@ -88,7 +88,10 @@ Pause stops new runs (live runs carry on); archive ends them too.
 `missing-permission` with `permission`, `step` and `path` otherwise), so `automations.automations.manage` is no way
 round the inbox or contacts permissions. Messages need nothing more: sending them automatically is what the
 permission is for. A webhook payload carries the customer's phone only if the publisher had `contacts.pii.view`
-(`automations_versions.publisher_pii`).
+(`automations_versions.publisher_pii`). **The ceiling is checked again when each step runs:** a publisher who lost the
+permission (a new role) or left the workspace fails the step (`publisher-missing-permission`, the run fails and the
+automation shows it as `last_error`: someone who still holds it publishes again), and the webhook stops carrying the
+phone.
 
 ## The engine
 
@@ -104,11 +107,16 @@ permission is for. A webhook payload carries the customer's phone only if the pu
   (the outbox) with its step row, so a retried job finds the row and moves on; nothing is sent twice. A webhook is the
   exception (an outside call can't share a transaction): its row is written `pending` first, the call made after the
   commit, then the row updated; a job that died in between marks it `failed` (`outcome-unknown`) rather than call
-  twice.
+  twice. Only the answer's status is used: it is asked for uncompressed and cut past `webhook_max_response_bytes`
+  (64 KB); a cut answer with a 2xx status counts as delivered. A job whose tries are spent fails its run (`error`)
+  rather than leaving it for the tick to wake again and again.
 - **Waits** are rows: `status = waiting`, `next_at`. `automations:tick` (every minute, on each shard's owner
   connection) reads due runs through a partial index (`next_at where waiting`), at most `automations.tick_limit`
-  (2,000) a shard, plus runs left `running` for `stuck_minutes` (10) by a dead worker, and queues `AdvanceRun` inside
-  each workspace. Suspended workspaces wait.
+  (2,000) a shard, plus runs left `running` for `stuck_minutes` (10) by a dead worker (their `updated_at` moved on as
+  they are picked up, so the oldest never crowd out the rest), and queues `AdvanceRun` inside each workspace. The
+  scheduled triggers (abandoned carts, win-backs) are queued too, one `RunScheduledTrigger` job per automation (unique
+  while queued): carts a batch (`scheduled_batch`, 500) a tick; a win-back day is claimed by its first page and goes
+  on page by page, each page queueing the next. Suspended workspaces wait.
 - **Exits:** with `exit.on_order`, the customer's next order ends their live runs (`exited`, `ordered`); runs started
   by that same order carry on. Abandoned-cart runs end when the cart is bought before a message goes
   (`cart-completed`). `stop` and `handoff` end a run.
@@ -195,7 +203,9 @@ Phones in run history are masked without `contacts.pii.view`. Every change is in
 | `steps_per_job` | 25 | steps a job takes before queueing the rest |
 | `tick_limit` | 2000 | runs the tick wakes per shard a minute |
 | `stuck_minutes` | 10 | a run `running` this long is picked up again |
+| `scheduled_batch` | 500 | abandoned carts read a tick, win-back customers a page |
 | `webhook_timeout` | 10 | seconds |
+| `webhook_max_response_bytes` | 65536 | the most of a webhook's answer read (only its status is used) |
 | `keep_days` | 90 | finished runs kept |
 
 ## Public API (Application layer)

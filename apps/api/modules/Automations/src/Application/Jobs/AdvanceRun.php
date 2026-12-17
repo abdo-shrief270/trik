@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\Automations\Application\RunEngine;
+use Throwable;
 
 /**
  * Takes a run's next steps (inside its workspace, QueueTenancy). Unique per run while queued; once it runs, a second
@@ -36,5 +37,11 @@ final class AdvanceRun implements ShouldBeUniqueUntilProcessing, ShouldQueue
     public function handle(RunEngine $engine): void
     {
         $engine->advance($this->runId);
+    }
+
+    /** Tries spent: the run fails rather than being woken by the tick forever. */
+    public function failed(?Throwable $e = null): void
+    {
+        app(RunEngine::class)->giveUp($this->runId);
     }
 }

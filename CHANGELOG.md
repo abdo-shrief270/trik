@@ -22,7 +22,9 @@ Nothing here is live until the next release is published.
   the marketing budget's hard stop respected. Keyword answers run on the webhook batch (one cached index, no query
   when nothing matches), beat the welcome message and skip customers in a confirmation. Ten recipes in Arabic and
   English. Permissions `automations.automations.view` (owners, admins, marketers, supervisors, read-only) and
-  `.manage` (owners, admins, marketers).
+  `.manage` (owners, admins, marketers). Steps are checked again against the publisher's permissions when they run (a
+  publisher who lost the permission or left fails the step, and a webhook drops the phone); a webhook's answer is read
+  up to 64 KB; win-back and abandoned-cart triggers are queued per automation from the tick and paged.
 
 ## [1.7.0] - 2026-12-15
 

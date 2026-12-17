@@ -34,7 +34,8 @@ final class HandleTagged implements ShouldQueue
         foreach (AutomationIndex::forTriggers($tenant->require(), [TriggerType::ContactTagged]) as $a) {
             $tag = $a['params']['tag_id'] ?? null;
             if (is_string($tag) && in_array($tag, $this->tagIds, true)) {
-                $enrollment->enter($a['id'], $contactId, TriggerType::ContactTagged, "tag:{$tag}:{$minute}", ['tag_id' => $tag, 'conversation_id' => $this->conversationId]);
+                // the key names the customer: the run key is unique per automation, across its customers
+                $enrollment->enter($a['id'], $contactId, TriggerType::ContactTagged, "tag:{$tag}:{$contactId}:{$minute}", ['tag_id' => $tag, 'conversation_id' => $this->conversationId]);
             }
         }
     }

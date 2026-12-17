@@ -15,16 +15,16 @@ use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
- * The triggers the minute tick finds (inside the workspace), each automation from where it got to (`cursor_at`):
+ * The triggers the minute tick finds (queued per automation inside the workspace: Jobs\RunScheduledTrigger), each
+ * automation from where it got to (`cursor_at`):
  *  - cart abandoned (#246): open carts with a phone, last updated `after_minutes` ago, read once in update order (a
- *    first run looks back one hour past the delay, never at old carts); one run per cart;
- *  - no order for N days (#240, win-back): once a day (the workspace's day), customers whose newest order was placed on
- *    the day N days ago; one run per customer and day.
+ *    first run looks back one hour past the delay, never at old carts); one run per cart; a batch a tick;
+ *  - no order for N days (#240, win-back): once a day (the workspace's day, claimed by the first page), customers whose
+ *    newest order was placed on the day N days ago, a page (`automations.scheduled_batch`) a job, each page queueing
+ *    the next; one run per customer and day.
  */
 final class ScheduledTriggers
 {
-    private const int BATCH = 500;
-
     public function __construct(
         private readonly Enrollment $enrollment,
         private readonly AbandonedCarts $carts,
@@ -33,8 +33,8 @@ final class ScheduledTriggers
         private readonly WorkspaceLocale $locale,
     ) {}
 
-    /** @return int runs started */
-    public function run(Automation $automation): int
+    /** @return string|null where the next page starts (a win-back day with more customers), or null when done */
+    public function run(Automation $automation, ?string $after = null): ?string
     {
         $index = null;
         foreach (AutomationIndex::active($automation->workspace_id) as $a) {
@@ -43,23 +43,28 @@ final class ScheduledTriggers
             }
         }
         if ($index === null) {
-            return 0;
+            return null;
         }
 
         return match ($index['trigger']) {
             TriggerType::CartAbandoned->value => $this->carts($automation, (int) ($index['params']['after_minutes'] ?? 60)),
-            TriggerType::CustomerInactive->value => $this->inactive($automation, (int) ($index['params']['days'] ?? 30)),
-            default => 0,
+            TriggerType::CustomerInactive->value => $this->inactive($automation, (int) ($index['params']['days'] ?? 30), $after),
+            default => null,
         };
     }
 
-    private function carts(Automation $automation, int $afterMinutes): int
+    private static function batch(): int
+    {
+        return max(1, min(1000, (int) config('automations.scheduled_batch', 500)));
+    }
+
+    private function carts(Automation $automation, int $afterMinutes): null
     {
         $until = CarbonImmutable::now()->subMinutes($afterMinutes);
         $after = $automation->cursor_at === null ? $until->subHour() : CarbonImmutable::instance($automation->cursor_at);
-        $carts = $this->carts->between($after, $until, self::BATCH);
+        $carts = $this->carts->between($after, $until, self::batch());
         if ($carts === []) {
-            return 0;
+            return null;
         }
         $byPhone = [];
         foreach ($carts as $cart) {
@@ -76,34 +81,35 @@ final class ScheduledTriggers
             }
         }
         $ids = $this->contacts->resolve($names);
-        $started = 0;
         foreach ($carts as $cart) {
             $contact = isset($byPhone[$cart['id']]) ? ($ids[$byPhone[$cart['id']]] ?? null) : null;
-            if ($contact !== null && $this->enrollment->enter($automation->id, $contact, TriggerType::CartAbandoned, 'cart:'.$cart['id'], ['cart_id' => $cart['id']]) === 'started') {
-                $started++;
+            if ($contact !== null) {
+                $this->enrollment->enter($automation->id, $contact, TriggerType::CartAbandoned, 'cart:'.$cart['id'], ['cart_id' => $cart['id']]);
             }
         }
         $automation->update(['cursor_at' => CarbonImmutable::parse(end($carts)['updated_at'])]);
 
-        return $started;
+        return null; // the next batch on the next tick
     }
 
-    private function inactive(Automation $automation, int $days): int
+    private function inactive(Automation $automation, int $days, ?string $after): ?string
     {
         $zone = $this->locale->timezone($automation->workspace_id);
         $today = CarbonImmutable::now($zone)->startOfDay();
-        if ($automation->cursor_at !== null && CarbonImmutable::instance($automation->cursor_at)->setTimezone($zone)->gte($today)) {
-            return 0; // done today
+        if ($after === null) {
+            if ($automation->cursor_at !== null && CarbonImmutable::instance($automation->cursor_at)->setTimezone($zone)->gte($today)) {
+                return null; // done (or going) today
+            }
+            $automation->update(['cursor_at' => now()]); // the day is claimed: later ticks start nothing; the pages go on
         }
         $from = $today->subDays($days);
-        $started = 0;
-        foreach ($this->orders->contactsLastOrderedBetween($from->utc(), $from->addDay()->utc(), 5000) as $contact) {
-            if ($this->enrollment->enter($automation->id, $contact, TriggerType::CustomerInactive, 'inactive:'.$today->format('Y-m-d'), []) === 'started') {
-                $started++;
-            }
+        $batch = self::batch();
+        $contacts = $this->orders->contactsLastOrderedBetween($from->utc(), $from->addDay()->utc(), $batch, $after);
+        foreach ($contacts as $contact) {
+            // the key names the customer: the run key is unique per automation, across its customers
+            $this->enrollment->enter($automation->id, $contact, TriggerType::CustomerInactive, 'inactive:'.$contact.':'.$today->format('Y-m-d'), []);
         }
-        $automation->update(['cursor_at' => now()]);
 
-        return $started;
+        return count($contacts) === $batch ? $contacts[$batch - 1] : null;
     }
 }

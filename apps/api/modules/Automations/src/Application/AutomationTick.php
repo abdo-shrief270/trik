@@ -7,8 +7,7 @@ namespace Modules\Automations\Application;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Connection;
 use Modules\Automations\Application\Jobs\AdvanceRun;
-use Modules\Automations\Infrastructure\Models\Automation;
-use Throwable;
+use Modules\Automations\Application\Jobs\RunScheduledTrigger;
 
 /**
  * The minute tick's work (`automations:tick`): ids read on a shard's owner connection through partial indexes
@@ -16,7 +15,7 @@ use Throwable;
  */
 final class AutomationTick
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly ScheduledTriggers $triggers) {}
+    public function __construct(private readonly TenantContext $tenant) {}
 
     /**
      * Runs whose wait is over, and runs left `running` by a dead worker.
@@ -26,10 +25,17 @@ final class AutomationTick
     public function dueRuns(Connection $db, int $limit): array
     {
         $join = 'from automations_runs r join workspaces w on w.id = r.workspace_id and w.suspended_at is null';
+        $stuck = $db->select("select r.id, r.workspace_id {$join} where r.status = 'running' and r.updated_at < ? order by r.updated_at limit ?",
+            [now()->subMinutes((int) config('automations.stuck_minutes', 10)), $limit]);
+        $stuckIds = array_column($stuck, 'id');
+        if ($stuckIds !== []) {
+            // picked up: not again for another stuck_minutes, so the oldest never crowd out the rest
+            $db->update("update automations_runs set updated_at = ? where status = 'running' and id = any(?::uuid[])",
+                [now(), '{'.implode(',', $stuckIds).'}']);
+        }
         $rows = [
             ...$db->select("select r.id, r.workspace_id {$join} where r.status = 'waiting' and r.next_at <= ? order by r.next_at limit ?", [now(), $limit]),
-            ...$db->select("select r.id, r.workspace_id {$join} where r.status = 'running' and r.updated_at < ? order by r.updated_at limit ?",
-                [now()->subMinutes((int) config('automations.stuck_minutes', 10)), $limit]),
+            ...$stuck,
         ];
         $out = [];
         foreach ($rows as $row) {
@@ -70,23 +76,22 @@ final class AutomationTick
         return count($runIds);
     }
 
-    /** @param list<string> $automationIds */
+    /**
+     * Queues each automation's scheduled trigger inside its workspace (Jobs\RunScheduledTrigger): the tick only reads
+     * ids, so a big day of carts or win-backs never holds up the waits of the next minute.
+     *
+     * @param  list<string>  $automationIds
+     */
     public function runScheduled(string $workspaceId, array $automationIds): int
     {
-        $started = 0;
-        foreach ($automationIds as $id) {
-            try {
-                $started += (int) $this->tenant->run($workspaceId, function () use ($id): int {
-                    $automation = Automation::query()->find($id);
-
-                    return $automation === null ? 0 : $this->triggers->run($automation);
-                });
-            } catch (Throwable $e) {
-                report($e); // one automation's trouble never holds up the others
+        // a statement, not an arrow function's value: the jobs must be queued inside the workspace
+        $this->tenant->run($workspaceId, function () use ($automationIds): void {
+            foreach ($automationIds as $id) {
+                RunScheduledTrigger::dispatch($id);
             }
-        }
+        });
 
-        return $started;
+        return count($automationIds);
     }
 
     /** Finished runs older than `automations.keep_days`, by id (UUIDv7: time-ordered), 5,000 a statement. */
