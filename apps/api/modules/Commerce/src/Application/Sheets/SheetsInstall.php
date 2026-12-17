@@ -61,7 +61,7 @@ final class SheetsInstall
     /** @throws InstallFailed expired, browser-mismatch, denied, forbidden, google-error */
     public function finish(string $state, ?string $code, ?string $error, ?string $browserNonce): Store
     {
-        $pending = strlen($state) === 48 ? Durable::store()->pull(self::key($state)) : null; // single use, whatever happens next
+        $pending = strlen($state) === 48 ? Durable::take(self::key($state)) : null; // single use, whatever happens next
         if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < now()->getTimestamp()) {
             throw new InstallFailed('expired');
         }

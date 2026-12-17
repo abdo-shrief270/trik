@@ -65,7 +65,7 @@ final class EasyOrdersInstall
      */
     public function finish(string $token, array $body): Store
     {
-        $pending = strlen($token) === 48 ? Durable::store()->pull(self::key($token)) : null; // single use
+        $pending = strlen($token) === 48 ? Durable::take(self::key($token)) : null; // single use
         if (! is_array($pending)) {
             throw new InstallFailed('expired');
         }

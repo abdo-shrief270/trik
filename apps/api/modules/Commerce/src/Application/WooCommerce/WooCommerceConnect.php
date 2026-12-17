@@ -185,8 +185,8 @@ final class WooCommerceConnect
      */
     public function finishReturn(string $token, bool $approved, ?string $browserNonce): Store
     {
-        $pending = strlen($token) === 48 ? Durable::store()->pull(self::key($token)) : null;
-        $sealed = strlen($token) === 48 ? Durable::store()->pull(self::keysKey($token)) : null;
+        $pending = strlen($token) === 48 ? Durable::take(self::key($token)) : null;
+        $sealed = strlen($token) === 48 ? Durable::take(self::keysKey($token)) : null;
         if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < now()->getTimestamp()) {
             throw new InstallFailed('expired');
         }

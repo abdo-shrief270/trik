@@ -23,4 +23,17 @@ final class Durable
 
         return Cache::store(is_string($name) && $name !== '' ? $name : null);
     }
+
+    /**
+     * Reads and removes $key, for single-use state (install states, consent links, pending installs). Only the caller
+     * whose delete removed the key gets the value: two requests racing for the same state can't both use it (Redis
+     * DEL answers how many keys it removed; Repository::pull() is a get then a forget, so both racers would win).
+     */
+    public static function take(string $key): mixed
+    {
+        $store = self::store();
+        $value = $store->get($key);
+
+        return $value !== null && $store->forget($key) ? $value : null;
+    }
 }

@@ -34,7 +34,14 @@ function keepConsentCookie(TestResponse $response, string $flow): string
         ->and($cookie->isHttpOnly())->toBeTrue()
         ->and($cookie->isSecure())->toBeTrue()
         ->and($cookie->getSameSite())->toBe('lax')
-        ->and($cookie->getDomain())->toBeNull();
+        ->and($cookie->getDomain())->toBeNull()
+        // only the step that reads it gets it, and it lives no longer than the consent (10 or 30 minutes)
+        ->and($cookie->getPath())->toBe([
+            BrowserBinding::SHOPIFY => '/webhooks/shopify/oauth', BrowserBinding::SHOPIFY_CLAIM => '/v1/commerce/shopify/claim',
+            BrowserBinding::SHEETS => '/webhooks/google/oauth', BrowserBinding::WOOCOMMERCE => '/webhooks/woocommerce/return',
+        ][$flow])
+        ->and($cookie->getExpiresTime())->toBeGreaterThan(now()->getTimestamp())->toBeLessThanOrEqual(now()->getTimestamp() + 1800)
+        ->and(strlen((string) $cookie->getValue()))->toBe(43); // 32 random bytes, base64url
     test()->withUnencryptedCookie($cookie->getName(), (string) $cookie->getValue());
 
     return (string) $cookie->getValue();

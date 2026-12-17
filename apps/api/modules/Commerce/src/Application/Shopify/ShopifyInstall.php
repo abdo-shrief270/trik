@@ -105,7 +105,7 @@ final class ShopifyInstall
         }
 
         $state = is_string($query['state'] ?? null) ? $query['state'] : '';
-        $pending = $state === '' ? null : Durable::store()->pull(self::stateKey($state)); // single use, whatever happens next
+        $pending = $state === '' ? null : Durable::take(self::stateKey($state)); // single use, whatever happens next
         if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < now()->getTimestamp()) {
             throw new InstallFailed('expired');
         }
@@ -145,7 +145,7 @@ final class ShopifyInstall
      */
     public function claim(string $workspaceId, string $userId, ShopDomain $shop, ?string $browserNonce): Store
     {
-        $pending = $browserNonce === null ? null : Durable::store()->pull(self::claimKey($browserNonce));
+        $pending = $browserNonce === null ? null : Durable::take(self::claimKey($browserNonce));
         if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < now()->getTimestamp()) {
             throw new InstallFailed('expired');
         }

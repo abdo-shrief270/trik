@@ -1500,7 +1500,8 @@
       "sheet-invalid-status": "Some status cells have a status Trik doesn't know, or a change that isn't allowed.",
       "sheet-columns-invalid": "The column set-up is incomplete. Choose the columns again.",
       "secret-unreadable": "Trik can't read this store's saved credentials. Connect it again.",
-      "rows": "Orders: {rows}"
+      "rows": "Orders: {rows}",
+      "response-too-large": "The store sent far more data than expected, so Trik stopped reading it. If this keeps happening, check the store's site."
     },
     "sheetsErrors": {
       "expired": "The connection took too long. Try again.",
@@ -1567,7 +1568,8 @@
         "total": "Total",
         "payment": "Payment",
         "tracking": "Tracking number"
-      }
+      },
+      "account": "Google account:"
     },
     "custom": {
       "platform": "Custom store",
@@ -1669,7 +1671,8 @@
         "redirect-not-followed": "Your server answered with a redirect; Trik doesn't follow redirects.",
         "unsafe-url": "The address now points to a private network.",
         "endpoint-disabled": "The endpoint was turned off.",
-        "secret-unreadable": "Trik can't read the signing secret. Create a new one."
+        "secret-unreadable": "Trik can't read the signing secret. Create a new one.",
+        "response-too-large": "Your server's answer was larger than 1 MB, so Trik didn't read it."
       },
       "problem": {
         "key-limit": "This store has the most keys it can have. Revoke one first.",
@@ -1679,6 +1682,21 @@
         "key-revoked": "This key was revoked.",
         "store-not-connected": "Connect the store again first."
       }
+    },
+    "claim": {
+      "expired": "This install from Shopify has expired or was started in another browser. Connect again to finish.",
+      "wrongShop": "The install waiting in this browser is for another Shopify store. Connect this one again.",
+      "elsewhere": "This store is connected to another Trik workspace. Disconnect it there first.",
+      "forbidden": "Your role can't connect stores. Ask the workspace owner.",
+      "again": "Connect again",
+      "close": "Close"
+    },
+    "wooErrors": {
+      "expired": "The approval took too long. Try again.",
+      "denied": "WooCommerce wasn't connected: the approval was cancelled.",
+      "not-received": "WooCommerce didn't send the keys. Try again.",
+      "forbidden": "Your role can't connect stores.",
+      "store-connected-elsewhere": "This store is connected to another Trik workspace. Disconnect it there first."
     }
   },
   "risk": {
