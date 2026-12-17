@@ -49,6 +49,17 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `.manage` (owners, admins, marketers). Steps are checked again against the publisher's permissions when they run (a
   publisher who lost the permission or left fails the step, and a webhook drops the phone); a webhook's answer is read
   up to 64 KB; win-back and abandoned-cart triggers are queued per automation from the tick and paged.
+- **Couriers (API, WP20: #195, #196, #197, #202, #203, #204)**, behind the `couriers` flag (`none` in production):
+  courier accounts per workspace (credentials and webhook secret encrypted, checked with the courier, per-account signed
+  webhooks routed by `couriers_account_route()`); single and bulk handoff (`/v1/couriers/handoffs`) on the account, the
+  courier or the suggested courier; labels (the courier's PDF, or Trik's own PDF with a Code 128 barcode, and an Arabic
+  HTML label); polling fallback in `couriers:tick`; settlement import (CSV, and the courier's API where it has one);
+  delivery rescue after a failed attempt (another day or a corrected address over WhatsApp, quiet hours and consent
+  respected, answered back to the courier; failures to the team); a courier scorecard per governorate or area and a
+  per-order suggestion with logged overrides; returns and exchanges with photos, approval, courier pickup and
+  refund/exchange tracking. The fake courier does it all; Bosta (`COURIERS_BOSTA_ENABLED`, off) is untested against the
+  live API. Automations: `order_out_for_delivery` and `order_delivery_failed` triggers (#568).
+
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

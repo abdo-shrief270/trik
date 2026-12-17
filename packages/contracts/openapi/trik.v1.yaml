@@ -9053,6 +9053,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CouriersSettings'
+              properties:
+                rescue:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    template_name:
+                      type:
+                      - string
+                      - 'null'
+                      pattern: ^[a-z0-9_]+$
+                      maxLength: 512
+                    days:
+                      type: integer
+                      minimum: 1
+                      maximum: 3
       x-permission: couriers.settings.manage
       description: 'Requires the `couriers.settings.manage` permission in the workspace. Partial: only the statuses and fields given change; an empty template name removes it. Returns 404 where orders are not rolled out yet (feature flag).'
       responses:
@@ -9129,14 +9145,22 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - provider
               properties:
                 provider:
                   type: string
-                  description: 'One of the settings'' `providers` (only `fake` so far, outside production; real couriers: #202)'
+                  description: 'A courier key (the account''s provider, or `fake` outside production). Required without the `couriers` flag; with it, optional: the account, or the courier''s account, or the suggested courier (#204), else the default account'
+                account_id:
+                  type: string
+                  format: uuid
+                  description: A connected courier account (`couriers` flag)
+                override_reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                  description: 'Why another courier than the suggested one (logged, #204)'
       x-permission: couriers.shipments.create
-      description: 'Requires the `couriers.shipments.create` permission in the workspace (owners and admins). One shipment per order: an existing one is returned (200). The courier''s name, tracking number and link go on the order (timeline `shipment_created`). The courier''s tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag).'
+      description: 'Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier''s name, tracking number and link go on the order (timeline `shipment_created`). The courier''s tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account''s credentials can''t be read.'
       responses:
         '200':
           description: Already booked
@@ -18408,6 +18432,1378 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /couriers/accounts:
+    get:
+      operationId: listCourierAccounts
+      summary: Connected courier accounts (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: couriers.accounts.view
+      description: Requires the `couriers.accounts.view` permission in the workspace. Active accounts, the default first; never the credentials. `meta.providers` lists the couriers this installation offers (the fake one outside production; Bosta when `COURIERS_BOSTA_ENABLED`, untested against the live API) with their capabilities and credential keys. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierAccount'
+                  meta:
+                    type: object
+                    properties:
+                      providers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              type: string
+                            capabilities:
+                              type: array
+                              items:
+                                $ref: '#/components/schemas/CourierCapability'
+                            credentials:
+                              type: array
+                              items:
+                                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: connectCourierAccount
+      summary: Connect a courier account (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider:
+                  type: string
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: 'fake: api_key; bosta: api_key, business_location_id'
+                is_default:
+                  type: boolean
+              required:
+              - provider
+              - credentials
+      x-permission: couriers.accounts.manage
+      description: Requires the `couriers.accounts.manage` permission in the workspace. The seller's own account with a courier. The credentials are checked with the courier first (422 `invalid-credentials`) and kept encrypted. One active account per courier (409 `account-exists`); the first is the default. The answer carries the account's `webhook_url` and `webhook_secret` (shown once) to paste into the courier's dashboard. System Lab workspaces only get the fake courier. Audited `couriers.account_connected`. 502 `courier-unavailable` when the courier does not answer. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/accounts/{account}:
+    patch:
+      operationId: updateCourierAccount
+      summary: Change a courier account (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                is_default:
+                  type: boolean
+                rotate_webhook_secret:
+                  type: boolean
+      x-permission: couriers.accounts.manage
+      description: Requires the `couriers.accounts.manage` permission in the workspace. Label, default, credentials (checked with the courier again), or a new webhook secret (`rotate_webhook_secret`, returned once). Audited `couriers.account_updated`. 502 `courier-unavailable` when the courier does not answer. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: disconnectCourierAccount
+      summary: Disconnect a courier account (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.accounts.manage
+      description: Requires the `couriers.accounts.manage` permission in the workspace. The credentials and secret are wiped; shipments keep their history, polling stops, the webhook URL stops answering. Audited `couriers.account_disconnected`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /couriers/accounts/{account}/settlements/sync:
+    post:
+      operationId: syncCourierSettlements
+      summary: Read a period's settlements from the courier (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+              required:
+              - from
+              - to
+      x-permission: couriers.settlements.manage
+      description: 'Requires the `couriers.settlements.manage` permission in the workspace. For couriers with a settlements API (capability `settlements`; 409 `courier-unsupported` otherwise: import the sheet). Up to three months; each report is imported once.'' 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: Imported
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierSettlement'
+                  meta:
+                    type: object
+                    properties:
+                      imported:
+                        type: integer
+                      existing:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/handoffs:
+    post:
+      operationId: startCourierHandoff
+      summary: Hand many confirmed orders to couriers (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+              required:
+              - order_ids
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. Up to 100 orders. Each is booked by its own job on the account asked for, or its suggested courier (#204), else the default account; poll the handoff for each result. Orders of another workspace show as `not-found`. Audited `couriers.handoff_started`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierHandoff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/handoffs/{handoff}:
+    get:
+      operationId: getCourierHandoff
+      summary: A bulk handoff and its results (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: handoff
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The handoff
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierHandoff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /couriers/labels:
+    post:
+      operationId: printCourierLabels
+      summary: Labels of many orders in one PDF (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+                format:
+                  type: string
+                  enum:
+                  - pdf
+                  - html
+              required:
+              - order_ids
+      x-permission: couriers.shipments.create
+      description: 'Requires the `couriers.shipments.create` permission in the workspace. The courier''s own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik''s 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: The PDF (or the printable HTML with `format=html`)
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /orders/{order}/shipment/label:
+    get:
+      operationId: getShipmentLabel
+      summary: The order's shipping label (#195)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - pdf
+          - html
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. The courier's label (kept once fetched), else Trik's PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The PDF (or the printable HTML with `format=html`)
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/shipment/reschedule:
+    post:
+      operationId: rescheduleShipment
+      summary: Ask the courier for another attempt on a day (#196)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date:
+                  type: string
+                  format: date
+                  description: Tomorrow to 14 days ahead
+              required:
+              - date
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. Through the courier interface (capability `reschedule`; 409 `courier-unsupported`), on the timeline as `delivery_rescheduled`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Rescheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Shipment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/shipment/address:
+    post:
+      operationId: sendShipmentAddress
+      summary: Send the order's address to the courier (#196)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.shipments.create
+      description: Requires the `couriers.shipments.create` permission in the workspace. After fixing the address on the order (`PATCH /orders/{id}`), sends it for the shipment on its way (capability `address_update`; 409 `courier-unsupported`). Timeline `delivery_address_sent`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Shipment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /orders/{order}/courier-suggestion:
+    get:
+      operationId: getCourierSuggestion
+      summary: The courier suggested for the order (#204)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. The seller's connected courier that did best in the order's area, else governorate, else overall (at least `COURIERS_SUGGEST_MIN_SHIPMENTS` finished deliveries, last `COURIERS_SUGGEST_WINDOW_DAYS` days), ranked by delivery rate less days to deliver and settlement delay; else the default account. Kept until the seller decides by booking (then `decision`, with `overridden` and its reason). Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The suggestion
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSuggestion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /couriers/scorecard:
+    get:
+      operationId: getCourierScorecard
+      summary: Courier scorecard by zone (#203)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: governorate
+        schema:
+          type: string
+      - in: query
+        name: group
+        schema:
+          type: string
+          enum:
+          - courier
+          - governorate
+          - area
+      - in: query
+        name: provider
+        schema:
+          type: string
+      x-permission: couriers.scorecard.view
+      description: 'Requires the `couriers.scorecard.view` permission in the workspace. Per courier and governorate (or area, or courier only) over the deliveries booked in the period (default the last 90 days, at most a year): delivery and refusal rates, average days to deliver and attempts, settlement delay, cash collected and fees. `meta.suggestions`: how often suggestions were overridden. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: Rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierScorecardRow'
+                  meta:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                        format: date
+                      to:
+                        type: string
+                        format: date
+                      suggestions:
+                        type: object
+                        properties:
+                          decided:
+                            type: integer
+                          overridden:
+                            type: integer
+                          override_rate:
+                            type:
+                            - number
+                            - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/settlements:
+    get:
+      operationId: listCourierSettlements
+      summary: Imported settlement reports (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: account_id
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: couriers.settlements.view
+      description: Requires the `couriers.settlements.view` permission in the workspace. Newest first, cursor pages. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Settlements
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CourierSettlement'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      operationId: importCourierSettlement
+      summary: Import a courier's settlement sheet (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - account_id
+              - file
+              properties:
+                account_id:
+                  type: string
+                  format: uuid
+                file:
+                  type: string
+                  format: binary
+                reference:
+                  type: string
+                  maxLength: 128
+                currency:
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                  default: EGP
+      x-permission: couriers.settlements.manage
+      description: 'Requires the `couriers.settlements.manage` permission in the workspace. Multipart: `account_id`, `file` (UTF-8 CSV, up to 2 MB and 5,000 lines) with columns `tracking_number` and `cod_collected` (amounts like 1250.50), optional `fees` and `settled_on` (YYYY-MM-DD or DD/MM/YYYY); Arabic and common header names are recognised. Lines are matched to the account courier''s shipments; the rest listed as `unmatched`. Once per `reference` (default: the file''s hash): 200 with the earlier import. 422 `invalid-settlement` names the line. Audited `couriers.settlement_imported`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '201':
+          description: Imported
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSettlement'
+        '200':
+          description: Imported before
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSettlement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /couriers/settlements/{settlement}:
+    get:
+      operationId: getCourierSettlement
+      summary: A settlement report (#202)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: settlement
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.settlements.view
+      description: Requires the `couriers.settlements.view` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The settlement
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CourierSettlement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders/{order}/returns:
+    get:
+      operationId: listOrderReturns
+      summary: The order's returns and exchanges (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Returns
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestOrderReturn
+      summary: Record a return or exchange request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - kind
+              - reason_code
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - return
+                  - exchange
+                reason_code:
+                  type: string
+                  enum:
+                  - damaged
+                  - wrong_item
+                  - not_as_described
+                  - size
+                  - changed_mind
+                  - late
+                  - other
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required:
+                    - title
+                    - quantity
+                    properties:
+                      title:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - kind
+              - reason_code
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - return
+                  - exchange
+                reason_code:
+                  type: string
+                  enum:
+                  - damaged
+                  - wrong_item
+                  - not_as_described
+                  - size
+                  - changed_mind
+                  - late
+                  - other
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required:
+                    - title
+                    - quantity
+                    properties:
+                      title:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
+                photos:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: binary
+      x-permission: couriers.returns.request
+      description: 'Requires the `couriers.returns.request` permission in the workspace. From the chat: the kind, the reason, the items (default the whole order; each one of the order''s, at most its quantity) and up to five photos (multipart `photos[]`; JPEG, PNG or WebP by their bytes, `COURIERS_RETURN_PHOTO_MAX_KB` each). Only a delivered order (409 `order-not-delivered`); one open request per order (409 `return-open`). Timeline `return_requested`; `return.updated` on `inbox:{workspace}`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns:
+    get:
+      operationId: listReturns
+      summary: The returns queue (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - requested
+          - approved
+          - rejected
+          - pickup_booked
+          - picked_up
+          - received
+          - refunded
+          - exchanged
+          - closed
+          - cancelled
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, optionally by status. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: Returns
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReturnRequest'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}:
+    get:
+      operationId: getReturn
+      summary: A return or exchange (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /returns/{return}/photos/{n}:
+    get:
+      operationId: getReturnPhoto
+      summary: A return's photo (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: n
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. The n-th photo (1–5), private, not cached. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /returns/{return}/approve:
+    post:
+      operationId: approveReturn
+      summary: Approve a return request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. requested → approved. Audited `couriers.return_approved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/reject:
+    post:
+      operationId: rejectReturn
+      summary: Reject a return request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+              required:
+              - note
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. requested → rejected, with the reason. Audited `couriers.return_rejected`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/cancel:
+    post:
+      operationId: cancelReturn
+      summary: Cancel a return request (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. requested or approved → cancelled (the customer changed their mind). 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/pickup:
+    post:
+      operationId: bookReturnPickup
+      summary: Book the return's pickup with the courier (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: couriers.returns.manage
+      description: 'Requires the `couriers.returns.manage` permission in the workspace. approved → pickup_booked: a `return` shipment through the courier interface (capability `return_pickup`; 409 `courier-unsupported`, `return-not-approved`), on the account asked for or the delivery''s. Its tracking moves the return: picked up, then received when the courier brings it back. 502 `courier-unavailable`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).'
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/receive:
+    post:
+      operationId: receiveReturn
+      summary: The returned parcel arrived (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. approved, pickup_booked or picked_up → received. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /returns/{return}/resolve:
+    post:
+      operationId: resolveReturn
+      summary: Refund, exchange or close a received return (#197)
+      tags:
+      - Couriers
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: return
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resolution:
+                  type: string
+                  enum:
+                  - refunded
+                  - exchanged
+                  - closed
+                refund_amount:
+                  type: integer
+                  minimum: 0
+                refund_method:
+                  type: string
+                  enum:
+                  - cash
+                  - wallet
+                  - bank
+                  - gateway
+                  - store_credit
+                refund_reference:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 128
+                exchange_order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+              required:
+              - resolution
+      x-permission: couriers.returns.manage
+      description: Requires the `couriers.returns.manage` permission in the workspace. received → refunded (amount up to the order's total, method, reference), exchanged (optionally the new order) or closed. Audited `couriers.return_resolved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+      responses:
+        '200':
+          description: The return
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -25368,6 +26764,24 @@ components:
           items:
             type: string
           description: Courier connectors available for booking shipments (the fake one outside production)
+        rescue:
+          type: object
+          description: Delivery rescue after a failed attempt (#196; needs the `couriers` flag)
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            template_name:
+              type:
+              - string
+              - 'null'
+              description: 'Utility template outside the 24-hour window: {{1}} name, {{2}} order number, then three quick-reply buttons (tomorrow, another day, fix the address)'
+            days:
+              type: integer
+              minimum: 1
+              maximum: 3
+              default: 3
+              description: Days offered after "another day"
     Shipment:
       title: Shipment
       type: object
@@ -25408,6 +26822,62 @@ components:
         created_at:
           type: string
           format: date-time
+        kind:
+          type: string
+          enum:
+          - delivery
+          - return
+          description: A delivery, or a return pickup (#197)
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The courier account it was booked on (null: the fake courier without an account)'
+        waybill:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: integer
+          description: Failed delivery attempts so far
+        cod_amount:
+          type:
+          - integer
+          - 'null'
+          description: Cash to collect, in minor units
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        returned_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        settlement:
+          oneOf:
+          - type: object
+            properties:
+              id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              cod_collected:
+                type:
+                - integer
+                - 'null'
+              fees:
+                type:
+                - integer
+                - 'null'
+              settled_on:
+                type: string
+                format: date
+          - type: 'null'
+          description: The courier's settlement of this shipment (#202)
     OrderShipment:
       title: OrderShipment
       type: object
@@ -25534,6 +27004,11 @@ components:
               updated_at:
                 type: string
                 format: date-time
+        rescues:
+          type: array
+          description: Delivery rescues after failed attempts (#196), newest first
+          items:
+            $ref: '#/components/schemas/DeliveryRescue'
     CampaignStatus:
       type: string
       enum:
@@ -31069,6 +32544,8 @@ components:
       - order_delivered
       - order_refused
       - order_cancelled
+      - order_out_for_delivery
+      - order_delivery_failed
       - cart_abandoned
       - contact_tagged
       - customer_inactive
@@ -31658,6 +33135,553 @@ components:
               type: number
             estimate:
               type: boolean
+    DeliveryRescue:
+      title: DeliveryRescue
+      type: object
+      required:
+      - id
+      - attempt
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        attempt:
+          type: integer
+        status:
+          type: string
+          enum:
+          - scheduled
+          - sent
+          - skipped
+          - awaiting_address
+          - rescheduled
+          - address_updated
+          - needs_agent
+          - expired
+          - closed
+        reason:
+          type:
+          - string
+          - 'null'
+          description: 'Why it was skipped or closed: opted_out, window_closed, no_number, no_answer, next_attempt, delivered, returned, template-not-approved…'
+        channel:
+          type:
+          - string
+          - 'null'
+          enum:
+          - session
+          - template
+          - null
+        answer:
+          type:
+          - string
+          - 'null'
+          enum:
+          - date
+          - address
+          - null
+        chosen_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        courier_result:
+          type:
+          - string
+          - 'null'
+          description: ok, or the problem code when the courier could not take the answer (courier-unsupported, courier-unavailable, address_unclear…)
+        due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CourierCapability:
+      type: string
+      enum:
+      - labels
+      - bulk_labels
+      - polling
+      - reschedule
+      - address_update
+      - return_pickup
+      - settlements
+    CourierAccount:
+      title: CourierAccount
+      type: object
+      required:
+      - id
+      - provider
+      - label
+      - status
+      - is_default
+      - webhook_url
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          example: bosta
+        name:
+          type:
+          - string
+          - 'null'
+        label:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - disconnected
+        is_default:
+          type: boolean
+        last_error:
+          type:
+          - string
+          - 'null'
+        webhook_url:
+          type: string
+          format: uri
+          description: 'Paste into the courier''s dashboard: tracking webhooks for this account, checked with its secret'
+        webhook_secret:
+          type: string
+          description: 'Only when connecting or rotating: shown once, never again'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourierCapability'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CourierHandoff:
+      title: CourierHandoff
+      type: object
+      required:
+      - id
+      - status
+      - total
+      - booked
+      - failed
+      - results
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type: string
+          enum:
+          - running
+          - done
+        total:
+          type: integer
+        booked:
+          type: integer
+        failed:
+          type: integer
+        results:
+          type: array
+          items:
+            type: object
+            required:
+            - order_id
+            - status
+            properties:
+              order_id:
+                type: string
+                format: uuid
+              status:
+                type: string
+                enum:
+                - queued
+                - booked
+                - existing
+                - failed
+              tracking_number:
+                type: string
+              provider:
+                type: string
+              error:
+                type: string
+                description: 'The problem code: not-found, order-not-ready, courier-unavailable, secret-unreadable…'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CourierSettlement:
+      title: CourierSettlement
+      type: object
+      required:
+      - id
+      - provider
+      - reference
+      - source
+      - lines
+      - matched
+      - cod_collected
+      - fees
+      - net
+      - currency
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        provider:
+          type: string
+        reference:
+          type: string
+        source:
+          type: string
+          enum:
+          - api
+          - csv
+        settled_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        lines:
+          type: integer
+        matched:
+          type: integer
+        unmatched:
+          type: array
+          items:
+            type: string
+          description: Tracking numbers no shipment matched (the first 100)
+        cod_collected:
+          type: integer
+          description: Minor units
+        fees:
+          type: integer
+        net:
+          type: integer
+        currency:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    CourierScorecardRow:
+      title: CourierScorecardRow
+      type: object
+      required:
+      - provider
+      - shipments
+      - delivered
+      - refused
+      properties:
+        provider:
+          type: string
+        governorate:
+          type:
+          - string
+          - 'null'
+          description: ISO 3166-2:EG code without the prefix
+        area:
+          type:
+          - string
+          - 'null'
+        shipments:
+          type: integer
+        in_transit:
+          type: integer
+        delivered:
+          type: integer
+        refused:
+          type: integer
+          description: Returned without being delivered
+        delivery_rate:
+          type:
+          - number
+          - 'null'
+          description: delivered / (delivered + refused)
+        refusal_rate:
+          type:
+          - number
+          - 'null'
+        avg_days_to_deliver:
+          type:
+          - number
+          - 'null'
+        avg_attempts:
+          type:
+          - number
+          - 'null'
+        avg_settlement_days:
+          type:
+          - number
+          - 'null'
+          description: Days from delivery to the courier settling the cash
+        cod_collected:
+          type: integer
+        fees:
+          type: integer
+        score:
+          type:
+          - number
+          - 'null'
+          description: What the suggestion ranks by
+    CourierSuggestion:
+      title: CourierSuggestion
+      type: object
+      required:
+      - order_id
+      - basis
+      - candidates
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        suggested:
+          oneOf:
+          - type: object
+            properties:
+              account_id:
+                type: string
+                format: uuid
+              provider:
+                type: string
+          - type: 'null'
+        basis:
+          type: string
+          enum:
+          - area
+          - governorate
+          - overall
+          - default
+          - none
+          description: 'Where the comparison was made; default: not enough history, the default account; none: no account connected'
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              account_id:
+                type: string
+                format: uuid
+              provider:
+                type: string
+              label:
+                type: string
+              is_default:
+                type: boolean
+              level:
+                type:
+                - string
+                - 'null'
+              finished:
+                type: integer
+              delivery_rate:
+                type:
+                - number
+                - 'null'
+              refusal_rate:
+                type:
+                - number
+                - 'null'
+              avg_days_to_deliver:
+                type:
+                - number
+                - 'null'
+              avg_settlement_days:
+                type:
+                - number
+                - 'null'
+              score:
+                type:
+                - number
+                - 'null'
+        decision:
+          oneOf:
+          - type: object
+            properties:
+              account_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              provider:
+                type: string
+              overridden:
+                type: boolean
+              reason:
+                type:
+                - string
+                - 'null'
+              decided_by:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              decided_at:
+                type: string
+                format: date-time
+          - type: 'null'
+    ReturnRequest:
+      title: ReturnRequest
+      type: object
+      required:
+      - id
+      - order_id
+      - kind
+      - status
+      - reason_code
+      - items
+      - photos
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - return
+          - exchange
+        status:
+          type: string
+          enum:
+          - requested
+          - approved
+          - rejected
+          - pickup_booked
+          - picked_up
+          - received
+          - refunded
+          - exchanged
+          - closed
+          - cancelled
+        reason_code:
+          type: string
+          enum:
+          - damaged
+          - wrong_item
+          - not_as_described
+          - size
+          - changed_mind
+          - late
+          - other
+        reason:
+          type:
+          - string
+          - 'null'
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              quantity:
+                type: integer
+        photos:
+          type: array
+          items:
+            type: object
+            properties:
+              n:
+                type: integer
+              url:
+                type: string
+        pickup:
+          oneOf:
+          - $ref: '#/components/schemas/Shipment'
+          - type: 'null'
+        refund:
+          oneOf:
+          - type: object
+            properties:
+              amount:
+                type: integer
+              method:
+                type: string
+                enum:
+                - cash
+                - wallet
+                - bank
+                - gateway
+                - store_credit
+              reference:
+                type:
+                - string
+                - 'null'
+          - type: 'null'
+        exchange_order_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decision_note:
+          type:
+          - string
+          - 'null'
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decided_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        received_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
 webhooks:
   storeOrderChanged:
     post:

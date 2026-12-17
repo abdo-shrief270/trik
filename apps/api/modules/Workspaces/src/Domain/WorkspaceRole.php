@@ -39,6 +39,8 @@ enum WorkspaceRole: string
         'confirmation.calls.work',
         'payments.deposits.record',
         'couriers.settings.view',
+        // a customer's return or exchange, recorded from the chat (#197); a supervisor decides
+        'couriers.returns.request',
         'contacts.contacts.view',
         'contacts.contacts.update',
         'contacts.contacts.block',
@@ -67,7 +69,10 @@ enum WorkspaceRole: string
         'confirmation.settings.view',
         'contacts.consent.view',
         'contacts.contacts.view',
+        'couriers.accounts.view',
+        'couriers.scorecard.view',
         'couriers.settings.view',
+        'couriers.settlements.view',
         'inbox.conversations.view',
         'orders.orders.view',
         'risk.settings.view',
@@ -102,6 +107,10 @@ enum WorkspaceRole: string
                 'confirmation.settings.manage',
                 'confirmation.holds.release',
                 'payments.deposits.waive',
+                // couriers (WP20): which couriers deliver best where, and the returns queue's decisions
+                'couriers.accounts.view',
+                'couriers.scorecard.view',
+                'couriers.returns.manage',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders

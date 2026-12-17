@@ -57,6 +57,7 @@ return [
         'payments_deposits',
         'risk_settings', 'risk_assessments',
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',
+        'couriers_accounts', 'couriers_handoffs', 'couriers_settlements', 'couriers_rescues', 'couriers_suggestions', 'couriers_returns',
         'analytics_pilots', 'compliance_requests',
         'campaigns_campaigns', 'campaigns_pending_recipients',
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',

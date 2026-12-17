@@ -3122,7 +3122,7 @@ export interface paths {
         put?: never;
         /**
          * Book the order's shipment with a courier (#113)
-         * @description Requires the `couriers.shipments.create` permission in the workspace (owners and admins). One shipment per order: an existing one is returned (200). The courier's name, tracking number and link go on the order (timeline `shipment_created`). The courier's tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `couriers.shipments.create` permission in the workspace (owners and admins). Books on the account asked for, the courier asked for, or (neither, `couriers` flag) the suggested courier, else the default account; the choice is the decision on the suggestion and an override is logged (#204). One shipment per order: an existing one is returned (200). The courier's name, tracking number and link go on the order (timeline `shipment_created`). The courier's tracking webhooks (`POST /webhooks/couriers/{provider}`, signed) then move the delivery status and the order (shipped, delivered, returned), and the customer gets the updates the seller turned on. 409 `order-not-ready` unless confirmed or ready to ship; 422 for an unknown provider; 502 `courier-unavailable`. Returns 404 where orders are not rolled out yet (feature flag). 409 `secret-unreadable` when the account's credentials can't be read.
          */
         post: operations["bookOrderShipment"];
         delete?: never;
@@ -6211,6 +6211,482 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/couriers/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connected courier accounts (#202)
+         * @description Requires the `couriers.accounts.view` permission in the workspace. Active accounts, the default first; never the credentials. `meta.providers` lists the couriers this installation offers (the fake one outside production; Bosta when `COURIERS_BOSTA_ENABLED`, untested against the live API) with their capabilities and credential keys. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["listCourierAccounts"];
+        put?: never;
+        /**
+         * Connect a courier account (#202)
+         * @description Requires the `couriers.accounts.manage` permission in the workspace. The seller's own account with a courier. The credentials are checked with the courier first (422 `invalid-credentials`) and kept encrypted. One active account per courier (409 `account-exists`); the first is the default. The answer carries the account's `webhook_url` and `webhook_secret` (shown once) to paste into the courier's dashboard. System Lab workspaces only get the fake courier. Audited `couriers.account_connected`. 502 `courier-unavailable` when the courier does not answer. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["connectCourierAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/accounts/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a courier account (#202)
+         * @description Requires the `couriers.accounts.manage` permission in the workspace. The credentials and secret are wiped; shipments keep their history, polling stops, the webhook URL stops answering. Audited `couriers.account_disconnected`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        delete: operations["disconnectCourierAccount"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a courier account (#202)
+         * @description Requires the `couriers.accounts.manage` permission in the workspace. Label, default, credentials (checked with the courier again), or a new webhook secret (`rotate_webhook_secret`, returned once). Audited `couriers.account_updated`. 502 `courier-unavailable` when the courier does not answer. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        patch: operations["updateCourierAccount"];
+        trace?: never;
+    };
+    "/couriers/accounts/{account}/settlements/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a period's settlements from the courier (#202)
+         * @description Requires the `couriers.settlements.manage` permission in the workspace. For couriers with a settlements API (capability `settlements`; 409 `courier-unsupported` otherwise: import the sheet). Up to three months; each report is imported once.' 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["syncCourierSettlements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/handoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand many confirmed orders to couriers (#195)
+         * @description Requires the `couriers.shipments.create` permission in the workspace. Up to 100 orders. Each is booked by its own job on the account asked for, or its suggested courier (#204), else the default account; poll the handoff for each result. Orders of another workspace show as `not-found`. Audited `couriers.handoff_started`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["startCourierHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/handoffs/{handoff}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bulk handoff and its results (#195)
+         * @description Requires the `couriers.shipments.create` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getCourierHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Labels of many orders in one PDF (#195)
+         * @description Requires the `couriers.shipments.create` permission in the workspace. The courier's own labels when every order is on one account whose courier prints them (one PDF), otherwise Trik's 100 × 150 mm labels (Code 128 tracking barcode, order number, cash to collect, pieces, phone, governorate; Latin text only: `format=html` gives a printable page with the full Arabic address). 422 `not-shipped` lists orders without a shipment. 30 a minute. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["printCourierLabels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/shipment/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order's shipping label (#195)
+         * @description Requires the `couriers.shipments.create` permission in the workspace. The courier's label (kept once fetched), else Trik's PDF; `?format=html` the printable page with the full address. 422 `not-shipped`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getShipmentLabel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/shipment/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the courier for another attempt on a day (#196)
+         * @description Requires the `couriers.shipments.create` permission in the workspace. Through the courier interface (capability `reschedule`; 409 `courier-unsupported`), on the timeline as `delivery_rescheduled`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["rescheduleShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/shipment/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the order's address to the courier (#196)
+         * @description Requires the `couriers.shipments.create` permission in the workspace. After fixing the address on the order (`PATCH /orders/{id}`), sends it for the shipment on its way (capability `address_update`; 409 `courier-unsupported`). Timeline `delivery_address_sent`. 409 `not-shipped`; 502 `courier-unavailable`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["sendShipmentAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/courier-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The courier suggested for the order (#204)
+         * @description Requires the `orders.orders.view` permission in the workspace. The seller's connected courier that did best in the order's area, else governorate, else overall (at least `COURIERS_SUGGEST_MIN_SHIPMENTS` finished deliveries, last `COURIERS_SUGGEST_WINDOW_DAYS` days), ranked by delivery rate less days to deliver and settlement delay; else the default account. Kept until the seller decides by booking (then `decision`, with `overridden` and its reason). Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getCourierSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/scorecard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Courier scorecard by zone (#203)
+         * @description Requires the `couriers.scorecard.view` permission in the workspace. Per courier and governorate (or area, or courier only) over the deliveries booked in the period (default the last 90 days, at most a year): delivery and refusal rates, average days to deliver and attempts, settlement delay, cash collected and fees. `meta.suggestions`: how often suggestions were overridden. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getCourierScorecard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Imported settlement reports (#202)
+         * @description Requires the `couriers.settlements.view` permission in the workspace. Newest first, cursor pages. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["listCourierSettlements"];
+        put?: never;
+        /**
+         * Import a courier's settlement sheet (#202)
+         * @description Requires the `couriers.settlements.manage` permission in the workspace. Multipart: `account_id`, `file` (UTF-8 CSV, up to 2 MB and 5,000 lines) with columns `tracking_number` and `cod_collected` (amounts like 1250.50), optional `fees` and `settled_on` (YYYY-MM-DD or DD/MM/YYYY); Arabic and common header names are recognised. Lines are matched to the account courier's shipments; the rest listed as `unmatched`. Once per `reference` (default: the file's hash): 200 with the earlier import. 422 `invalid-settlement` names the line. Audited `couriers.settlement_imported`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["importCourierSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/couriers/settlements/{settlement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A settlement report (#202)
+         * @description Requires the `couriers.settlements.view` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getCourierSettlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order's returns and exchanges (#197)
+         * @description Requires the `orders.orders.view` permission in the workspace. Newest first. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["listOrderReturns"];
+        put?: never;
+        /**
+         * Record a return or exchange request (#197)
+         * @description Requires the `couriers.returns.request` permission in the workspace. From the chat: the kind, the reason, the items (default the whole order; each one of the order's, at most its quantity) and up to five photos (multipart `photos[]`; JPEG, PNG or WebP by their bytes, `COURIERS_RETURN_PHOTO_MAX_KB` each). Only a delivered order (409 `order-not-delivered`); one open request per order (409 `return-open`). Timeline `return_requested`; `return.updated` on `inbox:{workspace}`. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["requestOrderReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The returns queue (#197)
+         * @description Requires the `orders.orders.view` permission in the workspace. Newest first, cursor pages, optionally by status. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["listReturns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A return or exchange (#197)
+         * @description Requires the `orders.orders.view` permission in the workspace. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getReturn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/photos/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A return's photo (#197)
+         * @description Requires the `orders.orders.view` permission in the workspace. The n-th photo (1–5), private, not cached. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        get: operations["getReturnPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a return request (#197)
+         * @description Requires the `couriers.returns.manage` permission in the workspace. requested → approved. Audited `couriers.return_approved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["approveReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a return request (#197)
+         * @description Requires the `couriers.returns.manage` permission in the workspace. requested → rejected, with the reason. Audited `couriers.return_rejected`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["rejectReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a return request (#197)
+         * @description Requires the `couriers.returns.manage` permission in the workspace. requested or approved → cancelled (the customer changed their mind). 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["cancelReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/pickup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book the return's pickup with the courier (#197)
+         * @description Requires the `couriers.returns.manage` permission in the workspace. approved → pickup_booked: a `return` shipment through the courier interface (capability `return_pickup`; 409 `courier-unsupported`, `return-not-approved`), on the account asked for or the delivery's. Its tracking moves the return: picked up, then received when the courier brings it back. 502 `courier-unavailable`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["bookReturnPickup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The returned parcel arrived (#197)
+         * @description Requires the `couriers.returns.manage` permission in the workspace. approved, pickup_booked or picked_up → received. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["receiveReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/returns/{return}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund, exchange or close a received return (#197)
+         * @description Requires the `couriers.returns.manage` permission in the workspace. received → refunded (amount up to the order's total, method, reference), exchanged (optionally the new order) or closed. Audited `couriers.return_resolved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
+         */
+        post: operations["resolveReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -9065,6 +9541,18 @@ export interface components {
             };
             /** @description Courier connectors available for booking shipments (the fake one outside production) */
             readonly providers?: string[];
+            /** @description Delivery rescue after a failed attempt (#196; needs the `couriers` flag) */
+            rescue?: {
+                /** @default false */
+                enabled: boolean;
+                /** @description Utility template outside the 24-hour window: {{1}} name, {{2}} order number, then three quick-reply buttons (tomorrow, another day, fix the address) */
+                template_name?: string | null;
+                /**
+                 * @description Days offered after "another day"
+                 * @default 3
+                 */
+                days: number;
+            };
         };
         /** Shipment */
         Shipment: {
@@ -9080,6 +9568,34 @@ export interface components {
             status_at?: string | null;
             /** Format: date-time */
             created_at?: string;
+            /**
+             * @description A delivery, or a return pickup (#197)
+             * @enum {string}
+             */
+            kind?: "delivery" | "return";
+            /**
+             * Format: uuid
+             * @description The courier account it was booked on (null: the fake courier without an account)
+             */
+            account_id?: string | null;
+            waybill?: string | null;
+            /** @description Failed delivery attempts so far */
+            attempts?: number;
+            /** @description Cash to collect, in minor units */
+            cod_amount?: number | null;
+            /** Format: date-time */
+            delivered_at?: string | null;
+            /** Format: date-time */
+            returned_at?: string | null;
+            /** @description The courier's settlement of this shipment (#202) */
+            settlement?: {
+                /** Format: uuid */
+                id?: string | null;
+                cod_collected?: number | null;
+                fees?: number | null;
+                /** Format: date */
+                settled_on?: string;
+            } | null;
         };
         /** OrderShipment */
         OrderShipment: {
@@ -9124,6 +9640,8 @@ export interface components {
                 /** Format: date-time */
                 updated_at?: string;
             }[];
+            /** @description Delivery rescues after failed attempts (#196), newest first */
+            rescues?: components["schemas"]["DeliveryRescue"][];
         };
         /** @enum {string} */
         CampaignStatus: "draft" | "scheduled" | "sending" | "completed" | "cancelled" | "failed";
@@ -11408,7 +11926,7 @@ export interface components {
         /** @enum {string} */
         AutomationStatus: "draft" | "active" | "paused" | "archived";
         /** @enum {string} */
-        AutomationTrigger: "message_received" | "keyword" | "campaign_reply" | "order_created" | "order_confirmed" | "order_shipped" | "order_delivered" | "order_refused" | "order_cancelled" | "cart_abandoned" | "contact_tagged" | "customer_inactive";
+        AutomationTrigger: "message_received" | "keyword" | "campaign_reply" | "order_created" | "order_confirmed" | "order_shipped" | "order_delivered" | "order_refused" | "order_cancelled" | "order_out_for_delivery" | "order_delivery_failed" | "cart_abandoned" | "contact_tagged" | "customer_inactive";
         /** @enum {string} */
         AutomationRunStatus: "running" | "waiting" | "completed" | "exited" | "failed";
         AutomationCondition: {
@@ -11639,6 +12157,218 @@ export interface components {
                 rate_per_usd?: number;
                 estimate?: boolean;
             };
+        };
+        /** DeliveryRescue */
+        DeliveryRescue: {
+            /** Format: uuid */
+            id: string;
+            attempt: number;
+            /** @enum {string} */
+            status: "scheduled" | "sent" | "skipped" | "awaiting_address" | "rescheduled" | "address_updated" | "needs_agent" | "expired" | "closed";
+            /** @description Why it was skipped or closed: opted_out, window_closed, no_number, no_answer, next_attempt, delivered, returned, template-not-approved… */
+            reason?: string | null;
+            /** @enum {string|null} */
+            channel?: "session" | "template" | null;
+            /** @enum {string|null} */
+            answer?: "date" | "address" | null;
+            /** Format: date */
+            chosen_date?: string | null;
+            /** @description ok, or the problem code when the courier could not take the answer (courier-unsupported, courier-unavailable, address_unclear…) */
+            courier_result?: string | null;
+            /** Format: date-time */
+            due_at?: string | null;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: date-time */
+            answered_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        /** @enum {string} */
+        CourierCapability: "labels" | "bulk_labels" | "polling" | "reschedule" | "address_update" | "return_pickup" | "settlements";
+        /** CourierAccount */
+        CourierAccount: {
+            /** Format: uuid */
+            id: string;
+            /** @example bosta */
+            provider: string;
+            name?: string | null;
+            label: string;
+            /** @enum {string} */
+            status: "active" | "disconnected";
+            is_default: boolean;
+            last_error?: string | null;
+            /**
+             * Format: uri
+             * @description Paste into the courier's dashboard: tracking webhooks for this account, checked with its secret
+             */
+            webhook_url: string;
+            /** @description Only when connecting or rotating: shown once, never again */
+            webhook_secret?: string;
+            capabilities?: components["schemas"]["CourierCapability"][];
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /** CourierHandoff */
+        CourierHandoff: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id?: string | null;
+            /** @enum {string} */
+            status: "running" | "done";
+            total: number;
+            booked: number;
+            failed: number;
+            results: {
+                /** Format: uuid */
+                order_id: string;
+                /** @enum {string} */
+                status: "queued" | "booked" | "existing" | "failed";
+                tracking_number?: string;
+                provider?: string;
+                /** @description The problem code: not-found, order-not-ready, courier-unavailable, secret-unreadable… */
+                error?: string;
+            }[];
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        /** CourierSettlement */
+        CourierSettlement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id?: string | null;
+            provider: string;
+            reference: string;
+            /** @enum {string} */
+            source: "api" | "csv";
+            /** Format: date */
+            settled_on?: string | null;
+            lines: number;
+            matched: number;
+            /** @description Tracking numbers no shipment matched (the first 100) */
+            unmatched?: string[];
+            /** @description Minor units */
+            cod_collected: number;
+            fees: number;
+            net: number;
+            currency: string;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        /** CourierScorecardRow */
+        CourierScorecardRow: {
+            provider: string;
+            /** @description ISO 3166-2:EG code without the prefix */
+            governorate?: string | null;
+            area?: string | null;
+            shipments: number;
+            in_transit?: number;
+            delivered: number;
+            /** @description Returned without being delivered */
+            refused: number;
+            /** @description delivered / (delivered + refused) */
+            delivery_rate?: number | null;
+            refusal_rate?: number | null;
+            avg_days_to_deliver?: number | null;
+            avg_attempts?: number | null;
+            /** @description Days from delivery to the courier settling the cash */
+            avg_settlement_days?: number | null;
+            cod_collected?: number;
+            fees?: number;
+            /** @description What the suggestion ranks by */
+            score?: number | null;
+        };
+        /** CourierSuggestion */
+        CourierSuggestion: {
+            /** Format: uuid */
+            order_id: string;
+            suggested?: {
+                /** Format: uuid */
+                account_id?: string;
+                provider?: string;
+            } | null;
+            /**
+             * @description Where the comparison was made; default: not enough history, the default account; none: no account connected
+             * @enum {string}
+             */
+            basis: "area" | "governorate" | "overall" | "default" | "none";
+            candidates: {
+                /** Format: uuid */
+                account_id?: string;
+                provider?: string;
+                label?: string;
+                is_default?: boolean;
+                level?: string | null;
+                finished?: number;
+                delivery_rate?: number | null;
+                refusal_rate?: number | null;
+                avg_days_to_deliver?: number | null;
+                avg_settlement_days?: number | null;
+                score?: number | null;
+            }[];
+            decision?: {
+                /** Format: uuid */
+                account_id?: string | null;
+                provider?: string;
+                overridden?: boolean;
+                reason?: string | null;
+                /** Format: uuid */
+                decided_by?: string | null;
+                /** Format: date-time */
+                decided_at?: string;
+            } | null;
+        };
+        /** ReturnRequest */
+        ReturnRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            order_id: string;
+            /** @enum {string} */
+            kind: "return" | "exchange";
+            /** @enum {string} */
+            status: "requested" | "approved" | "rejected" | "pickup_booked" | "picked_up" | "received" | "refunded" | "exchanged" | "closed" | "cancelled";
+            /** @enum {string} */
+            reason_code: "damaged" | "wrong_item" | "not_as_described" | "size" | "changed_mind" | "late" | "other";
+            reason?: string | null;
+            items: {
+                title?: string;
+                quantity?: number;
+            }[];
+            photos: {
+                n?: number;
+                url?: string;
+            }[];
+            pickup?: components["schemas"]["Shipment"] | null;
+            refund?: {
+                amount?: number;
+                /** @enum {string} */
+                method?: "cash" | "wallet" | "bank" | "gateway" | "store_credit";
+                reference?: string | null;
+            } | null;
+            /** Format: uuid */
+            exchange_order_id?: string | null;
+            decision_note?: string | null;
+            /** Format: uuid */
+            requested_by?: string | null;
+            /** Format: uuid */
+            decided_by?: string | null;
+            /** Format: date-time */
+            decided_at?: string | null;
+            /** Format: date-time */
+            received_at?: string | null;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string | null;
         };
     };
     responses: {
@@ -19724,8 +20454,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description One of the settings' `providers` (only `fake` so far, outside production; real couriers: #202) */
-                    provider: string;
+                    /** @description A courier key (the account's provider, or `fake` outside production). Required without the `couriers` flag; with it, optional: the account, or the courier's account, or the suggested courier (#204), else the default account */
+                    provider?: string;
+                    /**
+                     * Format: uuid
+                     * @description A connected courier account (`couriers` flag)
+                     */
+                    account_id?: string;
+                    /** @description Why another courier than the suggested one (logged, #204) */
+                    override_reason?: string | null;
                 };
             };
         };
@@ -26999,6 +27736,1014 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listCourierAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierAccount"][];
+                        meta: {
+                            providers?: {
+                                key?: string;
+                                name?: string;
+                                capabilities?: components["schemas"]["CourierCapability"][];
+                                credentials?: string[];
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    connectCourierAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: string;
+                    label?: string | null;
+                    /** @description fake: api_key; bosta: api_key, business_location_id */
+                    credentials: {
+                        [key: string]: string;
+                    };
+                    is_default?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    disconnectCourierAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCourierAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label?: string;
+                    credentials?: {
+                        [key: string]: string;
+                    };
+                    is_default?: boolean;
+                    rotate_webhook_secret?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    syncCourierSettlements: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierSettlement"][];
+                        meta: {
+                            imported?: number;
+                            existing?: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    startCourierHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    order_ids: string[];
+                    /** Format: uuid */
+                    account_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierHandoff"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getCourierHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                handoff: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The handoff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierHandoff"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    printCourierLabels: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    order_ids: string[];
+                    /** @enum {string} */
+                    format?: "pdf" | "html";
+                };
+            };
+        };
+        responses: {
+            /** @description The PDF (or the printable HTML with `format=html`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getShipmentLabel: {
+        parameters: {
+            query?: {
+                format?: "pdf" | "html";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF (or the printable HTML with `format=html`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rescheduleShipment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date
+                     * @description Tomorrow to 14 days ahead
+                     */
+                    date: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Rescheduled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Shipment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    sendShipmentAddress: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Shipment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getCourierSuggestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggestion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierSuggestion"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCourierScorecard: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                governorate?: string;
+                group?: "courier" | "governorate" | "area";
+                provider?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierScorecardRow"][];
+                        meta: {
+                            /** Format: date */
+                            from?: string;
+                            /** Format: date */
+                            to?: string;
+                            suggestions?: {
+                                decided?: number;
+                                overridden?: number;
+                                override_rate?: number | null;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCourierSettlements: {
+        parameters: {
+            query?: {
+                account_id?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settlements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierSettlement"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importCourierSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: uuid */
+                    account_id: string;
+                    /** Format: binary */
+                    file: string;
+                    reference?: string;
+                    /** @default EGP */
+                    currency?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierSettlement"];
+                    };
+                };
+            };
+            /** @description Imported */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierSettlement"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getCourierSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                settlement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settlement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CourierSettlement"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listOrderReturns: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Returns */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    requestOrderReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "return" | "exchange";
+                    /** @enum {string} */
+                    reason_code: "damaged" | "wrong_item" | "not_as_described" | "size" | "changed_mind" | "late" | "other";
+                    reason?: string | null;
+                    items?: {
+                        title: string;
+                        quantity: number;
+                    }[];
+                };
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "return" | "exchange";
+                    /** @enum {string} */
+                    reason_code: "damaged" | "wrong_item" | "not_as_described" | "size" | "changed_mind" | "late" | "other";
+                    reason?: string | null;
+                    items?: {
+                        title: string;
+                        quantity: number;
+                    }[];
+                    photos?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Requested */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listReturns: {
+        parameters: {
+            query?: {
+                status?: "requested" | "approved" | "rejected" | "pickup_booked" | "picked_up" | "received" | "refunded" | "exchanged" | "closed" | "cancelled";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Returns */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getReturnPhoto: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    approveReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    rejectReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    cancelReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    bookReturnPickup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    account_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    receiveReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    resolveReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                return: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    resolution: "refunded" | "exchanged" | "closed";
+                    refund_amount?: number;
+                    /** @enum {string} */
+                    refund_method?: "cash" | "wallet" | "bank" | "gateway" | "store_credit";
+                    refund_reference?: string | null;
+                    /** Format: uuid */
+                    exchange_order_id?: string | null;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The return */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReturnRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     storeOrderChanged: {
