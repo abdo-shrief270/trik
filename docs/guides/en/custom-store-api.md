@@ -175,5 +175,6 @@ Send the same `external_id` for the same order: Trik updates it instead of addin
 ## Related guides
 
 - [Connect your store](./connect-store.md)
+- [The Trik developer API](./developer-api.md)
 - [Orders](./orders.md)
 - [Confirmation rules](./confirmation-rules.md)

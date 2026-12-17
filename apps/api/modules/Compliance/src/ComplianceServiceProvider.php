@@ -31,7 +31,7 @@ final class ComplianceServiceProvider extends ModuleServiceProvider
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('compliance:prune')->dailyAt('03:40')->onOneServer()->withoutOverlapping();
-            $schedule->command('compliance:retention')->dailyAt('04:50')->onOneServer()->withoutOverlapping();
+            $schedule->command('compliance:retention')->dailyAt('05:10')->onOneServer()->withoutOverlapping();
         });
     }
 }

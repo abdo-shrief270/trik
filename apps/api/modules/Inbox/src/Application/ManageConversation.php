@@ -6,6 +6,8 @@ namespace Modules\Inbox\Application;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Events\EventPublisher;
+use App\Support\Events\IntegrationEvent;
 use App\Support\Http\Problem;
 use App\Support\Inbox\TeamDirectory;
 use App\Support\Realtime\Realtime;
@@ -58,6 +60,23 @@ final class ManageConversation
     }
 
     /**
+     * The public API's assign (#284): a key with `conversations:write` assigns like a member holding
+     * inbox.conversations.assign, to a teammate who can see conversations (or to nobody). Recorded as a person's
+     * assignment without an actor, with the reason `api`.
+     */
+    public function assignForApi(Conversation $conversation, ?string $assigneeId): Conversation
+    {
+        if ($assigneeId !== null && $assigneeId !== $conversation->assignee_id) {
+            $access = $this->permissions->access($this->tenant->require(), $assigneeId);
+            if ($access === null || ! $this->registry->allows($access->grants, 'inbox.conversations.view')) {
+                throw Problem::unprocessable('assignee-cannot-view', 'That person is not on this workspace\'s team or cannot see conversations.');
+            }
+        }
+
+        return $this->save($conversation, ['assignee_id' => $assigneeId, 'assignment_source' => $assigneeId === null ? null : 'person'], null, 'person', 'api');
+    }
+
+    /**
      * Move a conversation to a team's queue, or out of every team (#84). Changing the team of someone else's
      * conversation is assigning: it needs inbox.conversations.assign, like assigning a person.
      */
@@ -77,7 +96,7 @@ final class ManageConversation
     }
 
     /** Closing also ends a snooze: a closed conversation leaves the open list anyway. */
-    public function setStatus(Conversation $conversation, ConversationStatus $status): Conversation
+    public function setStatus(Conversation $conversation, ConversationStatus $status, string $source = 'person'): Conversation
     {
         $closing = $status === ConversationStatus::Closed;
 
@@ -86,7 +105,7 @@ final class ManageConversation
             'closed_at' => $closing ? ($conversation->closed_at ?? now()) : null,
             // a closed conversation waits for nobody (#231) and ends a snooze; the customer writing again starts a new wait
             ...($closing ? ['snoozed_until' => null, 'snoozed_by' => null, 'awaiting_since' => null, 'response_due_at' => null, 'response_breached_at' => null] : []),
-        ]);
+        ], null, $source);
     }
 
     public function markRead(Conversation $conversation): Conversation
@@ -187,6 +206,7 @@ final class ManageConversation
 
         DB::transaction(function () use ($conversation, $actorId, $source, $reason): void {
             $assigned = $conversation->isDirty(['assignee_id', 'team_id']);
+            $statusChanged = $conversation->isDirty('status');
             $before = ['assignee_id' => $conversation->getOriginal('assignee_id'), 'team_id' => $conversation->getOriginal('team_id')];
             $conversation->save();
             if ($assigned) {
@@ -195,6 +215,15 @@ final class ManageConversation
                     $conversation->workspace_id, $conversation->id, $conversation->assignee_id, is_string($before['assignee_id']) ? $before['assignee_id'] : null,
                     $conversation->team_id, is_string($before['team_id']) ? $before['team_id'] : null, $source, $actorId, $reason,
                 ));
+            }
+            if ($statusChanged) {
+                // webhooks (#285): a person (or the public API) closed or reopened it; a customer reopening is CustomersWrote
+                $closed = $conversation->status === ConversationStatus::Closed;
+                $event = new IntegrationEvent($conversation->workspace_id, $closed ? 'conversation.closed' : 'conversation.opened', ['conversation' => [
+                    'id' => $conversation->id, 'contact_id' => $conversation->contact_id, 'number_id' => $conversation->number_id,
+                    'status' => $conversation->status->value, 'assignee_id' => $conversation->assignee_id, 'team_id' => $conversation->team_id,
+                ], ...($closed ? [] : ['opened' => 'reopened']), 'by' => $source === 'api' ? 'api' : ($actorId === null ? 'system' : 'person')]);
+                DB::afterCommit(fn () => app(EventPublisher::class)->publish($event));
             }
         });
 

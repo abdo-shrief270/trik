@@ -27,6 +27,7 @@ a daily purge (#294, flag `retention`).
 | Messages (WhatsApp) | Exports the latest 5,000 messages with the number (and how many campaign sends); `customer_erase` deletes them and the campaign sends. |
 | Conversations (Inbox) | Exports the conversations with their internal notes; `customer_erase` deletes them (notes and assignment history cascade). |
 | Automation runs | Exports the runs with the automation's name; `customer_erase` deletes them. |
+| Developer logs | Exports one-time codes sent to the number (when and how, never the code) and how many webhook deliveries named it; `customer_erase` deletes both. |
 | Address requests (Confirmation) | `customer_erase` also clears the phone kept on confirmation runs. |
 
 ### Direct requests (#293, flag `data_requests`)
@@ -48,8 +49,7 @@ messages, conversations (with notes and assignment history), automation runs, ca
 naming the number are deleted; orders are **anonymised and kept** for the books (amounts, items, dates) and moved to the
 workspace's erased-customer placeholder contact (`ContactDirectory::erasedPlaceholder()`: phone `0`, blocked, no name),
 because orders must reference a contact. Invoices and message costs never name customers. Raw WhatsApp webhook events
-(partitioned, dropped after 2 months by `whatsapp:maintain`) are not searched; there are no developer logs yet (no
-Developer module).
+(partitioned, dropped after 2 months by `whatsapp:maintain`) are not searched.
 
 A module joins by implementing `PersonalDataSource` and registering it in its provider:
 `app(PersonalDataRegistry::class)->register(MySource::class)`.
@@ -79,7 +79,7 @@ Per workspace (`compliance_retention`), every period `null` (kept) by default:
 **Never purged** (the books and the law): orders, invoices, payments, deposits, subscriptions, message costs, contacts,
 consents, audit logs, privacy requests. Erasing a customer is a privacy request, not retention.
 
-`compliance:retention` (daily 04:50, one server) lists, per shard on the owner connection (ids only), the workspaces with
+`compliance:retention` (daily 05:10, one server) lists, per shard on the owner connection (ids only), the workspaces with
 a period and queues one `PurgeRetainedData` each, inside the workspace (unique per workspace). The job checks the flag
 and deletes set-based, in batches of `compliance.retention.batch` (5,000) rows, at most `max_batches` (20) per kind a
 day (partitioned tables by `(id, created_at)`); what is left goes the next day. `last_run_at` and `last_result` (rows

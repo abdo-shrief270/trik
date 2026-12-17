@@ -10,6 +10,7 @@ use Modules\WhatsApp\Http\Controllers\OnboardingController;
 use Modules\WhatsApp\Http\Controllers\TemplateController;
 use Modules\WhatsApp\Http\Controllers\TemplateLibraryController;
 use Modules\WhatsApp\Http\Controllers\TestNumberController;
+use Modules\WhatsApp\Http\PublicApi\PublicTemplatesController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('whatsapp')->name('whatsapp.')->group(function (): void {
     Route::get('numbers', [NumberController::class, 'index'])->middleware('can:whatsapp.numbers.view')->name('numbers.index');
@@ -51,4 +52,10 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('what
     });
     Route::get('template-library', [TemplateLibraryController::class, 'index'])->middleware('can:whatsapp.templates.view')->name('template-library.index');
     Route::post('template-library/{key}/use', [TemplateLibraryController::class, 'use'])->where('key', '[a-z_]{1,60}\.(ar_eg|ar_gulf|en)')->middleware(['can:whatsapp.templates.manage', 'idempotency:required'])->name('template-library.use');
+});
+
+// The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
+// key's own limits replace the app-wide per-IP one.
+Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
+    Route::get('templates', [PublicTemplatesController::class, 'index'])->middleware('api-key:templates:read')->name('templates.index');
 });

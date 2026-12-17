@@ -60,6 +60,10 @@ it("exports a verified customer's data across modules, once, with a deadline", f
 });
 
 it('erases a customer across modules, keeping the books', function (): void {
+    inWs($this->ws, fn () => DB::table('developer_otp_codes')->insert([
+        ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => '201012345678', 'code_hash' => str_repeat('a', 64), 'channel' => 'whatsapp', 'max_attempts' => 5, 'expires_at' => now()->addMinutes(5)],
+        ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => '201098765432', 'code_hash' => str_repeat('b', 64), 'channel' => 'whatsapp', 'max_attempts' => 5, 'expires_at' => now()->addMinutes(5)],
+    ]));
     directRequest($this->headers, ['kind' => 'customer_erase', 'phone' => '01012345678', 'verification' => ['method' => 'email', 'reference' => 'Email from mona@ on 12 Dec, matching the order']])
         ->assertCreated();
 
@@ -74,6 +78,7 @@ it('erases a customer across modules, keeping the books', function (): void {
             ->and(DB::table('whatsapp_messages')->where('contact_phone', '201012345678')->count())->toBe(0)
             ->and(DB::table('whatsapp_messages')->where('contact_phone', '201098765432')->count())->toBe(1)
             ->and(DB::table('inbox_notes')->count())->toBe(0)
+            ->and(DB::table('developer_otp_codes')->pluck('phone')->all())->toBe(['201098765432'])
             ->and(DB::table('inbox_conversations')->count())->toBe(1)
             // the order stays for the books, anonymised, on the erased-customer placeholder
             ->and([$order->customer_name, $order->customer_phone, $order->total])->toBe([null, '', 90000])

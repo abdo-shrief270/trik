@@ -113,6 +113,7 @@ When a screen changes, update its guide in the same PR (and the `updated` date).
 | 3 | `message-templates` | Message templates and the 24-hour window |
 | 4 | `connect-store` | Connect your store |
 | 4.5 | `custom-store-api` | The store API for developers |
+| 4.6 | `developer-api` | The Trik developer API |
 | 5 | `confirmation-rules` | Confirmation rules |
 | 6 | `confirmation-board` | The confirmation board |
 | 6.5 | `call-queue` | The call queue |

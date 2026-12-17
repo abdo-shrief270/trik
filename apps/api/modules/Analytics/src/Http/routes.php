@@ -9,6 +9,7 @@ use Modules\Analytics\Http\Controllers\OrganizationReportController;
 use Modules\Analytics\Http\Controllers\PilotController;
 use Modules\Analytics\Http\Controllers\ReportsController;
 use Modules\Analytics\Http\Controllers\ScheduleController;
+use Modules\Analytics\Http\PublicApi\PublicReportsController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('analytics')->name('analytics.')->group(function (): void {
     Route::get('confirmation', [ConfirmationReportController::class, 'show'])->middleware(['can:analytics.reports.view', 'feature:orders'])->name('confirmation.show');
@@ -42,4 +43,11 @@ Route::post('analytics/digest/unsubscribe', [DigestController::class, 'unsubscri
 Route::middleware(['auth:sanctum', 'organization', 'can:organization.reports.view'])->prefix('organization/reports')->name('analytics.organization.')->group(function (): void {
     Route::get('brands', [OrganizationReportController::class, 'brands'])->name('brands');
     Route::get('brands.csv', [OrganizationReportController::class, 'csv'])->name('brands.csv');
+});
+
+// The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
+// key's own limits replace the app-wide per-IP one.
+Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
+    Route::get('reports/dashboard', [PublicReportsController::class, 'dashboard'])->middleware(['api-key:reports:read', 'feature:reports'])->name('reports.dashboard');
+    Route::get('reports/funnel', [PublicReportsController::class, 'funnel'])->middleware(['api-key:reports:read', 'feature:reports'])->name('reports.funnel');
 });

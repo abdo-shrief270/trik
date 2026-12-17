@@ -35,7 +35,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // automations (WP21): on outside production by default (none in production)
             'automations' => true,
             // organisations, privacy and localisation (WP28): on outside production by default (none in production)
-            'branches' => true, 'data_requests' => true, 'retention' => true, 'gulf' => true]);
+            'branches' => true, 'data_requests' => true, 'retention' => true, 'gulf' => true,
+            // the developer platform (WP24): the same
+            'developer_api' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

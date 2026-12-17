@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application\StoreApi;
 
+use App\Support\Developer\ApiKeySecret;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,13 +25,13 @@ final class StoreApiKeys
 
     public static function hash(string $key): string
     {
-        return hash('sha256', $key);
+        return ApiKeySecret::hash($key);
     }
 
     /** A plausible key, before any lookup (refuses junk cheaply). */
     public static function wellFormed(string $key): bool
     {
-        return preg_match('/^trk_live_[0-9a-f]{8}_[A-Za-z0-9]{40}$/', $key) === 1;
+        return ApiKeySecret::wellFormed($key, 'trk_live');
     }
 
     /**

@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\DB;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingSecretMessage;
 use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
+use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\Message;
@@ -75,6 +77,36 @@ final class SendMessage
             )]));
 
             SendOutgoingMessage::dispatch($row->id, $to, $message, $replyTo)->afterCommit();
+
+            return $row;
+        });
+    }
+
+    /**
+     * A template carrying a secret (a one-time code, #287): the log, the inbox and the message's body keep `$logged` (the
+     * same template with the secret masked), and the job that sends the real one is encrypted on the queue, so the code
+     * is in no table, log or failed job in clear. Sent automatically; never to a blocked customer (409).
+     */
+    public function secret(string $numberId, PhoneNumber $to, TemplateMessage $message, TemplateMessage $logged): Message
+    {
+        $number = WhatsAppNumber::query()->findOrFail($numberId);
+        if ($number->status !== 'active') {
+            throw Problem::conflict('number-disconnected', 'This WhatsApp number is disconnected. Connect it again in Settings → WhatsApp.');
+        }
+        if (app(BlockedNumbers::class)->isBlocked($to->digits)) {
+            throw Problem::conflict('contact-blocked', 'This customer is blocked: nothing automatic is sent to them.');
+        }
+
+        return DB::transaction(function () use ($number, $to, $message, $logged): Message {
+            $row = Message::query()->create([
+                'number_id' => $number->id, 'direction' => Direction::Outbound, 'contact_phone' => $to->digits, 'type' => $logged->type(),
+                'body' => CloudApiPayload::message($to, $logged), 'status' => MessageStatus::Queued, 'sent_by' => null, 'automatic' => true,
+            ]);
+            $this->events->dispatch(new MessagesLogged($row->workspace_id, [new LoggedMessage(
+                messageId: $row->id, numberId: $number->id, direction: Direction::Outbound, contactPhone: $to->digits, type: $logged->type(),
+                at: $row->created_at ?? now(), preview: OutgoingMessages::preview($logged), automatic: true,
+            )]));
+            SendOutgoingSecretMessage::dispatch($row->id, $to, $message)->afterCommit();
 
             return $row;
         });

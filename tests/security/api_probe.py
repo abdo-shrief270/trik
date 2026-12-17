@@ -1924,6 +1924,109 @@ r = ocall("POST", f"/v1/organization/transfers/{TR}/accept", OUT["token"], call(
 check("a third organization cannot accept a transfer", r.status_code == 404, r.status_code)
 r = ocall("DELETE", f"/v1/organization/transfers/{TR}", A["token"], org_a)
 check("the asking owner can cancel the transfer", r.status_code == 200 and r.json()["data"]["status"] == "cancelled", f"{r.status_code} {r.text[:120]}")
+# ---------------- developer platform: keys, webhooks, the public API, one-time codes, order tracking (WP24)
+DEV_OUT = signup("developer-outsider")
+r = pcall("POST", "/v1/developer/keys", AGENT["token"], A["ws"], {"name": "agent", "scopes": ["orders:read"]})
+check("an agent cannot create a developer key", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/developer/keys", DEV_OUT["token"], A["ws"], {"name": "outsider", "scopes": ["orders:read"]})
+check("a non-member cannot create a developer key in another workspace", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/developer/keys", A["token"], A["ws"], {"name": "x", "scopes": ["orders:read", "admin:*"]})
+check("a developer key cannot get a scope that does not exist", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/developer/keys", A["token"], A["ws"], {"name": "probe", "scopes": ["webhooks:read", "webhooks:write", "otp:write", "messages:write"],
+                                                              "key_hash": "0" * 64, "workspace_id": DEV_OUT["ws"], "revoked_at": None, "prefix": "trk_dev_00000000"})
+dkey = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+dkey_id = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("a developer key is shown once, fresh, and forged fields are ignored",
+      r.status_code == 201 and dkey.startswith("trk_dev_") and not dkey.startswith("trk_dev_00000000")
+      and data_sql(f"select count(*) from developer_api_keys where workspace_id = '{DEV_OUT['ws']}'") == "0", f"{r.status_code} {r.text[:160]}")
+r = pcall("GET", "/v1/developer/keys", A["token"], A["ws"])
+check("listing developer keys never returns a key or its hash", r.status_code == 200 and dkey and dkey not in r.text and "key_hash" not in r.text, r.text[:160])
+for m, path, body in [("PATCH", f"keys/{dkey_id}", {"scopes": ["contacts.pii"]}), ("POST", f"keys/{dkey_id}/rotate", {}), ("DELETE", f"keys/{dkey_id}", None)]:
+    r = pcall(m, f"/v1/developer/{path}", DEV_OUT["token"], DEV_OUT["ws"], body)
+    check(f"IDOR: another workspace cannot {m} a developer key", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+check("the developer key is untouched by the IDOR attempts", data_sql(f"select count(*) from developer_api_keys where id = '{dkey_id}' and revoked_at is null and expires_at is null") == "1")
+
+for bad in [None, "Bearer ", "Bearer trk_dev_00000000_" + "A" * 40, f"Bearer {dkey[:-1]}", f"Bearer {dkey.replace('trk_dev_', 'trk_live_')}"]:
+    r = call("GET", "/v1/public/me", headers={"Authorization": bad} if bad else {})
+    check(f"the public API refuses a missing or wrong key ({(bad or 'none')[:16]}…)", r.status_code in (401, 429), f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/public/me", dkey, DEV_OUT["ws"])
+check("a developer key stays in its workspace whatever X-Workspace-Id says", r.status_code == 200 and r.json()["data"]["workspace"]["id"] == A["ws"], f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/developer/keys", dkey, A["ws"])
+check("a developer key cannot manage keys (member routes need a session)", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/messages", dkey, None, {"to": "+201012345678", "type": "text", "text": {"body": "x"}})
+check("the public API needs an idempotency key to send", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/messages", dkey, None, {"to": "+201012345678", "type": "text", "text": {"body": "x"}, "workspace_id": DEV_OUT["ws"]}, headers=IDEM())
+check("the public API refuses forged fields in a message", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/otp", dkey, None, {"to": "+201012345678", "channel": "sms", "workspace_id": DEV_OUT["ws"]}, headers=IDEM())
+check("the public API refuses forged fields in a one-time code", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/otp", dkey, None, {"to": "+201012345678", "channel": "sms"}, headers=IDEM())
+otp = r.json()["data"]["id"] if r.status_code == 202 else str(uuid.uuid4())
+check("a one-time code is sent, and stored only as a hash", r.status_code == 202
+      and data_sql(f"select count(*) from developer_otp_codes where id = '{otp}' and length(code_hash) = 64") == "1", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/developer/keys", DEV_OUT["token"], DEV_OUT["ws"], {"name": "outsider", "scopes": ["otp:write", "webhooks:write"]})
+out_dkey = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+r = call("POST", f"/v1/public/otp/{otp}/verify", out_dkey, None, {"code": "123456"})
+check("IDOR: another workspace's key cannot verify a one-time code", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+for evil in ["http://example.com/hook", "https://127.0.0.1/hook", "https://169.254.169.254/latest", "https://localhost/hook", "https://[::ffff:127.0.0.1]/hook"]:
+    r = call("POST", "/v1/public/hooks", dkey, None, {"target_url": evil, "event": "automation.run_failed"})
+    check(f"a REST hook cannot point at an unsafe address ({evil})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/hooks", dkey, None, {"target_url": "https://example.com/hook", "event": "order.created"})
+check("a REST hook needs the scope that reads its events", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/hooks", dkey, None, {"target_url": "https://example.com/hook", "event": "automation.run_failed"})
+if r.status_code == 201:  # needs public DNS for example.com
+    hook = r.json()["data"]["id"]
+    r = call("DELETE", f"/v1/public/hooks/{hook}", out_dkey)
+    check("IDOR: another workspace's key cannot remove a REST hook", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    for m, path in [("GET", "deliveries"), ("POST", "rotate-secret"), ("POST", "test"), ("DELETE", "")]:
+        r = pcall(m, f"/v1/developer/webhooks/{hook}/{path}".rstrip("/"), DEV_OUT["token"], DEV_OUT["ws"], {} if m == "POST" else None, headers=IDEM() if m == "POST" else None)
+        check(f"IDOR: another workspace cannot {m} {path or 'a'} webhook", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = pcall("GET", "/v1/developer/webhooks", A["token"], A["ws"])
+    check("listing webhooks never returns a signing secret", r.status_code == 200 and "whsec_" not in r.text, r.text[:160])
+# the public REST resources (#284): scopes, isolation between workspaces, forged fields, masked phones
+A_ORDER = data_sql(f"select id from orders_orders where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+A_CONTACT = data_sql(f"select id from contacts_contacts where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+A_CONV = data_sql(f"select id from inbox_conversations where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+A_CAMPAIGN = data_sql(f"select id from campaigns_campaigns where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+r = pcall("POST", "/v1/developer/keys", DEV_OUT["token"], DEV_OUT["ws"], {"name": "outsider-all", "scopes": [
+    "contacts:read", "contacts:write", "conversations:read", "conversations:write", "messages:read", "orders:read", "orders:write", "campaigns:read", "campaigns:write"]})
+out_all = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+for m, path, body in [("GET", f"contacts/{A_CONTACT}", None), ("PATCH", f"contacts/{A_CONTACT}", {"name": "x"}), ("GET", f"conversations/{A_CONV}", None),
+                      ("GET", f"conversations/{A_CONV}/messages", None), ("POST", f"conversations/{A_CONV}/close", {}), ("POST", f"conversations/{A_CONV}/assign", {"assignee_id": None}),
+                      ("GET", f"orders/{A_ORDER}", None), ("PATCH", f"orders/{A_ORDER}", {"note": "x"}), ("POST", f"orders/{A_ORDER}/cancel", {}),
+                      ("GET", f"campaigns/{A_CAMPAIGN}", None), ("POST", f"campaigns/{A_CAMPAIGN}/start", {})]:
+    r = call(m, f"/v1/public/{path}", out_all, A["ws"], body)
+    check(f"IDOR: another workspace's key cannot {m} {path.split('/')[0]} ({path.split('/')[-1][:8]})", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/public/orders", out_all, A["ws"])
+check("a key lists only its own workspace's orders", r.status_code == 200 and A_ORDER not in r.text, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/developer/keys", A["token"], A["ws"], {"name": "reader", "scopes": ["contacts:read", "orders:read"]})
+a_read = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+r = call("GET", "/v1/public/contacts", a_read)
+check("customers' phones are masked without contacts.pii", r.status_code == 200 and "201077770001" not in r.text, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/public/contacts?phone=%2B201077770001", a_read)
+check("a key without contacts.pii cannot test phone numbers with the phone filter", r.status_code == 403 and "pii-required" in r.text, f"{r.status_code} {r.text[:120]}")
+for m, path, body in [("POST", "contacts", {"phone": "+201012345670"}), ("PATCH", f"contacts/{A_CONTACT}", {"name": "x"}), ("POST", "orders", {"customer": {"phone": "+201012345670"}, "items": [{"title": "x", "quantity": 1, "unit_price": 100}]}),
+                      ("POST", f"orders/{A_ORDER}/cancel", {}), ("GET", "conversations", None), ("GET", "campaigns", None), ("GET", "reports/dashboard", None), ("GET", "templates", None)]:
+    r = call(m, f"/v1/public/{path}", a_read, None, body, headers=IDEM())
+    check(f"a key without the scope cannot {m} /public/{path.split('/')[0]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/developer/keys", A["token"], A["ws"], {"name": "writer", "scopes": ["contacts:write", "orders:write"]})
+a_write = r.json()["data"].get("key", "") if r.status_code == 201 else ""
+r = call("POST", "/v1/public/contacts", a_write, None, {"phone": "+201012345670", "workspace_id": DEV_OUT["ws"], "blocked": True}, headers=IDEM())
+check("the public API refuses forged fields on a customer", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/orders", a_write, None, {"customer": {"phone": "+201012345670"}, "items": [{"title": "x", "quantity": 1, "unit_price": 100}],
+                                                      "workspace_id": DEV_OUT["ws"], "status": "delivered", "total": 1}, headers=IDEM())
+check("the public API refuses forged fields on an order", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/public/orders", a_write, None, {"customer": {"phone": "+201012345670"}, "items": [{"title": "x", "quantity": 1, "unit_price": 100}]})
+check("creating an order through the public API needs an idempotency key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/public/orders/not-a-uuid", a_read)
+check("a malformed id is a 404, not a database error", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = pcall("DELETE", f"/v1/developer/keys/{dkey_id}", A["token"], A["ws"])
+r2 = call("GET", "/v1/public/me", dkey)
+check("a revoked developer key stops working at once", r.status_code == 204 and r2.status_code == 401, f"{r.status_code} {r2.status_code}")
+r = call("GET", "/v1/track/" + "A" * 59)
+check("a forged order-tracking token shows nothing", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = requests.get(BASE + "/v1/public/openapi.json", headers={"Origin": "https://evil.example"}, timeout=30)
+check("the public OpenAPI document is readable from any site, without credentials",
+      r.status_code == 200 and r.headers.get("Access-Control-Allow-Origin") == "*" and r.headers.get("Access-Control-Allow-Credentials") is None, dict(r.headers))
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
