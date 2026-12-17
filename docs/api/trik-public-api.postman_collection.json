@@ -1,0 +1,855 @@
+{
+  "info": {
+    "name": "Trik public API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Generated from packages/contracts/openapi/trik.v1.yaml by scripts/developer/public-api.py. Set apiKey to a developer key (trk_dev_… or trk_test_… for the sandbox)."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{apiKey}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.trik.chat/v1"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "campaign",
+      "value": ""
+    },
+    {
+      "key": "code",
+      "value": ""
+    },
+    {
+      "key": "contact",
+      "value": ""
+    },
+    {
+      "key": "conversation",
+      "value": ""
+    },
+    {
+      "key": "hook",
+      "value": ""
+    },
+    {
+      "key": "order",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "The public API's OpenAPI document",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/openapi.json",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "openapi.json"
+          ]
+        },
+        "description": "Only the public API (`/public/*`, `/track/{token}`) and what it references, generated from this contract by `scripts/developer/public-api.py` (which writes the Postman collection too). No key needed; any site may read it. Behind the feature flag `developer_api` (404 where it is off).",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Check a key",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "me"
+          ]
+        },
+        "description": "The key's workspace, mode and scopes (Zapier's connection test). Scope: any live key. Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "This key's REST hooks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/hooks",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "hooks"
+          ]
+        },
+        "description": "The subscriptions this key made (Zapier, Make, n8n). Scope: `webhooks:read`. Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "Subscribe a REST hook",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/hooks",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "hooks"
+          ]
+        },
+        "description": "Zapier's REST Hook subscribe: `target_url` and `event` (or `events`, wildcards allowed). The key also needs the scope that reads the event's data (`orders:read` for `order.*`, `conversations:read`, `messages:read`, `contacts:read`, `campaigns:read`; automation events need only `webhooks:write`). Deliveries are signed with the returned secret, retried and logged like any webhook (`DeveloperWebhookEvent`); revoking the key removes its hooks. 422 `unknown-event`, `unsafe-url`, `unknown-fields`; 409 `subscription-limit`. Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target_url\": \"https://example.com/hook\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Unsubscribe a REST hook",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/hooks/{{hook}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "hooks",
+            "{{hook}}"
+          ]
+        },
+        "description": "Only this key's hooks (another key's is a 404). Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "Send a WhatsApp message",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "messages"
+          ]
+        },
+        "description": "A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off). At most 60 messages a minute per key (429 `rate-limited`, `DEVELOPER_API_MESSAGES_PER_MINUTE`).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"+201012345678\",\n  \"type\": \"text\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Send a one-time code",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/otp",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "otp"
+          ]
+        },
+        "description": "A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"string\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Verify a one-time code",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/otp/{{code}}/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "otp",
+            "{{code}}",
+            "verify"
+          ]
+        },
+        "description": "`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"123456\"\n}"
+        }
+      }
+    },
+    {
+      "name": "The order-tracking page's data",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/track/{{token}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "track",
+            "{{token}}"
+          ]
+        },
+        "description": "For whoever holds the order's signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller's own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items and the total; never the phone, the name or the address. Unknown, forged or switched off (feature flag `developer_api`) is 404. 60 requests a minute per address (#289).",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Customers",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/contacts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "contacts"
+          ]
+        },
+        "description": "Newest first, cursor-paginated. `phone` finds one customer (any format); it needs `contacts.pii` (403 `pii-required`: an exact match would unmask a masked number). Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Add a customer (or find them by phone)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/contacts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "contacts"
+          ]
+        },
+        "description": "Finds the customer with this phone or adds them (201 when new, 200 when found), then applies the other fields. Never changes blocking or flags. A sandbox key checks and answers without writing (without `contacts.pii` it answers 201 with no id whether or not the number is a customer). Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"+201012345678\"\n}"
+        }
+      }
+    },
+    {
+      "name": "A customer",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/contacts/{{contact}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "contacts",
+            "{{contact}}"
+          ]
+        },
+        "description": "One customer. Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Change a customer",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/contacts/{{contact}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "contacts",
+            "{{contact}}"
+          ]
+        },
+        "description": "Name, email, language and custom fields. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"string\",\n  \"email\": \"string\",\n  \"language\": \"ar\",\n  \"attributes\": {}\n}"
+        }
+      }
+    },
+    {
+      "name": "Conversations",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/conversations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "conversations"
+          ]
+        },
+        "description": "The most recent message first, cursor-paginated. `updated_since` compares with the last message. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off)."
+      }
+    },
+    {
+      "name": "A conversation",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/conversations/{{conversation}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "conversations",
+            "{{conversation}}"
+          ]
+        },
+        "description": "One conversation. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off)."
+      }
+    },
+    {
+      "name": "A conversation's messages",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/conversations/{{conversation}}/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "conversations",
+            "{{conversation}}",
+            "messages"
+          ]
+        },
+        "description": "Newest first, cursor-paginated, both directions. The customer's phone is masked without `contacts.pii`. Scope: `messages:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Assign a conversation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/conversations/{{conversation}}/assign",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "conversations",
+            "{{conversation}}",
+            "assign"
+          ]
+        },
+        "description": "To a teammate who can see conversations (422 `assignee-cannot-view`), or to nobody (`null`). Recorded with source `api`; sends `conversation.assigned`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"assignee_id\": \"00000000-0000-0000-0000-000000000000\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Close a conversation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/conversations/{{conversation}}/close",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "conversations",
+            "{{conversation}}",
+            "close"
+          ]
+        },
+        "description": "Closing a closed conversation changes nothing. The customer writing again reopens it. Sends `conversation.closed`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Orders",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "orders"
+          ]
+        },
+        "description": "Newest first (by when placed), cursor-paginated. `updated_since` finds changed orders (polling). Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Create an order",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "orders"
+          ]
+        },
+        "description": "An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"customer\": {\n    \"phone\": \"string\"\n  },\n  \"items\": []\n}"
+        }
+      }
+    },
+    {
+      "name": "An order",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/orders/{{order}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "orders",
+            "{{order}}"
+          ]
+        },
+        "description": "One order with its items. Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Fix an order's address or note",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/orders/{{order}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "orders",
+            "{{order}}"
+          ]
+        },
+        "description": "A new `address` is read and scored again (and clears the \"needs a fix\" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"address\": {\n    \"raw\": \"string\",\n    \"governorate\": \"string\",\n    \"area\": \"string\",\n    \"street\": \"string\",\n    \"building\": \"string\",\n    \"floor\": \"string\",\n    \"apartment\": \"string\",\n    \"landmark\": \"string\"\n  },\n  \"address_needs_fix\": false,\n  \"note\": \"string\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Cancel an order",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/orders/{{order}}/cancel",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "orders",
+            "{{order}}",
+            "cancel"
+          ]
+        },
+        "description": "Only while it may still be cancelled (new, confirming, awaiting a deposit, confirmed or ready to ship); 409 `invalid-transition` after that. A store order is cancelled in Trik like from the board (the store hears it through its write-back). Sends `order.status_changed`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"string\",\n  \"reason_code\": \"string\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Message templates",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/templates",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "templates"
+          ]
+        },
+        "description": "The templates of `number_id`, or of the default number (409 `no-number`), from the provider (503 `templates-unavailable` when it does not answer in time). `status=approved` keeps those a send can use. Scope: `templates:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "Campaigns",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/campaigns",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "campaigns"
+          ]
+        },
+        "description": "Newest first, cursor-paginated, with their counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off)."
+      }
+    },
+    {
+      "name": "A campaign",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/campaigns/{{campaign}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "campaigns",
+            "{{campaign}}"
+          ]
+        },
+        "description": "One campaign with its counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off)."
+      }
+    },
+    {
+      "name": "Start a draft campaign",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/campaigns/{{campaign}}/start",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "campaigns",
+            "{{campaign}}",
+            "start"
+          ]
+        },
+        "description": "A draft made in the app, now or at `schedule_at` (within 30 days). The same checks as Send in the app (the template, billing, the daily broadcast limit; consent and quiet hours as it sends). 409 `campaign-state` when it is not a draft; 402 `billing-required`. Sends `campaign.started` when it begins. A sandbox key checks and answers without writing. Scope: `campaigns:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"schedule_at\": \"2026-12-17T10:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "The dashboard numbers",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/reports/dashboard",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "reports",
+            "dashboard"
+          ]
+        },
+        "description": "Today, this week and this month, as Reports in the app shows them. `source` limits to one order source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `reports` (404 where either is off)."
+      }
+    },
+    {
+      "name": "The order funnel",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/reports/funnel",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "reports",
+            "funnel"
+          ]
+        },
+        "description": "Orders through each stage for a period (`from`, `to` as dates in the workspace's time zone; default the last 30 days), optionally grouped `by` source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `reports` (404 where either is off)."
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Privacy;
 
+use App\Support\Developer\ApiCaller;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Gate;
  * here, so the rule is the same everywhere (inbox, orders, contacts, consent, order drafts, the message log).
  *
  * Masking is for people: code running without a signed-in user (jobs, the scheduler, webhooks) gets the value as is.
+ * A public API key (#284) is masked like a member unless it has the `contacts.pii` scope.
  * The decision is made per call from the request's user (Octane-safe: nothing is kept between requests); the
  * permission gate memoizes the member's grants for the request.
  */
@@ -26,6 +28,11 @@ final class PersonalDataMask
     /** May the current user see customers' personal data in clear? */
     public static function reveals(): bool
     {
+        // a public API request (#284) has no user: its key's `contacts.pii` scope decides, never "no user, reveal"
+        $caller = ApiCaller::of();
+        if ($caller !== null) {
+            return $caller->revealsPersonalData();
+        }
         $user = Auth::user();
 
         return $user === null || Gate::forUser($user)->allows(self::PERMISSION);

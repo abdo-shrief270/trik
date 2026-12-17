@@ -20,7 +20,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 2. [Connect your WhatsApp number](./connect-whatsapp.md): 360dialog or the Meta Cloud API.
 3. [Message templates and the 24-hour window](./message-templates.md): get your confirmation message approved.
 4. [Connect your store](./connect-store.md): Shopify, EasyOrders, WooCommerce, Google Sheets or your own store; orders arrive by themselves.
-   For developers: [The store API](./custom-store-api.md).
+   For developers: [The store API](./custom-store-api.md) and [the developer API](./developer-api.md) (messages, login codes, webhooks, Zapier, Make and n8n).
 5. [Confirmation rules](./confirmation-rules.md): the message, the reminders, and when to call.
 6. [Team and roles](./team-and-roles.md): invite your team and choose what each person can do.
 7. [Team and working hours](./team-and-hours.md): working hours, teams, automatic assignment, welcome and away messages, response targets.

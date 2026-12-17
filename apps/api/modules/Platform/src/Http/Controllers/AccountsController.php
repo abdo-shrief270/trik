@@ -77,6 +77,14 @@ final class AccountsController
         return response()->json(['data' => $diagnostics->diagnostics($workspace)]);
     }
 
+    /** API keys and webhooks (#286): metadata from admin_developer_usage() on the workspace's shard. */
+    public function developer(string $workspace, WorkspaceDirectory $directory, Diagnostics $diagnostics): JsonResponse
+    {
+        $this->requireWorkspace($workspace, $directory);
+
+        return response()->json(['data' => $diagnostics->developer($workspace)]);
+    }
+
     /** Control actions (#423, #424): each needs a reason; the route needs the permission and a fresh code. */
     public function workspaceAction(Request $request, string $workspace, WorkspaceDirectory $directory, AccountActions $actions): JsonResponse
     {

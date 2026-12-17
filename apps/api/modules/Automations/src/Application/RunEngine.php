@@ -6,6 +6,8 @@ namespace Modules\Automations\Application;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Events\EventPublisher;
+use App\Support\Events\IntegrationEvent;
 use App\Support\Features\Features;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
@@ -371,5 +373,11 @@ final class RunEngine
     private function finish(Run $run, RunStatus $status, ?string $exitReason = null, ?array $error = null): void
     {
         $run->fill(['status' => $status, 'exit_reason' => $exitReason, 'error' => $error, 'next_at' => null, 'finished_at' => now()])->save();
+        // webhooks (#285): a run that ended (completed or exited) or failed, after commit
+        $event = new IntegrationEvent($run->workspace_id, $status === RunStatus::Failed ? 'automation.run_failed' : 'automation.run_completed', ['run' => [
+            'id' => $run->id, 'automation_id' => $run->automation_id, 'contact_id' => $run->contact_id, 'trigger' => $run->trigger_type,
+            'status' => $status->value, 'exit_reason' => $exitReason, 'error' => $error['code'] ?? null,
+        ]]);
+        DB::afterCommit(fn () => app(EventPublisher::class)->publish($event));
     }
 }
