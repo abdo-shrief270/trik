@@ -211,7 +211,8 @@ it('updates conversations for a backlog of customers with a fixed number of quer
     });
     (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
 
-    expect($queries)->toBeLessThan(20);
+    // a fixed set per batch (see BatchProcessingTest), each Generational-cached check a statement only on a miss, as here
+    expect($queries)->toBeLessThan(21);
     $this->ctx->run($this->ws, function (): void {
         expect(Conversation::query()->count())->toBe(40)
             ->and((int) Conversation::query()->sum('unread_count'))->toBe(120);
