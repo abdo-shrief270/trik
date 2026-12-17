@@ -107,6 +107,24 @@ it('retries with backoff, then fails, and replays on request', function (): void
     inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/deliveries?status=delivered")->assertOk()->assertJsonCount(1, 'data');
 });
 
+it('reads a receiver\'s answer up to the size cap only (#564 review)', function (): void {
+    config(['commerce.outbound_webhooks.max_response_bytes' => 1024]);
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.created']])->assertCreated();
+
+    // a 2xx is a delivery whatever its body
+    $this->answer = fn () => Http::response(str_repeat('a', 5000), 200);
+    storeApi($this->key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated();
+    $delivery = inWs($this->ws, fn () => DB::table('commerce_webhook_deliveries')->sole());
+    expect($delivery->status)->toBe('delivered')->and($delivery->response_status)->toBe(200)
+        ->and($delivery->response_excerpt)->toContain('not read')->not->toContain('aaaa');
+
+    // anything else over the cap is a failure with its status
+    $this->answer = fn () => Http::response(str_repeat('b', 5000), 500);
+    storeApi($this->key, 'POST', 'orders', apiOrder(['external_id' => 'A-1002', 'number' => '1002']), ['Idempotency-Key' => 'push-2'])->assertCreated();
+    $failed = inWs($this->ws, fn () => DB::table('commerce_webhook_deliveries')->where('status', 'pending')->sole());
+    expect($failed->error)->toBe('http-500')->and($failed->response_excerpt)->not->toContain('bbbb');
+});
+
 it('never follows redirects and checks the address again on every attempt (DNS rebinding)', function (): void {
     inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.created']])->assertCreated();
     $this->answer = fn () => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data']);

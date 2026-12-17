@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Infrastructure\WooCommerce;
 
+use App\Support\Http\ResponseLimit;
+use App\Support\Http\ResponseTooLarge;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -84,8 +87,12 @@ final class WooCommerceClient
             ->withUserAgent('Trik/1.0 (+https://trik.chat)')
             ->timeout((int) config('commerce.woocommerce.timeout', 20));
 
+        // a site's answer is capped (5 MB by default): a page of orders is far smaller; more is a broken or hostile site
+        $limit = new ResponseLimit((int) config('commerce.woocommerce.max_response_bytes', 5 * 1024 * 1024));
         try {
-            $response = $this->safe->send($http, $method, $url, $options);
+            $response = $limit->send($http, fn (PendingRequest $h): Response => $this->safe->send($h, $method, $url, $options));
+        } catch (ResponseTooLarge $e) {
+            throw new StoreCallFailed('WooCommerce answered with too much data: '.$e->getMessage(), null, false, 'response-too-large');
         } catch (UnsafeUrl $e) {
             throw new StoreCallFailed('The store address is not allowed: '.$e->getMessage(), null, false, 'unsafe-url');
         } catch (ConnectionException $e) {

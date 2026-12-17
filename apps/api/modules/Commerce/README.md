@@ -33,14 +33,24 @@ webhooks and installs, which run before any workspace is active.
 **Connecting** (OAuth authorization code grant, offline token, non-embedded app):
 
 1. The web app calls `POST /v1/commerce/shopify/install {shop}` (`commerce.stores.manage`) and sends the browser to the returned
-   `authorize_url`. Trik remembers (workspace, user, shop) under a random single-use state for 10 minutes.
+   `authorize_url`. Trik remembers (workspace, user, shop, the hash of the browser's nonce) under a random single-use state for
+   10 minutes; the answer sets the consent cookie (see "Consent bound to the browser").
 2. Shopify redirects to `GET /webhooks/shopify/oauth/callback`. Refused unless Shopify's HMAC, the shop (`*.myshopify.com` only:
-   the client secret is sent to that host), the age, the state (single use, same shop) and the member's permission all check out.
+   the client secret is sent to that host), the age, the state (single use, same shop), the browser's cookie and the member's
+   permission all check out.
    The code becomes a token (stored with Laravel's `encrypted` cast), the store becomes active, and the backfill is queued.
 3. The browser lands on `{FRONTEND_URL}/settings/stores?shopify=connected&store=<id>` or `?shopify_error=<code>`.
 
-A seller arriving from Shopify (install link, app list) hits the app URL `GET /webhooks/shopify/app`, which checks the HMAC and
-sends them to `{FRONTEND_URL}/settings/stores?connect=shopify&shop=<shop>` to sign in, pick the workspace and continue at step 1.
+A seller arriving from Shopify (install link, App Store, admin) hits the app URL `GET /webhooks/shopify/app`, which checks the
+HMAC. A shop that is already connected goes to `{FRONTEND_URL}/settings/stores?shopify=open&shop=<shop>`. Otherwise Shopify
+wants OAuth at once, before any Trik screen: the app URL starts it **bound to this browser only and to no workspace**. The
+callback then keeps the token as a **pending install** (encrypted with the app key, in the durable cache, 30 minutes,
+`commerce.shopify.claim_ttl_seconds`), sets the claim cookie and sends the browser to
+`{FRONTEND_URL}/settings/stores?connect=shopify&shop=<shop>&claim=1`. Nothing is connected until a member signs in **in that
+browser**, picks the workspace and either claims it (`POST /v1/commerce/shopify/claim {shop}`, `commerce.stores.manage`, single
+use) or presses Connect (step 1: Shopify approves the granted scopes at once). Without that browser's cookie there is nothing to
+claim (404 `install-not-found`), so an install can never attach itself to a workspace nobody in that browser chose. A pending
+install that is never claimed just expires; the app stays installed in Shopify and its webhooks are ignored (`not-connected`).
 
 **Webhooks** (`POST /webhooks/shopify`, topic in `X-Shopify-Topic`): HMAC-verified against the app secret (and the previous one
 while rotating), routed by `X-Shopify-Shop-Domain`, stored, answered at once; `ProcessStoreWebhooks` drains them per workspace on
@@ -86,7 +96,8 @@ job for the right number of seconds.
 |---|---|
 | `ImportStoreOrder` | Versioned, locked import of a mapped store order into Orders |
 | `Shopify\ShopifyOrderMapper` | Webhook (REST JSON) or GraphQL order → `OrderInput` |
-| `Shopify\ShopifyInstall` | OAuth start / finish, app launch verification |
+| `Shopify\ShopifyInstall` | OAuth start / finish (bound to the browser), installs started in Shopify and their claim, app launch verification |
+| `Consent\BrowserBinding` | The consent cookies (issue, read, compare, clear) |
 
 ## Permissions
 
@@ -169,8 +180,11 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 ### WooCommerce (#118)
 
 - **Connect:** `POST /v1/commerce/woocommerce/authorize` returns WooCommerce's `/wc-auth/v1/authorize` link (single-use
-  token, 30 minutes; WooCommerce POSTs the keys to `/webhooks/woocommerce/keys/{token}`), or `POST …/connect` with the
-  URL and REST keys. The URL must be https on port 443 and resolve to public addresses only (`App\Support\Http\SafeUrl`:
+  token, 30 minutes, bound to the browser). WooCommerce POSTs the keys to `/webhooks/woocommerce/keys/{token}` (server to
+  server: Trik keeps them encrypted, first POST wins, nothing connected yet), then sends the approving browser to
+  `GET /webhooks/woocommerce/return?success=1&user_id=<token>`. The store connects there, only with the browser's
+  cookie; the first return decides (a return without the cookie, or before the keys, ends the approval and drops the
+  keys). Or `POST …/connect` with the URL and REST keys. The URL must be https on port 443 and resolve to public addresses only (`App\Support\Http\SafeUrl`:
   checked after DNS and on every call, redirects never followed). Keys are encrypted (`EncryptedColumns`).
 - **Set-up job** (`SetUpWooCommerceStore`): checks the keys can write, saves a webhook token and secret, then registers
   webhooks for orders, customers and products at `/webhooks/woocommerce/{token}` (routed by the token's hash through
@@ -187,7 +201,9 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 ### Google Sheets (#120)
 
 - **Connect:** Google OAuth (`POST /v1/commerce/sheets/connect` → Google; `GET /webhooks/google/oauth/callback` with a
-  random single-use state, 10 minutes, tied to the workspace and member), scope `spreadsheets`, offline refresh token stored encrypted. Without
+  random single-use state, 10 minutes, tied to the workspace, the member and the browser), scopes `spreadsheets` and
+  `openid email` (the approving account is kept and shown as `account`), offline refresh token stored encrypted. Access
+  tokens are cached per store **encrypted**, until a minute before they expire. Google's answers are capped at 5 MB. Without
   `GOOGLE_SHEETS_CLIENT_ID` / `_SECRET` connecting answers 503 `sheets-not-configured`. `GOOGLE_SHEETS_DRIVER=fake`
   (the default outside production, and in tests) uses `FakeSheetsClient` behind the `SheetsClient` interface.
 - **Set-up:** `PUT /v1/commerce/stores/{store}/sheet` (spreadsheet, tab, column letters, language). Order number and
@@ -204,7 +220,9 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 
 - **Keys:** `POST /v1/commerce/custom/stores` creates a custom store; `…/stores/{store}/api-keys` creates a key
   (`trk_live_…`, shown once, SHA-256 stored) with scopes `orders:write`, `orders:read`, `products:write`,
-  `customers:write`, `carts:write`; rotate (the old key works 24 more hours) and revoke; audited.
+  `customers:write`, `carts:write`; rotate (the old key works 24 more hours) and revoke; audited. At most 10 keys per
+  store; a key replaced by a rotation, in its last 24 hours, doesn't count (so rotating at the limit works), but keys
+  and replaced keys together stay under 20.
 - **Store API** (`/v1/store-api/*`, `AuthenticateStoreKey`): the key's store is found by its hash through the definer
   function `commerce_store_by_api_key()` (ids only), then everything runs in that workspace. Limits: 300 requests a
   minute per key, 600 per workspace, 30 failed key checks a minute per IP. Orders need `Idempotency-Key`
@@ -214,11 +232,42 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 - **Outbound webhooks** (`OutboundWebhooks`, `OutboundWebhookListener`, `DeliverStoreWebhooks`): up to 5 https endpoints
   per store, events `order.created`, `order.status_changed`, `order.address_fixed`, `order.delivery_changed` (never the
   echo of a change the store itself sent). Headers `Trik-Webhook-Id` (the same on retries and replays),
-  `Trik-Webhook-Timestamp`, `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`. 10-second timeout, retries
+  `Trik-Webhook-Timestamp`, `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`. The receiver's answer is read
+  up to 1 MB (a 2xx over it still counts as delivered; anything else is `response-too-large` or `http-<status>`). 10-second timeout, retries
   after 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, then failed; redirects never followed; the address is checked again
   (SSRF) on every attempt. A delivery log with replay and a test ping. Deliveries are queued after commit and claimed
   with `SKIP LOCKED`; `commerce:sweep` wakes due deliveries and prunes them after 30 days.
 - Guide for developers: `docs/guides/{en,ar}/custom-store-api.md`.
+
+## Consent bound to the browser (#564 review)
+
+Every consent flow that ends in a callback (Google Sheets sign-in, WooCommerce's approval, the Shopify install) is bound
+to the browser that started it (`Application\Consent\BrowserBinding`):
+
+| Flow | Cookie | Path | Lives | Set by | Checked by |
+|---|---|---|---|---|---|
+| Shopify (member) | `trik_consent_shopify` | `/webhooks/shopify/oauth` | 10 min | `POST /v1/commerce/shopify/install` | the OAuth callback |
+| Shopify (started in Shopify) | `trik_consent_shopify` | `/webhooks/shopify/oauth` | 10 min | `GET /webhooks/shopify/app` | the OAuth callback |
+| Shopify pending install | `trik_consent_shopify_claim` | `/v1/commerce/shopify/claim` | 30 min | the OAuth callback | `POST /v1/commerce/shopify/claim` |
+| Google Sheets | `trik_consent_sheets` | `/webhooks/google/oauth` | 10 min | `POST /v1/commerce/sheets/connect` | the OAuth callback |
+| WooCommerce | `trik_consent_woocommerce` | `/webhooks/woocommerce/return` | 30 min | `POST /v1/commerce/woocommerce/authorize` | WooCommerce's return |
+
+- The cookie holds 32 random bytes (base64url); the server keeps only their SHA-256 with the state. HttpOnly, Secure,
+  SameSite=Lax (sent on the provider's top-level redirect back, never on a cross-site POST), host-only on the API's host
+  (so `COMMERCE_PUBLIC_URL` must be the API's own host), under the API's base path. Laravel never encrypts them
+  (`EncryptCookies::except` in the service provider): the callbacks run without the cookie middleware.
+- The connect calls are made by the web app with cookies (`credentials: include`), so the cookie lands in the member's
+  browser; a link forwarded to someone else reaches a browser without it.
+- The state is pulled (single use) before the cookie is checked: a refused callback ends the attempt. The flow's cookie is
+  cleared on every outcome. A browser without the cookie gets `Http\ConsentErrorPage` (403, Arabic and English, nothing
+  about the workspace); the other failures go back to the web app as before (`?shopify_error=`, `?sheets_error=`,
+  `?woocommerce_error=` with `expired`, `denied`, `not-received`, `forbidden`, `store-connected-elsewhere`).
+- WooCommerce delivers the keys server to server, so the binding is on its return redirect. The member who started the
+  approval knows the token and has the cookie; the first return decides, and a return before the keys ends the approval,
+  so they would have to hit the return in the moment between WooCommerce's POST and the owner's own browser coming back,
+  without knowing when the owner clicks Approve (residual risk, accepted).
+- Answers from WooCommerce sites, Google and webhook receivers go through `App\Support\Http\ResponseLimit` (5 MB, 5 MB,
+  1 MB): asked uncompressed, the transfer stopped at the cap.
 
 ## Not yet
 

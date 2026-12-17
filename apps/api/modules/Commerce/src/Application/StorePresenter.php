@@ -59,6 +59,8 @@ final class StorePresenter
                 Platform::Sheets => isset($c['spreadsheet_id']) ? 'https://docs.google.com/spreadsheets/d/'.$c['spreadsheet_id'] : null,
                 default => null,
             },
+            // Google Sheets: the Google account that approved, so the member sees whose spreadsheets they connected
+            'account' => $store->platform === Platform::Sheets && is_string($c['account'] ?? null) ? $c['account'] : null,
             'status' => $store->status->value,
             'scopes' => $store->grantedScopes(),
             'capabilities' => $this->connectors->for($store->platform)->capabilities(),

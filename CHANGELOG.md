@@ -8,6 +8,25 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 Nothing here is live until the next release is published.
 
+The deploy checklist is in `docs/releases/v1.8.0.md`.
+
+### Security
+- **Store consent links are bound to the browser that started them** (#564 review). Google Sheets sign-in,
+  WooCommerce's approval and the Shopify install set an HttpOnly, Secure, SameSite=Lax nonce cookie (path-scoped, only
+  its hash kept); the callback refuses without it, single use, and shows a bilingual "Nothing was connected" page. A
+  forwarded link can no longer put someone else's spreadsheets or store keys in the sender's workspace. WooCommerce's
+  keys are only kept (encrypted) until WooCommerce sends the starting browser back to `/webhooks/woocommerce/return`.
+  Shopify installs started in Shopify start OAuth at once, bound to that browser, and wait (token encrypted, 30
+  minutes) for a signed-in member in the same browser to claim them (`POST /v1/commerce/shopify/claim`). The Sheets
+  store shows the Google account that approved (`account`; scopes `openid email` added).
+- **Size caps on answers from servers Trik doesn't control:** WooCommerce sites and Google 5 MB, webhook receivers 1 MB
+  (`App\Support\Http\ResponseLimit`: uncompressed, the transfer stopped at the cap). Over it: `response-too-large`.
+- **Google access tokens are encrypted in the cache.**
+
+### Fixed
+- Rotating a store API key at the 10-key limit no longer answers `key-limit`: a replaced key in its last 24 hours
+  doesn't count (keys and replaced keys together stay under 20).
+
 ## [1.7.0] - 2026-12-15
 
 The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).

@@ -12,19 +12,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Commerce\Application\AcceptStoreWebhook;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Jobs\SetUpWooCommerceStore;
 use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\StorePresenter;
 use Modules\Commerce\Application\WooCommerce\WooCommerceConnect;
 use Modules\Commerce\Domain\Platform;
+use Modules\Commerce\Http\ConsentErrorPage;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\StoreRouter;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * WooCommerce (#118).
  *  - POST /v1/commerce/woocommerce/connect     site + REST API keys (member, commerce.stores.manage)
  *  - POST /v1/commerce/woocommerce/authorize   WooCommerce's approval page for the site
- *  - POST /webhooks/woocommerce/keys/{token}   WooCommerce posts the approved keys (the single-use token authenticates)
+ *  - POST /webhooks/woocommerce/keys/{token}   WooCommerce posts the approved keys (kept encrypted until the return)
+ *  - GET  /webhooks/woocommerce/return         WooCommerce sends the browser back: connects, in the starting browser only
  *  - POST /webhooks/woocommerce/{hook}         order / customer / product webhooks, routed by the URL token and checked
  *                                              with X-WC-Webhook-Signature (base64 HMAC-SHA256 of the raw body)
  */
@@ -57,14 +61,18 @@ final class WooCommerceController
         $data = $request->validate(['url' => ['required', 'string', 'max:255']]);
         $site = $this->site($connect, $data['url']);
 
-        return response()->json(['data' => ['authorize_url' => $connect->authorizeUrl($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $site)]]);
+        // the approval is bound to this browser: WooCommerce's return to Trik refuses without the cookie (#564 review)
+        [$hash, $cookie] = BrowserBinding::issue(BrowserBinding::WOOCOMMERCE, WooCommerceConnect::maxAge());
+
+        return response()->json(['data' => ['authorize_url' => $connect->authorizeUrl($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $site, $hash)]])
+            ->withCookie($cookie);
     }
 
     public function keys(Request $request, string $token, WooCommerceConnect $connect): JsonResponse
     {
         $this->refuseIfFlooding($request);
         try {
-            $store = $connect->finishAuthorize($token, $request->json()->all());
+            $connect->receiveKeys($token, $request->json()->all());
         } catch (InstallFailed $e) {
             RateLimiter::hit($this->failureKey($request), 60);
 
@@ -76,7 +84,25 @@ final class WooCommerceController
             };
         }
 
-        return response()->json(['ok' => true, 'store' => $store->id]);
+        return response()->json(['ok' => true]);
+    }
+
+    /** WooCommerce sends the approving browser back: ?success=1|0&user_id=<token>. */
+    public function back(Request $request, WooCommerceConnect $connect): Response
+    {
+        $web = rtrim((string) config('app.frontend_url'), '/').'/settings/stores?';
+        $token = $request->query('user_id');
+        try {
+            $store = $connect->finishReturn(is_string($token) ? $token : '', $request->query('success') === '1', BrowserBinding::nonce($request, BrowserBinding::WOOCOMMERCE));
+        } catch (InstallFailed $e) {
+            if ($e->reason === 'browser-mismatch') {
+                return ConsentErrorPage::response(BrowserBinding::WOOCOMMERCE);
+            }
+
+            return redirect()->away($web.http_build_query(['woocommerce_error' => $e->reason]))->withCookie(BrowserBinding::forget(BrowserBinding::WOOCOMMERCE));
+        }
+
+        return redirect()->away($web.http_build_query(['woocommerce' => 'connected', 'store' => $store->id]))->withCookie(BrowserBinding::forget(BrowserBinding::WOOCOMMERCE));
     }
 
     public function webhook(Request $request, string $hook, StoreRouter $router, TenantContext $context, AcceptStoreWebhook $accept): JsonResponse

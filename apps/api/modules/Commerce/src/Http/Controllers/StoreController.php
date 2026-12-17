@@ -13,8 +13,10 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Commerce\Application\Connectors\BackfillUnsupported;
 use Modules\Commerce\Application\Connectors\Connectors;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\DisconnectStore;
 use Modules\Commerce\Application\EasyOrders\EasyOrdersInstall;
+use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
 use Modules\Commerce\Application\StorePresenter;
 use Modules\Commerce\Domain\Platform;
@@ -46,10 +48,40 @@ final class StoreController
             throw Problem::invalid(['shop' => ['Enter the store\'s myshopify.com address, e.g. laila.myshopify.com.']]);
         }
 
+        // the consent is bound to this browser: Shopify's callback refuses without the cookie (#564 review)
+        [$hash, $cookie] = BrowserBinding::issue(BrowserBinding::SHOPIFY, ShopifyInstall::maxAge());
+
         return response()->json(['data' => [
-            'authorize_url' => $install->start($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $shop),
+            'authorize_url' => $install->start($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $shop, $hash),
             'shop_domain' => $shop->value,
-        ]]);
+        ]])->withCookie($cookie);
+    }
+
+    /**
+     * An install started in Shopify (App Store, install link) waits in the browser that did it: a signed-in member takes it
+     * into this workspace. Only that browser has the cookie; single use.
+     */
+    public function claimShopify(Request $request, ShopifyInstall $install, TenantContext $tenant): JsonResponse
+    {
+        $data = $request->validate(['shop' => ['required', 'string', 'max:255']]);
+        try {
+            $shop = ShopDomain::fromUserInput($data['shop']);
+        } catch (InvalidArgumentException) {
+            throw Problem::invalid(['shop' => ['Enter the store\'s myshopify.com address, e.g. laila.myshopify.com.']]);
+        }
+
+        try {
+            $store = $install->claim($tenant->require(), (string) $request->user()?->getAuthIdentifier(), $shop, BrowserBinding::nonce($request, BrowserBinding::SHOPIFY_CLAIM));
+        } catch (InstallFailed $e) {
+            throw match ($e->reason) {
+                'shop-mismatch' => Problem::conflict('shop-mismatch', 'The install waiting in this browser is for another shop.'),
+                'store-connected-elsewhere' => Problem::conflict('store-connected-elsewhere', 'This store is connected to another Trik workspace. Disconnect it there first.'),
+                'forbidden' => Problem::forbidden('forbidden', 'You can\'t connect stores in this workspace.'),
+                default => Problem::notFound('install-not-found', 'No Shopify install is waiting in this browser (it expired, or it was started in another browser). Install Trik from Shopify again.'),
+            };
+        }
+
+        return response()->json(['data' => $this->presenter->present($store)], 201)->withCookie(BrowserBinding::forget(BrowserBinding::SHOPIFY_CLAIM));
     }
 
     /** Connecting EasyOrders: where to send the browser (EasyOrders' authorized-app screen). */

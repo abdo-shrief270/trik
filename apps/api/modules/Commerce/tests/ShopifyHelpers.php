@@ -8,10 +8,13 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
+
+require_once __DIR__.'/ConsentHelpers.php';
 
 const SHOP = 'laila-fashion.myshopify.com';
 
@@ -59,11 +62,15 @@ function webhookOrder(array $overrides = []): array
     return array_replace($p, ['created_at' => now()->subMinutes(5)->toIso8601String(), 'updated_at' => now()->subMinutes(5)->toIso8601String()], $overrides);
 }
 
-/** Starts an install as $headers and returns the state Trik sent to Shopify. */
+/**
+ * Starts an install as $headers and returns the state Trik sent to Shopify. The browser keeps the consent cookie, so the
+ * test's next requests come from the same browser (browserWith() for another one).
+ */
 function startInstall(array $headers, string $shop = 'laila-fashion'): string
 {
-    $url = inboxAs($headers)->postJson('/v1/commerce/shopify/install', ['shop' => $shop])->assertOk()->json('data.authorize_url');
-    parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+    $response = inboxAs($headers)->postJson('/v1/commerce/shopify/install', ['shop' => $shop])->assertOk();
+    keepConsentCookie($response, BrowserBinding::SHOPIFY);
+    parse_str((string) parse_url((string) $response->json('data.authorize_url'), PHP_URL_QUERY), $q);
 
     return $q['state'];
 }

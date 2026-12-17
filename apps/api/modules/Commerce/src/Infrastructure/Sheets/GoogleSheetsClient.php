@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Infrastructure\Sheets;
 
+use App\Support\Http\ResponseLimit;
+use App\Support\Http\ResponseTooLarge;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\Sheets\SheetsClient;
@@ -18,8 +22,8 @@ use Modules\Workspaces\Application\SandboxWorkspaces;
 
 /**
  * Google: OAuth 2.0 (authorization code, offline access, scope `spreadsheets`) and the Sheets API v4. The refresh token
- * is the store's encrypted access_token; access tokens are cached per store until a minute before they expire. Only
- * Google's fixed hosts are called. System Lab workspaces get the fake client instead (never Google).
+ * is the store's encrypted access_token; access tokens are cached per store, encrypted, until a minute before they
+ * expire. Only Google's fixed hosts are called; answers are capped at 5 MB (ResponseLimit). System Lab workspaces get the fake client instead (never Google).
  */
 final class GoogleSheetsClient implements SheetsClient
 {
@@ -52,7 +56,24 @@ final class GoogleSheetsClient implements SheetsClient
             throw new StoreCallFailed('Google sent no refresh token.', null, false, 'credentials-rejected');
         }
 
-        return ['refresh_token' => $body['refresh_token'], 'account' => null];
+        return ['refresh_token' => $body['refresh_token'], 'account' => self::accountOf($body['id_token'] ?? null)];
+    }
+
+    /**
+     * The Google account that approved (scope `email`), shown on the store so the member sees whose spreadsheets they
+     * connected. The ID token came straight from Google's token endpoint over TLS, so its claims are read without
+     * checking its signature (Google's OpenID Connect guide allows this for tokens received this way).
+     */
+    public static function accountOf(mixed $idToken): ?string
+    {
+        $parts = is_string($idToken) ? explode('.', $idToken) : [];
+        if (count($parts) !== 3) {
+            return null;
+        }
+        $claims = json_decode((string) base64_decode(strtr($parts[1], '-_', '+/'), true), true);
+        $email = is_array($claims) ? ($claims['email'] ?? null) : null;
+
+        return is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false && strlen($email) <= 254 ? strtolower($email) : null;
     }
 
     public function spreadsheet(Store $store, string $spreadsheetId): array
@@ -117,14 +138,16 @@ final class GoogleSheetsClient implements SheetsClient
         StoreCallBudget::take('sheets', $store->id, 50);
         $token = $this->accessToken($store);
         try {
-            $response = $call(Http::withToken($token)->acceptJson()->asJson()->timeout((int) config('commerce.sheets.timeout', 20)));
+            $response = self::limit()->send(Http::withToken($token)->acceptJson()->asJson()->timeout((int) config('commerce.sheets.timeout', 20)), $call);
+        } catch (ResponseTooLarge $e) {
+            throw new StoreCallFailed('Google answered with too much data: '.$e->getMessage(), null, false, 'response-too-large');
         } catch (ConnectionException $e) {
             throw new StoreCallFailed('Google unreachable: '.Str::limit($e->getMessage(), 200), 60, false, 'store-unreachable');
         }
 
         $status = $response->status();
         if ($status === 401) {
-            Cache::put(self::cacheKey($store), null, 1);
+            Cache::forget(self::cacheKey($store));
             throw new StoreCallFailed('Google refused the access token.', 30, false, 'credentials-rejected');
         }
         if ($status === 403) {
@@ -147,17 +170,29 @@ final class GoogleSheetsClient implements SheetsClient
         return is_array($json) ? $json : [];
     }
 
+    /** The access token, cached encrypted (#564 review): the cache never holds it in clear. */
     private function accessToken(Store $store): string
     {
         $cached = Cache::get(self::cacheKey($store));
         if (is_string($cached) && $cached !== '') {
-            return $cached;
+            try {
+                return Crypt::decryptString($cached);
+            } catch (DecryptException) {
+                // written under another APP_KEY, or not by us: ask Google again
+            }
         }
         $body = $this->token(['refresh_token' => (string) $store->access_token, 'grant_type' => 'refresh_token']);
         $token = (string) ($body['access_token'] ?? '');
-        Cache::put(self::cacheKey($store), $token, max(60, (int) ($body['expires_in'] ?? 3600) - 60));
+        if ($token !== '') {
+            Cache::put(self::cacheKey($store), Crypt::encryptString($token), max(60, (int) ($body['expires_in'] ?? 3600) - 60));
+        }
 
         return $token;
+    }
+
+    private static function limit(): ResponseLimit
+    {
+        return new ResponseLimit((int) config('commerce.sheets.max_response_bytes', 5 * 1024 * 1024));
     }
 
     /**
@@ -167,9 +202,11 @@ final class GoogleSheetsClient implements SheetsClient
     private function token(array $form): array
     {
         try {
-            $response = Http::asForm()->acceptJson()->timeout((int) config('commerce.sheets.timeout', 20))->post(self::TOKEN, [
+            $response = self::limit()->send(Http::asForm()->acceptJson()->timeout((int) config('commerce.sheets.timeout', 20)), fn (PendingRequest $h): Response => $h->post(self::TOKEN, [
                 ...$form, 'client_id' => (string) config('commerce.sheets.client_id'), 'client_secret' => (string) config('commerce.sheets.client_secret'),
-            ]);
+            ]));
+        } catch (ResponseTooLarge $e) {
+            throw new StoreCallFailed('Google answered with too much data: '.$e->getMessage(), 60, false, 'response-too-large');
         } catch (ConnectionException $e) {
             throw new StoreCallFailed('Google unreachable: '.Str::limit($e->getMessage(), 200), 60, false, 'store-unreachable');
         }

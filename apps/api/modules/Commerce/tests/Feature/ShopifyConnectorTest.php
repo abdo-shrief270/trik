@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Support\Cache\Durable;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
@@ -160,13 +163,145 @@ describe('connecting a store', function (): void {
             ->assertRedirect('https://app.trik.test/settings/stores?shopify_error=store-connected-elsewhere');
     });
 
-    it('sends a seller arriving from Shopify to the web app to pick a workspace', function (): void {
+    it('opens Trik for a connected shop arriving from Shopify, and refuses an unsigned launch', function (): void {
+        connectedStore($this->ws);
         $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'host' => 'abc']))
-            ->assertRedirect('https://app.trik.test/settings/stores?connect=shopify&shop='.urlencode(SHOP));
+            ->assertRedirect('https://app.trik.test/settings/stores?shopify=open&shop='.urlencode(SHOP));
         $this->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP], 'nope'))
             ->assertRedirect('https://app.trik.test/settings/stores?shopify_error=invalid-signature');
     });
+});
 
+describe('consent bound to the browser that started it (#564 review)', function (): void {
+    it('refuses a forwarded consent link: another browser connects nothing and ends the attempt', function (): void {
+        $state = startInstall($this->owner['headers']);
+        $callback = '/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state]);
+
+        // the shop owner who got the link approves in their own browser: no cookie
+        $page = browserWith()->get($callback)->assertForbidden()->assertHeader('Content-Type', 'text/html; charset=utf-8');
+        expect($page->getContent())->toContain('Nothing was connected')->toContain('مفيش حاجة اتوصلت')
+            ->and($page->headers->get('Content-Security-Policy'))->toStartWith("default-src 'none'");
+
+        // a browser with someone else's consent cookie is no better
+        $state = startInstall($this->owner['headers']);
+        browserWith([BrowserBinding::name(BrowserBinding::SHOPIFY) => 'not-the-nonce'])
+            ->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state]))->assertForbidden();
+
+        expect($this->calls)->toBe([]) // the code was never exchanged
+            ->and(inWs($this->ws, fn () => DB::table('commerce_stores')->count()))->toBe(0);
+    });
+
+    it('connects in the same browser, once: a replayed callback is refused', function (): void {
+        $state = startInstall($this->owner['headers']);
+        $callback = '/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state]);
+
+        $done = $this->get($callback)->assertRedirectContains('shopify=connected');
+        expect($done->getCookie(BrowserBinding::name(BrowserBinding::SHOPIFY), false)?->getExpiresTime())->toBeLessThan(now()->getTimestamp()); // cleared
+
+        $this->get($callback)->assertRedirect('https://app.trik.test/settings/stores?shopify_error=expired');
+        expect(inWs($this->ws, fn () => Store::query()->count()))->toBe(1);
+    });
+
+    it('keeps the consent cookie unencrypted through the web app\'s cookie middleware, so the callback can read it', function (): void {
+        config(['sanctum.stateful' => ['app.trik.test']]);
+        $response = inboxAs($this->owner['headers'])->withHeaders(['Origin' => 'https://app.trik.test', 'Referer' => 'https://app.trik.test/settings/stores'])
+            ->postJson('/v1/commerce/shopify/install', ['shop' => 'laila-fashion'])->assertOk();
+        $nonce = keepConsentCookie($response, BrowserBinding::SHOPIFY);
+        expect($nonce)->toMatch('/^[A-Za-z0-9_-]{43}$/'); // the nonce itself, not Laravel's encrypted payload
+        parse_str((string) parse_url((string) $response->json('data.authorize_url'), PHP_URL_QUERY), $q);
+
+        browserWith([BrowserBinding::name(BrowserBinding::SHOPIFY) => $nonce])
+            ->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $q['state']]))
+            ->assertRedirectContains('shopify=connected');
+    });
+
+    it('refuses an expired consent even in the right browser', function (): void {
+        $state = startInstall($this->owner['headers']);
+        $this->travel(11)->minutes();
+
+        $this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state, 'timestamp' => (string) now()->getTimestamp()]))
+            ->assertRedirect('https://app.trik.test/settings/stores?shopify_error=expired');
+        expect($this->calls)->toBe([]);
+    });
+
+    it('keeps an install started in Shopify waiting in that browser until a signed-in member claims it', function (): void {
+        // 1. Shopify opens the app URL for a shop no workspace has: OAuth at once, bound to this browser only
+        $launch = browserWith()->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP, 'host' => 'abc']))->assertRedirect();
+        expect(str_starts_with((string) $launch->headers->get('Location'), 'https://'.SHOP.'/admin/oauth/authorize?'))->toBeTrue();
+        keepConsentCookie($launch, BrowserBinding::SHOPIFY);
+        parse_str((string) parse_url((string) $launch->headers->get('Location'), PHP_URL_QUERY), $q);
+
+        // 2. Shopify's callback in the same browser: the token waits (encrypted), nothing is connected yet
+        $back = $this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $q['state']]))
+            ->assertRedirect('https://app.trik.test/settings/stores?connect=shopify&shop='.urlencode(SHOP).'&claim=1');
+        $nonce = keepConsentCookie($back, BrowserBinding::SHOPIFY_CLAIM);
+        $pending = Durable::store()->get('commerce:shopify:claim:'.BrowserBinding::hash($nonce));
+        expect($pending['token'])->not->toContain('shpat_from_shopify')
+            ->and(Crypt::decryptString($pending['token']))->toBe('shpat_from_shopify')
+            ->and(inWs($this->ws, fn () => DB::table('commerce_stores')->count()))->toBe(0);
+
+        // 3. without the browser's cookie (another browser, or the link sent to someone) nobody can claim it
+        $other = ownerWithWorkspace('Someone else');
+        $claimAs = fn (array $headers, string $shop = SHOP) => inboxAs($headers)->withCredentials()->postJson('/v1/commerce/shopify/claim', ['shop' => $shop]);
+        browserWith();
+        $claimAs($other['headers'])->assertNotFound()->assertJsonPath('code', 'install-not-found');
+        $claimAs($this->owner['headers'])->assertNotFound();
+
+        // 4. in the same browser: agents can't, the wrong shop can't, the owner can, once
+        browserWith([BrowserBinding::name(BrowserBinding::SHOPIFY_CLAIM) => $nonce]);
+        $claimAs(teammate($this->ws, WorkspaceRole::Agent)['headers'])->assertForbidden();
+        $claimed = $claimAs($this->owner['headers'])->assertCreated()->assertJsonPath('data.shop_domain', SHOP)->assertJsonPath('data.status', 'active');
+        expect($claimed->getCookie(BrowserBinding::name(BrowserBinding::SHOPIFY_CLAIM), false)?->getExpiresTime())->toBeLessThan(now()->getTimestamp());
+        $store = inWs($this->ws, fn () => Store::query()->sole());
+        expect($store->access_token)->toBe('shpat_from_shopify')->and($store->installed_by)->toBe($this->owner['user']->id);
+        $claimAs($this->owner['headers'])->assertNotFound(); // single use
+    });
+
+    it("still connects through today's arriving card: a bound install from the same browser after Shopify's install", function (): void {
+        $launch = browserWith()->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP]))->assertRedirect();
+        keepConsentCookie($launch, BrowserBinding::SHOPIFY);
+        parse_str((string) parse_url((string) $launch->headers->get('Location'), PHP_URL_QUERY), $q);
+        $this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $q['state']]))->assertRedirectContains('connect=shopify');
+
+        // the web app's "Connect" on ?connect=shopify: Shopify answers at once (scopes granted), same browser
+        $state = startInstall($this->owner['headers']);
+        $this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c0de', 'shop' => SHOP, 'state' => $state]))->assertRedirectContains('shopify=connected');
+        expect(inWs($this->ws, fn () => Store::query()->sole()->status))->toBe(StoreStatus::Active);
+    });
+
+    it('refuses a claim for another shop, a shop connected elsewhere, and an expired one', function (): void {
+        $pendingFor = function (string $shop): string {
+            $launch = browserWith()->get('/webhooks/shopify/app?'.signedQuery(['shop' => $shop]))->assertRedirect();
+            keepConsentCookie($launch, BrowserBinding::SHOPIFY);
+            parse_str((string) parse_url((string) $launch->headers->get('Location'), PHP_URL_QUERY), $q);
+
+            return keepConsentCookie($this->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c', 'shop' => $shop, 'state' => $q['state']]))->assertRedirect(), BrowserBinding::SHOPIFY_CLAIM);
+        };
+
+        $pendingFor(SHOP);
+        inboxAs($this->owner['headers'])->withCredentials()->postJson('/v1/commerce/shopify/claim', ['shop' => 'other-shop'])->assertConflict()->assertJsonPath('code', 'shop-mismatch');
+
+        $pendingFor('second-shop.myshopify.com');
+        connectedStore(ownerWithWorkspace('Elsewhere')['workspace'], 'second-shop.myshopify.com');
+        inboxAs($this->owner['headers'])->withCredentials()->postJson('/v1/commerce/shopify/claim', ['shop' => 'second-shop'])->assertConflict()->assertJsonPath('code', 'store-connected-elsewhere');
+
+        $pendingFor('third-shop.myshopify.com');
+        $this->travel(31)->minutes();
+        inboxAs($this->owner['headers'])->withCredentials()->postJson('/v1/commerce/shopify/claim', ['shop' => 'third-shop'])->assertNotFound();
+
+        expect(inWs($this->ws, fn () => DB::table('commerce_stores')->count()))->toBe(0);
+    });
+
+    it('refuses an install started in Shopify when its callback comes back in another browser', function (): void {
+        $launch = browserWith()->get('/webhooks/shopify/app?'.signedQuery(['shop' => SHOP]))->assertRedirect();
+        parse_str((string) parse_url((string) $launch->headers->get('Location'), PHP_URL_QUERY), $q);
+
+        browserWith()->get('/webhooks/shopify/oauth/callback?'.signedQuery(['code' => 'c', 'shop' => SHOP, 'state' => $q['state']]))->assertForbidden();
+        expect($this->calls)->toBe([]);
+    });
+});
+
+describe('managing a store', function (): void {
     it('disconnects: token dropped, webhooks no longer routed, and other workspaces cannot touch it', function (): void {
         $store = connectedStore($this->ws);
         $other = ownerWithWorkspace('Other');
