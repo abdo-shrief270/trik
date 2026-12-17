@@ -65,6 +65,7 @@ return [
         'billing_credits', 'billing_data_exports',
         'message_costs_daily', 'message_costs_broadcasts', 'message_costs_budgets', 'message_costs_alerts',
         'analytics_digest_preferences', 'analytics_digest_runs', 'analytics_digest_sends', 'analytics_report_schedules',
+        'automations_automations', 'automations_versions', 'automations_runs', 'automations_run_steps',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

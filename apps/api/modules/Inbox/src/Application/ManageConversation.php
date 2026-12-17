@@ -106,11 +106,14 @@ final class ManageConversation
             ? $this->touched($conversation) : $conversation);
     }
 
-    /** @param list<string> $tagIds known tags */
-    public function addTags(Conversation $conversation, array $tagIds): bool
+    /**
+     * @param  list<string>  $tagIds  known tags
+     * @param  string|null  $origin  `automation` for an automation's step
+     */
+    public function addTags(Conversation $conversation, array $tagIds, ?string $origin = null): bool
     {
-        return DB::transaction(function () use ($conversation, $tagIds): bool {
-            if (! $this->tags->add($conversation->id, $tagIds)) {
+        return DB::transaction(function () use ($conversation, $tagIds, $origin): bool {
+            if (! $this->tags->add($conversation->id, $tagIds, $origin)) {
                 return false;
             }
             $this->touched($conversation);

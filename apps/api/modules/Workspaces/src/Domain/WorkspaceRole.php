@@ -58,6 +58,7 @@ enum WorkspaceRole: string
     private const array READ_ONLY = [
         'analytics.performance.view',
         'analytics.reports.view',
+        'automations.automations.view',
         'billing.subscription.view',
         'campaigns.campaigns.view',
         'channels.links.view',
@@ -92,6 +93,8 @@ enum WorkspaceRole: string
                 'inbox.tags.manage',
                 'analytics.reports.view',
                 'campaigns.campaigns.view',
+                // automations (WP21): to see what runs and why; managing them is the marketer's and the admins'
+                'automations.automations.view',
                 'channels.links.view',
                 'commerce.stores.view',
                 'risk.settings.view',
@@ -128,6 +131,10 @@ enum WorkspaceRole: string
                 'campaigns.campaigns.create',
                 'campaigns.campaigns.send',
                 'campaigns.campaigns.cancel',
+                // automations (WP21): build, test and publish them (steps that tag, assign or edit customers need those
+                // permissions too: the publisher's ceiling)
+                'automations.automations.view',
+                'automations.automations.manage',
                 // chat links, QR codes and the website button (#139)
                 'channels.links.view',
                 'channels.links.manage',

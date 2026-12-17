@@ -8,6 +8,24 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 Nothing here is live until the next release is published.
 
+### Added
+- **Automations engine (API, WP21: #245, #240, #131, #130)**, behind the `automations` flag (`none` in production).
+  Triggers (keyword with Arabic folding, any message, campaign reply, order created / confirmed / shipped / delivered /
+  refused / cancelled, abandoned cart, tag added, no order for N days), entry conditions and up to 50 steps (text in the
+  24-hour window, approved template, wait, branch, tag, assign, hand off, custom field, note, webhook through the safe
+  HTTP client, stop). Drafts validated as edited and in full on publish (limits, no loops, every step reachable, every
+  tag, team, person, number and field real, the publisher's own permissions as a ceiling), numbered versions and
+  restore, pause and archive, a dry-run test against a customer, run history with each step's result and estimated
+  cost, flow analytics. The engine: one run per trigger event, each step recorded once with what it did (no double
+  sends), waits woken by `automations:tick` per shard, exit when the customer orders, at most 10 runs a customer a
+  day, tags added by automations never start another; blocked customers, consent, quiet hours, the 24-hour window and
+  the marketing budget's hard stop respected. Keyword answers run on the webhook batch (one cached index, no query
+  when nothing matches), beat the welcome message and skip customers in a confirmation. Ten recipes in Arabic and
+  English. Permissions `automations.automations.view` (owners, admins, marketers, supervisors, read-only) and
+  `.manage` (owners, admins, marketers). Steps are checked again against the publisher's permissions when they run (a
+  publisher who lost the permission or left fails the step, and a webhook drops the phone); a webhook's answer is read
+  up to 64 KB; win-back and abandoned-cart triggers are queued per automation from the tick and paged.
+
 ## [1.7.0] - 2026-12-15
 
 The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).

@@ -5913,6 +5913,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Automations, newest first
+         * @description Requires `automations.automations.view`. Without `status`, archived ones are left out. The definition is in the single automation (GET /automations/{automation}). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["listAutomations"];
+        put?: never;
+        /**
+         * Create a draft automation
+         * @description Requires `automations.automations.manage`. A draft may be incomplete (no trigger or steps yet, a `next` that names a step still to add) but not wrong: each value is checked (422 `validation-failed` with `errors` by path, e.g. `definition.steps.2.text.ar`). At most `automations.max_automations` (200) automations that are not archived: 409 `automation-limit`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["createAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The recipe library (#130)
+         * @description Requires `automations.automations.view`. Ready-made automations in Arabic and English: confirmation follow-up, abandoned cart, shipping updates, review request, re-order, welcome, after-hours and FAQ answers. `templates` names the message templates a recipe sends (their `_ar` / `_en` versions must be approved on the number). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["listAutomationRecipes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/recipes/{key}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install a recipe as a draft to edit
+         * @description Requires `automations.automations.manage`. Copies the recipe into a new draft (its templates in the chosen language, default Arabic). Publish it to start it. 404 `recipe-not-found`; 409 `automation-limit`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["installAutomationRecipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An automation with its draft definition
+         * @description Requires `automations.automations.view`. `draft_changed` says the draft differs from the published version (publish to apply it). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["getAutomation"];
+        put?: never;
+        post?: never;
+        /**
+         * Archive an automation
+         * @description Requires `automations.automations.manage`. Nothing new starts and the runs still going end (`exit_reason` `archived`). Kept, with its history. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        delete: operations["archiveAutomation"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit an automation's name, priority or draft
+         * @description Requires `automations.automations.manage`. Edits the draft only: what runs changes when it is published. 409 `automation-archived`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        patch: operations["updateAutomation"];
+        trace?: never;
+    };
+    "/automations/{automation}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the draft as a new version
+         * @description Requires `automations.automations.manage`. The draft is checked in full: 422 `definition-invalid` with `errors` by path (a missing trigger or step, a loop, a step nothing reaches, a tag, team, person, number or custom field that does not exist, a webhook address that is not public https). Steps act with the publisher's permissions: a step that tags or notes needs `inbox.conversations.reply`, one that assigns or hands off `inbox.conversations.assign`, one that sets a field `contacts.contacts.update`, else 403 `missing-permission` with `permission`, `step` and `path`. A webhook gets the customer's phone only if the publisher had `contacts.pii.view`. Activates the automation (at most `automations.max_active`, 50: 409 `active-limit`). Publishing an unchanged draft returns the current version. Runs already going finish on the version they started with. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["publishAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause an automation
+         * @description Requires `automations.automations.manage`. Nothing new starts; runs already going carry on. Pausing a paused one does nothing; 409 `automation-not-active` otherwise. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["pauseAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused automation
+         * @description Requires `automations.automations.manage`. 409 `automation-not-paused`, `active-limit`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["resumeAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Published versions, newest first
+         * @description Requires `automations.automations.view`. The last 100, with their definitions. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["listAutomationVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish an older version again
+         * @description Requires `automations.automations.manage`. Publishes the version's definition as a new version (checked as on publish) and makes it the draft. 404 `version-not-found`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["restoreAutomationVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test-run against a customer (nothing is sent)
+         * @description Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        post: operations["testAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run history, newest first
+         * @description Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["listAutomationRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A run with each step it took
+         * @description Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["getAutomationRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automations/{automation}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Flow analytics (#253)
+         * @description Requires `automations.automations.view`. Runs by status and exit; per step how many customers reached it, how many it did, skipped (and why, by `code`) or failed, and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+         */
+        get: operations["getAutomationStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -11101,6 +11373,241 @@ export interface components {
             message?: "sent" | "skipped";
             /** Format: date-time */
             created_at?: string;
+        };
+        /** @enum {string} */
+        AutomationStatus: "draft" | "active" | "paused" | "archived";
+        /** @enum {string} */
+        AutomationTrigger: "message_received" | "keyword" | "campaign_reply" | "order_created" | "order_confirmed" | "order_shipped" | "order_delivered" | "order_refused" | "order_cancelled" | "cart_abandoned" | "contact_tagged" | "customer_inactive";
+        /** @enum {string} */
+        AutomationRunStatus: "running" | "waiting" | "completed" | "exited" | "failed";
+        AutomationCondition: {
+            /** @description contact.language, contact.tag, contact.tier, contact.orders, contact.marketing_consent, contact.attribute.<key>, order.status, order.total (piastres), order.payment, conversation.window_open, time.business_hours. */
+            field: string;
+            /** @enum {string} */
+            op: "eq" | "neq" | "in" | "gt" | "gte" | "lt" | "lte" | "has" | "not_has" | "is" | "contains" | "exists" | "not_exists";
+            value?: unknown;
+        };
+        /** @description One step. Fields by type: send_text `text` {ar, en} (only inside the 24-hour window) and optional `number_id`; send_template `template` {name, language, params (up to 10, with {{variables}})} and optional `number_id`; wait `minutes` (1 to 129,600); branch `condition`, `then`, `else` (step ids or null); tag `tag_id`, `action` add|remove; assign and handoff `user_id` and/or `team_id` (handoff ends the run, with an optional `note`); set_field `key` (a custom field) and `value`; create_note `text`; webhook `url` (public https; POSTs JSON once, no redirects); stop. `next` names the step after (default: the next in the list; null ends). Variables: contact.name, contact.first_name, order.number, order.total, order.status, order.tracking_url, order.tracking_number, order.courier, cart.url, cart.total, keyword. */
+        AutomationStep: {
+            id: string;
+            /** @enum {string} */
+            type: "send_text" | "send_template" | "wait" | "branch" | "tag" | "assign" | "handoff" | "set_field" | "create_note" | "webhook" | "stop";
+            next?: string | null;
+            text?: {
+                ar?: string;
+                en?: string;
+            } | string;
+            /** Format: uuid */
+            number_id?: string;
+            template?: {
+                name?: string;
+                language?: string;
+                params?: string[];
+            };
+            minutes?: number;
+            condition?: components["schemas"]["AutomationCondition"];
+            then?: string | null;
+            else?: string | null;
+            /** Format: uuid */
+            tag_id?: string;
+            /** @enum {string} */
+            action?: "add" | "remove";
+            /** Format: uuid */
+            user_id?: string;
+            /** Format: uuid */
+            team_id?: string;
+            note?: string;
+            key?: string;
+            value?: unknown;
+            /** Format: uri */
+            url?: string;
+        };
+        /** @description A trigger, entry conditions and steps (#245), at most 64 KB and 50 steps. */
+        AutomationDefinition: {
+            /** @description keyword: `keywords` (1 to 30; Arabic folded: diacritics, tatweel, alef and yaa forms, Arabic-Indic digits) and `match` exact|word|contains (default word); message_received: `new_conversation_only`; campaign_reply: `within_hours` (1 to 168, default 72); cart_abandoned: `after_minutes` (15 to 10,080, default 60); contact_tagged: `tag_id`; customer_inactive: `days` (7 to 365) since the last order. */
+            trigger?: {
+                type: components["schemas"]["AutomationTrigger"];
+                keywords?: string[];
+                /** @enum {string} */
+                match?: "exact" | "word" | "contains";
+                new_conversation_only?: boolean;
+                within_hours?: number;
+                after_minutes?: number;
+                /** Format: uuid */
+                tag_id?: string;
+                days?: number;
+            };
+            conditions?: components["schemas"]["AutomationCondition"][];
+            exit?: {
+                /** @description The run ends when the customer places an order. */
+                on_order?: boolean;
+            };
+            settings?: {
+                /**
+                 * @description Which consent free texts need; marketing also waits out quiet hours. A template's own category decides for templates.
+                 * @enum {string}
+                 */
+                purpose?: "utility" | "marketing";
+                cooldown_minutes?: number;
+                once_per_contact?: boolean;
+            };
+            steps?: components["schemas"]["AutomationStep"][];
+        };
+        Automation: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string | null;
+            status: components["schemas"]["AutomationStatus"];
+            trigger: string | null;
+            priority: number;
+            published_version: number | null;
+            draft_changed: boolean;
+            recipe_key: string | null;
+            live_runs: number;
+            /** @description The last step that failed: code, detail, run_id, at. */
+            last_error: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AutomationDetail: components["schemas"]["Automation"] & {
+            definition: components["schemas"]["AutomationDefinition"];
+        };
+        AutomationVersion: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            trigger: string;
+            /** Format: uuid */
+            published_by: string | null;
+            /** Format: date-time */
+            published_at: string;
+            definition?: components["schemas"]["AutomationDefinition"];
+        };
+        AutomationRecipe: {
+            key: string;
+            category: string;
+            name: {
+                ar?: string;
+                en?: string;
+            };
+            description: {
+                ar?: string;
+                en?: string;
+            };
+            trigger: string;
+            templates: string[];
+        };
+        AutomationRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            automation_id: string;
+            /** Format: uuid */
+            version_id: string;
+            contact: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+                /** @description Masked without contacts.pii.view. */
+                phone?: string | null;
+            } | null;
+            trigger: string;
+            /** @description order_id, cart_id, keyword, campaign_id, tag_id, conversation_id when they apply. */
+            context: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["AutomationRunStatus"];
+            current_step: string | null;
+            /** Format: date-time */
+            next_at: string | null;
+            /** @description ordered, stop, handoff, archived, cart-completed, … */
+            exit_reason: string | null;
+            error: {
+                [key: string]: unknown;
+            } | null;
+            steps_taken: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        AutomationRunStep: {
+            step_id: string;
+            /** @enum {string} */
+            type: "send_text" | "send_template" | "wait" | "branch" | "tag" | "assign" | "handoff" | "set_field" | "create_note" | "webhook" | "stop";
+            /** @enum {string} */
+            status: "pending" | "waiting" | "done" | "skipped" | "failed";
+            /** @description Why it was skipped or failed: window-closed, opted-out, contact-blocked, quiet-hours, message-budget-reached, missing-variable, template-not-approved, no-conversation, publisher-missing-permission, outcome-unknown, timeout, response-too-large, http-500, … */
+            code: string | null;
+            outcome: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: uuid */
+            message_id: string | null;
+            cost_micros: number | null;
+            /** Format: date-time */
+            at: string;
+        };
+        AutomationTestRun: {
+            entered: boolean;
+            blocked: boolean;
+            conditions: {
+                condition?: components["schemas"]["AutomationCondition"];
+                holds?: boolean;
+            }[];
+            steps: {
+                step_id: string;
+                type: string;
+                /** @description send, wait, branch, tag, untag, assign, handoff, set_field, note, webhook, stop, skipped or failed (with `code`). */
+                would: string;
+                code?: string | null;
+                /** Format: date-time */
+                until?: string;
+                detail?: {
+                    [key: string]: unknown;
+                };
+                cost_micros?: number;
+            }[];
+            cost_micros: number;
+            cost_egp: {
+                currency?: string;
+                amount_minor?: number;
+                rate_per_usd?: number;
+                estimate?: boolean;
+            };
+        };
+        AutomationStats: {
+            runs: {
+                [key: string]: number;
+            };
+            exits: {
+                [key: string]: number;
+            };
+            steps: {
+                step_id: string;
+                type: string;
+                reached: number;
+                done: number;
+                skipped: number;
+                failed: number;
+                waiting: number;
+                codes: {
+                    [key: string]: number;
+                };
+                cost_micros: number;
+            }[];
+            cost_micros: number;
+            cost_egp: {
+                currency?: string;
+                amount_minor?: number;
+                rate_per_usd?: number;
+                estimate?: boolean;
+            };
         };
     };
     responses: {
@@ -25834,6 +26341,570 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAutomations: {
+        parameters: {
+            query?: {
+                status?: "draft" | "active" | "paused" | "archived";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Automations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Automation"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string | null;
+                    /** @description Lower runs first: among keyword rules, the lowest matching one answers. Default 100. */
+                    priority?: number;
+                    definition?: components["schemas"]["AutomationDefinition"];
+                };
+            };
+        };
+        responses: {
+            /** @description The draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listAutomationRecipes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recipes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationRecipe"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    installAutomationRecipe: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    language?: "ar" | "en";
+                };
+            };
+        };
+        responses: {
+            /** @description The draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    archiveAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string | null;
+                    /** @description Lower runs first: among keyword rules, the lowest matching one answers. Default 100. */
+                    priority?: number;
+                    definition?: components["schemas"]["AutomationDefinition"];
+                };
+            };
+        };
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    publishAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation and the version published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"] & {
+                            version?: components["schemas"]["AutomationVersion"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    pauseAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    resumeAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listAutomationVersions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    restoreAutomationVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation and the version published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationDetail"] & {
+                            version?: components["schemas"]["AutomationVersion"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    testAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contact_id: string;
+                    /** Format: uuid */
+                    order_id?: string | null;
+                    /** Format: uuid */
+                    cart_id?: string | null;
+                    keyword?: string | null;
+                    /**
+                     * @description Default draft.
+                     * @enum {string}
+                     */
+                    source?: "draft" | "published";
+                };
+            };
+        };
+        responses: {
+            /** @description What would happen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationTestRun"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listAutomationRuns: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AutomationRunStatus"];
+                contact_id?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationRun"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAutomationRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationRun"] & {
+                            steps: components["schemas"]["AutomationRunStep"][];
+                            cost_micros: number;
+                            cost_egp: {
+                                currency?: string;
+                                amount_minor?: number;
+                                rate_per_usd?: number;
+                                estimate?: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAutomationStats: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                automation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AutomationStats"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     storeOrderChanged: {

@@ -51,6 +51,8 @@ tags:
   description: 'What WhatsApp messages cost: the live meter, the rates, the budget and its alerts (#133–#136).'
 - name: Payments
   description: 'Deposits for risky cash-on-delivery orders (#191, #192): a payment link on the seller''s own gateway (the fake gateway until Paymob or Fawry is connected) or a manual transfer with its proof. Trik never receives or holds funds (ADR 0005).'
+- name: Automations
+  description: 'Rules, flows and journeys (WP21): triggers, conditions and steps; keyword answers; the recipe library. Behind the `automations` feature.'
 paths:
   /auth/register:
     post:
@@ -17600,6 +17602,740 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /automations:
+    get:
+      operationId: listAutomations
+      summary: Automations, newest first
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - draft
+          - active
+          - paused
+          - archived
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. Without `status`, archived ones are left out. The definition is in the single automation (GET /automations/{automation}). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: Automations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Automation'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createAutomation
+      summary: Create a draft automation
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: automations.automations.manage
+      description: 'Requires `automations.automations.manage`. A draft may be incomplete (no trigger or steps yet, a `next` that names a step still to add) but not wrong: each value is checked (422 `validation-failed` with `errors` by path, e.g. `definition.steps.2.text.ar`). At most `automations.max_automations` (200) automations that are not archived: 409 `automation-limit`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+                priority:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                  description: 'Lower runs first: among keyword rules, the lowest matching one answers. Default 100.'
+                definition:
+                  $ref: '#/components/schemas/AutomationDefinition'
+              required:
+              - name
+      responses:
+        '201':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /automations/recipes:
+    get:
+      operationId: listAutomationRecipes
+      summary: The recipe library (#130)
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: automations.automations.view
+      description: 'Requires `automations.automations.view`. Ready-made automations in Arabic and English: confirmation follow-up, abandoned cart, shipping updates, review request, re-order, welcome, after-hours and FAQ answers. `templates` names the message templates a recipe sends (their `_ar` / `_en` versions must be approved on the number). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
+      responses:
+        '200':
+          description: Recipes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AutomationRecipe'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /automations/recipes/{key}/install:
+    post:
+      operationId: installAutomationRecipe
+      summary: Install a recipe as a draft to edit
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9_]{1,64}$
+      x-permission: automations.automations.manage
+      description: Requires `automations.automations.manage`. Copies the recipe into a new draft (its templates in the chosen language, default Arabic). Publish it to start it. 404 `recipe-not-found`; 409 `automation-limit`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language:
+                  type: string
+                  enum:
+                  - ar
+                  - en
+      responses:
+        '201':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /automations/{automation}:
+    get:
+      operationId: getAutomation
+      summary: An automation with its draft definition
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. `draft_changed` says the draft differs from the published version (publish to apply it). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: The automation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateAutomation
+      summary: Edit an automation's name, priority or draft
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.manage
+      description: 'Requires `automations.automations.manage`. Edits the draft only: what runs changes when it is published. 409 `automation-archived`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+                priority:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                  description: 'Lower runs first: among keyword rules, the lowest matching one answers. Default 100.'
+                definition:
+                  $ref: '#/components/schemas/AutomationDefinition'
+      responses:
+        '200':
+          description: The automation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: archiveAutomation
+      summary: Archive an automation
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.manage
+      description: Requires `automations.automations.manage`. Nothing new starts and the runs still going end (`exit_reason` `archived`). Kept, with its history. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: The archived automation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /automations/{automation}/publish:
+    post:
+      operationId: publishAutomation
+      summary: Publish the draft as a new version
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.manage
+      description: 'Requires `automations.automations.manage`. The draft is checked in full: 422 `definition-invalid` with `errors` by path (a missing trigger or step, a loop, a step nothing reaches, a tag, team, person, number or custom field that does not exist, a webhook address that is not public https). Steps act with the publisher''s permissions: a step that tags or notes needs `inbox.conversations.reply`, one that assigns or hands off `inbox.conversations.assign`, one that sets a field `contacts.contacts.update`, else 403 `missing-permission` with `permission`, `step` and `path`. A webhook gets the customer''s phone only if the publisher had `contacts.pii.view`. Activates the automation (at most `automations.max_active`, 50: 409 `active-limit`). Publishing an unchanged draft returns the current version. Runs already going finish on the version they started with. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
+      responses:
+        '200':
+          description: The automation and the version published
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/AutomationDetail'
+                    - type: object
+                      properties:
+                        version:
+                          $ref: '#/components/schemas/AutomationVersion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /automations/{automation}/pause:
+    post:
+      operationId: pauseAutomation
+      summary: Pause an automation
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.manage
+      description: Requires `automations.automations.manage`. Nothing new starts; runs already going carry on. Pausing a paused one does nothing; 409 `automation-not-active` otherwise. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: The automation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /automations/{automation}/resume:
+    post:
+      operationId: resumeAutomation
+      summary: Resume a paused automation
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.manage
+      description: Requires `automations.automations.manage`. 409 `automation-not-paused`, `active-limit`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: The automation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /automations/{automation}/versions:
+    get:
+      operationId: listAutomationVersions
+      summary: Published versions, newest first
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. The last 100, with their definitions. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AutomationVersion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /automations/{automation}/versions/{version}/restore:
+    post:
+      operationId: restoreAutomationVersion
+      summary: Publish an older version again
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: version
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      x-permission: automations.automations.manage
+      description: Requires `automations.automations.manage`. Publishes the version's definition as a new version (checked as on publish) and makes it the draft. 404 `version-not-found`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: The automation and the version published
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/AutomationDetail'
+                    - type: object
+                      properties:
+                        version:
+                          $ref: '#/components/schemas/AutomationVersion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /automations/{automation}/test:
+    post:
+      operationId: testAutomation
+      summary: Test-run against a customer (nothing is sent)
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.manage
+      description: 'Requires `automations.automations.manage`. Runs the draft (or the published version) against one customer as of now and says what each step would do: entry conditions, each message planned with its window, consent, quiet hours, budget, template and variables checked and its cost estimated, the branch taken. Nothing is sent, written or called; a wait is assumed over. 404 `contact-not-found`; 409 `not-published` for `source: published` before a first publish; 422 `definition-invalid`. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - contact_id
+              properties:
+                contact_id:
+                  type: string
+                  format: uuid
+                order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                cart_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                keyword:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 100
+                source:
+                  type: string
+                  enum:
+                  - draft
+                  - published
+                  description: Default draft.
+      responses:
+        '200':
+          description: What would happen
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationTestRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /automations/{automation}/runs:
+    get:
+      operationId: listAutomationRuns
+      summary: Run history, newest first
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          $ref: '#/components/schemas/AutomationRunStatus'
+      - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. One run per customer per trigger (a message, an order event, a cart). The phone is masked without `contacts.pii.view` (#85). Finished runs are kept `automations.keep_days` (90). Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: Runs
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AutomationRun'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /automations/{automation}/runs/{run}:
+    get:
+      operationId: getAutomationRun
+      summary: A run with each step it took
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: run
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. Each step once, oldest first, with its result, the reason it was skipped or failed (`code`), the message sent and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    allOf:
+                    - $ref: '#/components/schemas/AutomationRun'
+                    - type: object
+                      required:
+                      - steps
+                      - cost_micros
+                      - cost_egp
+                      properties:
+                        steps:
+                          type: array
+                          items:
+                            $ref: '#/components/schemas/AutomationRunStep'
+                        cost_micros:
+                          type: integer
+                        cost_egp:
+                          type: object
+                          properties:
+                            currency:
+                              type: string
+                            amount_minor:
+                              type: integer
+                            rate_per_usd:
+                              type: number
+                            estimate:
+                              type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /automations/{automation}/stats:
+    get:
+      operationId: getAutomationStats
+      summary: Flow analytics (#253)
+      tags:
+      - Automations
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: automation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: automations.automations.view
+      description: Requires `automations.automations.view`. Runs by status and exit; per step how many customers reached it, how many it did, skipped (and why, by `code`) or failed, and its estimated cost. Returns 404 where automations are not rolled out yet (feature flag `automations`) and for an automation of another workspace.
+      responses:
+        '200':
+          description: Stats
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AutomationStats'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -30235,6 +30971,614 @@ components:
         created_at:
           type: string
           format: date-time
+    AutomationStatus:
+      type: string
+      enum:
+      - draft
+      - active
+      - paused
+      - archived
+    AutomationTrigger:
+      type: string
+      enum:
+      - message_received
+      - keyword
+      - campaign_reply
+      - order_created
+      - order_confirmed
+      - order_shipped
+      - order_delivered
+      - order_refused
+      - order_cancelled
+      - cart_abandoned
+      - contact_tagged
+      - customer_inactive
+    AutomationRunStatus:
+      type: string
+      enum:
+      - running
+      - waiting
+      - completed
+      - exited
+      - failed
+    AutomationCondition:
+      type: object
+      required:
+      - field
+      - op
+      properties:
+        field:
+          type: string
+          description: contact.language, contact.tag, contact.tier, contact.orders, contact.marketing_consent, contact.attribute.<key>, order.status, order.total (piastres), order.payment, conversation.window_open, time.business_hours.
+        op:
+          type: string
+          enum:
+          - eq
+          - neq
+          - in
+          - gt
+          - gte
+          - lt
+          - lte
+          - has
+          - not_has
+          - is
+          - contains
+          - exists
+          - not_exists
+        value: {}
+    AutomationStep:
+      type: object
+      required:
+      - id
+      - type
+      description: 'One step. Fields by type: send_text `text` {ar, en} (only inside the 24-hour window) and optional `number_id`; send_template `template` {name, language, params (up to 10, with {{variables}})} and optional `number_id`; wait `minutes` (1 to 129,600); branch `condition`, `then`, `else` (step ids or null); tag `tag_id`, `action` add|remove; assign and handoff `user_id` and/or `team_id` (handoff ends the run, with an optional `note`); set_field `key` (a custom field) and `value`; create_note `text`; webhook `url` (public https; POSTs JSON once, no redirects); stop. `next` names the step after (default: the next in the list; null ends). Variables: contact.name, contact.first_name, order.number, order.total, order.status, order.tracking_url, order.tracking_number, order.courier, cart.url, cart.total, keyword.'
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z0-9_-]{1,32}$
+        type:
+          type: string
+          enum:
+          - send_text
+          - send_template
+          - wait
+          - branch
+          - tag
+          - assign
+          - handoff
+          - set_field
+          - create_note
+          - webhook
+          - stop
+        next:
+          type:
+          - string
+          - 'null'
+        text:
+          oneOf:
+          - type: object
+            properties:
+              ar:
+                type: string
+                maxLength: 1024
+              en:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          - type: string
+        number_id:
+          type: string
+          format: uuid
+        template:
+          type: object
+          properties:
+            name:
+              type: string
+            language:
+              type: string
+            params:
+              type: array
+              maxItems: 10
+              items:
+                type: string
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 129600
+        condition:
+          $ref: '#/components/schemas/AutomationCondition'
+        then:
+          type:
+          - string
+          - 'null'
+        else:
+          type:
+          - string
+          - 'null'
+        tag_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum:
+          - add
+          - remove
+        user_id:
+          type: string
+          format: uuid
+        team_id:
+          type: string
+          format: uuid
+        note:
+          type: string
+        key:
+          type: string
+        value: {}
+        url:
+          type: string
+          format: uri
+    AutomationDefinition:
+      type: object
+      description: A trigger, entry conditions and steps (#245), at most 64 KB and 50 steps.
+      properties:
+        trigger:
+          type: object
+          required:
+          - type
+          description: 'keyword: `keywords` (1 to 30; Arabic folded: diacritics, tatweel, alef and yaa forms, Arabic-Indic digits) and `match` exact|word|contains (default word); message_received: `new_conversation_only`; campaign_reply: `within_hours` (1 to 168, default 72); cart_abandoned: `after_minutes` (15 to 10,080, default 60); contact_tagged: `tag_id`; customer_inactive: `days` (7 to 365) since the last order.'
+          properties:
+            type:
+              $ref: '#/components/schemas/AutomationTrigger'
+            keywords:
+              type: array
+              maxItems: 30
+              items:
+                type: string
+                maxLength: 100
+            match:
+              type: string
+              enum:
+              - exact
+              - word
+              - contains
+            new_conversation_only:
+              type: boolean
+            within_hours:
+              type: integer
+            after_minutes:
+              type: integer
+            tag_id:
+              type: string
+              format: uuid
+            days:
+              type: integer
+        conditions:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/AutomationCondition'
+        exit:
+          type: object
+          properties:
+            on_order:
+              type: boolean
+              description: The run ends when the customer places an order.
+        settings:
+          type: object
+          properties:
+            purpose:
+              type: string
+              enum:
+              - utility
+              - marketing
+              description: Which consent free texts need; marketing also waits out quiet hours. A template's own category decides for templates.
+            cooldown_minutes:
+              type: integer
+              minimum: 0
+              maximum: 43200
+            once_per_contact:
+              type: boolean
+        steps:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/AutomationStep'
+    Automation:
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - status
+      - trigger
+      - priority
+      - published_version
+      - draft_changed
+      - recipe_key
+      - live_runs
+      - last_error
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: '#/components/schemas/AutomationStatus'
+        trigger:
+          type:
+          - string
+          - 'null'
+        priority:
+          type: integer
+        published_version:
+          type:
+          - integer
+          - 'null'
+        draft_changed:
+          type: boolean
+        recipe_key:
+          type:
+          - string
+          - 'null'
+        live_runs:
+          type: integer
+        last_error:
+          type:
+          - object
+          - 'null'
+          description: 'The last step that failed: code, detail, run_id, at.'
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AutomationDetail:
+      allOf:
+      - $ref: '#/components/schemas/Automation'
+      - type: object
+        required:
+        - definition
+        properties:
+          definition:
+            $ref: '#/components/schemas/AutomationDefinition'
+    AutomationVersion:
+      type: object
+      required:
+      - id
+      - version
+      - trigger
+      - published_by
+      - published_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        trigger:
+          type: string
+        published_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        published_at:
+          type: string
+          format: date-time
+        definition:
+          $ref: '#/components/schemas/AutomationDefinition'
+    AutomationRecipe:
+      type: object
+      required:
+      - key
+      - category
+      - name
+      - description
+      - trigger
+      - templates
+      properties:
+        key:
+          type: string
+        category:
+          type: string
+        name:
+          type: object
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
+        description:
+          type: object
+          properties:
+            ar:
+              type: string
+            en:
+              type: string
+        trigger:
+          type: string
+        templates:
+          type: array
+          items:
+            type: string
+    AutomationRun:
+      type: object
+      required:
+      - id
+      - automation_id
+      - version_id
+      - contact
+      - trigger
+      - context
+      - status
+      - current_step
+      - next_at
+      - exit_reason
+      - error
+      - steps_taken
+      - started_at
+      - finished_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        automation_id:
+          type: string
+          format: uuid
+        version_id:
+          type: string
+          format: uuid
+        contact:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+            phone:
+              type:
+              - string
+              - 'null'
+              description: Masked without contacts.pii.view.
+        trigger:
+          type: string
+        context:
+          type: object
+          additionalProperties: true
+          description: order_id, cart_id, keyword, campaign_id, tag_id, conversation_id when they apply.
+        status:
+          $ref: '#/components/schemas/AutomationRunStatus'
+        current_step:
+          type:
+          - string
+          - 'null'
+        next_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        exit_reason:
+          type:
+          - string
+          - 'null'
+          description: ordered, stop, handoff, archived, cart-completed, …
+        error:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        steps_taken:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AutomationRunStep:
+      type: object
+      required:
+      - step_id
+      - type
+      - status
+      - code
+      - outcome
+      - message_id
+      - cost_micros
+      - at
+      properties:
+        step_id:
+          type: string
+        type:
+          type: string
+          enum:
+          - send_text
+          - send_template
+          - wait
+          - branch
+          - tag
+          - assign
+          - handoff
+          - set_field
+          - create_note
+          - webhook
+          - stop
+        status:
+          type: string
+          enum:
+          - pending
+          - waiting
+          - done
+          - skipped
+          - failed
+        code:
+          type:
+          - string
+          - 'null'
+          description: 'Why it was skipped or failed: window-closed, opted-out, contact-blocked, quiet-hours, message-budget-reached, missing-variable, template-not-approved, no-conversation, publisher-missing-permission, outcome-unknown, timeout, response-too-large, http-500, …'
+        outcome:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        cost_micros:
+          type:
+          - integer
+          - 'null'
+        at:
+          type: string
+          format: date-time
+    AutomationTestRun:
+      type: object
+      required:
+      - entered
+      - blocked
+      - conditions
+      - steps
+      - cost_micros
+      - cost_egp
+      properties:
+        entered:
+          type: boolean
+        blocked:
+          type: boolean
+        conditions:
+          type: array
+          items:
+            type: object
+            properties:
+              condition:
+                $ref: '#/components/schemas/AutomationCondition'
+              holds:
+                type: boolean
+        steps:
+          type: array
+          items:
+            type: object
+            required:
+            - step_id
+            - type
+            - would
+            properties:
+              step_id:
+                type: string
+              type:
+                type: string
+              would:
+                type: string
+                description: send, wait, branch, tag, untag, assign, handoff, set_field, note, webhook, stop, skipped or failed (with `code`).
+              code:
+                type:
+                - string
+                - 'null'
+              until:
+                type: string
+                format: date-time
+              detail:
+                type: object
+                additionalProperties: true
+              cost_micros:
+                type: integer
+        cost_micros:
+          type: integer
+        cost_egp:
+          type: object
+          properties:
+            currency:
+              type: string
+            amount_minor:
+              type: integer
+            rate_per_usd:
+              type: number
+            estimate:
+              type: boolean
+    AutomationStats:
+      type: object
+      required:
+      - runs
+      - exits
+      - steps
+      - cost_micros
+      - cost_egp
+      properties:
+        runs:
+          type: object
+          additionalProperties:
+            type: integer
+        exits:
+          type: object
+          additionalProperties:
+            type: integer
+        steps:
+          type: array
+          items:
+            type: object
+            required:
+            - step_id
+            - type
+            - reached
+            - done
+            - skipped
+            - failed
+            - waiting
+            - codes
+            - cost_micros
+            properties:
+              step_id:
+                type: string
+              type:
+                type: string
+              reached:
+                type: integer
+              done:
+                type: integer
+              skipped:
+                type: integer
+              failed:
+                type: integer
+              waiting:
+                type: integer
+              codes:
+                type: object
+                additionalProperties:
+                  type: integer
+              cost_micros:
+                type: integer
+        cost_micros:
+          type: integer
+        cost_egp:
+          type: object
+          properties:
+            currency:
+              type: string
+            amount_minor:
+              type: integer
+            rate_per_usd:
+              type: number
+            estimate:
+              type: boolean
 webhooks:
   storeOrderChanged:
     post:

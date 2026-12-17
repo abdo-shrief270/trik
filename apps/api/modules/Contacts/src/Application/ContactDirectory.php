@@ -116,6 +116,21 @@ final class ContactDirectory
     }
 
     /**
+     * One contact with what an automation reads (WP21): name, phone, language, custom attributes and the block. One query.
+     *
+     * @return array{id: string, name: string|null, phone: string, language: string|null, attributes: array<string, mixed>, blocked: bool}|null
+     */
+    public function details(string $id): ?array
+    {
+        $c = Contact::query()->find($id);
+
+        return $c === null ? null : [
+            'id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'language' => $c->language,
+            'attributes' => $c->customAttributes(), 'blocked' => $c->blocked_at !== null,
+        ];
+    }
+
+    /**
      * The ids of the workspace's blocked contacts (#72), as a subquery for other modules' lists (the inbox): a few rows,
      * on contacts_contacts_blocked_idx.
      */

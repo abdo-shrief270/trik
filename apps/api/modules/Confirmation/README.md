@@ -132,6 +132,7 @@ admin) releases a held order (audited as `orders.hold_released`).
 | `CallQueue` | enqueue, list (due / all / mine), next, claim, release, dial, outcome, close (#193) |
 | `Attempts` | every step of an order's confirmation with its estimated cost (#194) |
 | `RiskActions`, `OrderChecks`, `DepositFlow`, `Upsell`, `UpsellStats` | the power-ups above |
+| `ActiveConfirmations` | which customers (by phone) are in the middle of a confirmation: a run pending, sent, awaiting their address or change, escalated by their reply in the last day, or an open address request; one query a webhook batch. Automations (WP21) never answer them |
 
 ## Events
 
