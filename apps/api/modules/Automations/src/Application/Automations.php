@@ -6,6 +6,7 @@ namespace Modules\Automations\Application;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
@@ -19,6 +20,7 @@ use Modules\Automations\Domain\StepType;
 use Modules\Automations\Infrastructure\Models\Automation;
 use Modules\Automations\Infrastructure\Models\AutomationVersion;
 use Modules\Contacts\Application\ContactAttributes;
+use Modules\Contacts\Application\Segments;
 use Modules\Inbox\Application\ConversationTags;
 use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\Workspaces\Application\AuditLog;
@@ -250,9 +252,13 @@ final class Automations
         if (is_string($tagTrigger)) {
             $tags['trigger.tag_id'] = $tagTrigger;
         }
+        $segments = [];
         foreach ($def->conditions() as $i => $c) {
             if ($c['field'] === 'contact.tag' && is_string($c['value'] ?? null)) {
                 $tags["conditions.{$i}.value"] = $c['value'];
+            }
+            if ($c['field'] === 'contact.segment' && is_string($c['value'] ?? null)) {
+                $segments["conditions.{$i}.value"] = $c['value'];
             }
         }
         $fields = null;
@@ -263,6 +269,9 @@ final class Automations
             }
             if (($step['condition']['field'] ?? null) === 'contact.tag' && is_string($step['condition']['value'] ?? null)) {
                 $tags["{$path}.condition.value"] = $step['condition']['value'];
+            }
+            if (($step['condition']['field'] ?? null) === 'contact.segment' && is_string($step['condition']['value'] ?? null)) {
+                $segments["{$path}.condition.value"] = $step['condition']['value'];
             }
             if (is_string($step['team_id'] ?? null) && ! app(TeamDirectory::class)->exists($step['team_id'])) {
                 $errors["{$path}.team_id"][] = 'No such team in this workspace.';
@@ -295,6 +304,11 @@ final class Automations
                 app(ConversationTags::class)->known([$tag]);
             } catch (Problem) {
                 $errors[$path][] = 'No such tag in this workspace.';
+            }
+        }
+        foreach ($segments as $path => $segment) {
+            if (! Features::enabled('crm', $this->tenant->require()) || ! app(Segments::class)->exists($segment)) {
+                $errors[$path][] = 'No such segment in this workspace.';
             }
         }
         if ($errors !== []) {

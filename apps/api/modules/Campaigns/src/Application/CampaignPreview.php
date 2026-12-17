@@ -30,13 +30,13 @@ final class CampaignPreview
     {
         $campaign = Campaign::query()->findOrFail($campaignId);
         $purpose = CampaignTemplates::purpose($campaign->template_category);
-        $count = $this->consents->audienceCount($purpose);
+        $count = $this->consents->audienceCount($purpose, segmentId: $campaign->segment_id);
         $usage = $this->stats->dailyUsage($campaign->number_id);
         $cap = $usage['cap'];
         $quiet = $this->clock->quietHours();
         ['at' => $at, 'deferred' => $deferred] = $this->clock->startAt($purpose, min($count, max(1, $cap)));
         $split = $cap > 0 ? $this->split($campaign->workspace_id, $purpose, $count, $cap, $usage['remaining'], $at, CarbonImmutable::parse($usage['resets_at'])) : null;
-        $cost = $this->cost->estimate($campaign->workspace_id, $purpose);
+        $cost = $this->cost->estimate($campaign->workspace_id, $purpose, $campaign->segment_id);
         $budget = $cost['budget'];
 
         return [

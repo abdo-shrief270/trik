@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\Automations;
 
 use App\Support\Automations\KeywordAnswers;
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Modules\Automations\Application\AutomationsMergeStep;
 use Modules\Automations\Application\InboundMatches;
 use Modules\Automations\Application\Listeners;
 use Modules\Automations\Infrastructure\Console\TickCommand;
@@ -36,6 +38,8 @@ final class AutomationsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        // its part of a customer merge (#273)
+        app(ContactMergeSteps::class)->register('automations', AutomationsMergeStep::class);
         if ($this->app->runningInConsole()) {
             $this->commands([TickCommand::class]);
         }

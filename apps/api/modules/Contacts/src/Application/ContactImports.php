@@ -204,7 +204,8 @@ final class ContactImports
                 .' select uuidv7(), ?::uuid, phone, name, email, language, attributes, now(), now() from input'
                 ." on conflict (workspace_id, phone) do update set name = {$pick('name')}, email = {$pick('email')}, language = {$pick('language')},"
                 ." attributes = {$attributes}, updated_at = now()"
-                ." where ({$pick('name')}, {$pick('email')}, {$pick('language')}, {$attributes}) is distinct from (c.name, c.email, c.language, c.attributes)"
+                // a merged contact's phone (#273) is left alone: the customer it was merged into keeps the profile
+                ." where c.merged_into_id is null and ({$pick('name')}, {$pick('email')}, {$pick('language')}, {$attributes}) is distinct from (c.name, c.email, c.language, c.attributes)"
                 .' returning c.id, c.workspace_id, (xmax = 0) as inserted),'
                 .' events as (insert into contacts_events (id, workspace_id, contact_id, type, actor_id, data)'
                 ." select uuidv7(), workspace_id, id, 'imported', ?::uuid, jsonb_build_object('import_id', ?::text, 'created', inserted) from up returning 1)"

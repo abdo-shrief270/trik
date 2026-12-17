@@ -143,6 +143,17 @@ conversations that changed).
   release an agent's conversations, open load per agent (the badge counters), set a due time, mark overdue waits
   (`conversation.response_overdue`), response stats.
 
+## Merged customers (#236, flag `crm`)
+
+`POST /v1/inbox/conversations/{id}/merge` (`contacts.contacts.merge`) merges the other conversation's customer into this
+one's (Contacts `ContactMerges`). `ConversationMerge` folds the two rows into one: notes and mentions move, tags are
+unioned, unread counts add up, the newer last message wins, an open conversation stays open, the number the customer
+last wrote to becomes the conversation's number. The source row is kept as a snapshot in the merge record and deleted;
+`conversation.merged` (with `merged_conversation_id`) and `conversation.updated` go to `inbox:{workspace}`. The message
+list reads every phone of the customer (`ContactDirectory::phonesOf`), and a reply goes to the phone the customer last
+wrote from. Undo re-inserts the row and moves notes, mentions and tags back. `ConversationSegmentConditions` gives
+dynamic segments their tag and last-message conditions.
+
 ## Data masking (#85)
 
 Without `contacts.pii.view`, the contact's phone is masked (`+2010••••5678`) in the conversation, the messages and the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Team;
 
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Inbox\TeamDirectory as TeamDirectoryContract;
 use App\Support\Modules\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
@@ -12,6 +13,7 @@ use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Team\Application\Listeners;
 use Modules\Team\Application\TeamDirectory;
+use Modules\Team\Application\TeamMergeStep;
 use Modules\Team\Infrastructure\Console\TickCommand;
 
 /**
@@ -35,6 +37,8 @@ final class TeamServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        // its part of a customer merge (#273)
+        app(ContactMergeSteps::class)->register('team', TeamMergeStep::class);
         if ($this->app->runningInConsole()) {
             $this->commands([TickCommand::class]);
         }

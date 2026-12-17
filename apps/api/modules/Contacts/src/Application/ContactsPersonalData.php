@@ -6,6 +6,7 @@ namespace Modules\Contacts\Application;
 
 use App\Support\Privacy\DataSubject;
 use App\Support\Privacy\PersonalDataSource;
+use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Infrastructure\Models\Contact;
 
 /**
@@ -13,6 +14,10 @@ use Modules\Contacts\Infrastructure\Models\Contact;
  * attributes and the team's block and flag reasons (free text about the person); the phone
  * stays, because it is the identity of the seller's own WhatsApp conversation with the person, which
  * a store's request doesn't cover. A direct erasure request (later) removes the contact entirely.
+ *
+ * Merged customers (#273) are one person: a request for any of their phones covers every phone merged with it (the
+ * subject grows to all of them), and their merge records lose what they kept (the fields the merge filled, the folded
+ * conversation's last message): such a merge can no longer be undone.
  */
 final class ContactsPersonalData implements PersonalDataSource
 {
@@ -23,7 +28,17 @@ final class ContactsPersonalData implements PersonalDataSource
 
     public function expand(DataSubject $subject): DataSubject
     {
-        return $subject;
+        if ($subject->phones === []) {
+            return $subject;
+        }
+        $roots = Contact::withMerged()->whereIn('phone', $subject->phones)->get(['id', 'merged_into_id'])
+            ->map(fn (Contact $c): string => $c->merged_into_id ?? $c->id)->unique()->values()->all();
+        if ($roots === []) {
+            return $subject;
+        }
+        $phones = Contact::withMerged()->where(fn ($q) => $q->whereIn('id', $roots)->orWhereIn('merged_into_id', $roots))->pluck('phone')->all();
+
+        return $subject->withPhones(array_values(array_map('strval', $phones)));
     }
 
     public function export(DataSubject $subject): array
@@ -32,7 +47,7 @@ final class ContactsPersonalData implements PersonalDataSource
             return [];
         }
 
-        return array_values(Contact::query()->whereIn('phone', $subject->phones)->orderBy('created_at')->get()
+        return array_values(Contact::withMerged()->whereIn('phone', $subject->phones)->orderBy('created_at')->get()
             ->map(fn (Contact $c): array => [
                 'phone' => $c->phone, 'name' => $c->name, 'email' => $c->email, 'language' => $c->language,
                 'attributes' => $c->customAttributes(), 'blocked' => $c->blocked_at !== null, 'created_at' => $c->created_at?->toIso8601String(),
@@ -44,7 +59,12 @@ final class ContactsPersonalData implements PersonalDataSource
     {
         $count = 0;
         foreach (array_chunk($subject->phones, 1000) as $phones) {
-            $count += Contact::query()->whereIn('phone', $phones)
+            $ids = Contact::withMerged()->whereIn('phone', $phones)->pluck('id')->all();
+            if ($ids !== []) {
+                DB::table('contacts_merges')->where(fn ($q) => $q->whereIn('target_id', $ids)->orWhereIn('source_id', $ids))
+                    ->update(['filled' => DB::raw("jsonb_set(filled, '{fields}', '{}'::jsonb)"), 'moved' => DB::raw("moved #- '{conversation,snapshot}'"), 'undo_until' => now()]);
+            }
+            $count += Contact::withMerged()->whereIn('phone', $phones)
                 ->where(fn ($q) => $q->whereNotNull('name')->orWhereNotNull('email')->orWhereRaw("attributes <> '{}'::jsonb")->orWhereNotNull('blocked_reason')->orWhereNotNull('flag_reason'))
                 ->update(['name' => null, 'email' => null, 'attributes' => '{}', 'blocked_reason' => null, 'flag_reason' => null, 'updated_at' => now()]);
         }

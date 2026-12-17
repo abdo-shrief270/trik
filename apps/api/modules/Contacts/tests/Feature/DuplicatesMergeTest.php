@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Realtime\Realtime;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Modules\Addresses\Domain\Address;
+use Modules\Contacts\Application\ContactConsents;
+use Modules\Contacts\Application\Duplicates;
+use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\Contacts\Domain\ConsentSource;
+use Modules\Orders\Application\OrderInput;
+use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\RecordOrder;
+use Modules\Orders\Domain\OrderSource;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Domain\WorkspaceRole;
+
+/** Duplicate customers (#273) and merging their conversations across numbers (#236). */
+beforeEach(function (): void {
+    Queue::fake([SendOutgoingMessage::class]);
+    $this->rt = new RecordingRealtime;
+    app()->instance(Realtime::class, $this->rt);
+    $this->inbox = inboxWithConversation(from: '201012345678');
+    $this->ws = $this->inbox['workspace'];
+    $this->h = $this->inbox['headers'];
+    // the same customer writes from her second number
+    deliver($this->inbox['number'], customerWrites(from: '201155556666', text: 'second phone', id: 'wamid.'.Str::random(10), pnid: $this->inbox['number']->external_id));
+    $this->target = (string) inWs($this->ws, fn () => DB::table('contacts_contacts')->where('phone', '201012345678')->value('id'));
+    $this->source = (string) inWs($this->ws, fn () => DB::table('contacts_contacts')->where('phone', '201155556666')->value('id'));
+    $this->sourceConversation = (string) inWs($this->ws, fn () => DB::table('inbox_conversations')->where('contact_id', $this->source)->value('id'));
+});
+
+function mergeOrder(string $ws, string $phone): string
+{
+    return (string) inWs($ws, fn () => app(RecordOrder::class)->handle(new OrderInput(OrderSource::Shopify, (string) Str::uuid(), '#'.random_int(1000, 99999), $phone, 'Mona',
+        new Address(raw: '12 التحرير'), [new OrderItemInput('فستان', 1, 50_000)], now()->subDay()))->id);
+}
+
+it('finds duplicates by national number, email and name', function (): void {
+    inWs($this->ws, function (): void {
+        DB::table('contacts_contacts')->insert([
+            ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => '01012345678', 'name' => null, 'email' => null, 'created_at' => now(), 'updated_at' => now()],
+            ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => '201099990000', 'name' => 'Mona Ali', 'email' => 'M@x.test', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => '201099990001', 'name' => 'mona  ali', 'email' => 'm@x.test', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+    });
+    expect(inWs($this->ws, fn () => app(Duplicates::class)->scan()))->toBe(2);
+
+    $pairs = inboxAs($this->h)->getJson('/v1/crm/duplicates')->assertOk()->json('data');
+    expect($pairs[0]['reasons'])->toEqualCanonicalizing(['email', 'name'])->and($pairs[0]['score'])->toBe(80)
+        ->and($pairs[1]['reasons'])->toBe(['phone'])->and($pairs[1]['score'])->toBe(60);
+
+    $candidates = inboxAs($this->h)->getJson("/v1/contacts/{$this->target}/duplicates")->assertOk()->json('data');
+    expect($candidates)->toHaveCount(1)->and($candidates[0]['reasons'])->toBe(['phone']);
+
+    inboxAs($this->h)->postJson("/v1/crm/duplicates/{$pairs[1]['id']}/dismiss")->assertNoContent();
+    expect(inWs($this->ws, fn () => app(Duplicates::class)->scan()))->toBe(1); // a dismissed pair stays dismissed
+    inboxAs($this->h)->getJson('/v1/crm/duplicates?status=dismissed')->assertOk()->assertJsonCount(1, 'data');
+
+    $other = ownerWithWorkspace('Other');
+    inboxAs($other['headers'])->postJson("/v1/crm/duplicates/{$pairs[0]['id']}/dismiss")->assertNotFound();
+    inboxAs($other['headers'])->getJson("/v1/contacts/{$this->target}/duplicates")->assertNotFound();
+});
+
+it('merges two customers and their conversations, keeps the history and undoes it', function (): void {
+    $order = mergeOrder($this->ws, '201155556666');
+    inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->source)->update(['email' => 'mona@x.test']));
+    inWs($this->ws, fn () => app(ContactConsents::class)->revoke($this->source, ConsentPurpose::Marketing, ConsentSource::StopWord, null));
+    $task = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson('/v1/crm/tasks', ['title' => 'Call', 'due_at' => now()->addDay()->toIso8601String(), 'conversation_id' => $this->sourceConversation])->assertCreated()->json('data.id');
+
+    $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data');
+
+    // one customer, one conversation with both numbers' messages; the order, the task and the opt-out follow
+    inboxAs($this->h)->getJson("/v1/contacts/{$this->source}")->assertNotFound();
+    $profile = inboxAs($this->h)->getJson("/v1/contacts/{$this->target}")->assertOk()->json('data');
+    expect($profile['email'])->toBe('mona@x.test');
+    inboxAs($this->h)->getJson('/v1/inbox/conversations')->assertOk()->assertJsonCount(1, 'data');
+    $texts = array_column(inboxAs($this->h)->getJson("/v1/inbox/conversations/{$this->inbox['conversation']}/messages")->assertOk()->json('data'), 'content');
+    expect(array_column($texts, 'text'))->toContain('second phone', 'السلام عليكم');
+    expect(inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $order)->value('contact_id')))->toBe($this->target)
+        ->and(inWs($this->ws, fn () => DB::table('contacts_tasks')->where('id', $task)->first()))->contact_id->toBe($this->target)
+        ->conversation_id->toBe($this->inbox['conversation'])
+        ->and(inWs($this->ws, fn () => app(ContactConsents::class)->current($this->target)['marketing']->status->value))->toBe('revoked');
+
+    // the second number now resolves to the merged customer: a new message lands in the same conversation
+    deliver($this->inbox['number'], customerWrites(from: '201155556666', text: 'again', id: 'wamid.'.Str::random(10), pnid: $this->inbox['number']->external_id));
+    inboxAs($this->h)->getJson('/v1/inbox/conversations')->assertOk()->assertJsonCount(1, 'data');
+    expect(collect($this->rt->sent)->pluck('data.type')->all())->toContain('conversation.merged');
+
+    inboxAs($this->h)->getJson('/v1/crm/merges')->assertOk()->assertJsonPath('data.0.can_undo', true);
+    inboxAs($this->h)->postJson("/v1/crm/merges/{$merge['id']}/undo")->assertNoContent();
+    inboxAs($this->h)->postJson("/v1/crm/merges/{$merge['id']}/undo")->assertConflict();
+
+    inboxAs($this->h)->getJson("/v1/contacts/{$this->source}")->assertOk();
+    inboxAs($this->h)->getJson('/v1/inbox/conversations')->assertOk()->assertJsonCount(2, 'data');
+    expect(inWs($this->ws, fn () => DB::table('orders_orders')->where('id', $order)->value('contact_id')))->toBe($this->source)
+        ->and(inWs($this->ws, fn () => DB::table('contacts_tasks')->where('id', $task)->value('conversation_id')))->toBe($this->sourceConversation)
+        ->and(inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->target)->value('email')))->toBeNull();
+});
+
+it('refuses undo after the window and merges that would loop', function (): void {
+    $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data');
+    inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->target])->assertUnprocessable()->assertJsonPath('code', 'merge-same-contact');
+    inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertUnprocessable();
+
+    $this->travel(25)->hours();
+    inboxAs($this->h)->postJson("/v1/crm/merges/{$merge['id']}/undo")->assertConflict()->assertJsonPath('code', 'merge-undo-expired');
+});
+
+it('gates merging and keeps it inside the workspace', function (): void {
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    inboxAs($agent['headers'])->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertForbidden();
+    inboxAs($agent['headers'])->getJson('/v1/crm/duplicates')->assertForbidden();
+
+    $other = inboxWithConversation('Other', '201077778888');
+    $foreign = (string) inWs($other['workspace'], fn () => DB::table('contacts_contacts')->value('id'));
+    inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $foreign])->assertUnprocessable();
+    inboxAs($other['headers'])->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertNotFound();
+    $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data.id');
+    inboxAs($other['headers'])->postJson("/v1/crm/merges/{$merge}/undo")->assertNotFound();
+});
+
+it('merges two conversations from the inbox', function (): void {
+    $r = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/inbox/conversations/{$this->inbox['conversation']}/merge", ['conversation_id' => $this->sourceConversation])->assertCreated()->json('data');
+    expect($r['target_id'])->toBe($this->target)->and($r['source_id'])->toBe($this->source);
+    inboxAs($this->h)->getJson('/v1/inbox/conversations')->assertOk()->assertJsonCount(1, 'data');
+    inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/inbox/conversations/{$this->inbox['conversation']}/merge", ['conversation_id' => $this->inbox['conversation']])->assertUnprocessable();
+    $agent = teammate($this->ws, WorkspaceRole::Agent);
+    inboxAs($agent['headers'])->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson("/v1/inbox/conversations/{$this->inbox['conversation']}/merge", ['conversation_id' => $this->sourceConversation])->assertForbidden();
+});

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Orders;
 
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Support\Facades\Event;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderChangeRequests;
+use Modules\Orders\Application\OrdersMergeStep;
 use Modules\Orders\Application\OrdersPersonalData;
 
 /** Orders from every source in one shape, the order card in chat, confirm / cancel, address fixes, changes in chat. */
@@ -27,6 +29,8 @@ final class OrdersServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        // its part of a customer merge (#273)
+        app(ContactMergeSteps::class)->register('orders', OrdersMergeStep::class);
         app(PersonalDataRegistry::class)->register(OrdersPersonalData::class);
 
         // a change can't apply to an order that shipped or closed: its open request is cancelled (#111)

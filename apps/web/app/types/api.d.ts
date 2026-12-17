@@ -6211,6 +6211,458 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/crm/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dynamic segments
+         * @description Requires `contacts.segments.view`. By name; `count` is the last one computed. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listSegments"];
+        put?: never;
+        /**
+         * Save a dynamic segment
+         * @description Requires `contacts.segments.manage`. Names are unique per workspace (409 `segment-name-taken`); at most `CONTACTS_SEGMENTS_MAX` (100) segments (409 `segment-limit`). Unknown fields, operators, custom fields and tags answer 422. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["createSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/segments/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count an unsaved definition
+         * @description Requires `contacts.segments.view`. The count and the first 10 customers. Counting is limited per person (30 a minute, 429) and bounded in time (`CONTACTS_SEGMENTS_TIMEOUT_MS`, 503 `segment-timeout`). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["previewSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/segments/{segment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A segment with its live count
+         * @description Requires `contacts.segments.view`. Counting is limited per person (30 a minute, 429). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["showSegment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a segment
+         * @description Requires `contacts.segments.manage`. A campaign or automation that names it matches nobody from then on. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        delete: operations["deleteSegment"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a segment
+         * @description Requires `contacts.segments.manage`. A new definition is counted again. Campaigns and automations that use the segment follow the change (a campaign freezes its audience when it starts). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        patch: operations["updateSegment"];
+        trace?: never;
+    };
+    "/crm/segments/{segment}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A segment's customers
+         * @description Requires `contacts.segments.view`. In id order; `after` is `meta.next_after` of the previous page. Limited like counts (429). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listSegmentContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pipeline: stages and lost reasons
+         * @description Requires `contacts.deals.view`. The board's columns with their deals' count and value; the default stages and reasons are created on first use. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["showPipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/pipeline/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the pipeline stages
+         * @description Requires `contacts.pipeline.manage`. The whole list in order (1 to 20; at least one open stage; names unique). Existing stages keep their id; a stage left out must hold no deals (409 `stage-has-deals`). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        put: operations["replacePipelineStages"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/pipeline/lost-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the lost reasons
+         * @description Requires `contacts.pipeline.manage`. The whole list in order (at most 50). Reasons left out are archived (closed deals and the report keep them). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        put: operations["replaceLostReasons"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/pipeline/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Won and lost deals, lost ones by reason
+         * @description Requires `contacts.deals.view`. Deals closed between `from` and `to` (days, inclusive; default the last 30; at most a year). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["pipelineReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deals
+         * @description Requires `contacts.deals.view`. Newest in their stage first. Filters: `stage` (a board column), `status`, `owner` (`me` or a member id), `contact_id`, `conversation_id`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listDeals"];
+        put?: never;
+        /**
+         * Create a deal
+         * @description Requires `contacts.deals.manage`. Starts in the first open stage (or `stage_id`, an open one). The conversation and order must be the same customer's; the owner a member who sees customers (default: the creator). On the customer's timeline; audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["createDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/deals/{deal}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A deal
+         * @description Requires `contacts.deals.view`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["showDeal"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a deal
+         * @description Requires `contacts.deals.manage`. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        delete: operations["deleteDeal"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a deal
+         * @description Requires `contacts.deals.manage`. Title, value, owner, links, expected close day; the stage moves with `move`. Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        patch: operations["updateDeal"];
+        trace?: never;
+    };
+    "/crm/deals/{deal}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a deal to a stage
+         * @description Requires `contacts.deals.manage`. A won or lost stage closes the deal; a lost one needs `lost_reason_id` while the workspace keeps reasons (422 `lost-reason-required`). An open stage reopens it. On the customer's timeline; audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["moveDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tasks and follow-ups
+         * @description Requires `contacts.tasks.view`. Open tasks oldest due first (overdue on top); done and cancelled ones latest due first. Filters: `status` (default open), `owner` (`me` or a member id), `contact_id`, `conversation_id`, `deal_id`, `overdue`, `due_from`, `due_to`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listTasks"];
+        put?: never;
+        /**
+         * Create a task
+         * @description Requires `contacts.tasks.manage`; giving it to someone else also needs `contacts.tasks.assign`. A conversation or deal fills in its customer (they must agree). The owner gets a real-time `task.reminder` on `user:{id}` at `remind_at` (default: the due time). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task
+         * @description Requires `contacts.tasks.view`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["showTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change, complete or cancel a task
+         * @description Requires `contacts.tasks.manage`. Your own tasks (or ones you created); anyone's with `contacts.tasks.assign` (403 `not-task-owner`). `status`: done, cancelled, or open again. A new due or reminder time reminds again. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        patch: operations["updateTask"];
+        trace?: never;
+    };
+    "/crm/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suspected duplicate customers
+         * @description Requires `contacts.contacts.merge`. Pairs from the last scan, best first: the same national number (+20, 0 and bare forms: 60), the same email (50), the same name of two words or more (30). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/duplicates/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan for duplicates
+         * @description Requires `contacts.contacts.merge`. Queued; at most one every 10 minutes (429 `scan-recently`). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["scanDuplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/duplicates/{pair}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Not the same person
+         * @description Requires `contacts.contacts.merge`. The pair is never suggested again. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["dismissDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A customer's possible duplicates
+         * @description Requires `contacts.contacts.merge`. Found now (not from the scan), at most 20. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listContactDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge another customer into this one
+         * @description Requires `contacts.contacts.merge`. In one transaction: this customer keeps their phone and fields and fills blanks from the other; opt-outs carry over; orders, deals, tasks, automation runs, clicks and the conversation (two conversations fold into one, history kept) move here. The other number then resolves to this customer. Undo within 24 hours (`CONTACTS_MERGE_UNDO_HOURS`). 422 `merge-same-contact`; 409 `contact-merged`. On the timeline; audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["mergeContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent merges
+         * @description Requires `contacts.contacts.merge`. Newest first; `before` is `meta.next_before` of the previous page. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        get: operations["listContactMerges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/crm/merges/{merge}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a merge
+         * @description Requires `contacts.contacts.merge`. Within the window (409 `merge-undo-expired`), and only while the customer was not merged again (409 `merge-undo-blocked`: undo the later one first). Everything moved goes back; fields the merge filled are cleared unless edited since; opt-outs stay (the ledger is append-only). Audited. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["undoContactMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge another conversation into this one
+         * @description Requires `contacts.contacts.merge`. One customer writing from two numbers: the other conversation's customer is merged into this one's (as `POST /contacts/{contact}/merge`), so both numbers' messages read as this conversation and replies go to the number the customer last wrote from. Undo through `/crm/merges/{merge}/undo`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         */
+        post: operations["mergeConversations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -9167,6 +9619,11 @@ export interface components {
                 purpose: components["schemas"]["ConsentPurpose"];
                 /** @description Frozen when the campaign started; null before. */
                 count: number | null;
+                /**
+                 * Format: uuid
+                 * @description A dynamic segment (the `crm` feature): only its customers among the opted-in ones.
+                 */
+                segment_id: string | null;
             };
             /**
              * Format: date-time
@@ -9927,7 +10384,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "conversation_opened" | "conversation_closed" | "order_created" | "order_confirmed" | "order_shipped" | "order_delivered" | "order_returned" | "order_cancelled" | "consent_granted" | "consent_revoked" | "campaign_message" | "contact_updated" | "contact_blocked" | "contact_unblocked" | "contact_flagged" | "contact_unflagged" | "contact_imported" | "note";
+            type: "conversation_opened" | "conversation_closed" | "order_created" | "order_confirmed" | "order_shipped" | "order_delivered" | "order_returned" | "order_cancelled" | "consent_granted" | "consent_revoked" | "campaign_message" | "contact_updated" | "contact_blocked" | "contact_unblocked" | "contact_flagged" | "contact_unflagged" | "contact_imported" | "note" | "contact_deal_created" | "contact_deal_moved" | "contact_deal_won" | "contact_deal_lost" | "contact_task_created" | "contact_task_done" | "contact_merged" | "contact_merged_into" | "contact_merge_undone";
             /** Format: date-time */
             at: string;
             /** Format: uuid */
@@ -11639,6 +12096,196 @@ export interface components {
                 rate_per_usd?: number;
                 estimate?: boolean;
             };
+        };
+        CrmCustomer: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+            /** @description Masked without `contacts.pii.view`. */
+            phone: string | null;
+        };
+        /** @description A group of conditions (3 levels, 30 conditions in all). An empty top-level group matches every customer. Fields: `name`, `email` (contains, not_contains, exists, not_exists); `language` (eq, neq); `created` (within_days, before_days); `blocked` (is: bool); `tag` (has, not_has: tag id); `tier` (in, not_in: new, regular, vip); `flag` (has, not_has: manual, refusals, high_risk_order, any); `consent.marketing`, `consent.utility` (is, is_not: granted, revoked, none); `orders.count`, `orders.delivered_count`, `orders.total_value`, `orders.delivered_value` (eq, neq, gt, gte, lt, lte; values in piastres; cancelled orders excluded); `orders.last_order` (within_days, before_days); `orders.product` (bought, not_bought: a SKU or a product title, case aside); `orders.governorate` (in, not_in: governorate codes such as C, GZ, ALX); `cart.abandoned` (within_days); `engagement.last_message` (within_days, before_days, never); `attribute.<key>` (eq, neq, contains, exists, not_exists, gt, gte, lt, lte; typed by the custom field). Values are always bound parameters. */
+        SegmentDefinition: {
+            /** @enum {string} */
+            match: "all" | "any";
+            rules: (components["schemas"]["SegmentCondition"] | components["schemas"]["SegmentDefinition"])[];
+        };
+        SegmentCondition: {
+            field: string;
+            op: string;
+            /** @description A string, integer, boolean or list, by field and operator; absent for exists, not_exists and never. */
+            value?: unknown;
+        };
+        Segment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string | null;
+            definition: components["schemas"]["SegmentDefinition"];
+            /** @description Live on show, create and update; the last count in the list. */
+            count: number | null;
+            /** Format: date-time */
+            counted_at: string | null;
+            /** Format: uuid */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PipelineStage: {
+            /** Format: uuid */
+            id: string;
+            /** @description Default stages only (new_lead, contacted, interested, customer, repeat_customer, lost); a renamed stage loses it. */
+            key: string | null;
+            name: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            position: number;
+            /** @description Open deals in the stage (all deals for won and lost stages). */
+            deals: number;
+            /** @description Their value, piastres. */
+            value: number;
+        };
+        LostReason: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            position: number;
+            archived: boolean;
+        };
+        Pipeline: {
+            stages: components["schemas"]["PipelineStage"][];
+            lost_reasons: components["schemas"]["LostReason"][];
+        };
+        Deal: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @description Piastres. */
+            value: number;
+            currency: string;
+            /** @enum {string} */
+            status: "open" | "won" | "lost";
+            /** Format: uuid */
+            stage_id: string;
+            contact: components["schemas"]["CrmCustomer"];
+            /** Format: uuid */
+            owner_id: string | null;
+            /** Format: uuid */
+            conversation_id: string | null;
+            /** Format: uuid */
+            order_id: string | null;
+            /** Format: uuid */
+            lost_reason_id: string | null;
+            lost_note: string | null;
+            /** Format: date */
+            expected_close_on: string | null;
+            /** Format: date-time */
+            stage_entered_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** Format: uuid */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PipelineReport: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            won: {
+                count: number;
+                value: number;
+            };
+            lost: {
+                count: number;
+                value: number;
+            };
+            win_rate: number | null;
+            lost_by_reason: {
+                /** Format: uuid */
+                reason_id: string | null;
+                label: string | null;
+                count: number;
+                value: number;
+                share: number;
+            }[];
+        };
+        CrmTask: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            notes: string | null;
+            /** @enum {string} */
+            status: "open" | "done" | "cancelled";
+            /** Format: date-time */
+            due_at: string;
+            overdue: boolean;
+            /** Format: date-time */
+            remind_at: string | null;
+            /** Format: date-time */
+            reminded_at: string | null;
+            /** Format: uuid */
+            owner_id: string;
+            contact: components["schemas"]["CrmCustomer"] | null;
+            /** Format: uuid */
+            conversation_id: string | null;
+            /** Format: uuid */
+            deal_id: string | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: uuid */
+            completed_by: string | null;
+            /** Format: uuid */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DuplicatePair: {
+            /** Format: uuid */
+            id: string;
+            contacts: components["schemas"]["CrmCustomer"][];
+            reasons: ("phone" | "email" | "name")[];
+            score: number;
+            /** @enum {string} */
+            status: "open" | "dismissed" | "merged";
+            /** Format: date-time */
+            found_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        ContactMerge: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            target_id: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: uuid */
+            merged_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            undo_until: string;
+            /** Format: date-time */
+            undone_at: string | null;
+            can_undo: boolean;
+        };
+        ContactMergeResult: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            target_id: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: date-time */
+            undo_until: string;
         };
     };
     responses: {
@@ -19835,6 +20482,11 @@ export interface operations {
                         /** @description `button`: the URL button's index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills. */
                         position: number;
                     }[];
+                    /**
+                     * Format: uuid
+                     * @description A dynamic segment of the workspace (needs the `crm` feature; 422 otherwise). Null: every opted-in customer.
+                     */
+                    segment_id?: string | null;
                 };
             };
         };
@@ -19946,6 +20598,11 @@ export interface operations {
                         /** @description `button`: the URL button's index (from 0), whose URL in the approved template must be `<short link base>/r/{{1}}`; `body`: the body variable number `{{n}}` (from 1) the link fills. */
                         position: number;
                     }[];
+                    /**
+                     * Format: uuid
+                     * @description A dynamic segment of the workspace (needs the `crm` feature; 422 otherwise). Null: every opted-in customer.
+                     */
+                    segment_id?: string | null;
                 };
             };
         };
@@ -26999,6 +27656,1107 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listSegments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Segments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Segment"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSegment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string | null;
+                    definition: components["schemas"]["SegmentDefinition"];
+                };
+            };
+        };
+        responses: {
+            /** @description The segment, with a live count */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Segment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    previewSegment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    definition: components["schemas"]["SegmentDefinition"];
+                };
+            };
+        };
+        responses: {
+            /** @description Count and sample */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            count: number;
+                            sample: components["schemas"]["CrmCustomer"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The count ran past its time limit (`segment-timeout`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    showSegment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The segment */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The segment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Segment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteSegment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The segment */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSegment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The segment */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string | null;
+                    definition?: components["schemas"]["SegmentDefinition"];
+                };
+            };
+        };
+        responses: {
+            /** @description The segment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Segment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listSegmentContacts: {
+        parameters: {
+            query?: {
+                after?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The segment */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Customers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmCustomer"][];
+                        meta: {
+                            /** Format: uuid */
+                            next_after: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    showPipeline: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pipeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Pipeline"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    replacePipelineStages: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    stages: {
+                        /** Format: uuid */
+                        id?: string | null;
+                        name: string;
+                        /** @enum {string} */
+                        kind: "open" | "won" | "lost";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The pipeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Pipeline"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    replaceLostReasons: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reasons: {
+                        /** Format: uuid */
+                        id?: string | null;
+                        label: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The pipeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Pipeline"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    pipelineReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PipelineReport"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listDeals: {
+        parameters: {
+            query?: {
+                stage?: string;
+                status?: "open" | "won" | "lost";
+                owner?: string;
+                contact_id?: string;
+                conversation_id?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deal"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contact_id: string;
+                    /** Format: uuid */
+                    stage_id?: string | null;
+                    title: string;
+                    /** @description Piastres. */
+                    value?: number;
+                    /** Format: uuid */
+                    owner_id?: string | null;
+                    /** Format: uuid */
+                    conversation_id?: string | null;
+                    /** Format: uuid */
+                    order_id?: string | null;
+                    /** Format: date */
+                    expected_close_on?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The deal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deal"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    showDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The deal */
+                deal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deal"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The deal */
+                deal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The deal */
+                deal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @description Piastres. */
+                    value?: number;
+                    /** Format: uuid */
+                    owner_id?: string | null;
+                    /** Format: uuid */
+                    conversation_id?: string | null;
+                    /** Format: uuid */
+                    order_id?: string | null;
+                    /** Format: date */
+                    expected_close_on?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deal"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    moveDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The deal */
+                deal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    stage_id: string;
+                    /** Format: uuid */
+                    lost_reason_id?: string | null;
+                    lost_note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Deal"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listTasks: {
+        parameters: {
+            query?: {
+                status?: "open" | "done" | "cancelled";
+                owner?: string;
+                contact_id?: string;
+                conversation_id?: string;
+                deal_id?: string;
+                overdue?: "0" | "1" | "true" | "false";
+                due_from?: string;
+                due_to?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tasks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmTask"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    notes?: string | null;
+                    /** Format: date-time */
+                    due_at: string;
+                    /** Format: date-time */
+                    remind_at?: string | null;
+                    /** Format: uuid */
+                    owner_id?: string;
+                    /** Format: uuid */
+                    contact_id?: string | null;
+                    /** Format: uuid */
+                    conversation_id?: string | null;
+                    /** Format: uuid */
+                    deal_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmTask"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    showTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The task */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmTask"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The task */
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    notes?: string | null;
+                    /** Format: date-time */
+                    due_at?: string;
+                    /** Format: date-time */
+                    remind_at?: string | null;
+                    /** Format: uuid */
+                    owner_id?: string;
+                    /** Format: uuid */
+                    contact_id?: string | null;
+                    /** Format: uuid */
+                    conversation_id?: string | null;
+                    /** Format: uuid */
+                    deal_id?: string | null;
+                    /** @enum {string} */
+                    status?: "open" | "done" | "cancelled";
+                };
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmTask"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listDuplicates: {
+        parameters: {
+            query?: {
+                status?: "open" | "dismissed" | "merged";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pairs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DuplicatePair"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    scanDuplicates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            queued: boolean;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    dismissDuplicate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The suggested pair */
+                pair: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dismissed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listContactDuplicates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The customer */
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            contact: components["schemas"]["CrmCustomer"];
+                            reasons: ("phone" | "email" | "name")[];
+                            score: number;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    mergeContacts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The customer */
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    source_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The merge */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactMergeResult"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listContactMerges: {
+        parameters: {
+            query?: {
+                before?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Merges */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactMerge"][];
+                        meta: {
+                            /** Format: uuid */
+                            next_before: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    undoContactMerge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The merge */
+                merge: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    mergeConversations: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Any write may send one; a retry with the same key replays the first response for 24 h. Only 2xx responses are kept: after a 4xx (validation, permission, not found, a 409 conflict such as `order-changed` or `backfill-running`, 429) or a 5xx nothing was written, so a retry with the same key runs again (fix the body or the conflict and resend). The same key with a different body is refused (422 `idempotency-key-reused`); a retry while the first is still running gets 409 `idempotency-in-progress`. A first response too large to keep (over 64 KB) is not replayed: a retry gets 409 `idempotency-replay-unavailable` (with `original_status`) and the write does not run again. Replays carry `Idempotent-Replayed: true`. Stored responses are budgeted per hour, per user and per workspace: over budget a write still runs but is not kept (`Idempotency-Stored: false`; a retry runs again), and a write that requires the key is refused before it runs with 429 `idempotency-budget-exceeded` (`Retry-After`). */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The conversation that stays */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    conversation_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The merge */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            target_id: string;
+                            /** Format: uuid */
+                            source_id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** Format: date-time */
+                            undo_until: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     storeOrderChanged: {

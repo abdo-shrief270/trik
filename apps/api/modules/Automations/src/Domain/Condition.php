@@ -17,6 +17,8 @@ final class Condition
         'contact.tier' => [['eq', 'neq'], 'tier'],
         'contact.orders' => [['eq', 'gte', 'lte'], 'int'],
         'contact.marketing_consent' => [['is'], 'bool'],
+        // a dynamic segment of the workspace (#75, Contacts' Segments): the customer is in it now, or not
+        'contact.segment' => [['member', 'not_member'], 'uuid'],
         'order.status' => [['eq', 'neq', 'in'], 'status'],
         'order.total' => [['gte', 'lte'], 'int'],
         'order.payment' => [['eq', 'neq'], 'payment'],
@@ -96,6 +98,12 @@ final class Condition
             };
         }
 
+        if ($field === 'contact.segment') {
+            $member = ($facts['contact.segment:'.(is_string($value) ? strtolower($value) : '')] ?? false) === true;
+
+            return $op === 'member' ? $member : ! $member;
+        }
+
         if ($field === 'contact.tag') {
             $tags = is_array($facts['contact.tags'] ?? null) ? $facts['contact.tags'] : [];
             $has = in_array($value, $tags, true);
@@ -128,7 +136,12 @@ final class Condition
     {
         $out = [];
         foreach ($conditions as $c) {
-            $out[] = str_starts_with($c['field'], 'contact.attribute.') ? 'contact.attributes' : ($c['field'] === 'contact.tag' ? 'contact.tags' : $c['field']);
+            $out[] = match (true) {
+                str_starts_with($c['field'], 'contact.attribute.') => 'contact.attributes',
+                $c['field'] === 'contact.tag' => 'contact.tags',
+                $c['field'] === 'contact.segment' => 'contact.segment:'.strtolower(is_string($c['value'] ?? null) ? $c['value'] : ''),
+                default => $c['field'],
+            };
         }
 
         return array_values(array_unique($out));

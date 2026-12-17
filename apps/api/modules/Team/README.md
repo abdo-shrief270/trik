@@ -110,6 +110,11 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 3. The job, per conversation (each step idempotent, one failure doesn't hold the others): the due time, the assignment
    (new or reopened), then the welcome or away message.
 
+## Customer merges (#273)
+
+`TeamMergeStep` moves the welcome/away cooldown (`team_auto_messages`) to the merged customer, and the folded
+conversation's assignment timeline and missed response targets to the conversation that stays; undo puts them back.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |

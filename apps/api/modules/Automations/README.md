@@ -93,6 +93,13 @@ permission (a new role) or left the workspace fails the step (`publisher-missing
 automation shows it as `last_error`: someone who still holds it publishes again), and the webhook stops carrying the
 phone.
 
+### Segment conditions (#75, #124)
+
+`contact.segment` (`member` / `not_member`, a segment id) holds when the customer is in the dynamic segment now
+(`RunFacts` asks Contacts' `Segments::contains`, once per run step). Publishing checks the segment exists in the
+workspace (and that `crm` is on). Customer merges (#273) move runs to the merged customer; a live run of the source in an
+automation where the target already has one ends (`exited`, `merged`).
+
 ## The engine
 
 - **Entering** (`Application\Enrollment`), each check in order, the reason recorded nowhere but returned: the feature,

@@ -47,16 +47,43 @@ final class ContactDirectory
             $bindings,
         );
 
-        /** @var array<string, string> */
-        return Contact::query()->whereIn('phone', array_map('strval', array_keys($phones)))->pluck('id', 'phone')->all();
+        return $this->redirected(array_map('strval', array_keys($phones)));
+    }
+
+    /**
+     * phone => contact id, a merged contact's phone (#273) giving the contact it was merged into.
+     *
+     * @param  list<string>  $phones
+     * @return array<string, string>
+     */
+    private function redirected(array $phones): array
+    {
+        $out = [];
+        foreach (Contact::withMerged()->whereIn('phone', $phones)->get(['id', 'phone', 'merged_into_id']) as $c) {
+            $out[$c->phone] = $c->merged_into_id ?? $c->id;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Every phone of a customer: theirs first, then those of the contacts merged into them (#273, #236), so the
+     * conversation reads the messages of every number the customer wrote from.
+     *
+     * @return list<string>
+     */
+    public function phonesOf(string $contactId): array
+    {
+        $rows = Contact::withMerged()->where(fn ($q) => $q->whereKey($contactId)->orWhere('merged_into_id', $contactId))
+            ->orderByRaw('(id = ?::uuid) desc, merged_at', [$contactId])->pluck('phone')->all();
+
+        return array_values(array_map('strval', $rows));
     }
 
     /** The contact with these phone digits in the active workspace, if any (never creates one). */
     public function idForPhone(string $digits): ?string
     {
-        $id = Contact::query()->where('phone', $digits)->value('id');
-
-        return $id === null ? null : (string) $id;
+        return $this->redirected([$digits])[$digits] ?? null;
     }
 
     /**
@@ -94,7 +121,7 @@ final class ContactDirectory
      */
     public function idsForPhones(array $phones): array
     {
-        return $phones === [] ? [] : array_values(Contact::query()->whereIn('phone', $phones)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
+        return $phones === [] ? [] : array_values(array_unique($this->redirected($phones)));
     }
 
     /**
@@ -108,7 +135,8 @@ final class ContactDirectory
         }
 
         $out = [];
-        foreach (Contact::query()->whereIn('id', array_values(array_unique($ids)))->get(['id', 'name', 'phone']) as $c) {
+        // merged contacts too (#273): older records (a campaign's recipients, a run) may still name them
+        foreach (Contact::withMerged()->whereIn('id', array_values(array_unique($ids)))->get(['id', 'name', 'phone']) as $c) {
             $out[$c->id] = ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone];
         }
 

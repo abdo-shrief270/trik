@@ -199,7 +199,7 @@ describe('a customer\'s custom values', () => {
 
 describe('the timeline', () => {
   it('has an icon for every event type the contract lists, a title in both languages, and survives a new type', () => {
-    const types = ['conversation_opened', 'conversation_closed', 'order_created', 'order_confirmed', 'order_shipped', 'order_delivered', 'order_returned', 'order_cancelled', 'consent_granted', 'consent_revoked', 'campaign_message', 'contact_updated', 'contact_blocked', 'contact_unblocked', 'contact_flagged', 'contact_unflagged', 'contact_imported', 'note']
+    const types = ['conversation_opened', 'conversation_closed', 'order_created', 'order_confirmed', 'order_shipped', 'order_delivered', 'order_returned', 'order_cancelled', 'consent_granted', 'consent_revoked', 'campaign_message', 'contact_updated', 'contact_blocked', 'contact_unblocked', 'contact_flagged', 'contact_unflagged', 'contact_imported', 'note', 'contact_deal_created', 'contact_deal_moved', 'contact_deal_won', 'contact_deal_lost', 'contact_task_created', 'contact_task_done', 'contact_merged', 'contact_merged_into', 'contact_merge_undone']
     for (const type of types) {
       expect(ICONS[timelineLook(type).icon], type).toBeTypeOf('string')
       for (const locale of [ar, en]) expect((locale.customers.timeline.type as Record<string, string>)[type], type).toBeTypeOf('string')

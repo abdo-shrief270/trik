@@ -8,6 +8,7 @@ use Modules\Commerce\Application\AbandonedCarts;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Contacts\Application\ContactProfile;
+use Modules\Contacts\Application\Segments;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Inbox\Application\ConversationActions;
 use Modules\Inbox\Application\ConversationReader;
@@ -77,6 +78,12 @@ final class RunFacts
     {
         $out = [];
         foreach ($fields as $field) {
+            if (str_starts_with($field, 'contact.segment:')) {
+                $segment = substr($field, strlen('contact.segment:'));
+                $out[$field] = $this->once($field, fn (): bool => app(Segments::class)->contains($segment, $this->contactId));
+
+                continue;
+            }
             $out[$field] = match ($field) {
                 'contact.language' => $this->language(),
                 'contact.attributes' => $this->contact()['attributes'] ?? [],
