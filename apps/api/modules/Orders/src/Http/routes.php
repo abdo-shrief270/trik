@@ -7,6 +7,7 @@ use Modules\Orders\Http\Controllers\BoardController;
 use Modules\Orders\Http\Controllers\ChangeRequestController;
 use Modules\Orders\Http\Controllers\OrderController;
 use Modules\Orders\Http\Controllers\TrackingController;
+use Modules\Orders\Http\PublicApi\PublicOrdersController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->prefix('orders')->name('orders.')->group(function (): void {
     Route::get('/', [OrderController::class, 'index'])->middleware('can:orders.orders.view')->name('index');
@@ -30,3 +31,13 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:order
 // The order-tracking page's data (#289): a signed token instead of a session; any site may read it (a widget).
 Route::get('track/{token}', [TrackingController::class, 'show'])
     ->where('token', '[A-Za-z0-9_-]{59}')->middleware('throttle:60,1')->name('orders.track');
+
+// The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
+// key's own limits replace the app-wide per-IP one.
+Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
+    Route::get('orders', [PublicOrdersController::class, 'index'])->middleware(['api-key:orders:read', 'feature:orders'])->name('orders.index');
+    Route::post('orders', [PublicOrdersController::class, 'store'])->middleware(['api-key:orders:write', 'feature:orders'])->name('orders.store');
+    Route::get('orders/{order}', [PublicOrdersController::class, 'show'])->whereUuid('order')->middleware(['api-key:orders:read', 'feature:orders'])->name('orders.show');
+    Route::patch('orders/{order}', [PublicOrdersController::class, 'update'])->whereUuid('order')->middleware(['api-key:orders:write', 'feature:orders'])->name('orders.update');
+    Route::post('orders/{order}/cancel', [PublicOrdersController::class, 'cancel'])->whereUuid('order')->middleware(['api-key:orders:write', 'feature:orders'])->name('orders.cancel');
+});

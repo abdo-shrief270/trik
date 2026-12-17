@@ -138,8 +138,33 @@ failures over 72 h, logs kept 30 days. Messages: 60 a minute per key (`DEVELOPER
 `GET /v1/admin/workspaces/{workspace}/developer` (`platform.diagnostics.view`): keys (prefix, scopes, limits, requests
 this month and last) and webhooks (host only, failures). Never a key, a secret or a full address.
 
+## The public REST resources (#284)
+
+Each module owns its public controller (`modules/<Module>/src/Http/PublicApi`) and its routes under
+`/v1/public/...` with `api-key:<scope>` (no member session, no `throttle:api`: the key's own limits apply). They share
+`App\Support\Developer\PublicInput` (the caller, unknown fields and filters refused with 422 `unknown-fields`,
+`updated_since`) and present records with `PublicContact`, `PublicOrder` and the existing presenters. Each route also
+carries its module's own feature flag after the key (`feature:contacts`, `inbox`, `orders`, `campaigns`, `reports`: 404
+where it is off, as in the app). Filtering customers by `phone` needs `contacts.pii` (403 `pii-required`, as
+`PersonalDataMask::guardPhoneSearch()` for members), and a sandbox find-or-add without it answers the same for a known
+and an unknown number.
+
+| Resource | Routes | Scope |
+|---|---|---|
+| Customers | `GET contacts`, `GET contacts/{id}`, `POST contacts` (find or add by phone, idempotent), `PATCH contacts/{id}` | `contacts:read` / `contacts:write` |
+| Conversations | `GET conversations`, `GET conversations/{id}`, `POST …/assign`, `POST …/close` | `conversations:read` / `conversations:write` |
+| Messages | `GET conversations/{id}/messages` | `messages:read` |
+| Orders | `GET orders`, `GET orders/{id}`, `POST orders` (source `chat`, idempotent), `PATCH orders/{id}` (address, flag, note), `POST orders/{id}/cancel` (store rules: 409 `invalid-transition`) | `orders:read` / `orders:write` |
+| Templates | `GET templates` (the number's, from the provider) | `templates:read` |
+| Campaigns | `GET campaigns`, `GET campaigns/{id}`, `POST campaigns/{id}/start` (a draft, now or at `schedule_at`) | `campaigns:read` / `campaigns:write` |
+| Reports | `GET reports/dashboard`, `GET reports/funnel` | `reports:read` |
+
+Phones and emails are masked without `contacts.pii`. A sandbox key (`trk_test_`) validates and answers without
+writing. Assigning through the API needs a teammate who can see conversations (422 `assignee-cannot-view`) and is
+recorded as a person's assignment with the reason `api`; closing and assigning send the usual events with `by: api`.
+Polling triggers for Zapier, Make and n8n use `updated_since` and the records' ids for dedupe.
+
 ## Not done here
 
-The public REST resources (contacts, conversations, messages, orders, templates, campaigns, reports) come in the
-stacked follow-up PR. The Settings › Developers screens, the embeddable order-tracking widget and a Zapier / Make app
+The Settings › Developers screens, the embeddable order-tracking widget and a Zapier / Make app
 listing (an owner step) are to do.

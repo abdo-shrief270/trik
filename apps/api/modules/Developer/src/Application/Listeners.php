@@ -56,7 +56,7 @@ final class Listeners
         $this->later($e->workspaceId, 'conversation.assigned', fn (): array => ['conversation' => [
             'id' => $e->conversationId, 'assignee_id' => $e->assigneeId, 'team_id' => $e->teamId,
             'previous_assignee_id' => $e->previousAssigneeId, 'previous_team_id' => $e->previousTeamId,
-        ], 'source' => $e->source]);
+        ], 'source' => $e->source, 'reason' => $e->reason]);
     }
 
     /** A customer opened a new conversation or reopened a closed one (after commit already). */

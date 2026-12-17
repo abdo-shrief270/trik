@@ -19680,6 +19680,1131 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /public/contacts:
+    get:
+      operationId: publicListContacts
+      summary: Customers
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: phone
+        schema:
+          type: string
+      - in: query
+        name: blocked
+        schema:
+          type: boolean
+      - in: query
+        name: updated_since
+        schema:
+          type: string
+          format: date-time
+        description: 'Only records changed at or after this time (polling: keep the newest `updated_at` you saw).'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-api-scope: contacts:read
+      description: 'Newest first, cursor-paginated. `phone` finds one customer (any format); it needs `contacts.pii` (403 `pii-required`: an exact match would unmask a masked number). Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).'
+      responses:
+        '200':
+          description: Customers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicContact'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      operationId: publicCreateContact
+      summary: Add a customer (or find them by phone)
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description: The same on retries of one request (24 hours, per workspace and key mode).
+      x-api-scope: contacts:write
+      description: 'Finds the customer with this phone or adds them (201 when new, 200 when found), then applies the other fields. Never changes blocking or flags. A sandbox key checks and answers without writing (without `contacts.pii` it answers 201 with no id whether or not the number is a customer). Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - phone
+              properties:
+                phone:
+                  type: string
+                  example: '+201012345678'
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                email:
+                  type:
+                  - string
+                  - 'null'
+                  format: email
+                  maxLength: 254
+                language:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+                attributes:
+                  type: object
+                  additionalProperties: true
+                  description: Custom fields by key (defined in Settings › Custom fields).
+      responses:
+        '201':
+          description: The customer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicContact'
+        '200':
+          description: An existing customer, updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicContact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/contacts/{contact}:
+    get:
+      operationId: publicGetContact
+      summary: A customer
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: contacts:read
+      description: 'One customer. Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).'
+      responses:
+        '200':
+          description: The customer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicContact'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      operationId: publicUpdateContact
+      summary: Change a customer
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: contact
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: contacts:write
+      description: 'Name, email, language and custom fields. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                email:
+                  type:
+                  - string
+                  - 'null'
+                  format: email
+                  maxLength: 254
+                language:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+                attributes:
+                  type: object
+                  additionalProperties: true
+                  description: Custom fields by key (defined in Settings › Custom fields).
+      responses:
+        '200':
+          description: The customer
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicContact'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/conversations:
+    get:
+      operationId: publicListConversations
+      summary: Conversations
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - open
+          - closed
+      - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: assignee_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: updated_since
+        schema:
+          type: string
+          format: date-time
+        description: 'Only records changed at or after this time (polling: keep the newest `updated_at` you saw).'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-api-scope: conversations:read
+      description: 'The most recent message first, cursor-paginated. `updated_since` compares with the last message. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).'
+      responses:
+        '200':
+          description: Conversations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicConversation'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/conversations/{conversation}:
+    get:
+      operationId: publicGetConversation
+      summary: A conversation
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: conversations:read
+      description: 'One conversation. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).'
+      responses:
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicConversation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/conversations/{conversation}/messages:
+    get:
+      operationId: publicListConversationMessages
+      summary: A conversation's messages
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-api-scope: messages:read
+      description: 'Newest first, cursor-paginated, both directions. The customer''s phone is masked without `contacts.pii`. Scope: `messages:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).'
+      responses:
+        '200':
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WhatsAppMessage'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/conversations/{conversation}/assign:
+    post:
+      operationId: publicAssignConversation
+      summary: Assign a conversation
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: conversations:write
+      description: 'To a teammate who can see conversations (422 `assignee-cannot-view`), or to nobody (`null`). Recorded with source `api`; sends `conversation.assigned`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - assignee_id
+              properties:
+                assignee_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicConversation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/conversations/{conversation}/close:
+    post:
+      operationId: publicCloseConversation
+      summary: Close a conversation
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: conversations:write
+      description: 'Closing a closed conversation changes nothing. The customer writing again reopens it. Sends `conversation.closed`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).'
+      responses:
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicConversation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/orders:
+    get:
+      operationId: publicListOrders
+      summary: Orders
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - new
+          - confirming
+          - awaiting_deposit
+          - confirmed
+          - ready_to_ship
+          - shipped
+          - delivered
+          - returned
+          - cancelled
+      - in: query
+        name: source
+        schema:
+          type: string
+          enum:
+          - chat
+          - shopify
+          - easyorders
+          - woocommerce
+          - custom
+      - in: query
+        name: external_id
+        schema:
+          type: string
+      - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: updated_since
+        schema:
+          type: string
+          format: date-time
+        description: 'Only records changed at or after this time (polling: keep the newest `updated_at` you saw).'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-api-scope: orders:read
+      description: 'Newest first (by when placed), cursor-paginated. `updated_since` finds changed orders (polling). Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      responses:
+        '200':
+          description: Orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicOrder'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      operationId: publicCreateOrder
+      summary: Create an order
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description: The same on retries of one request (24 hours, per workspace and key mode).
+      x-api-scope: orders:write
+      description: 'An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store''s orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - customer
+              - items
+              properties:
+                customer:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - phone
+                  properties:
+                    phone:
+                      type: string
+                    name:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 255
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                    - title
+                    - quantity
+                    - unit_price
+                    properties:
+                      title:
+                        type: string
+                        maxLength: 255
+                      sku:
+                        type:
+                        - string
+                        - 'null'
+                        maxLength: 100
+                      variant:
+                        type:
+                        - string
+                        - 'null'
+                        maxLength: 255
+                      quantity:
+                        type: integer
+                        minimum: 1
+                        maximum: 10000
+                      unit_price:
+                        type: integer
+                        minimum: 0
+                        description: Piastres.
+                shipping:
+                  type: integer
+                  minimum: 0
+                discount:
+                  type: integer
+                  minimum: 0
+                payment_method:
+                  type: string
+                  enum:
+                  - cod
+                  - prepaid
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                address:
+                  $ref: '#/components/schemas/Address'
+      responses:
+        '201':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicOrder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/orders/{order}:
+    get:
+      operationId: publicGetOrder
+      summary: An order
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: orders:read
+      description: 'One order with its items. Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicOrder'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      operationId: publicUpdateOrder
+      summary: Fix an order's address or note
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: orders:write
+      description: 'A new `address` is read and scored again (and clears the "needs a fix" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                address:
+                  $ref: '#/components/schemas/Address'
+                address_needs_fix:
+                  type: boolean
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicOrder'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/orders/{order}/cancel:
+    post:
+      operationId: publicCancelOrder
+      summary: Cancel an order
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: orders:write
+      description: 'Only while it may still be cancelled (new, confirming, awaiting a deposit, confirmed or ready to ship); 409 `invalid-transition` after that. A store order is cancelled in Trik like from the board (the store hears it through its write-back). Sends `order.status_changed`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+                reason_code:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicOrder'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/templates:
+    get:
+      operationId: publicListTemplates
+      summary: Message templates
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: number_id
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+      - in: query
+        name: category
+        schema:
+          type: string
+          enum:
+          - marketing
+          - utility
+          - authentication
+      x-api-scope: templates:read
+      description: 'The templates of `number_id`, or of the default number (409 `no-number`), from the provider (503 `templates-unavailable` when it does not answer in time). `status=approved` keeps those a send can use. Scope: `templates:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).'
+      responses:
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Template'
+                  meta:
+                    type: object
+                    properties:
+                      number_id:
+                        type: string
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: '`templates-unavailable`'
+  /public/campaigns:
+    get:
+      operationId: publicListCampaigns
+      summary: Campaigns
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: status
+        schema:
+          $ref: '#/components/schemas/CampaignStatus'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-api-scope: campaigns:read
+      description: 'Newest first, cursor-paginated, with their counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).'
+      responses:
+        '200':
+          description: Campaigns
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Campaign'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/campaigns/{campaign}:
+    get:
+      operationId: publicGetCampaign
+      summary: A campaign
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: campaigns:read
+      description: 'One campaign with its counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).'
+      responses:
+        '200':
+          description: The campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/campaigns/{campaign}/start:
+    post:
+      operationId: publicStartCampaign
+      summary: Start a draft campaign
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: path
+        name: campaign
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-api-scope: campaigns:write
+      description: 'A draft made in the app, now or at `schedule_at` (within 30 days). The same checks as Send in the app (the template, billing, the daily broadcast limit; consent and quiet hours as it sends). 409 `campaign-state` when it is not a draft; 402 `billing-required`. Sends `campaign.started` when it begins. A sandbox key checks and answers without writing. Scope: `campaigns:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                schedule_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+      responses:
+        '202':
+          description: The campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '402':
+          description: '`billing-required`'
+  /public/reports/dashboard:
+    get:
+      operationId: publicReportsDashboard
+      summary: The dashboard numbers
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: source
+        schema:
+          type: string
+          maxLength: 20
+      x-api-scope: reports:read
+      description: 'Today, this week and this month, as Reports in the app shows them. `source` limits to one order source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `reports` (404 where either is off).'
+      responses:
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AnalyticsDashboard'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /public/reports/funnel:
+    get:
+      operationId: publicReportsFunnel
+      summary: The order funnel
+      tags:
+      - Public API
+      security:
+      - developerApiKey: []
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: by
+        schema:
+          type: string
+      x-api-scope: reports:read
+      description: 'Orders through each stage for a period (`from`, `to` as dates in the workspace''s time zone; default the last 30 days), optionally grouped `by` source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `reports` (404 where either is off).'
+      responses:
+        '200':
+          description: Funnel
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderFunnel'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -33306,6 +34431,24 @@ components:
           - string
           - 'null'
           format: date-time
+        items:
+          type: array
+          description: On a single order (read, create).
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              variant:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+              sku:
+                type:
+                - string
+                - 'null'
     OneTimeCode:
       title: OneTimeCode
       type: object
@@ -33453,6 +34596,120 @@ components:
           type: string
           format: date-time
         delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PublicContact:
+      title: PublicContact
+      type: object
+      required:
+      - id
+      - phone
+      - blocked
+      - flagged
+      description: A customer as the public API and webhooks show it. `phone` and `email` are masked unless the key has `contacts.pii`.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        phone:
+          type: string
+        email:
+          type:
+          - string
+          - 'null'
+        language:
+          type:
+          - string
+          - 'null'
+        attributes:
+          type: object
+          additionalProperties: true
+        blocked:
+          type: boolean
+        flagged:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PublicConversation:
+      title: PublicConversation
+      type: object
+      required:
+      - id
+      - contact_id
+      - status
+      - last_message_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        contact_id:
+          type: string
+          format: uuid
+        number_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+        assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        priority:
+          type: string
+        unread_count:
+          type: integer
+        last_message_at:
+          type: string
+          format: date-time
+        last_message_direction:
+          type: string
+          enum:
+          - in
+          - out
+        last_inbound_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        window_open:
+          type: boolean
+          description: 'The customer wrote in the last 24 hours: a text may be sent.'
+        snoozed_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
           type:
           - string
           - 'null'

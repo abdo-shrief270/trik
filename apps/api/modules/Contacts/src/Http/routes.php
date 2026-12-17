@@ -9,6 +9,7 @@ use Modules\Contacts\Http\Controllers\ConsentImportController;
 use Modules\Contacts\Http\Controllers\ContactController;
 use Modules\Contacts\Http\Controllers\ContactExportController;
 use Modules\Contacts\Http\Controllers\ContactImportController;
+use Modules\Contacts\Http\PublicApi\PublicContactsController;
 
 // The contacts list and its phone search (#91): every workspace (contacts come from the inbox and orders).
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'can:contacts.contacts.view'])
@@ -46,4 +47,13 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:conta
         Route::delete('flag', [ContactController::class, 'unflag'])->middleware('can:contacts.contacts.update')->name('unflag');
         Route::get('timeline', [ContactController::class, 'timeline'])->middleware('can:contacts.contacts.view')->name('timeline');
     });
+});
+
+// The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
+// key's own limits replace the app-wide per-IP one.
+Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
+    Route::get('contacts', [PublicContactsController::class, 'index'])->middleware(['api-key:contacts:read', 'feature:contacts'])->name('contacts.index');
+    Route::post('contacts', [PublicContactsController::class, 'store'])->middleware(['api-key:contacts:write', 'feature:contacts'])->name('contacts.store');
+    Route::get('contacts/{contact}', [PublicContactsController::class, 'show'])->whereUuid('contact')->middleware(['api-key:contacts:read', 'feature:contacts'])->name('contacts.show');
+    Route::patch('contacts/{contact}', [PublicContactsController::class, 'update'])->whereUuid('contact')->middleware(['api-key:contacts:write', 'feature:contacts'])->name('contacts.update');
 });

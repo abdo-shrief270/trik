@@ -58,6 +58,12 @@ final class OrderReader
             ->map(fn (OrderItem $i): array => ['title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'sku' => $i->sku])->all());
     }
 
+    /** The snapshot of a model this module already holds (the public API's presenters). */
+    public static function snapshotOf(Order $o): OrderSnapshot
+    {
+        return self::of($o);
+    }
+
     private static function snapshot(?Order $o): ?OrderSnapshot
     {
         return $o === null ? null : self::of($o);

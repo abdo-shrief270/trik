@@ -12,6 +12,7 @@ updated: 2026-12-17
 The developer API lets your own server, or an automation tool such as Zapier, Make or n8n, work with your Trik
 workspace:
 
+- read and change customers, conversations and orders, read templates, campaigns and reports;
 - send a WhatsApp message or an approved template to a customer;
 - send a one-time login code over WhatsApp (or SMS) and check the code the customer types;
 - receive a signed webhook when an order, a conversation, a customer, a campaign or an automation changes;
@@ -38,15 +39,21 @@ working (`key-suspended`). Replacing (rotating) a key also needs every scope it 
 
 | Scope | What it allows |
 |---|---|
+| contacts:read | List and read customers; receive customer events |
+| contacts:write | Add customers and change their name, email, language and custom fields |
+| conversations:read | List and read conversations; receive conversation events |
+| conversations:write | Assign and close conversations |
+| messages:read | Read a conversation's messages; receive incoming messages |
 | messages:write | Send WhatsApp messages and templates |
+| orders:read | List and read orders; receive order events |
+| orders:write | Create orders, fix their address or note, cancel them |
+| templates:read | List your message templates |
+| campaigns:read | List and read campaigns; receive campaign events |
+| campaigns:write | Start a draft campaign made in the app |
+| reports:read | Read the dashboard numbers and the order funnel |
 | otp:write | Send and check one-time login codes |
 | webhooks:read | List the key's own webhook subscriptions |
 | webhooks:write | Subscribe and unsubscribe webhooks (Zapier, Make, n8n) |
-| orders:read | Receive order events |
-| conversations:read | Receive conversation events |
-| messages:read | Receive incoming messages |
-| contacts:read | Receive customer events |
-| campaigns:read | Receive campaign events |
 | contacts.pii | See full phone numbers and emails; without it they are masked (2010•••••678) |
 
 For each key you can also set:
@@ -88,6 +95,40 @@ Import it into Postman or Insomnia, or use the ready Postman collection in the T
 
 Requests that send something need an `Idempotency-Key` header: any unique text, the same when you retry the same
 request. A retry with the same key gets the first answer and sends nothing again.
+
+<a id="resources"></a>
+
+## Customers, conversations, orders and more
+
+| Address | What it does | Scope |
+|---|---|---|
+| GET /v1/public/contacts | Customers, newest first (filters: phone, which needs contacts.pii; blocked, updated_since) | contacts:read |
+| GET /v1/public/contacts/{id} | One customer | contacts:read |
+| POST /v1/public/contacts | Add a customer, or find them by phone and update them | contacts:write |
+| PATCH /v1/public/contacts/{id} | Change the name, email, language or custom fields | contacts:write |
+| GET /v1/public/conversations | Conversations, latest message first (filters: status, contact_id, assignee_id, updated_since) | conversations:read |
+| GET /v1/public/conversations/{id}/messages | A conversation's messages, newest first | messages:read |
+| POST /v1/public/conversations/{id}/assign | Assign to a teammate who can see conversations, or to nobody | conversations:write |
+| POST /v1/public/conversations/{id}/close | Close a conversation | conversations:write |
+| GET /v1/public/orders | Orders, newest first (filters: status, source, external_id, contact_id, updated_since) | orders:read |
+| GET /v1/public/orders/{id} | One order with its items | orders:read |
+| POST /v1/public/orders | Create an order (confirmed on WhatsApp like any other) | orders:write |
+| PATCH /v1/public/orders/{id} | Fix the address, flag it, or change the note | orders:write |
+| POST /v1/public/orders/{id}/cancel | Cancel an order that isn't shipped yet | orders:write |
+| GET /v1/public/templates | Your message templates (`status=approved` for the ones you can send) | templates:read |
+| GET /v1/public/campaigns | Campaigns and their counts | campaigns:read |
+| POST /v1/public/campaigns/{id}/start | Start a draft campaign made in the app, now or at `schedule_at` | campaigns:write |
+| GET /v1/public/reports/dashboard | Today, this week and this month | reports:read |
+| GET /v1/public/reports/funnel | The order funnel for `from` and `to` | reports:read |
+
+Lists come a page at a time: `per_page` (up to 100) and the `meta.next_cursor` of the previous page as `cursor`. A
+request with a field or filter Trik doesn't know is refused, so a typo never goes unnoticed. Money is in piastres
+(475.00 EGP is 47500).
+
+```bash
+curl "https://api.trik.chat/v1/public/orders?status=confirmed&per_page=50" \
+  -H "Authorization: Bearer $TRIK_API_KEY"
+```
 
 <a id="send-message"></a>
 
@@ -211,6 +252,9 @@ The answer to a subscription contains its own signing secret; check signatures a
 `GET /v1/public/hooks` lists the key's subscriptions and `DELETE /v1/public/hooks/<id>` removes one. Every event has a
 unique `id`: use it to skip duplicates.
 
+If a tool can't receive webhooks, poll instead: ask for `GET /v1/public/orders?updated_since=<the last time you
+asked>` (or contacts, or conversations) every few minutes, and skip any `id` you have already seen.
+
 <a id="order-tracking"></a>
 
 ## Order tracking on your site
@@ -229,7 +273,9 @@ Errors come as `application/problem+json` with a `code` that never changes:
 | 401 | invalid-api-key | The key is missing, wrong, revoked or past its end date. |
 | 403 | ip-not-allowed | The request came from an address outside the key's allow-list. |
 | 403 | insufficient-scope | The key can't do this: add the scope (the answer names it). |
-| 404 | | The developer API isn't on for this workspace, or the thing isn't in it. |
+| 403 | pii-required | Filtering customers by phone needs the contacts.pii scope. |
+| 403 | key-suspended | The member who made the key left the workspace: make a new key. |
+| 404 | | The developer API (or the part of Trik you call, such as campaigns or reports) isn't on for this workspace, or the thing isn't in it. |
 | 409 | window-closed, opted-out, quiet-hours, message-budget-reached, contact-blocked | Trik won't send this message: see Send a WhatsApp message. |
 | 422 | unknown-fields, invalid-phone, code-incorrect | The body is wrong: `errors` or `detail` says what. |
 | 429 | rate-limited, monthly-quota-exceeded, otp-too-soon, otp-phone-limit | Too many requests: wait `Retry-After` seconds. |

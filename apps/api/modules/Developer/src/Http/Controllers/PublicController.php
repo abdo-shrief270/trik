@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Developer\Http\Controllers;
 
-use App\Support\Developer\ApiCaller;
+use App\Support\Developer\PublicInput;
 use App\Support\Http\KeyIdempotency;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Modules\Developer\Application\ApiMessaging;
 use Modules\Developer\Application\OneTimeCodes;
@@ -32,7 +31,7 @@ final class PublicController
     /** Zapier's "test the connection": the key's workspace, mode and scopes. */
     public function me(Request $request): JsonResponse
     {
-        $caller = self::caller($request);
+        $caller = PublicInput::caller($request);
 
         return response()->json(['data' => [
             'workspace' => ['id' => $caller->workspaceId, 'name' => (string) Catalog::table('workspaces')->where('id', $caller->workspaceId)->value('name')],
@@ -43,7 +42,7 @@ final class PublicController
     /** The REST hooks this key subscribed. */
     public function hooks(Request $request): JsonResponse
     {
-        $caller = self::caller($request);
+        $caller = PublicInput::caller($request);
 
         return response()->json(['data' => WebhookSubscription::query()->where('key_id', $caller->keyId)->where('source', 'hook')->orderBy('created_at')->get()
             ->map(fn (WebhookSubscription $s): array => self::hook($s))->values()]);
@@ -55,8 +54,8 @@ final class PublicController
      */
     public function subscribe(Request $request, Webhooks $webhooks): JsonResponse
     {
-        $caller = self::caller($request);
-        $data = self::validate($request->all(), [
+        $caller = PublicInput::caller($request);
+        $data = PublicInput::validate($request->all(), [
             'target_url' => ['required', 'string', 'max:2048', 'url:https'],
             'event' => ['required_without:events', 'string', 'max:40'],
             'events' => ['required_without:event', 'array', 'min:1', 'max:'.count(EventType::ALL)], 'events.*' => ['string', 'max:40'],
@@ -77,7 +76,7 @@ final class PublicController
     /** Zapier's REST Hook unsubscribe. Only this key's hooks; another's (or another workspace's) is a 404. */
     public function unsubscribe(Request $request, string $hook, Webhooks $webhooks): Response
     {
-        $caller = self::caller($request);
+        $caller = PublicInput::caller($request);
         $sub = (Str::isUuid($hook) ? WebhookSubscription::query()->where('key_id', $caller->keyId)->where('source', 'hook')->find($hook) : null) ?? throw Problem::notFound();
         $webhooks->delete($sub, null);
 
@@ -86,11 +85,11 @@ final class PublicController
 
     public function sendMessage(Request $request, ApiMessaging $messaging): JsonResponse
     {
-        $caller = self::caller($request);
+        $caller = PublicInput::caller($request);
 
         return $this->idempotency->run($request, 'developer:idem:', $caller->workspaceId.'|'.($caller->sandbox ? 'test' : 'live'), 'public-api', function () use ($request, $messaging, $caller): JsonResponse {
             /** @var array{to: string, number_id?: string|null, type: string, text?: array{body: string}, purpose?: string, template?: array{name: string, language: string, params?: list<string>, components?: list<array<string, mixed>>}} $data */
-            $data = self::validate($request->all(), [
+            $data = PublicInput::validate($request->all(), [
                 'to' => ['required', 'string', 'max:32'],
                 'number_id' => ['sometimes', 'nullable', 'uuid'],
                 'type' => ['required', 'in:text,template'],
@@ -109,11 +108,11 @@ final class PublicController
 
     public function sendCode(Request $request, OneTimeCodes $codes): JsonResponse
     {
-        $caller = self::caller($request);
+        $caller = PublicInput::caller($request);
 
         return $this->idempotency->run($request, 'developer:idem:', $caller->workspaceId.'|'.($caller->sandbox ? 'test' : 'live'), 'public-api', function () use ($request, $codes, $caller): JsonResponse {
             /** @var array{to: string, channel?: string, language?: string, sms_fallback?: bool, number_id?: string|null, template?: array{name: string, language: string}|null} $data */
-            $data = self::validate($request->all(), [
+            $data = PublicInput::validate($request->all(), [
                 'to' => ['required', 'string', 'max:32'],
                 'channel' => ['sometimes', 'in:whatsapp,sms'],
                 'language' => ['sometimes', 'in:ar,en'],
@@ -130,9 +129,9 @@ final class PublicController
 
     public function verifyCode(Request $request, string $code, OneTimeCodes $codes): JsonResponse
     {
-        $data = self::validate($request->all(), ['code' => ['required', 'string', 'max:10']], ['code']);
+        $data = PublicInput::validate($request->all(), ['code' => ['required', 'string', 'max:10']], ['code']);
 
-        return response()->json(['data' => $codes->verify($code, (string) $data['code'], self::caller($request))]);
+        return response()->json(['data' => $codes->verify($code, (string) $data['code'], PublicInput::caller($request))]);
     }
 
     /** The public API's OpenAPI document (#288), generated from the contract (scripts/developer/public-api.py). */
@@ -150,26 +149,5 @@ final class PublicController
     private static function hook(WebhookSubscription $s): array
     {
         return ['id' => $s->id, 'target_url' => $s->url, 'events' => array_values($s->events), 'active' => $s->active, 'created_at' => $s->created_at->toIso8601String()];
-    }
-
-    private static function caller(Request $request): ApiCaller
-    {
-        return ApiCaller::of($request) ?? throw Problem::make(401, 'invalid-api-key', 'Send a valid API key.');
-    }
-
-    /**
-     * @param  array<string, mixed>  $input
-     * @param  array<string, mixed>  $rules
-     * @param  list<string>  $allowed  top-level fields; anything else is refused
-     * @return array<string, mixed>
-     */
-    private static function validate(array $input, array $rules, array $allowed): array
-    {
-        $unknown = array_values(array_diff(array_keys($input), $allowed));
-        if ($unknown !== []) {
-            throw Problem::unprocessable('unknown-fields', 'Unknown fields: '.implode(', ', $unknown).'.', ['fields' => $unknown]);
-        }
-
-        return Validator::make($input, $rules)->validate();
     }
 }
