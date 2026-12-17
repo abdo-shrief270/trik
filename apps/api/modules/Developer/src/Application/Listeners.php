@@ -79,7 +79,7 @@ final class Listeners
             return;
         }
         $workspaceId = $e->workspaceId;
-        DB::afterCommit(fn () => $this->tenant->run($workspaceId, function () use ($workspaceId, $inbound): void {
+        DB::afterCommit(fn () => $this->inWorkspace($workspaceId, function () use ($workspaceId, $inbound): void {
             if (! $this->webhooks->wants($workspaceId, 'message.received')) {
                 return;
             }
@@ -121,7 +121,17 @@ final class Listeners
                 $this->webhooks->enqueue($workspaceId, $event, $payload);
             }
         };
-        // already inside the workspace (a request, a job): no switch, so an event nobody subscribed to costs no query
-        DB::afterCommit(fn () => $this->tenant->id() === $workspaceId ? $send() : $this->tenant->run($workspaceId, $send));
+        DB::afterCommit(fn () => $this->inWorkspace($workspaceId, $send));
+    }
+
+    /**
+     * Already inside the workspace (a request, a job: the usual case), no switch: with two shards a switch costs four
+     * statements, and an event nobody subscribed to should cost at most the one cached read.
+     *
+     * @param  \Closure(): void  $work
+     */
+    private function inWorkspace(string $workspaceId, \Closure $work): void
+    {
+        $this->tenant->id() === $workspaceId ? $work() : $this->tenant->run($workspaceId, $work);
     }
 }

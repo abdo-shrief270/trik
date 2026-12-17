@@ -82,7 +82,7 @@ it('signs order events, masks nothing for the workspace\'s own subscriptions and
 });
 
 it('refuses a signature that is old, from another secret or for another body', function (): void {
-    $ts = time();
+    $ts = now()->getTimestamp();
     $sig = WebhookSignature::sign('whsec_a', $ts, '{"a":1}');
     expect(WebhookSignature::verify('whsec_a', $sig, (string) $ts, '{"a":1}'))->toBeTrue()
         ->and(WebhookSignature::verify('whsec_a', 'v1=old,'.$sig, (string) $ts, '{"a":1}'))->toBeTrue()

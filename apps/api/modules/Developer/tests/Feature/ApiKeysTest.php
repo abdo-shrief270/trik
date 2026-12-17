@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Developer\ApiKeySecret;
 use App\Support\Http\Problem;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\DB;
 use Modules\Developer\Application\ApiKeys;
 use Modules\Platform\Domain\PlatformRole;
@@ -27,7 +28,7 @@ it('shows a key once, keeps only its hash and lists it without the secret', func
     $row = inWs($this->ws, fn () => DB::table('developer_api_keys')->first());
     expect($row->key_hash)->toBe(ApiKeySecret::hash($key))->and(json_encode($row))->not->toContain($key);
     inboxAs($this->owner['headers'])->getJson('/v1/developer/keys')->assertOk()->assertJsonCount(1, 'data')->assertJsonMissingPath('data.0.key');
-    $audit = inWs($this->ws, fn () => DB::table('workspaces_audit_events')->where('action', 'developer.key_created')->value('data'));
+    $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('workspace_id', $this->ws)->where('action', 'developer.key_created')->value('data'));
     expect((string) $audit)->toContain($row->prefix)->not->toContain($key);
 
     devApi($key, 'GET', 'me')->assertOk()->assertJsonPath('data.workspace.id', $this->ws)->assertJsonPath('data.key.mode', 'live')

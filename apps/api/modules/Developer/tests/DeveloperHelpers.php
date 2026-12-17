@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 
@@ -15,6 +17,8 @@ function devSetUp(): void
     config(['trik.features.developer_api' => 'all']);
     app()->instance(HostResolver::class, new StaticHostResolver(['*' => ['93.184.216.34'], 'internal.dev.example' => ['10.0.0.5']]));
     RateLimiter::clear('developer-api-failures:127.0.0.1');
+    // midday in Cairo: marketing sends never meet quiet hours, whenever the suite runs
+    Carbon::setTestNow(CarbonImmutable::now('Africa/Cairo')->setTime(12, 0)->utc());
 }
 
 /**

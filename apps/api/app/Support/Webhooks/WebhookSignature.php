@@ -22,7 +22,7 @@ final class WebhookSignature
     /** What a receiver does (the guides show the same in JS and PHP); used by Trik's own tests. */
     public static function verify(string $secret, string $header, string $timestamp, string $body, ?int $now = null): bool
     {
-        if (preg_match('/^\d{1,12}$/', $timestamp) !== 1 || abs(($now ?? time()) - (int) $timestamp) > self::TOLERANCE_SECONDS) {
+        if (preg_match('/^\d{1,12}$/', $timestamp) !== 1 || abs(($now ?? now()->getTimestamp()) - (int) $timestamp) > self::TOLERANCE_SECONDS) {
             return false;
         }
         foreach (explode(',', $header) as $candidate) {
