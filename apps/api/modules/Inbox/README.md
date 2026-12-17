@@ -163,12 +163,13 @@ real number.
 | `ConversationRouting` | automatic assignment, release, load, response due times and overdue marks (Team module) |
 | `Channels::inbox($workspaceId)`, `Channels::user($userId)` | real-time channel names |
 | `BadgeCounts` (implements `App\Support\Inbox\WorkspaceBadges`) | badges per workspace, push to members, rebuild |
+| `ConversationActions` | what an automation step does to the customer's latest conversation: tag or untag, assign (`source` auto, reason `automation`), note (Automations, WP21); `ConversationTags::add()` takes an `origin` and fires `ConversationTagged` after commit (tags an automation adds carry `automation` and start no other automation) |
 
 ## Events
 
 | Emits | Listens to |
 |---|---|
-| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction) | `WhatsApp\MessagesLogged` (in transaction) |
+| real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction), `ConversationTagged` (after commit: tag ids added and their `origin`) | `WhatsApp\MessagesLogged` (in transaction) |
 
 ## HTTP API (`/v1/inbox`, signed in, `X-Workspace-Id`)
 

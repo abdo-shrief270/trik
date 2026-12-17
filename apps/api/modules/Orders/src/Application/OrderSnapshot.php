@@ -46,6 +46,8 @@ final readonly class OrderSnapshot
         public ?string $riskAction = null,
         public ?string $ownerId = null,
         public ?string $governorate = null,
+        /** when it was delivered (a returned order without it was refused at the door) */
+        public ?DateTimeInterface $deliveredAt = null,
     ) {}
 
     /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */

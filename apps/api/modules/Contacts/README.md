@@ -135,6 +135,7 @@ number of them
 |---|---|
 | `ContactDirectory::resolve(phones)` | find or create contacts in 2 queries, whatever the count |
 | `ContactDirectory::find(ids)` | id, name and phone of contacts |
+| `ContactDirectory::details(id)` | one contact's name, phone, language, custom attributes and block state (Automations) |
 | `ContactDirectory::blockedIds()` | the blocked contacts' ids as a subquery (the inbox list) |
 | `ContactProfile::forId(id, withValue, withConsent)` | the unified profile (the inbox panel) |
 | `ContactFlags::forContacts(ids)` | `blocked` and `flags` per contact, two queries (the inbox list) |

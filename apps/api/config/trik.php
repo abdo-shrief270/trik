@@ -241,5 +241,9 @@ return [
         'order_checks' => env('FEATURE_ORDER_CHECKS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // Upsell at confirmation (#188): one add-on offered after the customer confirms on WhatsApp.
         'upsell' => env('FEATURE_UPSELL', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Automations (WP21: #245, #131, #130, #240): rules, flows, journeys, keyword answers and the recipe library. Off in
+        // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
+        // runs already waiting stay where they are until it is on again.
+        'automations' => env('FEATURE_AUTOMATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];
