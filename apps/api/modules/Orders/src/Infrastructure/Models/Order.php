@@ -75,6 +75,7 @@ final class Order extends Model
 
     /** @use HasFactory<OrderFactory> */
     use HasFactory;
+
     use HasUuids;
 
     protected $table = 'orders_orders';

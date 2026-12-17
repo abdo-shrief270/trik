@@ -49,6 +49,7 @@ final class Conversation extends Model
 
     /** @use HasFactory<ConversationFactory> */
     use HasFactory;
+
     use HasUuids;
 
     protected $table = 'inbox_conversations';

@@ -39,6 +39,10 @@ Nothing here is live until the next release is published.
   SHAs.
 - The request id reaches logs through Laravel's Context (`extra.request_id`) instead of the log context.
 
+### Security
+- `guzzlehttp/guzzle` 8.8.1 and Symfony 8.2.2 (http-foundation, http-kernel, error-handler, routing, mailer, mime,
+  psr-http-message-bridge): patch releases for advisories published 2026-12-17 (`composer audit`).
+
 ## [1.7.0] - 2026-12-15
 
 The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).

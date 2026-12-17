@@ -36,6 +36,7 @@ final class Contact extends Model
 
     /** @use HasFactory<ContactFactory> */
     use HasFactory;
+
     use HasUuids;
 
     protected $table = 'contacts_contacts';
