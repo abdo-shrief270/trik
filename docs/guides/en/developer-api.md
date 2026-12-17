@@ -102,7 +102,7 @@ request. A retry with the same key gets the first answer and sends nothing again
 
 | Address | What it does | Scope |
 |---|---|---|
-| GET /v1/public/contacts | Customers, newest first (filters: phone, blocked, updated_since) | contacts:read |
+| GET /v1/public/contacts | Customers, newest first (filters: phone, which needs contacts.pii; blocked, updated_since) | contacts:read |
 | GET /v1/public/contacts/{id} | One customer | contacts:read |
 | POST /v1/public/contacts | Add a customer, or find them by phone and update them | contacts:write |
 | PATCH /v1/public/contacts/{id} | Change the name, email, language or custom fields | contacts:write |
@@ -273,7 +273,9 @@ Errors come as `application/problem+json` with a `code` that never changes:
 | 401 | invalid-api-key | The key is missing, wrong, revoked or past its end date. |
 | 403 | ip-not-allowed | The request came from an address outside the key's allow-list. |
 | 403 | insufficient-scope | The key can't do this: add the scope (the answer names it). |
-| 404 | | The developer API isn't on for this workspace, or the thing isn't in it. |
+| 403 | pii-required | Filtering customers by phone needs the contacts.pii scope. |
+| 403 | key-suspended | The member who made the key left the workspace: make a new key. |
+| 404 | | The developer API (or the part of Trik you call, such as campaigns or reports) isn't on for this workspace, or the thing isn't in it. |
 | 409 | window-closed, opted-out, quiet-hours, message-budget-reached, contact-blocked | Trik won't send this message: see Send a WhatsApp message. |
 | 422 | unknown-fields, invalid-phone, code-incorrect | The body is wrong: `errors` or `detail` says what. |
 | 429 | rate-limited, monthly-quota-exceeded, otp-too-soon, otp-phone-limit | Too many requests: wait `Retry-After` seconds. |

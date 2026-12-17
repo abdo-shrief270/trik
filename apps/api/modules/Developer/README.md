@@ -143,7 +143,11 @@ this month and last) and webhooks (host only, failures). Never a key, a secret o
 Each module owns its public controller (`modules/<Module>/src/Http/PublicApi`) and its routes under
 `/v1/public/...` with `api-key:<scope>` (no member session, no `throttle:api`: the key's own limits apply). They share
 `App\Support\Developer\PublicInput` (the caller, unknown fields and filters refused with 422 `unknown-fields`,
-`updated_since`) and present records with `PublicContact`, `PublicOrder` and the existing presenters.
+`updated_since`) and present records with `PublicContact`, `PublicOrder` and the existing presenters. Each route also
+carries its module's own feature flag after the key (`feature:contacts`, `inbox`, `orders`, `campaigns`, `reports`: 404
+where it is off, as in the app). Filtering customers by `phone` needs `contacts.pii` (403 `pii-required`, as
+`PersonalDataMask::guardPhoneSearch()` for members), and a sandbox find-or-add without it answers the same for a known
+and an unknown number.
 
 | Resource | Routes | Scope |
 |---|---|---|

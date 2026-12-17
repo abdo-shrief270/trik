@@ -101,7 +101,7 @@ Postman أو Insomnia، أو استخدم مجموعة Postman الجاهزة ف
 
 | العنوان | ماذا يفعل | الصلاحية |
 |---|---|---|
-| GET /v1/public/contacts | العملاء، الأحدث أولًا (مرشحات: phone وblocked وupdated_since) | contacts:read |
+| GET /v1/public/contacts | العملاء، الأحدث أولًا (مرشحات: phone ويحتاج contacts.pii، وblocked وupdated_since) | contacts:read |
 | GET /v1/public/contacts/{id} | عميل واحد | contacts:read |
 | POST /v1/public/contacts | إضافة عميل، أو إيجاده برقم هاتفه وتعديله | contacts:write |
 | PATCH /v1/public/contacts/{id} | تعديل الاسم أو البريد أو اللغة أو الحقول المخصصة | contacts:write |
@@ -267,7 +267,9 @@ function trik_verify(string $rawBody, string $ts, string $signature, string $sec
 | 401 | invalid-api-key | المفتاح غير موجود أو خطأ أو ملغى أو انتهت مدته. |
 | 403 | ip-not-allowed | الطلب جاء من عنوان خارج قائمة العناوين المسموح بها للمفتاح. |
 | 403 | insufficient-scope | المفتاح لا يستطيع هذا: أضف الصلاحية (الرد يذكر اسمها). |
-| 404 | | الواجهة غير مفعّلة لمساحة العمل، أو الشيء المطلوب ليس فيها. |
+| 403 | pii-required | البحث عن العملاء برقم الهاتف يحتاج صلاحية contacts.pii. |
+| 403 | key-suspended | العضو الذي أنشأ المفتاح خرج من مساحة العمل: أنشئ مفتاحًا جديدًا. |
+| 404 | | الواجهة (أو الجزء الذي تطلبه من تريك، مثل الحملات أو التقارير) غير مفعّلة لمساحة العمل، أو الشيء المطلوب ليس فيها. |
 | 409 | window-closed وopted-out وquiet-hours وmessage-budget-reached وcontact-blocked | تريك لن يرسل هذه الرسالة: راجع «أرسل رسالة WhatsApp». |
 | 422 | unknown-fields وinvalid-phone وcode-incorrect | الطلب فيه خطأ: `errors` أو `detail` يوضح ما هو. |
 | 429 | rate-limited وmonthly-quota-exceeded وotp-too-soon وotp-phone-limit | طلبات كثيرة: انتظر عدد الثواني في `Retry-After`. |

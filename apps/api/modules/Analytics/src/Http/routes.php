@@ -40,6 +40,6 @@ Route::post('analytics/digest/unsubscribe', [DigestController::class, 'unsubscri
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.
 Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
-    Route::get('reports/dashboard', [PublicReportsController::class, 'dashboard'])->middleware('api-key:reports:read')->name('reports.dashboard');
-    Route::get('reports/funnel', [PublicReportsController::class, 'funnel'])->middleware('api-key:reports:read')->name('reports.funnel');
+    Route::get('reports/dashboard', [PublicReportsController::class, 'dashboard'])->middleware(['api-key:reports:read', 'feature:reports'])->name('reports.dashboard');
+    Route::get('reports/funnel', [PublicReportsController::class, 'funnel'])->middleware(['api-key:reports:read', 'feature:reports'])->name('reports.funnel');
 });

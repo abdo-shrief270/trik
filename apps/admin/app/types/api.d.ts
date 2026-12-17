@@ -6640,13 +6640,13 @@ export interface paths {
         };
         /**
          * Customers
-         * @description Newest first, cursor-paginated. `phone` finds one customer (any format). Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Newest first, cursor-paginated. `phone` finds one customer (any format); it needs `contacts.pii` (403 `pii-required`: an exact match would unmask a masked number). Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).
          */
         get: operations["publicListContacts"];
         put?: never;
         /**
          * Add a customer (or find them by phone)
-         * @description Finds the customer with this phone or adds them (201 when new, 200 when found), then applies the other fields. Never changes blocking or flags. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Finds the customer with this phone or adds them (201 when new, 200 when found), then applies the other fields. Never changes blocking or flags. A sandbox key checks and answers without writing (without `contacts.pii` it answers 201 with no id whether or not the number is a customer). Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).
          */
         post: operations["publicCreateContact"];
         delete?: never;
@@ -6664,7 +6664,7 @@ export interface paths {
         };
         /**
          * A customer
-         * @description One customer. Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description One customer. Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).
          */
         get: operations["publicGetContact"];
         put?: never;
@@ -6674,7 +6674,7 @@ export interface paths {
         head?: never;
         /**
          * Change a customer
-         * @description Name, email, language and custom fields. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Name, email, language and custom fields. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `contacts` (404 where either is off).
          */
         patch: operations["publicUpdateContact"];
         trace?: never;
@@ -6688,7 +6688,7 @@ export interface paths {
         };
         /**
          * Conversations
-         * @description The most recent message first, cursor-paginated. `updated_since` compares with the last message. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description The most recent message first, cursor-paginated. `updated_since` compares with the last message. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).
          */
         get: operations["publicListConversations"];
         put?: never;
@@ -6708,7 +6708,7 @@ export interface paths {
         };
         /**
          * A conversation
-         * @description One conversation. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description One conversation. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).
          */
         get: operations["publicGetConversation"];
         put?: never;
@@ -6728,7 +6728,7 @@ export interface paths {
         };
         /**
          * A conversation's messages
-         * @description Newest first, cursor-paginated, both directions. The customer's phone is masked without `contacts.pii`. Scope: `messages:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Newest first, cursor-paginated, both directions. The customer's phone is masked without `contacts.pii`. Scope: `messages:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).
          */
         get: operations["publicListConversationMessages"];
         put?: never;
@@ -6750,7 +6750,7 @@ export interface paths {
         put?: never;
         /**
          * Assign a conversation
-         * @description To a teammate who can see conversations (422 `assignee-cannot-view`), or to nobody (`null`). Recorded with source `api`; sends `conversation.assigned`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description To a teammate who can see conversations (422 `assignee-cannot-view`), or to nobody (`null`). Recorded with source `api`; sends `conversation.assigned`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).
          */
         post: operations["publicAssignConversation"];
         delete?: never;
@@ -6770,7 +6770,7 @@ export interface paths {
         put?: never;
         /**
          * Close a conversation
-         * @description Closing a closed conversation changes nothing. The customer writing again reopens it. Sends `conversation.closed`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Closing a closed conversation changes nothing. The customer writing again reopens it. Sends `conversation.closed`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `inbox` (404 where either is off).
          */
         post: operations["publicCloseConversation"];
         delete?: never;
@@ -6788,13 +6788,13 @@ export interface paths {
         };
         /**
          * Orders
-         * @description Newest first (by when placed), cursor-paginated. `updated_since` finds changed orders (polling). Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Newest first (by when placed), cursor-paginated. `updated_since` finds changed orders (polling). Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
          */
         get: operations["publicListOrders"];
         put?: never;
         /**
          * Create an order
-         * @description An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
          */
         post: operations["publicCreateOrder"];
         delete?: never;
@@ -6812,7 +6812,7 @@ export interface paths {
         };
         /**
          * An order
-         * @description One order with its items. Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description One order with its items. Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
          */
         get: operations["publicGetOrder"];
         put?: never;
@@ -6822,7 +6822,7 @@ export interface paths {
         head?: never;
         /**
          * Fix an order's address or note
-         * @description A new `address` is read and scored again (and clears the "needs a fix" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description A new `address` is read and scored again (and clears the "needs a fix" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
          */
         patch: operations["publicUpdateOrder"];
         trace?: never;
@@ -6838,7 +6838,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel an order
-         * @description Only while it may still be cancelled (new, confirming, awaiting a deposit, confirmed or ready to ship); 409 `invalid-transition` after that. A store order is cancelled in Trik like from the board (the store hears it through its write-back). Sends `order.status_changed`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Only while it may still be cancelled (new, confirming, awaiting a deposit, confirmed or ready to ship); 409 `invalid-transition` after that. A store order is cancelled in Trik like from the board (the store hears it through its write-back). Sends `order.status_changed`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `orders` (404 where either is off).
          */
         post: operations["publicCancelOrder"];
         delete?: never;
@@ -6876,7 +6876,7 @@ export interface paths {
         };
         /**
          * Campaigns
-         * @description Newest first, cursor-paginated, with their counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Newest first, cursor-paginated, with their counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).
          */
         get: operations["publicListCampaigns"];
         put?: never;
@@ -6896,7 +6896,7 @@ export interface paths {
         };
         /**
          * A campaign
-         * @description One campaign with its counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description One campaign with its counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).
          */
         get: operations["publicGetCampaign"];
         put?: never;
@@ -6918,7 +6918,7 @@ export interface paths {
         put?: never;
         /**
          * Start a draft campaign
-         * @description A draft made in the app, now or at `schedule_at` (within 30 days). The same checks as Send in the app (the template, billing, the daily broadcast limit; consent and quiet hours as it sends). 409 `campaign-state` when it is not a draft; 402 `billing-required`. Sends `campaign.started` when it begins. A sandbox key checks and answers without writing. Scope: `campaigns:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description A draft made in the app, now or at `schedule_at` (within 30 days). The same checks as Send in the app (the template, billing, the daily broadcast limit; consent and quiet hours as it sends). 409 `campaign-state` when it is not a draft; 402 `billing-required`. Sends `campaign.started` when it begins. A sandbox key checks and answers without writing. Scope: `campaigns:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `campaigns` (404 where either is off).
          */
         post: operations["publicStartCampaign"];
         delete?: never;
@@ -6936,7 +6936,7 @@ export interface paths {
         };
         /**
          * The dashboard numbers
-         * @description Today, this week and this month, as Reports in the app shows them. `source` limits to one order source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Today, this week and this month, as Reports in the app shows them. `source` limits to one order source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `reports` (404 where either is off).
          */
         get: operations["publicReportsDashboard"];
         put?: never;
@@ -6956,7 +6956,7 @@ export interface paths {
         };
         /**
          * The order funnel
-         * @description Orders through each stage for a period (`from`, `to` as dates in the workspace's time zone; default the last 30 days), optionally grouped `by` source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         * @description Orders through each stage for a period (`from`, `to` as dates in the workspace's time zone; default the last 30 days), optionally grouped `by` source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flags `developer_api` and `reports` (404 where either is off).
          */
         get: operations["publicReportsFunnel"];
         put?: never;

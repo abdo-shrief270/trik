@@ -150,3 +150,24 @@ it('sends webhooks for changes made through the public API', function (): void {
     devApi($key, 'POST', "orders/{$this->order}/cancel")->assertOk();
     expect(inWs($this->ws, fn () => DB::table('developer_webhook_deliveries')->orderBy('created_at')->pluck('event')->all()))->toBe(['conversation.closed', 'order.status_changed']);
 });
+
+it('never lets a key without contacts.pii test phone numbers', function (): void {
+    [, $masked] = devKey($this->owner, ['contacts:read']);
+    // an exact filter would unmask +2010••••5678 in 10,000 tries
+    devApi($masked, 'GET', 'contacts?phone=%2B201012345678')->assertForbidden()->assertJsonPath('code', 'pii-required');
+    // the sandbox's find-or-add answers the same for a customer and a stranger
+    [, $test] = devKey($this->owner, ['contacts:write'], ['mode' => 'test']);
+    $known = devApi($test, 'POST', 'contacts', ['phone' => '+201012345678'], ['Idempotency-Key' => 'k-1'])->assertCreated()->json('data');
+    $stranger = devApi($test, 'POST', 'contacts', ['phone' => '+201066666666'], ['Idempotency-Key' => 'k-2'])->assertCreated()->json('data');
+    expect(array_keys($known))->toBe(array_keys($stranger))->and($known['id'])->toBeNull()->and($known['phone'])->not->toContain('12345678');
+});
+
+it('answers 404 where the resource\'s own feature is off', function (): void {
+    [, $key] = devKey($this->owner, ['campaigns:read', 'campaigns:write', 'reports:read', 'orders:read', 'contacts:read', 'conversations:read']);
+    config(['trik.features.campaigns' => 'none', 'trik.features.reports' => 'none', 'trik.features.orders' => 'none', 'trik.features.contacts' => 'none', 'trik.features.inbox' => 'none']);
+    foreach (['campaigns', "campaigns/{$this->campaign}", 'reports/dashboard', 'orders', 'contacts', 'conversations'] as $path) {
+        devApi($key, 'GET', $path)->assertNotFound();
+    }
+    devApi($key, 'POST', "campaigns/{$this->campaign}/start")->assertNotFound();
+    expect(inWs($this->ws, fn () => DB::table('campaigns_campaigns')->where('id', $this->campaign)->value('status')))->toBe('draft');
+});

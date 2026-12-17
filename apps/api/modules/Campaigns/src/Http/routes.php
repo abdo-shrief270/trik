@@ -27,7 +27,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:campa
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.
 Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
-    Route::get('campaigns', [PublicCampaignsController::class, 'index'])->middleware('api-key:campaigns:read')->name('campaigns.index');
-    Route::get('campaigns/{campaign}', [PublicCampaignsController::class, 'show'])->whereUuid('campaign')->middleware('api-key:campaigns:read')->name('campaigns.show');
-    Route::post('campaigns/{campaign}/start', [PublicCampaignsController::class, 'start'])->whereUuid('campaign')->middleware('api-key:campaigns:write')->name('campaigns.start');
+    Route::get('campaigns', [PublicCampaignsController::class, 'index'])->middleware(['api-key:campaigns:read', 'feature:campaigns'])->name('campaigns.index');
+    Route::get('campaigns/{campaign}', [PublicCampaignsController::class, 'show'])->whereUuid('campaign')->middleware(['api-key:campaigns:read', 'feature:campaigns'])->name('campaigns.show');
+    Route::post('campaigns/{campaign}/start', [PublicCampaignsController::class, 'start'])->whereUuid('campaign')->middleware(['api-key:campaigns:write', 'feature:campaigns'])->name('campaigns.start');
 });

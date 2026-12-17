@@ -73,9 +73,9 @@ Route::post('realtime/token', RealtimeTokenController::class)
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.
 Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
-    Route::get('conversations', [PublicConversationsController::class, 'index'])->middleware('api-key:conversations:read')->name('conversations.index');
-    Route::get('conversations/{conversation}', [PublicConversationsController::class, 'show'])->whereUuid('conversation')->middleware('api-key:conversations:read')->name('conversations.show');
-    Route::get('conversations/{conversation}/messages', [PublicConversationsController::class, 'messages'])->whereUuid('conversation')->middleware('api-key:messages:read')->name('conversations.messages');
-    Route::post('conversations/{conversation}/assign', [PublicConversationsController::class, 'assign'])->whereUuid('conversation')->middleware('api-key:conversations:write')->name('conversations.assign');
-    Route::post('conversations/{conversation}/close', [PublicConversationsController::class, 'close'])->whereUuid('conversation')->middleware('api-key:conversations:write')->name('conversations.close');
+    Route::get('conversations', [PublicConversationsController::class, 'index'])->middleware(['api-key:conversations:read', 'feature:inbox'])->name('conversations.index');
+    Route::get('conversations/{conversation}', [PublicConversationsController::class, 'show'])->whereUuid('conversation')->middleware(['api-key:conversations:read', 'feature:inbox'])->name('conversations.show');
+    Route::get('conversations/{conversation}/messages', [PublicConversationsController::class, 'messages'])->whereUuid('conversation')->middleware(['api-key:messages:read', 'feature:inbox'])->name('conversations.messages');
+    Route::post('conversations/{conversation}/assign', [PublicConversationsController::class, 'assign'])->whereUuid('conversation')->middleware(['api-key:conversations:write', 'feature:inbox'])->name('conversations.assign');
+    Route::post('conversations/{conversation}/close', [PublicConversationsController::class, 'close'])->whereUuid('conversation')->middleware(['api-key:conversations:write', 'feature:inbox'])->name('conversations.close');
 });

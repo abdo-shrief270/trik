@@ -35,9 +35,9 @@ Route::get('track/{token}', [TrackingController::class, 'show'])
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.
 Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
-    Route::get('orders', [PublicOrdersController::class, 'index'])->middleware('api-key:orders:read')->name('orders.index');
-    Route::post('orders', [PublicOrdersController::class, 'store'])->middleware('api-key:orders:write')->name('orders.store');
-    Route::get('orders/{order}', [PublicOrdersController::class, 'show'])->whereUuid('order')->middleware('api-key:orders:read')->name('orders.show');
-    Route::patch('orders/{order}', [PublicOrdersController::class, 'update'])->whereUuid('order')->middleware('api-key:orders:write')->name('orders.update');
-    Route::post('orders/{order}/cancel', [PublicOrdersController::class, 'cancel'])->whereUuid('order')->middleware('api-key:orders:write')->name('orders.cancel');
+    Route::get('orders', [PublicOrdersController::class, 'index'])->middleware(['api-key:orders:read', 'feature:orders'])->name('orders.index');
+    Route::post('orders', [PublicOrdersController::class, 'store'])->middleware(['api-key:orders:write', 'feature:orders'])->name('orders.store');
+    Route::get('orders/{order}', [PublicOrdersController::class, 'show'])->whereUuid('order')->middleware(['api-key:orders:read', 'feature:orders'])->name('orders.show');
+    Route::patch('orders/{order}', [PublicOrdersController::class, 'update'])->whereUuid('order')->middleware(['api-key:orders:write', 'feature:orders'])->name('orders.update');
+    Route::post('orders/{order}/cancel', [PublicOrdersController::class, 'cancel'])->whereUuid('order')->middleware(['api-key:orders:write', 'feature:orders'])->name('orders.cancel');
 });

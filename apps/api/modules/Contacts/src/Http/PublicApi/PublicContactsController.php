@@ -8,6 +8,7 @@ use App\Support\Developer\PublicInput;
 use App\Support\Http\CursorPage;
 use App\Support\Http\KeyIdempotency;
 use App\Support\Http\Problem;
+use App\Support\Privacy\PersonalDataMask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,10 @@ final class PublicContactsController
     public function index(Request $request): JsonResponse
     {
         $in = PublicInput::query($request, ['phone' => ['sometimes', 'string', 'max:32'], 'updated_since' => PublicInput::sinceRule(), 'blocked' => ['sometimes', 'in:true,false,1,0']]);
+        if (isset($in['phone'])) {
+            // an exact phone filter would unmask a masked number in 10,000 tries: only for keys that see phones (403 pii-required)
+            PersonalDataMask::guardPhoneSearch();
+        }
         $phone = isset($in['phone']) ? self::phone((string) $in['phone']) : null;
         $since = PublicInput::since($in['updated_since'] ?? null);
 
@@ -54,8 +59,12 @@ final class PublicContactsController
             $data = PublicInput::validate($request->all(), ['phone' => ['required', 'string', 'max:32'], ...self::fields()], ['phone', 'name', 'email', 'language', 'attributes']);
             $phone = self::phone((string) $data['phone']);
             $existing = $directory->idForPhone($phone);
-            if ($caller->sandbox) { // the sandbox checks and answers, and writes nothing
-                return response()->json(['data' => $existing !== null ? PublicContact::present(self::find($existing)) : ['id' => null, 'phone' => $phone, 'sandbox' => true]], $existing !== null ? 200 : 201);
+            if ($caller->sandbox) {
+                // the sandbox checks and answers, and writes nothing; without contacts.pii it doesn't say whether the
+                // number is a customer either (a sandbox key must not become a silent "is this number known?" oracle)
+                $reveal = $existing !== null && $caller->revealsPersonalData();
+
+                return response()->json(['data' => $reveal ? PublicContact::present(self::find($existing)) : ['id' => null, 'phone' => PersonalDataMask::phone($phone), 'sandbox' => true]], $reveal ? 200 : 201);
             }
             $id = $existing ?? $directory->resolve([$phone => null])[$phone];
             unset($data['phone']);

@@ -1909,6 +1909,8 @@ r = pcall("POST", "/v1/developer/keys", A["token"], A["ws"], {"name": "reader", 
 a_read = r.json()["data"].get("key", "") if r.status_code == 201 else ""
 r = call("GET", "/v1/public/contacts", a_read)
 check("customers' phones are masked without contacts.pii", r.status_code == 200 and "201077770001" not in r.text, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/public/contacts?phone=%2B201077770001", a_read)
+check("a key without contacts.pii cannot test phone numbers with the phone filter", r.status_code == 403 and "pii-required" in r.text, f"{r.status_code} {r.text[:120]}")
 for m, path, body in [("POST", "contacts", {"phone": "+201012345670"}), ("PATCH", f"contacts/{A_CONTACT}", {"name": "x"}), ("POST", "orders", {"customer": {"phone": "+201012345670"}, "items": [{"title": "x", "quantity": 1, "unit_price": 100}]}),
                       ("POST", f"orders/{A_ORDER}/cancel", {}), ("GET", "conversations", None), ("GET", "campaigns", None), ("GET", "reports/dashboard", None), ("GET", "templates", None)]:
     r = call(m, f"/v1/public/{path}", a_read, None, body, headers=IDEM())
