@@ -37,6 +37,8 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('workspaces/{workspace}', [AccountsController::class, 'workspace'])->middleware('can:platform.workspaces.view')->name('workspaces.show');
         Route::get('workspaces/{workspace}/timeline', [AccountsController::class, 'timeline'])->middleware('can:platform.workspaces.view')->name('workspaces.timeline');
         Route::get('workspaces/{workspace}/diagnostics', [AccountsController::class, 'diagnostics'])->middleware('can:platform.diagnostics.view')->name('workspaces.diagnostics');
+        // the workspace's API keys and webhooks (#286): prefixes, scopes, usage, webhook hosts; never a secret
+        Route::get('workspaces/{workspace}/developer', [AccountsController::class, 'developer'])->middleware('can:platform.diagnostics.view')->name('workspaces.developer');
         Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
             ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
         // control (#423, #424): a reason, a fresh code, audited

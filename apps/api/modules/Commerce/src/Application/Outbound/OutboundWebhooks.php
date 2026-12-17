@@ -7,6 +7,7 @@ namespace Modules\Commerce\Application\Outbound;
 use App\Support\Http\Problem;
 use App\Support\Http\SafeUrl;
 use App\Support\Http\UnsafeUrl;
+use App\Support\Webhooks\WebhookSignature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Commerce\Application\Jobs\DeliverStoreWebhooks;
@@ -29,9 +30,10 @@ final class OutboundWebhooks
 
     public function __construct(private readonly SafeUrl $safe, private readonly AuditLog $audit) {}
 
+    /** The shared signature (App\Support\Webhooks\WebhookSignature): the developer webhooks (#285) sign the same way. */
     public static function sign(string $secret, int $timestamp, string $body): string
     {
-        return 'v1='.hash_hmac('sha256', $timestamp.'.'.$body, $secret);
+        return WebhookSignature::sign($secret, $timestamp, $body);
     }
 
     /** @throws Problem 422 unsafe-url */
