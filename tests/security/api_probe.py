@@ -1707,6 +1707,64 @@ check("a deposit webhook with a forged signature is refused", r.status_code == 4
 r = requests.post(BASE + "/webhooks/payments/paymob", data="{}", headers={"Content-Type": "application/json"}, timeout=60)
 check("an unknown payment gateway is a 404", r.status_code == 404, r.status_code)
 
+# ---------------- automations (WP21): owners, admins and marketers manage; supervisors view; workspace-scoped
+KW = {"trigger": {"type": "keyword", "keywords": ["probe"]}, "steps": [{"id": "a", "type": "send_text", "text": {"en": "hi"}}]}
+r = call("POST", "/v1/automations", A["token"], A["ws"], {"name": "Probe", "definition": KW, "workspace_id": B["ws"], "status": "active", "published_version_id": str(uuid.uuid4()), "created_by": B["id"]})
+AUTO = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || status || '/' || coalesce(published_version_id::text, '-') || '/' || created_by from automations_automations where id = '{AUTO}'")
+check("creating an automation ignores forged workspace, status, version and author", r.status_code == 201 and row == f"{A['ws']}/draft/-/{A['id']}", f"{r.status_code} {row} {r.text[:120]}")
+r = call("GET", "/v1/automations?cursor=forged", A["token"], A["ws"])
+check("a forged automations cursor is refused", r.status_code == 400, r.status_code)
+r = call("POST", "/v1/automations", A["token"], A["ws"], {"name": "Big", "definition": {"steps": [{"id": f"s{i}", "type": "wait", "minutes": 1} for i in range(60)]}})
+check("an automation over the step limit is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/automations", A["token"], A["ws"], {"name": "Loop", "definition": {"trigger": {"type": "message_received"}, "steps": [{"id": "a", "type": "wait", "minutes": 1, "next": "b"}, {"id": "b", "type": "wait", "minutes": 1, "next": "a"}]}})
+LOOP = r.json()["data"]["id"] if r.status_code == 201 else AUTO
+r = call("POST", f"/v1/automations/{LOOP}/publish", A["token"], A["ws"])
+check("a looping automation can't be published", r.status_code == 422 and r.json().get("code") == "definition-invalid", f"{r.status_code} {r.text[:120]}")
+for url in ["http://127.0.0.1/", "https://169.254.169.254/latest/meta-data/", "https://localhost:8080/", "file:///etc/passwd"]:
+    r = call("PATCH", f"/v1/automations/{LOOP}", A["token"], A["ws"], {"definition": {"trigger": {"type": "message_received"}, "steps": [{"id": "h", "type": "webhook", "url": url}]}})
+    if r.status_code == 200:
+        r = call("POST", f"/v1/automations/{LOOP}/publish", A["token"], A["ws"])
+    check(f"a webhook step to {url} is refused (SSRF)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/automations", PW_MKT["token"], A["ws"], {"name": "Mkt", "definition": {"trigger": {"type": "message_received"}, "steps": [{"id": "f", "type": "set_field", "key": "probe_field", "value": "x"}]}})
+MKT_AUTO = r.json()["data"]["id"] if r.status_code == 201 else AUTO
+r = call("POST", f"/v1/automations/{MKT_AUTO}/publish", PW_MKT["token"], A["ws"])
+check("a marketer can't publish a step beyond their own permissions (editing customers)", r.status_code == 403 and r.json().get("code") == "missing-permission", f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/automations/{AUTO}/test", A["token"], A["ws"], {"contact_id": str(uuid.uuid4())})
+check("a test run needs a customer of this workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/automations/recipes/..%2F..%2Fetc/install", A["token"], A["ws"])
+check("a recipe key is only a key", r.status_code == 404, r.status_code)
+for method, path, body in [
+    ("GET", "/v1/automations", None),
+    ("POST", "/v1/automations", {"name": "x"}),
+    ("GET", "/v1/automations/recipes", None),
+    ("POST", "/v1/automations/recipes/welcome/install", {}),
+    ("GET", f"/v1/automations/{AUTO}", None),
+    ("PATCH", f"/v1/automations/{AUTO}", {"name": "agent"}),
+    ("POST", f"/v1/automations/{AUTO}/publish", None),
+    ("POST", f"/v1/automations/{AUTO}/pause", None),
+    ("POST", f"/v1/automations/{AUTO}/resume", None),
+    ("GET", f"/v1/automations/{AUTO}/versions", None),
+    ("POST", f"/v1/automations/{AUTO}/versions/1/restore", None),
+    ("POST", f"/v1/automations/{AUTO}/test", {"contact_id": str(uuid.uuid4())}),
+    ("GET", f"/v1/automations/{AUTO}/runs", None),
+    ("GET", f"/v1/automations/{AUTO}/runs/{uuid.uuid4()}", None),
+    ("GET", f"/v1/automations/{AUTO}/stats", None),
+    ("DELETE", f"/v1/automations/{AUTO}", None),
+]:
+    r = call(method, path, AGENT["token"], A["ws"], body)
+    check(f"an agent cannot {method} {path.replace(AUTO, '{id}')}", r.status_code == 403, r.status_code)
+    if method != "GET":
+        r = call(method, path, SUP["token"], A["ws"], body)
+        check(f"a supervisor cannot {method} {path.replace(AUTO, '{id}')}", r.status_code == 403, r.status_code)
+    if AUTO in path:
+        r = patient(method, path, OUT["token"], OUT["ws"], body)
+        check(f"IDOR {method} {path.replace(AUTO, '{A-automation}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("GET", f"/v1/automations/{AUTO}", B["token"], A["ws"])
+check("a non-member cannot read a workspace's automation", r.status_code == 403, r.status_code)
+r = call("GET", f"/v1/automations/{AUTO}/runs", SUP["token"], A["ws"])
+check("a supervisor sees an automation's runs", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

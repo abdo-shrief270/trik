@@ -72,8 +72,22 @@ final class OrderReader
             $o->address_confidence, $o->nextAction()?->value,
             $o->courier, $o->tracking_number, $o->tracking_url, $o->delivery_status,
             $o->risk_score, $o->held_at !== null, $o->deposit_status, $o->cod_amount, array_values($o->checks ?? []), $o->risk_action,
-            $o->owner_id, $o->deliveryAddress()->governorate?->value,
+            $o->owner_id, $o->deliveryAddress()->governorate?->value, $o->delivered_at,
         );
+    }
+
+    /**
+     * Customers whose newest order was placed in [$from, $to) (Automations' "no order for N days", WP21): one grouped
+     * query on `orders_orders_contact_idx`, at most `$limit` contacts.
+     *
+     * @return list<string> contact ids
+     */
+    public function contactsLastOrderedBetween(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 5000): array
+    {
+        return array_values(Order::query()->select('contact_id')->groupBy('contact_id')
+            ->havingRaw('max(placed_at) >= ? and max(placed_at) < ?', [$from, $to])
+            ->orderBy('contact_id')->limit(max(1, min($limit, 10000)))
+            ->pluck('contact_id')->map(fn (mixed $id): string => (string) $id)->all());
     }
 
     /**

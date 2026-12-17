@@ -7,9 +7,13 @@ namespace Modules\Inbox\Application;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Modules\Inbox\Application\Events\ConversationTagged;
 use Modules\Inbox\Infrastructure\Models\Tag;
 
-/** Tags on conversations (#68): read for many conversations in one query, replace, add and remove. */
+/**
+ * Tags on conversations (#68): read for many conversations in one query, replace, add and remove. Tags added are
+ * announced after commit (`ConversationTagged`, Automations' "contact tagged" trigger).
+ */
 final class ConversationTags
 {
     public const int MAX_PER_CONVERSATION = 10;
@@ -73,15 +77,18 @@ final class ConversationTags
         return $add !== [] || $remove !== [];
     }
 
-    /** @param list<string> $tagIds known tags */
-    public function add(string $conversationId, array $tagIds): bool
+    /**
+     * @param  list<string>  $tagIds  known tags
+     * @param  string|null  $origin  `automation` when an automation's step adds them (no automation starts from that)
+     */
+    public function add(string $conversationId, array $tagIds, ?string $origin = null): bool
     {
         $current = $this->ids($conversationId);
         $add = array_values(array_diff($tagIds, $current));
         if (count($current) + count($add) > self::MAX_PER_CONVERSATION) {
             throw Problem::unprocessable('too-many-tags', 'A conversation can have up to '.self::MAX_PER_CONVERSATION.' tags.');
         }
-        $this->insert($conversationId, $add);
+        $this->insert($conversationId, $add, $origin);
 
         return $add !== [];
     }
@@ -99,7 +106,7 @@ final class ConversationTags
     }
 
     /** @param list<string> $tagIds */
-    private function insert(string $conversationId, array $tagIds): void
+    private function insert(string $conversationId, array $tagIds, ?string $origin = null): void
     {
         if ($tagIds === []) {
             return;
@@ -108,5 +115,6 @@ final class ConversationTags
         DB::table('inbox_conversation_tags')->insertOrIgnore(array_map(fn (string $tag): array => [
             'conversation_id' => $conversationId, 'tag_id' => $tag, 'workspace_id' => $workspace, 'created_at' => now(),
         ], $tagIds));
+        DB::afterCommit(fn () => event(new ConversationTagged($workspace, $conversationId, $tagIds, $origin)));
     }
 }

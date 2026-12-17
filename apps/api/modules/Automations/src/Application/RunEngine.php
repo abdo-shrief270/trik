@@ -1,0 +1,297 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Automations\Application;
+
+use App\Support\Features\Features;
+use App\Support\Http\SafeUrl;
+use App\Support\Http\UnsafeUrl;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Modules\Automations\Application\Jobs\AdvanceRun;
+use Modules\Automations\Domain\Definition;
+use Modules\Automations\Domain\RunStatus;
+use Modules\Automations\Domain\StepType;
+use Modules\Automations\Domain\TriggerType;
+use Modules\Automations\Infrastructure\Models\Automation;
+use Modules\Automations\Infrastructure\Models\AutomationVersion;
+use Modules\Automations\Infrastructure\Models\Run;
+use Modules\Automations\Infrastructure\Models\RunStep;
+use Modules\Commerce\Application\AbandonedCarts;
+use Modules\Workspaces\Application\SandboxWorkspaces;
+
+/**
+ * Moves a run through its steps (#245: idempotent and resumable).
+ *
+ * Each step is one transaction with the run's row locked: the step's row (unique per run and step) and what the step
+ * did (a queued message, a tag…) commit together, so a retried or duplicated job finds the row and goes on from it
+ * instead of doing the step again. A webhook is the exception: its row is committed as `pending` first, the endpoint
+ * is called outside any transaction, then the outcome is written; a worker that dies in between leaves `pending`, which
+ * the next run of the job marks failed (`outcome-unknown`) and never calls again: at most once.
+ *
+ * A wait (or marketing in quiet hours) puts the run to sleep (`waiting`, `next_at`); the minute tick queues it again
+ * when it is due. A job takes at most `automations.steps_per_job` steps, then queues itself again.
+ */
+final class RunEngine
+{
+    public function __construct(
+        private readonly TenantContext $tenant,
+        private readonly StepRunner $runner,
+        private readonly SafeUrl $safe,
+    ) {}
+
+    public function advance(string $runId): void
+    {
+        $max = max(1, (int) config('automations.steps_per_job', 25));
+        for ($i = 0; $i < $max; $i++) {
+            $next = DB::transaction(fn (): bool|array => $this->step($runId));
+            if (is_array($next)) {
+                $this->callWebhook($next);
+
+                continue;
+            }
+            if (! $next) {
+                return;
+            }
+        }
+        AdvanceRun::dispatch($runId); // more to do: a fresh job
+    }
+
+    /**
+     * One step under the run's lock.
+     *
+     * @return bool|array{run_id: string, step_row: string, url: string, payload: array<string, mixed>} go on, stop, or call this webhook
+     */
+    private function step(string $runId): bool|array
+    {
+        /** @var Run|null $run */
+        $run = Run::query()->lockForUpdate()->find($runId);
+        if ($run === null || ! $run->status->isLive()) {
+            return false;
+        }
+        if ($run->status === RunStatus::Waiting && $run->next_at !== null && $run->next_at->isFuture()) {
+            return false; // woken early (a duplicate job): the tick wakes it when it is due
+        }
+        $workspaceId = $this->tenant->require();
+        if (! Features::enabled('automations', $workspaceId)) {
+            $this->sleep($run, CarbonImmutable::now()->addHour()); // turned off: wait, nothing is lost
+
+            return false;
+        }
+        $automation = Automation::query()->find($run->automation_id);
+        if ($automation === null || $automation->status === 'archived') {
+            $this->finish($run, RunStatus::Exited, 'archived');
+
+            return false;
+        }
+        $version = AutomationVersion::query()->find($run->version_id);
+        if ($version === null) {
+            $this->finish($run, RunStatus::Failed, null, ['code' => 'version-missing', 'detail' => 'The version this run started on is gone.']);
+
+            return false;
+        }
+        $definition = Definition::of($version->definition);
+        $stepId = $run->current_step;
+        $step = $stepId === null ? null : $definition->step($stepId);
+        if ($stepId === null || $step === null) {
+            $this->finish($run, $stepId === null ? RunStatus::Completed : RunStatus::Failed, null,
+                $stepId === null ? null : ['code' => 'step-missing', 'detail' => "No step \"{$stepId}\" in this version."]);
+
+            return false;
+        }
+        $type = StepType::from((string) $step['type']);
+
+        /** @var RunStep|null $done */
+        $done = RunStep::query()->where('run_id', $run->id)->where('step_id', $stepId)->first();
+        if ($done !== null) {
+            return $this->resume($run, $definition, $done);
+        }
+
+        if ($type->sends() && $run->trigger_type === TriggerType::CartAbandoned->value && is_string($run->context['cart_id'] ?? null)
+            && ! app(AbandonedCarts::class)->isOpen($run->context['cart_id'])) {
+            $this->finish($run, RunStatus::Exited, 'cart-completed');
+
+            return false;
+        }
+
+        $facts = new RunFacts($run->contact_id, $run->context);
+        if ($type === StepType::Webhook) {
+            return $this->prepareWebhook($run, $automation, $version, $step, $facts);
+        }
+        $outcome = $this->runner->run($step, $definition, $facts, $workspaceId,
+            ['publisher_id' => $version->published_by, 'automation_name' => $automation->name, 'trigger' => $run->trigger_type]);
+
+        if ($outcome->deferUntil !== null) {
+            $this->sleep($run, $outcome->deferUntil);
+            Log::info('automations.step_deferred', ['run' => $run->id, 'step' => $stepId, 'code' => $outcome->code]);
+
+            return false;
+        }
+        $next = $outcome->next === false ? $definition->nextAfter($stepId) : $outcome->next;
+        $this->record($run, $stepId, $type, $outcome, $next);
+
+        if ($outcome->status === 'waiting' && $outcome->waitUntil !== null) {
+            $this->sleep($run, $outcome->waitUntil);
+
+            return false;
+        }
+        if ($outcome->status === 'failed') {
+            $this->fail($run, $automation, (string) $outcome->code, $stepId);
+
+            return false;
+        }
+        if ($outcome->exit !== null) {
+            $this->finish($run, RunStatus::Exited, $outcome->exit);
+
+            return false;
+        }
+
+        return $this->moveTo($run, $next);
+    }
+
+    /** The step was taken before (a retry, a wake-up): go on from what it recorded. */
+    private function resume(Run $run, Definition $definition, RunStep $done): bool
+    {
+        $stepId = $done->step_id;
+        if ($done->status === 'waiting') {
+            $until = is_string($done->outcome['until'] ?? null) ? CarbonImmutable::parse($done->outcome['until']) : CarbonImmutable::now();
+            if ($until->isFuture()) {
+                $this->sleep($run, $until);
+
+                return false;
+            }
+            $done->update(['status' => 'done']);
+        } elseif ($done->status === 'pending') {
+            // the webhook's worker died at the endpoint: never called twice
+            $done->update(['status' => 'failed', 'code' => 'outcome-unknown']);
+        }
+        if ($done->status === 'failed') {
+            $automation = Automation::query()->find($run->automation_id);
+            if ($automation !== null) {
+                $this->fail($run, $automation, (string) $done->code, $stepId);
+            }
+
+            return false;
+        }
+        if (in_array($done->step_type, [StepType::Stop->value, StepType::Handoff->value], true)) {
+            $this->finish($run, RunStatus::Exited, $done->step_type === StepType::Stop->value ? 'stop' : 'handoff');
+
+            return false;
+        }
+        $next = array_key_exists('next', $done->outcome ?? []) ? ($done->outcome['next'] ?? null) : $definition->nextAfter($stepId);
+
+        return $this->moveTo($run, is_string($next) ? $next : null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @return array{run_id: string, step_row: string, url: string, payload: array<string, mixed>}|bool
+     */
+    private function prepareWebhook(Run $run, Automation $automation, AutomationVersion $version, array $step, RunFacts $facts): array|bool
+    {
+        $stepId = (string) $step['id'];
+        if (app(SandboxWorkspaces::class)->is($run->workspace_id)) {
+            $this->record($run, $stepId, StepType::Webhook, StepOutcome::skipped('sandbox'), null);
+
+            return $this->moveTo($run, Definition::of($version->definition)->nextAfter($stepId));
+        }
+        $contact = $facts->contact();
+        $order = $facts->order();
+        $cart = $facts->cart();
+        $payload = array_filter([
+            'type' => 'automation.step',
+            'automation' => ['id' => $automation->id, 'name' => $automation->name, 'version' => $version->version],
+            'run_id' => $run->id,
+            'step_id' => $stepId,
+            'trigger' => $run->trigger_type,
+            // the phone only when the publisher could see phones (#85): an automation is no way round the mask
+            'contact' => ['id' => $run->contact_id, 'name' => $contact['name'] ?? null] + ($version->publisher_pii ? ['phone' => $contact['phone'] ?? null] : []),
+            'order' => $order === null ? null : ['id' => $order->id, 'number' => $order->number, 'status' => $order->status->value, 'total' => $order->total, 'currency' => $order->currency],
+            'cart' => $cart,
+            'keyword' => $run->context['keyword'] ?? null,
+            'campaign_id' => $run->context['campaign_id'] ?? null,
+            'sent_at' => now()->toIso8601String(),
+        ], fn (mixed $v): bool => $v !== null);
+        $row = (string) Str::uuid7();
+        RunStep::query()->create(['id' => $row, 'run_id' => $run->id, 'automation_id' => $run->automation_id, 'step_id' => $stepId,
+            'step_type' => StepType::Webhook->value, 'status' => 'pending', 'outcome' => ['url_host' => parse_url((string) $step['url'], PHP_URL_HOST)]]);
+        $run->update(['steps_taken' => $run->steps_taken + 1]);
+
+        return ['run_id' => $run->id, 'step_row' => $row, 'url' => (string) $step['url'], 'payload' => $payload];
+    }
+
+    /** @param array{run_id: string, step_row: string, url: string, payload: array<string, mixed>} $call */
+    private function callWebhook(array $call): void
+    {
+        $code = null;
+        $status = null;
+        try {
+            $http = Http::withHeaders(['User-Agent' => 'Trik-Automations/1.0 (+https://trik.chat)', 'Trik-Run-Id' => $call['run_id']])
+                ->timeout((int) config('automations.webhook_timeout', 10))->connectTimeout(5);
+            $response = $this->safe->send($http, 'POST', $call['url'], ['json' => $call['payload']]);
+            $status = $response->status();
+            $code = $response->successful() ? null : ($response->redirect() ? 'redirect-not-followed' : 'http-'.$status);
+        } catch (UnsafeUrl $e) {
+            $code = 'unsafe-url';
+        } catch (ConnectionException) {
+            $code = 'timeout';
+        }
+        DB::transaction(function () use ($call, $code, $status): void {
+            $row = RunStep::query()->lockForUpdate()->find($call['step_row']);
+            if ($row === null || $row->status !== 'pending') {
+                return;
+            }
+            $row->update(['status' => $code === null ? 'done' : 'failed', 'code' => $code, 'outcome' => [...($row->outcome ?? []), 'http_status' => $status]]);
+        });
+    }
+
+    private function record(Run $run, string $stepId, StepType $type, StepOutcome $outcome, ?string $next): void
+    {
+        $data = $outcome->outcome;
+        if ($type === StepType::Branch) {
+            $data['next'] = $next;
+        }
+        RunStep::query()->create([
+            'id' => (string) Str::uuid7(), 'run_id' => $run->id, 'automation_id' => $run->automation_id, 'step_id' => $stepId,
+            'step_type' => $type->value, 'status' => $outcome->status, 'code' => $outcome->code, 'outcome' => $data === [] ? null : $data,
+            'cost_micros' => $outcome->costMicros, 'message_id' => $outcome->messageId,
+        ]);
+        $run->steps_taken++;
+    }
+
+    private function moveTo(Run $run, ?string $next): bool
+    {
+        if ($next === null) {
+            $this->finish($run, RunStatus::Completed);
+
+            return false;
+        }
+        $run->fill(['current_step' => $next, 'status' => RunStatus::Running, 'next_at' => null])->save();
+
+        return true;
+    }
+
+    private function sleep(Run $run, CarbonImmutable $until): void
+    {
+        $run->fill(['status' => RunStatus::Waiting, 'next_at' => $until])->save();
+    }
+
+    private function fail(Run $run, Automation $automation, string $code, string $stepId): void
+    {
+        $this->finish($run, RunStatus::Failed, null, ['code' => $code, 'detail' => "The step \"{$stepId}\" failed: {$code}."]);
+        $automation->update(['last_error' => ['code' => $code, 'detail' => "The step \"{$stepId}\" failed.", 'at' => now()->toIso8601String(), 'run_id' => $run->id]]);
+        Log::warning('automations.run_failed', ['run' => $run->id, 'automation' => $automation->id, 'step' => $stepId, 'code' => $code]);
+    }
+
+    /** @param array{code: string, detail: string}|null $error */
+    private function finish(Run $run, RunStatus $status, ?string $exitReason = null, ?array $error = null): void
+    {
+        $run->fill(['status' => $status, 'exit_reason' => $exitReason, 'error' => $error, 'next_at' => null, 'finished_at' => now()])->save();
+    }
+}

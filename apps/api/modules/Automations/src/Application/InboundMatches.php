@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Automations\Application;
+
+use App\Support\Automations\KeywordAnswers;
+use App\Support\Features\Features;
+use Modules\Automations\Domain\KeywordMatcher;
+use Modules\Automations\Domain\TextNormalizer;
+use Modules\Automations\Domain\TriggerType;
+use Modules\Contacts\Domain\StopWords;
+
+/**
+ * Which active automations a customer's message starts (#131, #247), from the cached index (no query on a hit):
+ *  - keyword rules: the first that matches by priority answers, and only it (one answer per message);
+ *  - "message received" automations: all of them, unless a keyword rule answers (the specific answer wins), and those
+ *    for new conversations only when the conversation is new or reopened;
+ *  - "campaign reply" automations: all of them (the job checks the campaign message).
+ * A stop word starts nothing: Contacts records the opt-out and nobody answers it.
+ */
+final class InboundMatches implements KeywordAnswers
+{
+    /**
+     * @return list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null}>
+     */
+    public static function for(string $workspaceId, ?string $text, ?string $opened): array
+    {
+        if (StopWords::matches($text)) {
+            return [];
+        }
+        $index = AutomationIndex::forTriggers($workspaceId, [TriggerType::Keyword, TriggerType::MessageReceived, TriggerType::CampaignReply]);
+        if ($index === []) {
+            return [];
+        }
+        $folded = $text === null ? '' : TextNormalizer::fold($text);
+        $out = [];
+        $answered = false;
+        foreach ($index as $a) {
+            if ($a['trigger'] !== TriggerType::Keyword->value || $answered) {
+                continue;
+            }
+            $keyword = KeywordMatcher::matches($folded, $a['keywords'], is_string($a['params']['match'] ?? null) ? $a['params']['match'] : 'word');
+            if ($keyword !== null) {
+                $out[] = ['automation_id' => $a['id'], 'version_id' => $a['version_id'], 'trigger' => $a['trigger'], 'keyword' => $keyword];
+                $answered = true;
+            }
+        }
+        foreach ($index as $a) {
+            $generic = $a['trigger'] === TriggerType::MessageReceived->value && ! $answered
+                && (($a['params']['new_conversation_only'] ?? false) !== true || $opened !== null);
+            if ($generic || $a['trigger'] === TriggerType::CampaignReply->value) {
+                $out[] = ['automation_id' => $a['id'], 'version_id' => $a['version_id'], 'trigger' => $a['trigger'], 'keyword' => null];
+            }
+        }
+
+        return $out;
+    }
+
+    public function answers(string $workspaceId, ?string $text): bool
+    {
+        if ($text === null || ! Features::enabled('automations', $workspaceId) || StopWords::matches($text)) {
+            return false;
+        }
+        $folded = TextNormalizer::fold($text);
+        foreach (AutomationIndex::forTriggers($workspaceId, [TriggerType::Keyword]) as $a) {
+            if (KeywordMatcher::matches($folded, $a['keywords'], is_string($a['params']['match'] ?? null) ? $a['params']['match'] : 'word') !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

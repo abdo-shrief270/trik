@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Automations\Application\Jobs;
+
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Modules\Automations\Application\AutomationIndex;
+use Modules\Automations\Application\Enrollment;
+use Modules\Automations\Domain\TriggerType;
+use Modules\Confirmation\Application\ActiveConfirmations;
+use Modules\Contacts\Application\ContactDirectory;
+use Modules\WhatsApp\Application\CampaignRecipients;
+use Throwable;
+
+/**
+ * The automations a webhook batch's customer messages start (#131, #247), one job per batch, inside the workspace: one
+ * query for the customers' phones, one for those in the middle of a confirmation (their messages are the
+ * confirmation's: never answered by an automation), one for recent campaign messages when a "campaign reply"
+ * automation matched; then each entry (Enrollment). The trigger key is the customer's message: a retry starts nothing
+ * twice.
+ */
+final class HandleInbound implements ShouldQueue
+{
+    use Dispatchable;
+    use Queueable;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
+    /** @param list<array{contact_id: string, conversation_id: string, number_id: string|null, message_id: string, matches: list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null}>}> $items */
+    public function __construct(public readonly array $items) {}
+
+    public function handle(Enrollment $enrollment, ContactDirectory $contacts, ActiveConfirmations $confirmations, CampaignRecipients $campaigns, TenantContext $tenant): void
+    {
+        $phones = array_map(fn (array $c): string => $c['phone'], $contacts->find(array_column($this->items, 'contact_id')));
+        $busy = array_flip($confirmations->phones(array_values($phones)));
+
+        $replyHours = [];
+        foreach (AutomationIndex::forTriggers($tenant->require(), [TriggerType::CampaignReply]) as $a) {
+            $replyHours[$a['id']] = (int) ($a['params']['within_hours'] ?? 72);
+        }
+        $recent = [];
+        if ($replyHours !== [] && array_filter($this->items, fn (array $i): bool => in_array(TriggerType::CampaignReply->value, array_column($i['matches'], 'trigger'), true)) !== []) {
+            $recent = $campaigns->recent(array_values($phones), CarbonImmutable::now()->subHours(max($replyHours)));
+        }
+
+        $failed = null;
+        foreach ($this->items as $item) {
+            $phone = $phones[$item['contact_id']] ?? null;
+            if ($phone === null || isset($busy[$phone])) {
+                continue;
+            }
+            foreach ($item['matches'] as $m) {
+                $context = ['message_id' => $item['message_id'], 'number_id' => $item['number_id'], 'conversation_id' => $item['conversation_id']];
+                if ($m['trigger'] === TriggerType::CampaignReply->value) {
+                    $sent = $recent[$phone] ?? null;
+                    if ($sent === null || CarbonImmutable::parse($sent['at'])->lt(CarbonImmutable::now()->subHours($replyHours[$m['automation_id']] ?? 72))) {
+                        continue;
+                    }
+                    $context['campaign_id'] = $sent['campaign_id'];
+                }
+                if ($m['keyword'] !== null) {
+                    $context['keyword'] = $m['keyword'];
+                }
+                try {
+                    $enrollment->enter($m['automation_id'], $item['contact_id'], TriggerType::from($m['trigger']), 'msg:'.$item['message_id'], $context);
+                } catch (Throwable $e) {
+                    report($e);
+                    $failed = $e;
+                }
+            }
+        }
+        if ($failed !== null) {
+            throw $failed; // retried: entries already made are duplicates now and start nothing
+        }
+    }
+}
