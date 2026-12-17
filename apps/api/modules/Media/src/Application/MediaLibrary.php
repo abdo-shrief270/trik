@@ -102,26 +102,39 @@ final class MediaLibrary
      */
     public function storeInbound(string $contents, MediaKind $kind, ?string $filename, bool $synthetic = false): MediaObject
     {
-        $max = $this->maxBytes($kind);
-        if (strlen($contents) > $max) {
-            throw new MediaRefused('too_large');
-        }
         $local = (string) tempnam(sys_get_temp_dir(), 'trik-media-');
         try {
             file_put_contents($local, $contents);
-            $mime = ContentTypes::normalise(self::sniff($local), $filename, $kind);
-            $ext = ContentTypes::extension($mime);
-            $given = strtolower(pathinfo((string) $filename, PATHINFO_EXTENSION));
-            if ($ext === 'bin' && preg_match('/^[a-z0-9]{1,8}$/', $given) === 1 && ! in_array($given, self::RISKY_EXTENSIONS, true)) {
-                $ext = $given;
-            }
-            $retention = (int) config('media.retention_days', 180);
 
-            return $this->put($local, $mime, strlen($contents), hash('sha256', $contents), $kind, self::PURPOSE_MESSAGE, 'inbound',
-                FileName::sanitise($filename ?? $kind->value, $ext), null, $retention > 0 ? now()->addDays($retention) : null, $synthetic);
+            return $this->storeInboundFile($local, $kind, $filename, $synthetic);
         } finally {
             @unlink($local);
         }
+    }
+
+    /**
+     * The same, from a file on this machine (a download streamed to disk: the bytes are never all in memory). The caller
+     * keeps and deletes `$local`.
+     *
+     * @throws MediaRefused `too_large`
+     */
+    public function storeInboundFile(string $local, MediaKind $kind, ?string $filename, bool $synthetic = false): MediaObject
+    {
+        clearstatcache(true, $local);
+        $size = (int) filesize($local);
+        if ($size > $this->maxBytes($kind)) {
+            throw new MediaRefused('too_large');
+        }
+        $mime = ContentTypes::normalise(self::sniff($local), $filename, $kind);
+        $ext = ContentTypes::extension($mime);
+        $given = strtolower(pathinfo((string) $filename, PATHINFO_EXTENSION));
+        if ($ext === 'bin' && preg_match('/^[a-z0-9]{1,8}$/', $given) === 1 && ! in_array($given, self::RISKY_EXTENSIONS, true)) {
+            $ext = $given;
+        }
+        $retention = (int) config('media.retention_days', 180);
+
+        return $this->put($local, $mime, $size, (string) hash_file('sha256', $local), $kind, self::PURPOSE_MESSAGE, 'inbound',
+            FileName::sanitise($filename ?? $kind->value, $ext), null, $retention > 0 ? now()->addDays($retention) : null, $synthetic);
     }
 
     public function find(string $id): ?MediaObject

@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Media\Application\Jobs\ScanMedia;
+use Modules\Media\Application\MediaLibrary;
+use Modules\Media\Domain\MediaKind;
 use Modules\Media\Infrastructure\Scanners\FakeScanner;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\FetchInboundMedia;
@@ -73,6 +75,35 @@ it('downloads an inbound image on the queue, scans it and attaches it to the mes
     // a second delivery of the same message (a webhook retry) downloads nothing more
     deliver($this->number, CloudApi::wrap($this->number->external_id, ['messages' => [['from' => '201012345678', 'id' => $latest['provider_message_id'], 'timestamp' => (string) time(), 'type' => 'image', 'image' => ['id' => 'img-1']]]]));
     expect($this->fake->downloads)->toBe(['img-1']);
+});
+
+it('stores a download streamed to disk and deletes its temporary copy', function (): void {
+    $tmp = (string) tempnam(sys_get_temp_dir(), 'trik-test-');
+    file_put_contents($tmp, base64_decode(PNG_1PX));
+    $this->fake->media['img-disk'] = new ProviderFile('image/png', path: $tmp);
+    customerSends($this->number, ['type' => 'image', 'image' => ['id' => 'img-disk', 'mime_type' => 'image/png']]);
+
+    expect(inboxMessages($this->headers, $this->conversation)[0]['attachment'])->toMatchArray(['status' => 'clean', 'mime_type' => 'image/png', 'size' => strlen((string) base64_decode(PNG_1PX))])
+        ->and(is_file($tmp))->toBeFalse();
+});
+
+it('keeps one file when two runs of the same download overlap', function (): void {
+    $this->fake->media['img-twice'] = new ProviderFile('image/png', base64_decode(PNG_1PX));
+    $first = null;
+    // another worker stores and attaches the file while this one is still downloading
+    $this->fake->whileDownloading = function () use (&$first): void {
+        $this->fake->whileDownloading = null;
+        $message = Message::query()->where('body->media_id', 'img-twice')->firstOrFail();
+        $first = app(MediaLibrary::class)->storeInbound(base64_decode(PNG_1PX), MediaKind::Image, null);
+        DB::update("update whatsapp_messages set body = body || jsonb_build_object('attachment_id', ?::text, 'attachment_status', 'stored') where id = ?", [$first->id, $message->id]);
+    };
+    customerSends($this->number, ['type' => 'image', 'image' => ['id' => 'img-twice', 'mime_type' => 'image/png']]);
+
+    $latest = inboxMessages($this->headers, $this->conversation)[0];
+    expect($latest['attachment']['id'])->toBe($first?->id);
+    $rows = inWs($this->ws, fn () => DB::table('media_files')->orderBy('created_at')->get(['id', 'status'])->all());
+    expect(collect($rows)->where('status', '!=', 'deleted')->pluck('id')->all())->toBe([$first?->id])
+        ->and(inWs($this->ws, fn () => DB::table('media_usage')->value('files')))->toBe(1);
 });
 
 it('never downloads inside the webhook batch, one job per ten files', function (): void {

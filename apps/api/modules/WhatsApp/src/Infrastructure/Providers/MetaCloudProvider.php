@@ -142,9 +142,22 @@ final class MetaCloudProvider extends CloudApiProvider
         return '/'.$this->number->externalId.'/media';
     }
 
-    protected function mediaDownload(string $url): Response
+    /**
+     * Meta's own media host only (lookaside.fbsbx.com and its CDNs), over https: the access token goes with the request,
+     * so a URL anywhere else (a tampered or unexpected lookup answer) is never fetched.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    protected function mediaDownload(string $url, array $options): Response
     {
-        return $this->http->withToken($this->number->credential('access_token'))->timeout(60)->connectTimeout(5)->get($url);
+        $parts = parse_url($url);
+        $host = is_array($parts) ? strtolower((string) ($parts['host'] ?? '')) : '';
+        if (! is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['port'])
+            || preg_match('/(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)\z/', $host) !== 1) {
+            throw new ProviderRequestFailed('The media URL Meta returned is not on Meta\'s media host.', retryable: false);
+        }
+
+        return $this->http->withToken($this->number->credential('access_token'))->withOptions($options)->timeout(60)->connectTimeout(5)->get($url);
     }
 
     private function waba(): string

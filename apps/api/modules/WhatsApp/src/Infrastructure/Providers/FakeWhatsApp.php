@@ -52,6 +52,9 @@ final class FakeWhatsApp
     /** @var list<string> media ids downloaded */
     public array $downloads = [];
 
+    /** Runs during a download (tests: something else happening meanwhile, e.g. a second worker on the same file). */
+    public ?\Closure $whileDownloading = null;
+
     /** @var list<array{number: string, id: string, mime: string, filename: string, bytes: string}> */
     public array $uploads = [];
 

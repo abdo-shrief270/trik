@@ -10,6 +10,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Storage;
 use Modules\Media\Application\Contracts\VirusScanner;
+use Modules\Media\Application\Exceptions\ScannerUnavailable;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Application\VoiceNotes;
 use Modules\Media\Domain\MediaStatus;
@@ -68,21 +69,37 @@ final class ScanMedia implements ShouldQueue
         app(MediaLibrary::class)->markScanFailed($this->mediaId);
     }
 
-    /** @return array{0: string, 1: bool} a path on this machine, and whether it is a temporary copy */
+    /**
+     * A path on this machine, and whether it is a temporary copy. The bytes must be all there: a copy cut short (a
+     * dropped connection to the bucket) or a truncated file would be scanned in part and could pass as clean, so it is
+     * no verdict (retried) instead.
+     *
+     * @return array{0: string, 1: bool}
+     *
+     * @throws ScannerUnavailable
+     */
     private function localCopy(MediaFile $row): array
     {
         $disk = Storage::disk($row->disk);
         if (config("filesystems.disks.{$row->disk}.driver") === 'local') {
-            return [$disk->path($row->path), false];
+            $path = $disk->path($row->path);
+            clearstatcache(true, $path);
+            if (! is_file($path) || (int) filesize($path) !== $row->size) {
+                throw new ScannerUnavailable('The stored file is missing or not whole: it is not scanned.');
+            }
+
+            return [$path, false];
         }
         $local = (string) tempnam(sys_get_temp_dir(), 'trik-scan-');
         $in = $disk->readStream($row->path);
         $out = fopen($local, 'wb');
-        if (is_resource($in) && is_resource($out)) {
-            stream_copy_to_stream($in, $out);
-        }
+        $copied = is_resource($in) && is_resource($out) ? stream_copy_to_stream($in, $out) : false;
         is_resource($in) && fclose($in);
         is_resource($out) && fclose($out);
+        if ($copied === false || $copied !== $row->size) {
+            @unlink($local);
+            throw new ScannerUnavailable('The file could not be read whole from the media disk: it is not scanned.');
+        }
 
         return [$local, true];
     }

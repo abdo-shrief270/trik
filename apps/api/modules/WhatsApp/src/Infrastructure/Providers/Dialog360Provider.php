@@ -120,12 +120,13 @@ final class Dialog360Provider extends CloudApiProvider
     }
 
     /** 360dialog proxies Meta's media host: the same path and query, on the 360dialog host, with the API key. */
-    protected function mediaDownload(string $url): Response
+    /** @param array<string, mixed> $options */
+    protected function mediaDownload(string $url, array $options): Response
     {
         $parts = parse_url($url);
         $proxied = rtrim($this->baseUrl(), '/').($parts['path'] ?? '').(isset($parts['query']) ? '?'.$parts['query'] : '');
 
-        return $this->http->withHeaders($this->authHeaders())->timeout(60)->connectTimeout(5)->get($proxied);
+        return $this->http->withHeaders($this->authHeaders())->withOptions($options)->timeout(60)->connectTimeout(5)->get($proxied);
     }
 
     /** @return array<string, string> */

@@ -102,10 +102,13 @@ final class FakeProvider implements WhatsAppProvider
             throw $failure;
         }
         $file = $this->state->media[$mediaId] ?? new MediaFile('image/jpeg', 'fake-bytes-'.$mediaId);
-        if ($maxBytes !== null && strlen($file->contents) > $maxBytes) {
-            throw new MediaTooLarge(strlen($file->contents), $maxBytes);
+        if ($maxBytes !== null && $file->size() > $maxBytes) {
+            throw new MediaTooLarge($file->size(), $maxBytes);
         }
         $this->state->downloads[] = $mediaId;
+        if ($this->state->whileDownloading !== null) {
+            ($this->state->whileDownloading)($mediaId);
+        }
 
         return $file;
     }

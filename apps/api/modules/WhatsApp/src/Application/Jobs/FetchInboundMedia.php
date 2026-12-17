@@ -131,10 +131,14 @@ final class FetchInboundMedia implements ShouldQueue
             return 'expired';
         }
 
+        $file = null;
         try {
             $file = $providers->for($number->toConnected())->downloadMedia($item['media_id'], $library->maxBytes($kind));
             // a Lab number's files are Trik's own fixed bytes (ADR 0014): no scanner run for them
-            $stored = $library->storeInbound($file->contents, $kind, $item['filename'], synthetic: $number->provider === Provider::Lab);
+            $lab = $number->provider === Provider::Lab;
+            $stored = $file->path !== null
+                ? $library->storeInboundFile($file->path, $kind, $item['filename'], synthetic: $lab)
+                : $library->storeInbound($file->contents, $kind, $item['filename'], synthetic: $lab);
         } catch (MediaTooLarge|MediaRefused) {
             $this->mark([$item], 'too_large');
 
@@ -146,12 +150,27 @@ final class FetchInboundMedia implements ShouldQueue
             $this->mark([$item], 'quota_reached');
 
             return 'quota_reached';
+        } finally {
+            if ($file?->path !== null) {
+                @unlink($file->path); // the download's temporary copy (the stored file is on the media disk)
+            }
         }
 
-        DB::transaction(function () use ($item, $stored, $library): void {
-            $this->update($item, ['attachment_id' => $stored->id, 'attachment_status' => 'stored']);
+        // only if no other run attached a file meanwhile (a job outliving the queue's retry_after runs twice): the
+        // second copy is deleted, so the message keeps one file and the workspace's usage counts it once
+        $attached = DB::transaction(function () use ($item, $stored, $library): bool {
+            if ($this->update($item, ['attachment_id' => $stored->id, 'attachment_status' => 'stored'], onlyPending: true) === 0) {
+                return false;
+            }
             $library->attach($stored->id, $item['message_id']);
+
+            return true;
         });
+        if (! $attached) {
+            $library->delete([$stored->id]);
+
+            return null;
+        }
         Log::info('whatsapp.media_stored', ['message_id' => $item['message_id'], 'media_id' => $stored->id, 'bytes' => $stored->size]);
 
         return 'stored';
@@ -169,10 +188,10 @@ final class FetchInboundMedia implements ShouldQueue
      * @param  array{message_id: string, created_at: string}  $item
      * @param  array<string, string>  $fields
      */
-    private function update(array $item, array $fields, bool $onlyPending = false): void
+    private function update(array $item, array $fields, bool $onlyPending = false): int
     {
         // the partition key (created_at) with the id: the update touches one partition
-        DB::update(
+        return DB::update(
             'update whatsapp_messages set body = body || ?::jsonb, updated_at = now() where id = ? and created_at = ?'.($onlyPending ? " and body->>'attachment_id' is null" : ''),
             [json_encode($fields, JSON_THROW_ON_ERROR), $item['message_id'], $item['created_at']],
         );

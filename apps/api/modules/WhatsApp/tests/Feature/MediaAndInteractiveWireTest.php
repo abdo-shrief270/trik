@@ -52,6 +52,28 @@ it('refuses a file over the limit before and after downloading it', function ():
     expect(fn () => $adapter->downloadMedia('../../PNID-1/messages'))->toThrow(ProviderRequestFailed::class);
 });
 
+it('streams a download to a temporary file instead of holding it in memory', function (string $provider): void {
+    $file = ProviderFixture::for($provider)->adapter()->downloadMedia('media-1', 1024 * 1024);
+
+    expect($file->path)->not->toBeNull()->and($file->contents)->toBe('')->and($file->size())->toBeGreaterThan(0)
+        ->and(is_file((string) $file->path))->toBeTrue();
+    @unlink((string) $file->path);
+})->with('cloud providers');
+
+it('fetches Meta media only from Meta\'s media host over https, never with the token anywhere else', function (string $url): void {
+    Http::fake(['graph.facebook.com/v24.0/odd-1' => Http::response(['url' => $url, 'mime_type' => 'image/jpeg', 'file_size' => 10, 'id' => 'odd-1'])]);
+
+    expect(fn () => ProviderFixture::for('meta_cloud')->adapter()->downloadMedia('odd-1', 1024))
+        ->toThrow(fn (ProviderRequestFailed $e) => expect($e->retryable)->toBeFalse());
+    Http::assertSentCount(1); // the lookup only
+})->with([
+    'cloud metadata' => 'http://169.254.169.254/latest/meta-data/',
+    'another host' => 'https://evil.example.com/x?mid=1',
+    'a look-alike host' => 'https://lookaside.fbsbx.com.evil.example/x',
+    'plain http on Meta' => 'http://lookaside.fbsbx.com/x?mid=1',
+    'an explicit port' => 'https://lookaside.fbsbx.com:8443/x',
+]);
+
 it('reports an expired media id as permanent, an outage as retryable', function (): void {
     Http::fake([
         'graph.facebook.com/v24.0/gone-1' => Http::response(['error' => ['message' => 'Invalid parameter', 'code' => 100]], 400),

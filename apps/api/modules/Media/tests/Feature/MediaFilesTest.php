@@ -123,6 +123,21 @@ it('keeps a file pending while the scanner is down, and retries', function (): v
     inboxAs($this->owner['headers'])->getJson("/v1/media/{$id}/url")->assertStatus(409)->assertJsonPath('code', 'media-scan-failed');
 });
 
+it('never records a file clean from a partial read: a truncated or missing file is no verdict (fails closed)', function (): void {
+    Queue::fake([ScanMedia::class]);
+    $id = mediaUpload($this->owner['headers'], UploadedFile::fake()->createWithContent('t.txt', 'clean start '.str_repeat('x', 200).FakeScanner::EICAR))->json('data.id');
+    $path = inWs($this->ws, fn () => app(MediaLibrary::class)->location($id))['path'];
+    // the bytes after the first 100 (the virus) are lost: a scan of what is left would say clean
+    Storage::disk('media')->put($path, substr((string) Storage::disk('media')->get($path), 0, 100));
+
+    expect(fn () => inWs($this->ws, fn () => app()->call([new ScanMedia($id), 'handle'])))->toThrow(ScannerUnavailable::class);
+    expect(inWs($this->ws, fn () => app(MediaLibrary::class)->find($id))?->status->value)->toBe('pending');
+
+    Storage::disk('media')->delete($path);
+    expect(fn () => inWs($this->ws, fn () => app()->call([new ScanMedia($id), 'handle'])))->toThrow(ScannerUnavailable::class);
+    inboxAs($this->owner['headers'])->getJson("/v1/media/{$id}/url")->assertStatus(409)->assertJsonPath('code', 'media-not-ready');
+});
+
 it('returns the same file for the same upload by the same person, and keeps unsent uploads to their uploader', function (): void {
     $a = mediaUpload($this->owner['headers'], UploadedFile::fake()->createWithContent('a.png', pngBytes()))->json('data.id');
     $b = mediaUpload($this->owner['headers'], UploadedFile::fake()->createWithContent('a.png', pngBytes()))->json('data.id');

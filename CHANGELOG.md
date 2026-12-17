@@ -63,7 +63,10 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   button with picture and price), all checked against WhatsApp's limits. Browser voice notes (WebM) become Ogg voice
   notes when ffmpeg is installed, otherwise they go as documents. Automations: a `button_reply` trigger and a
   `message.reply_id` condition. Deposit proofs (#563) are stored on the media storage when `media` is on; older proofs
-  are read where they are.
+  are read where they are. Hardened in review: a file read only in part (a truncated file, a dropped bucket
+  connection) is never scanned and recorded clean; inbound downloads stream to a temporary file and stop at the size
+  limit (a 100 MB document no longer has to fit in PHP's memory); Meta media is fetched only from Meta's media host over
+  https; two overlapping runs of one download keep a single file.
 - **Developer platform (API, WP24: #286, #285, #146, #287, #288, #208, #289)**, behind the `developer_api` flag
   (`none` in production). Workspace API keys (`trk_dev_…`, or `trk_test_…` for the sandbox) with read/write scopes per
   resource and a `contacts.pii` scope (phones and emails masked without it), granted only within the member's own
