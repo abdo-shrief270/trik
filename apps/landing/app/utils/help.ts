@@ -10,7 +10,7 @@ export const HELP_CATEGORIES = [
   { id: 'confirmation', guides: ['confirmation-rules', 'refusal-risk', 'results', 'reports'] },
   { id: 'campaigns', guides: ['campaigns', 'chat-links'] },
   { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates', 'costs-and-budget'] },
-  { id: 'store', guides: ['connect-store', 'custom-store-api'] },
+  { id: 'store', guides: ['connect-store', 'custom-store-api', 'developer-api'] },
   { id: 'team', guides: ['team-and-roles', 'team-and-hours', 'workspace-settings', 'billing', 'audit-log'] },
   { id: 'privacy', guides: ['privacy-requests', 'get-support'] },
 ] as const

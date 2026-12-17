@@ -45,6 +45,20 @@ final class Diagnostics
         ], $rows));
     }
 
+    /**
+     * The workspace's developer keys (prefix, scopes, limits, requests this month and last) and webhooks (host, events,
+     * failures), from admin_developer_usage() on its shard (#286). Never a key, a secret or a full address.
+     *
+     * @return array{keys: list<array<string, mixed>>, webhooks: list<array<string, mixed>>}
+     */
+    public function developer(string $workspaceId): array
+    {
+        /** @var array{keys?: list<array<string, mixed>>, webhooks?: list<array<string, mixed>>} $d */
+        $d = (array) json_decode((string) $this->shards->connection($workspaceId)->selectOne('select admin_developer_usage(?) as d', [$workspaceId])->d, true);
+
+        return ['keys' => $d['keys'] ?? [], 'webhooks' => $d['webhooks'] ?? []];
+    }
+
     /** @return array<string, mixed> */
     public function diagnostics(string $workspaceId): array
     {

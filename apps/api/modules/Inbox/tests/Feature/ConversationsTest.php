@@ -211,7 +211,8 @@ it('updates conversations for a backlog of customers with a fixed number of quer
     });
     (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
 
-    expect($queries)->toBeLessThan(20);
+    // the developer webhooks' index (#285) adds one statement on a cache miss, never one per customer
+    expect($queries)->toBeLessThan(21);
     $this->ctx->run($this->ws, function (): void {
         expect(Conversation::query()->count())->toBe(40)
             ->and((int) Conversation::query()->sum('unread_count'))->toBe(120);

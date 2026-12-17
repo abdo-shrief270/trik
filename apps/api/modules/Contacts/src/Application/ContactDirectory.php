@@ -40,12 +40,22 @@ final class ContactDirectory
             array_push($bindings, (string) Str::uuid7(), $workspace, (string) $phone, $name === null ? null : Str::limit($name, 250, ''));
         }
 
-        DB::statement(
+        // `xmax = 0`: the row was inserted, not updated (the new contacts, announced as contact.created for webhooks)
+        $written = DB::select(
             'insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
             .' on conflict (workspace_id, phone) do update set name = excluded.name, updated_at = now()'
-            .' where contacts_contacts.name is null and excluded.name is not null',
+            .' where contacts_contacts.name is null and excluded.name is not null'
+            .' returning id, phone, name, (xmax = 0) as inserted',
             $bindings,
         );
+        $created = [];
+        foreach ($written as $row) {
+            $r = (array) $row;
+            if ((bool) ($r['inserted'] ?? false)) {
+                $created[] = ['id' => (string) $r['id'], 'phone' => (string) $r['phone'], 'name' => is_string($r['name'] ?? null) ? $r['name'] : null];
+            }
+        }
+        PublicContact::announceCreated($workspace, $created);
 
         /** @var array<string, string> */
         return Contact::query()->whereIn('phone', array_map('strval', array_keys($phones)))->pluck('id', 'phone')->all();
@@ -95,6 +105,18 @@ final class ContactDirectory
     public function idsForPhones(array $phones): array
     {
         return $phones === [] ? [] : array_values(Contact::query()->whereIn('phone', $phones)->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
+    }
+
+    /**
+     * The contact of each of these phone digits (never creates any): phone => id.
+     *
+     * @param  list<string>  $phones
+     * @return array<string, string>
+     */
+    public function idsByPhone(array $phones): array
+    {
+        /** @var array<string, string> */
+        return $phones === [] ? [] : Contact::query()->whereIn('phone', array_values(array_unique($phones)))->pluck('id', 'phone')->all();
     }
 
     /**

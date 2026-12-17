@@ -33,7 +33,7 @@ workspace and deleted when their time is up.
    `/v1/media/content/{workspace}/{id}` (no session; the signature covers workspace, file and expiry; the file must still
    be clean, a message file, in an active workspace with `media`). Images, video and audio are served inline; everything
    else as `application/octet-stream` with `Content-Disposition: attachment`; always `nosniff` and a sandboxing CSP.
-5. **Deleted.** `media:prune` (daily 04:50, one server) queues `PruneMedia` per workspace for files past `expires_at`:
+5. **Deleted.** `media:prune` (daily 04:55, one server) queues `PruneMedia` per workspace for files past `expires_at`:
    uploads nobody sent after `MEDIA_UNATTACHED_HOURS` (24), message files after `MEDIA_RETENTION_DAYS` (180, 0 keeps
    them), quarantined files after `MEDIA_QUARANTINE_DAYS` (30). Deposit proofs have no expiry (they go with the
    customer's privacy erase). The row stays (`deleted`, 410 `media-deleted` on its link); the bytes go.

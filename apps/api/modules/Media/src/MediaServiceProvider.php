@@ -36,7 +36,7 @@ final class MediaServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('media:prune')->dailyAt('04:50')->onOneServer()->withoutOverlapping();
+            $schedule->command('media:prune')->dailyAt('04:55')->onOneServer()->withoutOverlapping();
         });
     }
 }

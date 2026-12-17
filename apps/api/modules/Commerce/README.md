@@ -220,6 +220,11 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 
 ### Custom store API (#121)
 
+The key hashing, the idempotency store and the webhook signature are shared with the developer platform
+(`App\Support\Developer\ApiKeySecret`, `App\Support\Http\KeyIdempotency`, `App\Support\Webhooks\WebhookSignature`;
+modules/Developer/README.md): store keys stay `trk_live_` and store-scoped, and their behaviour is unchanged. The store
+webhooks' delivery job keeps its own sending for now (`App\Support\Webhooks\WebhookSender` is the shared one).
+
 - **Keys:** `POST /v1/commerce/custom/stores` creates a custom store; `…/stores/{store}/api-keys` creates a key
   (`trk_live_…`, shown once, SHA-256 stored) with scopes `orders:write`, `orders:read`, `products:write`,
   `customers:write`, `carts:write`; rotate (the old key works 24 more hours) and revoke; audited. At most 10 keys per

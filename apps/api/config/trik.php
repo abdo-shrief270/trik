@@ -274,5 +274,9 @@ return [
         // Interactive messages (WP5: #66): lists, link buttons and product cards from the inbox and the API (reply buttons
         // were already there). Off in production until the inbox screens ship; on elsewhere.
         'interactive_messages' => env('FEATURE_INTERACTIVE_MESSAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The developer platform (WP24: #286, #284, #285, #146, #287, #288, #208, #289): API keys, the public REST API under
+        // /v1/public, webhooks, the messaging and one-time code APIs, Zapier/Make/n8n hooks and the order tracking page.
+        // Off in production until Abdo turns it on for a pilot; on elsewhere. Off: keys answer 404 and nothing is sent.
+        'developer_api' => env('FEATURE_DEVELOPER_API', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

@@ -27,8 +27,11 @@ use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Throwable;
 
-/** Sends one queued message. Retries throttling and outages with backoff; gives up on permanent errors. */
-final class SendOutgoingMessage implements ShouldQueue
+/**
+ * Sends one queued message. Retries throttling and outages with backoff; gives up on permanent errors. Not final: a
+ * message carrying a secret goes through SendOutgoingSecretMessage (the same, encrypted on the queue).
+ */
+class SendOutgoingMessage implements ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
