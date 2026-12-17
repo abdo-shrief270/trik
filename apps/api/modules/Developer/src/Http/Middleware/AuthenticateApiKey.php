@@ -14,6 +14,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Modules\Developer\Application\KeyCeiling;
 use Modules\Developer\Application\KeyUsage;
 use Modules\Developer\Infrastructure\KeyRouter;
 use Modules\Developer\Infrastructure\Models\ApiKey;
@@ -27,7 +28,8 @@ use Symfony\Component\HttpFoundation\Response;
  *  - a malformed, unknown, revoked or expired key: 401 `invalid-api-key` (and 30 failures a minute from one address: 429);
  *  - `developer_api` off for the workspace: 404; a suspended workspace: 423;
  *  - an address outside the key's IP allow-list: 403 `ip-not-allowed`;
- *  - a route scope the key doesn't have: 403 `insufficient-scope`;
+ *  - a key whose maker left the workspace: 403 `key-suspended`;
+ *  - a route scope the key doesn't have, or that its maker no longer holds (KeyCeiling): 403 `insufficient-scope`;
  *  - more than the key's requests a minute, the workspace's, or the key's monthly quota: 429 with Retry-After.
  * The request then runs inside the workspace with an ApiCaller (scopes, sandbox) for the controllers.
  *
@@ -35,7 +37,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class AuthenticateApiKey
 {
-    public function __construct(private readonly KeyRouter $router, private readonly TenantContext $context, private readonly KeyUsage $usage) {}
+    public function __construct(private readonly KeyRouter $router, private readonly TenantContext $context, private readonly KeyUsage $usage, private readonly KeyCeiling $ceiling) {}
 
     public function handle(Request $request, Closure $next, ?string $scope = null): Response
     {
@@ -59,15 +61,22 @@ final class AuthenticateApiKey
             throw Problem::make(423, 'workspace-suspended', 'This workspace is suspended.');
         }
 
-        return $this->context->run($workspaceId, function () use ($request, $next, $scope, $route, $workspaceId, $key): Response {
+        return $this->context->run($workspaceId, function () use ($request, $next, $scope, $route, $workspaceId, $key, $failures): Response {
             $row = ApiKey::query()->find($route['key_id']);
             if ($row === null || ! $row->live() || ! ApiKeySecret::matches($row->key_hash, $key)) {
+                RateLimiter::hit($failures, 60);
+
                 throw Problem::make(401, 'invalid-api-key', 'This key no longer works.');
             }
             if ($row->ip_allowlist !== null && $row->ip_allowlist !== [] && ! IpUtils::checkIp((string) $request->ip(), $row->ip_allowlist)) {
                 throw Problem::forbidden('ip-not-allowed', 'This key only works from the addresses on its allow-list.');
             }
-            if ($scope !== null && ! in_array($scope, $row->scopes, true)) {
+            // the grant ceiling, now: never more than the member who made the key can still do
+            $scopes = $this->ceiling->scopes($workspaceId, $row->created_by, array_values($row->scopes));
+            if ($scopes === null) {
+                throw Problem::forbidden('key-suspended', 'The member who made this key is no longer in the workspace. Make a new key.');
+            }
+            if ($scope !== null && ! in_array($scope, $scopes, true)) {
                 throw Problem::make(403, 'insufficient-scope', "This key doesn't have the {$scope} scope.", ['scope' => $scope]);
             }
 
@@ -94,7 +103,7 @@ final class AuthenticateApiKey
                 $this->usage->persist($workspaceId, $row->id, $month);
             }
 
-            $request->attributes->set(ApiCaller::ATTRIBUTE, new ApiCaller($workspaceId, $row->id, $row->prefix, array_values($row->scopes), $row->sandbox()));
+            $request->attributes->set(ApiCaller::ATTRIBUTE, new ApiCaller($workspaceId, $row->id, $row->prefix, $scopes, $row->sandbox()));
             $response = $next($request);
             $response->headers->set('X-RateLimit-Limit', (string) $perKey);
             $response->headers->set('X-RateLimit-Remaining', (string) $remaining);

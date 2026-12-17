@@ -34,7 +34,8 @@ final class OrderTracking
             return null;
         }
         $raw = base64_decode(strtr($token, '-_', '+/'), true);
-        if ($raw === false || strlen($raw) !== 44) {
+        // one spelling per token: the last character's two spare bits must be zero (no look-alike tokens)
+        if ($raw === false || strlen($raw) !== 44 || rtrim(strtr(base64_encode($raw), '+/', '-_'), '=') !== $token) {
             return null;
         }
         $ids = substr($raw, 0, 32);

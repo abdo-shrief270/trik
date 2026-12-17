@@ -18421,7 +18421,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: developer.api.manage
-      description: Requires `developer.api.manage` (owners and admins). Each scope with the workspace permission a member needs to grant it, and whether the caller has it. Behind the feature flag `developer_api` (404 where it is off).
+      description: Requires `developer.api.manage` (owners and admins). Each scope with the workspace permission a member needs to grant it, and whether the caller may grant it (orders:write also needs `orders.orders.create` and `orders.orders.confirm`). Behind the feature flag `developer_api` (404 where it is off).
       responses:
         '200':
           description: The catalogue
@@ -18715,7 +18715,7 @@ paths:
           type: string
           format: uuid
       x-permission: developer.api.manage
-      description: Requires `developer.api.manage` (owners and admins). A new key with the same scopes and limits (shown once); the old one works 24 more hours (never longer than an earlier rotation gave it). Its REST hooks move to the new key. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).
+      description: 'Requires `developer.api.manage` (owners and admins). A new key with the same scopes and limits (shown once), which becomes the rotating member''s: they must be able to grant every scope it has (403 `scope-not-allowed`); the old one works 24 more hours (never longer than an earlier rotation gave it). Its REST hooks move to the new key. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).'
       responses:
         '201':
           description: The new key, shown once
@@ -19385,7 +19385,7 @@ paths:
           maxLength: 255
         description: The same on retries of one request (24 hours, per workspace and key mode). Another body with the same key is 422 `idempotency-key-reused`; a retry while the first runs is 409 `idempotency-in-progress`.
       x-api-scope: messages:write
-      description: 'A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text''s `purpose`, utility by default, or the template''s category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget''s hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off).'
+      description: 'A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text''s `purpose`, utility by default, or the template''s category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget''s hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off). At most 60 messages a minute per key (429 `rate-limited`, `DEVELOPER_API_MESSAGES_PER_MINUTE`).'
       requestBody:
         required: true
         content:
@@ -20827,7 +20827,7 @@ components:
     developerApiKey:
       type: http
       scheme: bearer
-      description: 'A developer key (#286): `Authorization: Bearer trk_dev_…` (live) or `trk_test_…` (sandbox: nothing is sent). Created in Settings → Developers by owners and admins. 401 `invalid-api-key`; 403 `ip-not-allowed`, `insufficient-scope`; 429 `rate-limited` (per key, default 120 a minute, and 600 per workspace), `monthly-quota-exceeded`; repeated failures from one address are 429. Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; sandbox answers `Trik-Sandbox: true`.'
+      description: 'A developer key (#286): `Authorization: Bearer trk_dev_…` (live) or `trk_test_…` (sandbox: nothing is sent). Created in Settings → Developers by owners and admins. A key never does more than the member who made it (or last rotated or re-scoped it) can do now: demoted, its scopes shrink to what they still hold; gone from the workspace, the key is suspended (403 `key-suspended`). 401 `invalid-api-key`; 403 `ip-not-allowed`, `insufficient-scope`, `key-suspended`; 429 `rate-limited` (per key, default 120 a minute, and 600 per workspace), `monthly-quota-exceeded`; repeated failures from one address are 429. Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; sandbox answers `Trik-Sandbox: true`.'
   parameters:
     WorkspaceId:
       in: header

@@ -52,7 +52,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 - **Developer platform (API, WP24: #286, #285, #146, #287, #288, #208, #289)**, behind the `developer_api` flag
   (`none` in production). Workspace API keys (`trk_dev_…`, or `trk_test_…` for the sandbox) with read/write scopes per
   resource and a `contacts.pii` scope (phones and emails masked without it), granted only within the member's own
-  permissions; shown once and stored as SHA-256; per-key limits (120 a minute by default) and a workspace limit, monthly
+  permissions for the key's whole life (demoted makers' keys shrink, a maker who leaves suspends them, rotating needs
+  every scope); shown once and stored as SHA-256; per-key limits (120 a minute by default) and a workspace limit, monthly
   usage and an optional quota, an IP allow-list, a 24-hour rotation overlap, immediate revocation, audited; HQ sees
   them without secrets. Webhook subscriptions for `order.*`, `conversation.*`, `message.received`, `contact.*`,
   `campaign.*` and `automation.*`, signed `v1=HMAC(ts.body)`, retried with backoff, a delivery log with replay and a

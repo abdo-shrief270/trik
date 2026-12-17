@@ -41,6 +41,12 @@ return [
         'retention_days' => 30,
     ],
 
+    'messages' => [
+        // Messages one key may send a minute through POST /v1/public/messages (on top of its request limit): a leaked
+        // or looping key can't flood customers or the number's quality rating.
+        'per_key_per_minute' => (int) env('DEVELOPER_API_MESSAGES_PER_MINUTE', 60),
+    ],
+
     'otp' => [
         'length' => 6,
         'ttl_seconds' => 600,

@@ -34,7 +34,13 @@ final class Webhooks
 {
     private const string INDEX = 'developer-webhooks';
 
-    public function __construct(private readonly SafeUrl $safe, private readonly AuditLog $audit, private readonly SandboxWorkspaces $sandbox, private readonly TenantContext $tenant) {}
+    /**
+     * The index is rebuilt at least this often, so a member's demotion (their app webhooks stop revealing phones, their
+     * keys' hooks lose scopes) reaches webhooks within this time; API requests see it at once (KeyCeiling).
+     */
+    private const int INDEX_TTL = 600;
+
+    public function __construct(private readonly SafeUrl $safe, private readonly AuditLog $audit, private readonly SandboxWorkspaces $sandbox, private readonly TenantContext $tenant, private readonly KeyCeiling $ceiling) {}
 
     /** @throws Problem 422 unsafe-url */
     public function checkUrl(string $url): void
@@ -84,6 +90,10 @@ final class Webhooks
             $this->checkUrl($data['url']);
         }
         $changes = array_intersect_key($data, array_flip(['url', 'description', 'active']));
+        if (isset($data['url']) && $data['url'] !== $sub->url && $sub->key_id === null) {
+            // a new receiver gets what the member who pointed it there may see (never the maker's phones and emails)
+            $changes['created_by'] = $actorId;
+        }
         if (isset($data['events'])) {
             $changes['events'] = self::events($data['events']);
         }
@@ -239,7 +249,8 @@ final class Webhooks
     }
 
     /**
-     * The workspace's active subscriptions as [id, events, pii], cached (Generational, bumped on every change).
+     * The workspace's active subscriptions as [id, events, pii], cached (Generational, bumped on every change; REST
+     * hooks of a key that expired drop out at once, a demotion within INDEX_TTL).
      *
      * @return list<array{id: string, events: list<string>, pii: bool}>
      */
@@ -249,18 +260,34 @@ final class Webhooks
             return [];
         }
 
-        return Generational::remember(self::INDEX, $workspaceId, 3600, function (): array {
-            $subs = WebhookSubscription::query()->where('active', true)->get(['id', 'events', 'source', 'key_id']);
+        $index = Generational::remember(self::INDEX, $workspaceId, self::INDEX_TTL, function () use ($workspaceId): array {
+            $subs = WebhookSubscription::query()->where('active', true)->get(['id', 'events', 'source', 'key_id', 'created_by']);
             $keyIds = $subs->pluck('key_id')->filter()->unique()->values()->all();
-            $pii = $keyIds === [] ? [] : ApiKey::query()->whereIn('id', $keyIds)->get(['id', 'scopes'])
-                ->mapWithKeys(fn (ApiKey $k): array => [$k->id => in_array(Scope::PII, $k->scopes, true)])->all();
+            $keys = $keyIds === [] ? collect() : ApiKey::query()->whereIn('id', $keyIds)->get(['id', 'scopes', 'created_by', 'expires_at', 'revoked_at'])->keyBy('id');
+            $out = [];
+            foreach ($subs as $s) {
+                if ($s->key_id !== null) {
+                    // a REST hook goes with its key: not once the key stops working, and with only what the key may see
+                    $key = $keys[$s->key_id] ?? null;
+                    $scopes = $key === null || $key->revoked_at !== null ? null : $this->ceiling->scopes($workspaceId, $key->created_by, array_values($key->scopes));
+                    if ($scopes === null) {
+                        continue;
+                    }
+                    $out[] = ['id' => $s->id, 'events' => array_values($s->events), 'pii' => in_array(Scope::PII, $scopes, true), 'until' => $key?->expires_at?->getTimestamp()];
 
-            return array_values($subs->map(fn (WebhookSubscription $s): array => [
-                'id' => $s->id, 'events' => array_values($s->events),
-                // made in the app by a member who manages the developer settings: as an owner or admin sees it
-                'pii' => $s->key_id === null ? $s->source === 'app' : ($pii[$s->key_id] ?? false),
-            ])->all());
+                    continue;
+                }
+                // made in the app: customers' phones and emails as the member who made it sees them
+                $out[] = ['id' => $s->id, 'events' => array_values($s->events), 'pii' => $this->ceiling->revealsPersonalData($workspaceId, $s->created_by), 'until' => null];
+            }
+
+            return $out;
         });
+
+        $now = now()->getTimestamp();
+
+        return array_values(array_map(fn (array $s): array => ['id' => $s['id'], 'events' => $s['events'], 'pii' => $s['pii']],
+            array_filter($index, fn (array $s): bool => ($s['until'] ?? null) === null || $s['until'] > $now)));
     }
 
     /**
