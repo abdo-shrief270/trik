@@ -33,6 +33,15 @@ final class Scope
         'otp:write' => 'whatsapp.messages.send',
     ];
 
+    /**
+     * Writes that do more than one thing a member needs separate permissions for: the key may only do what its
+     * maker could do by hand (orders:write creates, changes and cancels; cancelling is `orders.orders.confirm` in the
+     * app, creating `orders.orders.create`).
+     */
+    public const array ALSO_NEEDS = [
+        'orders:write' => ['orders.orders.create', 'orders.orders.confirm'],
+    ];
+
     /** @return list<string> */
     public static function names(): array
     {
@@ -42,6 +51,36 @@ final class Scope
     public static function permissionFor(string $scope): ?string
     {
         return self::ALL[$scope] ?? null;
+    }
+
+    /**
+     * Every workspace permission a member needs to grant (and a key to keep, see KeyCeiling) this scope.
+     *
+     * @return list<string>
+     */
+    public static function permissionsFor(string $scope): array
+    {
+        return isset(self::ALL[$scope]) ? [self::ALL[$scope], ...(self::ALSO_NEEDS[$scope] ?? [])] : [];
+    }
+
+    /**
+     * The scopes, among these, that a member with this check may grant.
+     *
+     * @param  list<string>  $scopes
+     * @param  \Closure(string): bool  $may
+     * @return list<string>
+     */
+    public static function within(array $scopes, \Closure $may): array
+    {
+        return array_values(array_filter(self::normalise($scopes), function (string $s) use ($may): bool {
+            foreach (self::permissionsFor($s) as $permission) {
+                if (! $may($permission)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
     }
 
     /**

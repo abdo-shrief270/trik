@@ -338,7 +338,7 @@
           }
         ],
         "x-api-scope": "messages:write",
-        "description": "A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "description": "A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off). At most 60 messages a minute per key (429 `rate-limited`, `DEVELOPER_API_MESSAGES_PER_MINUTE`).",
         "requestBody": {
           "required": true,
           "content": {
@@ -1380,7 +1380,7 @@
       "developerApiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "A developer key (#286): `Authorization: Bearer trk_dev_…` (live) or `trk_test_…` (sandbox: nothing is sent). Created in Settings → Developers by owners and admins. 401 `invalid-api-key`; 403 `ip-not-allowed`, `insufficient-scope`; 429 `rate-limited` (per key, default 120 a minute, and 600 per workspace), `monthly-quota-exceeded`; repeated failures from one address are 429. Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; sandbox answers `Trik-Sandbox: true`."
+        "description": "A developer key (#286): `Authorization: Bearer trk_dev_…` (live) or `trk_test_…` (sandbox: nothing is sent). Created in Settings → Developers by owners and admins. A key never does more than the member who made it (or last rotated or re-scoped it) can do now: demoted, its scopes shrink to what they still hold; gone from the workspace, the key is suspended (403 `key-suspended`). 401 `invalid-api-key`; 403 `ip-not-allowed`, `insufficient-scope`, `key-suspended`; 429 `rate-limited` (per key, default 120 a minute, and 600 per workspace), `monthly-quota-exceeded`; repeated failures from one address are 429. Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; sandbox answers `Trik-Sandbox: true`."
       }
     }
   }

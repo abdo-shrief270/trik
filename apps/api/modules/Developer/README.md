@@ -40,13 +40,18 @@ before any workspace is active, through `ShardRouter`) and `admin_developer_usag
 Scopes: `contacts:read`, `contacts:write`, `contacts.pii`, `conversations:read`, `conversations:write`,
 `messages:read`, `messages:write`, `orders:read`, `orders:write`, `templates:read`, `campaigns:read`,
 `campaigns:write`, `reports:read`, `webhooks:read`, `webhooks:write`, `otp:write`. Each maps to the member permission
-needed to grant it (`Scope::ALL`): the grant ceiling, so an admin without `contacts.pii.view` cannot make a key that
-reveals phones. Without `contacts.pii` phones and emails are masked everywhere a key reads them (`ApiCaller`, read by
+needed to grant it (`Scope::ALL`, plus `Scope::ALSO_NEEDS`: `orders:write` also needs `orders.orders.create` and
+`orders.orders.confirm`): the grant ceiling, so an admin without `contacts.pii.view` cannot make a key that reveals
+phones. The ceiling holds for the key's whole life (`KeyCeiling`, checked on every request): a key does only what the
+member who made it (or last rotated it or changed its scopes) can still do; demoted, its scopes shrink; gone from the
+workspace, the key answers 403 `key-suspended`. Rotating needs the same: the rotating member must be able to grant
+every scope of the key, and the new key is theirs. Without `contacts.pii` phones and emails are masked everywhere a key reads them (`ApiCaller`, read by
 `PersonalDataMask::reveals()`).
 
 The middleware (`api-key:<scope>`), in order: a per-address failure limiter (30 a minute, then 429), the key's shape,
 its route (definer function; the shard that answered is remembered), the feature flag (404), suspension (423), the key row inside the workspace
-(`hash_equals`, live, not expired), the IP allow-list (`ip-not-allowed`), the scope (`insufficient-scope`), the limits
+(`hash_equals`, live, not expired; a refusal here counts as a failure too), the IP allow-list (`ip-not-allowed`), the
+maker's current permissions (`key-suspended`, `KeyCeiling`), the scope (`insufficient-scope`), the limits
 per key (default 120 a minute, at most 1,200) and per workspace (600), the monthly quota (`monthly-quota-exceeded`).
 At most 20 active keys per workspace. Every create, change, rotation and revocation is in the audit log (prefix only).
 A rotation keeps the old key 24 hours (never longer than an earlier rotation gave it) and moves its REST hooks to the
@@ -73,7 +78,10 @@ the owners get a queued email (`WebhookDisabledNotice`); switching it back on cl
 workspaces without the flag send nothing.
 
 Which subscriptions want an event is a cached index per workspace (`Generational`, `developer-webhooks`): an event
-nobody subscribed to costs one cache read. REST hooks of a key without `contacts.pii` get phones and emails masked.
+nobody subscribed to costs one cache read (rebuilt at least every 10 minutes). REST hooks of a key without
+`contacts.pii` (after `KeyCeiling`) get phones and emails masked, and stop when the key expires or its maker leaves. A
+webhook made in the app reveals phones and emails only when the member who made it (or last changed its address)
+holds `contacts.pii.view`.
 
 ## Event sources
 
@@ -122,7 +130,7 @@ code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per
 Keys: 20 per workspace, 24 h rotation overlap, 120 requests a minute per key (`DEVELOPER_API_REQUESTS_PER_MINUTE`, at
 most 1,200), 600 per workspace (`DEVELOPER_API_WORKSPACE_REQUESTS_PER_MINUTE`), 20 allow-list entries. Webhooks: 20
 subscriptions per workspace, 10 s timeout, 1 MB answers, the backoff above, 100 deliveries per job, disabled after 10
-failures over 72 h, logs kept 30 days. Codes: 6 digits, 600 s, 5 attempts, 5 per phone an hour, 30 per key a minute,
+failures over 72 h, logs kept 30 days. Messages: 60 a minute per key (`DEVELOPER_API_MESSAGES_PER_MINUTE`). Codes: 6 digits, 600 s, 5 attempts, 5 per phone an hour, 30 per key a minute,
 30 s between resends, kept 7 days.
 
 ## HQ

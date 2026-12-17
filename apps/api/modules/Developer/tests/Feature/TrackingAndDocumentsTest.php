@@ -33,7 +33,12 @@ it('shows the tracking page data for a signed token, without personal data', fun
     // forged, altered or for another workspace: 404
     $other = ownerWithWorkspace('Other');
     $this->getJson('/v1/track/'.OrderTracking::token($order->id, $other['workspace']))->assertNotFound();
-    $this->getJson('/v1/track/'.substr($token, 0, -1).($token[-1] === 'A' ? 'B' : 'A'))->assertNotFound();
+    $this->getJson('/v1/track/'.substr($token, 0, 40).($token[40] === 'A' ? 'B' : 'A').substr($token, 41))->assertNotFound();
+    // the same bytes spelled differently (the last character's spare bits): refused too
+    $spare = strpos('AEIMQUYcgkosw048', $token[-1]) !== false ? chr(ord($token[-1]) + 1) : $token[-1];
+    if ($spare !== $token[-1]) {
+        $this->getJson('/v1/track/'.substr($token, 0, -1).$spare)->assertNotFound();
+    }
     $this->getJson('/v1/track/'.str_repeat('A', 59))->assertNotFound();
     config(['trik.features.developer_api' => 'none']);
     $this->getJson("/v1/track/{$token}")->assertNotFound();

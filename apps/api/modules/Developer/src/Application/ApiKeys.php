@@ -16,7 +16,8 @@ use Modules\Workspaces\Application\AuditLog;
 /**
  * Developer keys (#286): `trk_dev_<8 hex>_<40>` (live) or `trk_test_…` (sandbox: nothing is sent or charged). Only the
  * SHA-256 is kept and the full key is returned once. Scopes per resource (Domain\Scope), each within what the member
- * creating the key may do themselves; optional IP allow-list, per-key requests a minute and monthly quota. Rotation
+ * creating the key may do themselves, and capped at what they can still do on every request (KeyCeiling); optional
+ * IP allow-list, per-key requests a minute and monthly quota. Rotation
  * makes a new key and lets the old one work 24 more hours; revocation is immediate (and removes the REST hooks the key
  * made). Every change is in the workspace audit log. Call inside the workspace.
  */
@@ -63,6 +64,8 @@ final class ApiKeys
         $changes = array_intersect_key($data, array_flip(['name', 'ip_allowlist', 'rate_limit_per_minute', 'monthly_quota']));
         if (array_key_exists('scopes', $data) && is_array($data['scopes'])) {
             $changes['scopes'] = $this->grantable(array_values(array_map('strval', $data['scopes'])), $may);
+            // whoever sets the scopes answers for them from now on (KeyCeiling caps the key at what they can do)
+            $changes['created_by'] = $actorId;
         }
         $key->update($changes);
         $this->audit->workspace($key->workspace_id, 'developer.key_updated', $actorId, null, ['key' => $key->prefix, 'changed' => array_keys($changes), 'scopes' => $key->scopes]);
@@ -70,12 +73,20 @@ final class ApiKeys
         return $key;
     }
 
-    /** @return array{0: ApiKey, 1: string} */
-    public function rotate(ApiKey $old, ?string $actorId): array
+    /**
+     * The new key has the old one's scopes, so the member rotating it must be able to grant them all (the grant
+     * ceiling: rotating is how they would get the secret of a key someone with more permissions made); it becomes
+     * theirs (KeyCeiling).
+     *
+     * @param  Closure(string): bool  $may
+     * @return array{0: ApiKey, 1: string}
+     */
+    public function rotate(ApiKey $old, Closure $may, ?string $actorId): array
     {
         if (! $old->live()) {
             throw Problem::conflict('key-revoked', 'This key no longer works; create a new one.');
         }
+        $this->grantable(array_values($old->scopes), $may);
         [$new, $key] = DB::transaction(function () use ($old, $actorId): array {
             // a key rotated before keeps its earlier end: rotating again never extends an old key's life
             $end = now()->addHours((int) config('developer.keys.rotation_overlap_hours', 24));
@@ -127,7 +138,7 @@ final class ApiKeys
         if ($unknown !== []) {
             throw Problem::unprocessable('unknown-scope', 'Unknown scope: '.implode(', ', $unknown).'.', ['scopes' => $unknown]);
         }
-        $denied = array_values(array_filter(Scope::normalise($scopes), fn (string $s): bool => ! $may((string) Scope::permissionFor($s))));
+        $denied = array_values(array_diff(Scope::normalise($scopes), Scope::within($scopes, $may)));
         if ($denied !== []) {
             throw Problem::forbidden('scope-not-allowed', 'You can only give a key what you can do yourself. Not allowed: '.implode(', ', $denied).'.');
         }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Authorization\PermissionGate;
 use App\Support\Developer\ApiKeySecret;
 use App\Support\Http\Problem;
 use App\Support\Sharding\Catalog;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Developer\Application\ApiKeys;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 require_once dirname(__DIR__).'/DeveloperHelpers.php';
 require_once dirname(__DIR__, 3).'/Platform/tests/PlatformHelpers.php';
@@ -151,3 +153,44 @@ it('routes keys of workspaces on a second shard', function (): void {
     [, $key] = devKey($owner, ['orders:read']);
     devApi($key, 'GET', 'me')->assertOk()->assertJsonPath('data.workspace.id', $owner['workspace']);
 })->skip(fn () => ! secondShardIsConfigured(), 'needs the second shard (CI shards job)');
+
+it('lets nobody rotate a key into scopes they could not grant themselves', function (): void {
+    [$id] = devKey($this->owner, ['contacts:read', 'contacts.pii']);
+    $manager = devCustomMember($this->ws, ['developer.api.manage', 'contacts.contacts.view']);
+    app(PermissionGate::class)->forget();
+    inboxAs($manager['headers'])->postJson("/v1/developer/keys/{$id}/rotate")->assertForbidden()->assertJsonPath('code', 'scope-not-allowed');
+    $statuses = collect(inboxAs($this->owner['headers'])->getJson('/v1/developer/keys')->json('data'))->pluck('status', 'id');
+    expect($statuses[$id])->toBe('active')->and($statuses)->toHaveCount(1);
+});
+
+it('needs every permission a write scope covers (orders:write creates and cancels)', function (): void {
+    $updater = devCustomMember($this->ws, ['developer.api.manage', 'orders.orders.view', 'orders.orders.update']);
+    app(PermissionGate::class)->forget();
+    inboxAs($updater['headers'])->postJson('/v1/developer/keys', ['name' => 'x', 'scopes' => ['orders:write']])->assertForbidden()->assertJsonPath('code', 'scope-not-allowed');
+    $catalog = collect(inboxAs($updater['headers'])->getJson('/v1/developer/catalog')->json('data.scopes'))->pluck('allowed', 'scope');
+    expect($catalog['orders:write'])->toBeFalse()->and($catalog['orders:read'])->toBeTrue();
+});
+
+it('caps a key at what its maker can still do, and suspends it when they leave', function (): void {
+    $admin = teammate($this->ws, WorkspaceRole::Admin);
+    [, $key] = devKey($admin, ['orders:read', 'webhooks:read', 'reports:read']);
+    devApi($key, 'GET', 'hooks')->assertOk();
+
+    // demoted to agent: no developer settings, no reports
+    WorkspaceMember::query()->where('workspace_id', $this->ws)->where('user_id', $admin['user']->id)->update(['role' => WorkspaceRole::Agent]);
+    devApi($key, 'GET', 'hooks')->assertForbidden()->assertJsonPath('code', 'insufficient-scope');
+    devApi($key, 'GET', 'me')->assertOk()->assertJsonPath('data.key.scopes', ['orders:read']);
+
+    WorkspaceMember::query()->where('workspace_id', $this->ws)->where('user_id', $admin['user']->id)->delete();
+    devApi($key, 'GET', 'me')->assertForbidden()->assertJsonPath('code', 'key-suspended');
+});
+
+it('counts a key the second check refuses as a failed attempt too', function (): void {
+    // the route lookup (the database clock) still finds the key; the row check (the application clock) refuses it
+    [, $key] = devKey($this->owner, ['orders:read'], ['expires_at' => now()->addDay()->toIso8601String()]);
+    $this->travel(2)->days();
+    config(['developer.keys.failures_per_minute' => 2]);
+    devApi($key, 'GET', 'me')->assertUnauthorized();
+    devApi($key, 'GET', 'me')->assertUnauthorized();
+    devApi($key, 'GET', 'me')->assertStatus(429);
+});

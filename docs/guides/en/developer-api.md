@@ -32,7 +32,9 @@ If you only want to send your store's orders to Trik, use [the store API](./cust
 A key starts with `trk_dev_` (live) or `trk_test_` (the sandbox: Trik checks everything and sends nothing). It is shown
 once: Trik keeps only a fingerprint of it. Keep it on your server, never in a web page or an app.
 
-Choose the scopes the key needs. You can only give a key what you can do yourself in Trik.
+Choose the scopes the key needs. You can only give a key what you can do yourself in Trik, and the key keeps doing
+only what you can do: if your role changes, the key loses what you lost, and if you leave the workspace it stops
+working (`key-suspended`). Replacing (rotating) a key also needs every scope it has, and the new key becomes yours.
 
 | Scope | What it allows |
 |---|---|

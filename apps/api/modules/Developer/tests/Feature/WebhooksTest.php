@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Authorization\PermissionGate;
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
 use App\Support\Tenancy\TenantContext;
@@ -204,4 +205,36 @@ it('sends nothing for lab workspaces or while the feature is off', function (): 
     config(['trik.features.developer_api' => 'none']);
     devOrder($this->ws);
     expect($this->received)->toHaveCount(0);
+});
+
+it('reveals phones to an app webhook only when the member who points it somewhere may see them', function (): void {
+    $manager = devCustomMember($this->ws, ['developer.api.manage', 'orders.orders.view']);
+    app(PermissionGate::class)->forget();
+    inboxAs($manager['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK, 'events' => ['order.created']])->assertCreated();
+    devOrder($this->ws, 'M-1');
+    expect(json_decode($this->received[0]['body'], true)['data']['order']['customer']['phone'])->not->toContain('12345678');
+
+    // the owner's webhook, pointed elsewhere by that member: from then on it sees what the member sees
+    $sub = inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => 'https://owner.dev.example/in', 'events' => ['order.created']])->assertCreated()->json('data.id');
+    devOrder($this->ws, 'M-2');
+    $owners = collect($this->received)->firstWhere('url', 'https://owner.dev.example/in');
+    expect(json_decode($owners['body'], true)['data']['order']['customer']['phone'])->toBe('201012345678');
+    app(PermissionGate::class)->forget();
+    inboxAs($manager['headers'])->patchJson("/v1/developer/webhooks/{$sub}", ['url' => 'https://elsewhere.dev.example/in'])->assertOk();
+    $this->received = [];
+    devOrder($this->ws, 'M-3');
+    foreach ($this->received as $hit) {
+        expect(json_decode($hit['body'], true)['data']['order']['customer']['phone'])->not->toContain('12345678');
+    }
+    expect($this->received)->toHaveCount(2);
+});
+
+it('stops a REST hook when its key expires', function (): void {
+    [, $key] = devKey($this->owner, ['webhooks:write', 'orders:read'], ['expires_at' => now()->addDay()->toIso8601String()]);
+    devApi($key, 'POST', 'hooks', ['target_url' => DEV_HOOK, 'event' => 'order.created'])->assertCreated();
+    devOrder($this->ws, 'E-1');
+    expect($this->received)->toHaveCount(1);
+    $this->travel(2)->days();
+    devOrder($this->ws, 'E-2');
+    expect($this->received)->toHaveCount(1);
 });

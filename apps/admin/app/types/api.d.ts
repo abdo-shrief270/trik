@@ -6220,7 +6220,7 @@ export interface paths {
         };
         /**
          * Scopes and events to choose from
-         * @description Requires `developer.api.manage` (owners and admins). Each scope with the workspace permission a member needs to grant it, and whether the caller has it. Behind the feature flag `developer_api` (404 where it is off).
+         * @description Requires `developer.api.manage` (owners and admins). Each scope with the workspace permission a member needs to grant it, and whether the caller may grant it (orders:write also needs `orders.orders.create` and `orders.orders.confirm`). Behind the feature flag `developer_api` (404 where it is off).
          */
         get: operations["developerCatalog"];
         put?: never;
@@ -6290,7 +6290,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate a key
-         * @description Requires `developer.api.manage` (owners and admins). A new key with the same scopes and limits (shown once); the old one works 24 more hours (never longer than an earlier rotation gave it). Its REST hooks move to the new key. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).
+         * @description Requires `developer.api.manage` (owners and admins). A new key with the same scopes and limits (shown once), which becomes the rotating member's: they must be able to grant every scope it has (403 `scope-not-allowed`); the old one works 24 more hours (never longer than an earlier rotation gave it). Its REST hooks move to the new key. 409 `key-revoked`. Audited. Behind the feature flag `developer_api` (404 where it is off).
          */
         post: operations["rotateDeveloperKey"];
         delete?: never;
@@ -6562,7 +6562,7 @@ export interface paths {
         put?: never;
         /**
          * Send a WhatsApp message
-         * @description A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off).
+         * @description A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off). At most 60 messages a minute per key (429 `rate-limited`, `DEVELOPER_API_MESSAGES_PER_MINUTE`).
          */
         post: operations["publicSendMessage"];
         delete?: never;

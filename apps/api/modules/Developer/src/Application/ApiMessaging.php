@@ -8,6 +8,7 @@ use App\Support\Developer\ApiCaller;
 use App\Support\Http\Problem;
 use App\Support\Privacy\PersonalDataMask;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 use Modules\Campaigns\Application\CampaignClock;
 use Modules\Contacts\Application\ContactConsents;
@@ -37,6 +38,7 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  *    `message-budget-reached`);
  *  - authentication templates only through the one-time code API (422 `template-category-not-allowed`).
  * The message is queued (the send job retries) and marked automatic; a sandbox key checks everything and sends nothing.
+ * At most `developer.messages.per_key_per_minute` sends a minute per key (429 `rate-limited`).
  * Call inside the workspace.
  */
 final class ApiMessaging
@@ -59,6 +61,11 @@ final class ApiMessaging
      */
     public function send(array $data, ApiCaller $caller): array
     {
+        $limiter = 'developer-messages:key:'.$caller->keyId;
+        if (RateLimiter::tooManyAttempts($limiter, (int) config('developer.messages.per_key_per_minute', 60))) {
+            throw new Problem(429, 'rate-limited', 'Too Many Requests', 'Too many messages from this key. Slow down.', [], ['Retry-After' => (string) max(1, RateLimiter::availableIn($limiter))]);
+        }
+        RateLimiter::hit($limiter, 60);
         try {
             $phone = PhoneNumber::fromString($data['to'], (string) config('whatsapp.default_country_code', '20'));
         } catch (InvalidArgumentException) {

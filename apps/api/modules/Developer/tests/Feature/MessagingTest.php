@@ -89,3 +89,13 @@ it('checks everything and sends nothing in the sandbox', function (): void {
     expect(inWs($this->ws, fn () => DB::table('whatsapp_messages')->count()))->toBe(0)
         ->and(inWs($this->ws, fn () => DB::table('contacts_contacts')->count()))->toBe(0);
 });
+
+it('limits the messages one key sends a minute', function (): void {
+    config(['developer.messages.per_key_per_minute' => 2]);
+    [, $test] = devKey($this->owner, ['messages:write'], ['mode' => 'test']);
+    $body = ['to' => '+201099999999', 'type' => 'template', 'template' => ['name' => 'order_update', 'language' => 'ar', 'params' => ['1']]];
+    devSend($test, $body)->assertAccepted();
+    devSend($test, $body)->assertAccepted();
+    devSend($test, $body)->assertStatus(429)->assertJsonPath('code', 'rate-limited')->assertHeader('Retry-After');
+    devSend($this->key, ['to' => '+201012345678', 'type' => 'text', 'text' => ['body' => 'Hi']])->assertConflict()->assertJsonPath('code', 'window-closed');
+});

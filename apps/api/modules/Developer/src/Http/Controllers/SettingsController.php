@@ -32,7 +32,7 @@ final class SettingsController
     public function catalog(): JsonResponse
     {
         return response()->json(['data' => [
-            'scopes' => array_map(fn (string $s): array => ['scope' => $s, 'needs_permission' => Scope::permissionFor($s), 'allowed' => Gate::allows((string) Scope::permissionFor($s))], Scope::names()),
+            'scopes' => array_map(fn (string $s): array => ['scope' => $s, 'needs_permission' => Scope::permissionFor($s), 'allowed' => Scope::within([$s], fn (string $p): bool => Gate::allows($p)) !== []], Scope::names()),
             'events' => EventType::ALL,
         ]]);
     }
@@ -77,7 +77,7 @@ final class SettingsController
 
     public function rotateKey(Request $request, string $key, ApiKeys $keys, KeyUsage $usage): JsonResponse
     {
-        [$row, $full] = $keys->rotate(self::key($key), self::actor($request));
+        [$row, $full] = $keys->rotate(self::key($key), fn (string $permission): bool => Gate::allows($permission), self::actor($request));
 
         return response()->json(['data' => [...ApiKeys::present($row, $usage), 'key' => $full]], 201);
     }

@@ -9,7 +9,12 @@ use App\Support\Http\StaticHostResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Identity\Infrastructure\Models\User;
+use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\CustomRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
 
 /** Turns the platform on, fakes DNS for webhook hosts and clears the per-address failure counter. */
 function devSetUp(): void
@@ -41,4 +46,19 @@ function devApi(string $key, string $method, string $path, array $body = [], arr
     app('auth')->forgetGuards();
 
     return test()->flushHeaders()->withHeaders(['Authorization' => 'Bearer '.$key, ...$headers])->json($method, '/v1/public/'.ltrim($path, '/'), $body);
+}
+
+/**
+ * A member with a custom role holding exactly these permissions.
+ *
+ * @param  list<string>  $permissions
+ * @return array{user: User, headers: array<string, string>}
+ */
+function devCustomMember(string $ws, array $permissions): array
+{
+    $role = inWs($ws, fn () => CustomRole::query()->create(['name' => 'Dev '.Str::random(6), 'permissions' => $permissions]));
+    $user = User::factory()->create();
+    WorkspaceMember::query()->create(['workspace_id' => $ws, 'user_id' => $user->id, 'role' => WorkspaceRole::Custom, 'custom_role_id' => $role->id]);
+
+    return ['user' => $user, 'headers' => ['Authorization' => 'Bearer '.$user->createToken('t')->plainTextToken, 'X-Workspace-Id' => $ws]];
 }
