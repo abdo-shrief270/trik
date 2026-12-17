@@ -199,6 +199,24 @@ return [
         'ports' => [443],
     ],
 
+    // The transactional outbox (#29, ADR 0006): contract events (packages/contracts/events) written in the change's
+    // transaction for workspaces with the `outbox` feature, then published by `trik:outbox:relay` (every minute from the
+    // scheduler). Transports: `log` (ids and schemas to the log, the default: Redpanda isn't deployed yet), `null`
+    // (stamp as published, send nothing), `redpanda` (the Redpanda HTTP Proxy: REDPANDA_PROXY_URL). Delivery is at least
+    // once: consumers deduplicate on `event_id` (ConsumedEvents).
+    'outbox' => [
+        'transport' => env('OUTBOX_TRANSPORT', 'log'),
+        'batch' => (int) env('OUTBOX_BATCH', 500),
+        'retention_days' => (int) env('OUTBOX_RETENTION_DAYS', 7),
+        'redpanda' => [
+            'proxy_url' => env('REDPANDA_PROXY_URL'),
+            'topic_prefix' => env('REDPANDA_TOPIC_PREFIX', 'trik.'),
+            'username' => env('REDPANDA_USERNAME'),
+            'password' => env('REDPANDA_PASSWORD'),
+            'timeout' => (int) env('REDPANDA_TIMEOUT', 5),
+        ],
+    ],
+
     'features' => [
         'inbox' => env('FEATURE_INBOX', 'all'),
         'orders' => env('FEATURE_ORDERS', 'all'),
@@ -241,6 +259,9 @@ return [
         'order_checks' => env('FEATURE_ORDER_CHECKS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // Upsell at confirmation (#188): one add-on offered after the customer confirms on WhatsApp.
         'upsell' => env('FEATURE_UPSELL', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The transactional outbox (#29): contract events of these workspaces go to events_outbox and the relay. Off
+        // everywhere by default (System Lab workspaces have every feature, so the lab exercises it).
+        'outbox' => env('FEATURE_OUTBOX', 'none'),
         // Automations (WP21: #245, #131, #130, #240): rules, flows, journeys, keyword answers and the recipe library. Off in
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.

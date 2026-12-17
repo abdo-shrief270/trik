@@ -28,3 +28,14 @@ regexes = [
   '''(?i)test-[a-z0-9-]*secret[a-z0-9-]*''',
   '''(?i)ci-[a-z0-9-]*secret[a-z0-9-]*''',
 ]
+
+# Extends the default `jwt` rule with one fixture: RedactorTest's made-up token (header {"alg":"HS256"}, payload
+# {"sub":"1234"}, the signature is the text "abcdefSIGNATURE"), committed in 602b05c before the test assembled it at
+# run time. Checked 2026-12-17: not a token of any system.
+[[rules]]
+id = "jwt"
+
+[[rules.allowlists]]
+description = "RedactorTest fixture JWT (made up)"
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0In0\.abcdefSIGNATURE''']

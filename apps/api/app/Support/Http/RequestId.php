@@ -6,13 +6,14 @@ namespace App\Support\Http;
 
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Gives every request an id (X-Request-Id, kept if a trusted proxy set one), returns it in
- * the response, adds it to logs and to error bodies, so a seller's error can be found in logs.
+ * the response, adds it to logs (and to the logs of the jobs it queues) and to error bodies, so a seller's error can be
+ * found in logs.
  */
 final class RequestId
 {
@@ -21,7 +22,8 @@ final class RequestId
     public function handle(Request $request, Closure $next): Response
     {
         $id = self::of($request);
-        Log::withContext(['request_id' => $id]);
+        // Laravel's Context: on every log line (extra.request_id) and carried into the jobs this request queues (#31)
+        Context::add('request_id', $id);
 
         $response = $next($request);
         $response->headers->set(self::HEADER, $id);

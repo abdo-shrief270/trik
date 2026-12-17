@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payments\Application;
 
 use App\Support\Events\EventPublisher;
+use App\Support\Events\Outbox\Outbox;
 use App\Support\Http\Problem;
 use App\Support\Sharding\ShardRouter;
 use App\Support\Tenancy\TenantContext;
@@ -21,6 +22,7 @@ use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
 use Modules\Payments\Application\Contracts\DepositEvent;
 use Modules\Payments\Application\Events\DepositExpired;
+use Modules\Payments\Application\Events\DepositPaid;
 use Modules\Payments\Domain\DepositStatus;
 use Modules\Payments\Infrastructure\Models\Deposit;
 use Modules\Workspaces\Application\AuditLog;
@@ -44,6 +46,7 @@ final class Deposits
         private readonly EventPublisher $events,
         private readonly AuditLog $audit,
         private readonly ShardRouter $router,
+        private readonly Outbox $outbox,
     ) {}
 
     /**
@@ -196,7 +199,8 @@ final class Deposits
         }
 
         return $this->tenant->run($route['workspace_id'], function () use ($gateway, $event, $route): bool {
-            $deposit = DB::transaction(function () use ($gateway, $event, $route): ?Deposit {
+            $paid = null;
+            $deposit = DB::transaction(function () use ($gateway, $event, $route, &$paid): ?Deposit {
                 $deposit = Deposit::query()->lockForUpdate()->find($route['deposit_id']);
                 if ($deposit === null || $deposit->gateway !== $gateway || ! in_array($deposit->status, [DepositStatus::Requested, DepositStatus::Expired], true)) {
                     return null; // unknown, another gateway's, or already settled: a redelivery does nothing
@@ -213,11 +217,19 @@ final class Deposits
                 }
                 $deposit->fill(['status' => DepositStatus::Paid, 'paid_at' => now(), 'received_via' => 'link', 'received_amount' => $deposit->amount,
                     'reference' => $event->reference ?? $deposit->reference])->save();
+                // deposit.paid.v1 (#29), with the change; only the gateways the contract knows
+                if (DepositPaid::inContract($gateway)) {
+                    $paid = new DepositPaid($deposit->workspace_id, $deposit->order_id, $deposit->id, $gateway, $deposit->amount, $deposit->currency, $deposit->reference);
+                    $this->outbox->record($paid);
+                }
 
                 return $deposit;
             });
             if ($deposit === null) {
                 return false;
+            }
+            if ($paid !== null) {
+                $this->events->publish($paid);
             }
             $this->manage->depositPaid($deposit->order_id, $deposit->amount, null, 'whatsapp');
 

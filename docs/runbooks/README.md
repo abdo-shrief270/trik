@@ -3,17 +3,24 @@
 One file per scenario. Each runbook says: how you notice, how bad it is, what to do step by step, how to confirm it is fixed.
 
 - [`deploy.md`](deploy.md): first production setup, releases, rollback
-- [`edge-proxy.md`](edge-proxy.md): client IPs and trusted proxies behind Cloudflare
-- [`database-roles.md`](database-roles.md): the three PostgreSQL roles and where each is used
+- [`rollback.md`](rollback.md): undoing a feature, a release, a server setting or data, fastest first
+- [`incident-response.md`](incident-response.md): severity, the first 15 minutes, telling sellers, data exposure, closing
+- [`incident-template.md`](incident-template.md): the notes every incident keeps
+- [`queue-backlog.md`](queue-backlog.md): jobs waiting too long (workers, bursts, a failing job type, one workspace, Redis)
+- [`webhook-outage.md`](webhook-outage.md): nothing arrives from WhatsApp or a store, or deliveries pile up unprocessed
+- [`dispatcher-rate-limited.md`](dispatcher-rate-limited.md): WhatsApp throttling a number or the account
+- [`courier-api-down.md`](courier-api-down.md): a courier's booking API or tracking webhooks down (real couriers: #202)
+- [`backups.md`](backups.md): backups on and off the server, restore (point in time, new server), drills
 - [`database-failover.md`](database-failover.md): Patroni, HAProxy and etcd; guarantees, failover drills, step 4 rollout
+- [`shard-add.md`](shard-add.md): adding a database shard (ADR 0015)
+- [`database-roles.md`](database-roles.md): the three PostgreSQL roles and where each is used
 - [`app-key-rotation.md`](app-key-rotation.md): APP_KEY escrow, rotation, re-encryption, rollback, a suspected leak
+- [`secret-rotation.md`](secret-rotation.md): every other secret: where it lives, how to rotate it, who notices
+- [`edge-proxy.md`](edge-proxy.md): client IPs and trusted proxies behind Cloudflare
 - [`failed-jobs-alert.md`](failed-jobs-alert.md): the failed jobs alert in HQ and by email, the first 10 minutes, healthchecks.io
 - [`ops-alerts.md`](ops-alerts.md): the other operational alerts (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory): what each means, first checks, silencing and clearing
+- [`observability.md`](observability.md): structured logs with correlation ids and masking, traces (OpenTelemetry), error tracking
+- [`outbox.md`](outbox.md): the transactional outbox, its relay and transports (log today, Redpanda later)
 - [`admin.md`](admin.md): platform staff, the admin area, access reviews
 - [`two-factor-reset.md`](two-factor-reset.md): turning off someone's two-step sign-in from Trik HQ (identity checks first)
-
-Planned:
-- `meta-webhook-backlog.md`: inbound webhooks piling up in Redpanda
-- `dispatcher-rate-limited.md`: Meta throttling a number or the account
-- `courier-api-down.md`
-- `incident-template.md`
+- [`shared-host.md`](shared-host.md): the other product on the same server

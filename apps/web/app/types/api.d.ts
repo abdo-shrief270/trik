@@ -13,7 +13,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign up: creates the user and their first workspace */
+        /**
+         * Sign up: creates the user and their first workspace
+         * @description Bot protection (#364): while `TURNSTILE_ENABLED` is on, send the Turnstile token as `cf-turnstile-response` (422 `bot-check-failed` without a valid one; 503 `bot-check-unavailable` when Cloudflare does not answer).
+         */
         post: operations["register"];
         delete?: never;
         options?: never;
@@ -88,7 +91,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Email a password reset link (same answer whether or not the account exists) */
+        /**
+         * Email a password reset link (same answer whether or not the account exists)
+         * @description Bot protection (#364): while `TURNSTILE_ENABLED` is on, send the Turnstile token as `cf-turnstile-response` (422 `bot-check-failed` without a valid one; 503 `bot-check-unavailable` when Cloudflare does not answer).
+         */
         post: operations["forgotPassword"];
         delete?: never;
         options?: never;
@@ -11781,6 +11787,8 @@ export interface operations {
                      * @enum {string|null}
                      */
                     locale?: "ar" | "en" | null;
+                    /** @description The Cloudflare Turnstile token from the form (#364). Required while bot protection is on (`TURNSTILE_ENABLED` with a secret key); ignored while it is off. Checked before anything else: a missing or refused token answers 422 `bot-check-failed`. */
+                    "cf-turnstile-response"?: string;
                 };
             };
         };
@@ -11800,6 +11808,15 @@ export interface operations {
             };
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+            /** @description Bot protection is on and Cloudflare's check didn't answer (`bot-check-unavailable`): nothing was done. Try again shortly. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     login: {
@@ -11929,6 +11946,8 @@ export interface operations {
                 "application/json": {
                     /** Format: email */
                     email: string;
+                    /** @description The Cloudflare Turnstile token from the form (#364). Required while bot protection is on (`TURNSTILE_ENABLED` with a secret key); ignored while it is off. Checked before anything else: a missing or refused token answers 422 `bot-check-failed`. */
+                    "cf-turnstile-response"?: string;
                 };
             };
         };
@@ -11944,6 +11963,15 @@ export interface operations {
             };
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+            /** @description Bot protection is on and Cloudflare's check didn't answer (`bot-check-unavailable`): nothing was done. Try again shortly. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     resetPassword: {
