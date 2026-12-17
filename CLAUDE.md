@@ -122,11 +122,17 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Grant ceiling: nobody grants more than they have.
   - Organization permissions are a separate catalogue (`X-Organization-Id`).
 - **Events:**
-  - `EventPublisher::publish()` runs after commit (the outbox later, #29).
+  - `EventPublisher::publish()` runs after commit. Events with a contract (`packages/contracts/events`) implement
+    `OutboxEvent` and are also written with `Outbox::record()` **inside** the change's transaction (#29; the `outbox`
+    flag; `docs/runbooks/outbox.md`); a new contract needs a producer in `EventContractsTest`.
   - In-transaction, set-based listeners are allowed only where documented (e.g. `WhatsApp\MessagesLogged` → inbox).
   - Real time goes through `App\Support\Realtime\Realtime` (Centrifugo, best effort, after commit): `inbox:{workspace}`
     and `user:{id}` channels.
 - **Feature flags:** `feature:<name>` middleware, config `trik.features.*` (`all` | `none` | workspace ids).
+- **Observability (#31):** logs carry `request_id` (Laravel `Context`, also in the jobs a request queues),
+  `workspace_id` and `trace_id`, and mask emails, phones and secret-looking keys (`App\Support\Observability`); never
+  put personal data in exception messages. Traces (`OTEL_EXPORTER_OTLP_ENDPOINT`) and the Sentry-compatible error
+  tracker (`SENTRY_DSN`) are off until set (`docs/runbooks/observability.md`).
 - **Encrypted columns (#362):** a new `encrypted*` cast goes in `App\Support\Encryption\EncryptedColumns` and its model
   uses `EncryptedAtRest` (`EncryptedColumnsTest`). After an APP_KEY rotation, `php artisan trik:keys:reencrypt` rewrites
   them with the new key (runbook `docs/runbooks/app-key-rotation.md`). A value no key reads throws `UnreadableSecret`:

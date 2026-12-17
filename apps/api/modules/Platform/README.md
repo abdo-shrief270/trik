@@ -18,9 +18,9 @@ php artisan trik:staff revoke mona@example.com
 php artisan trik:staff list
 ```
 
-## Demo dataset (`trik:demo`)
+## Demo dataset (`trik:demo`, also `trik:seed-demo`)
 
-`php artisan trik:demo` (`make demo` from the repository root) builds a demo organisation, "Trik Demo", for sales demos and
+`php artisan trik:demo` (or `trik:seed-demo`, #93; `make demo` from the repository root) builds a demo organisation, "Trik Demo", for sales demos and
 new developers: two System Lab workspaces (an Arabic-first fashion store and an English electronics store), owner, admin
 and agent logins, a connected lab store, about 150 orders in every confirmation state and risk level, inbox
 conversations, consents (with STOP requests), a draft and a completed campaign, and, with `--with-hq`, an HQ owner
@@ -44,6 +44,15 @@ account. The code is `Application/Demo` (`DemoDataset`, `DemoData`, `DemoGuard`)
   campaigns, tickets, staff). The history a real run takes weeks to write (messages, conversations, confirmation runs,
   risk assessments, delivery results) is inserted directly with realistic times; a schema change that breaks it fails
   `tests/Feature/DemoDatasetTest.php`.
+
+### Factories and Egyptian fake data (#93)
+
+`Application/Demo/EgyptianFake` makes up Egyptian customers from `DemoData`: Arabic or English names, mobiles in Trik's
+stored form (`201[0125]…`, or the typed `01…`), weighted governorates and full addresses, and products with prices in
+piastres. Factories use it: `Contact::factory()`, `Order::factory()` (states `confirmed`, `cancelled`, `delivered`,
+`prepaid`; its contact has the same phone and name) and `Conversation::factory()` (`closed`), besides the existing
+`User` and `Workspace` factories. They write rows only (no timeline, items, messages or events: use the modules'
+Application classes for those) and must run inside a workspace (`TenantContext::run`), like any tenant model.
 
 ## Getting in (`/v1/admin`)
 

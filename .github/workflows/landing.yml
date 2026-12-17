@@ -23,10 +23,10 @@ jobs:
         working-directory: apps/landing
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6   # version comes from packageManager in apps/landing/package.json
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6; version comes from packageManager in apps/landing/package.json
         with: { package_json_file: apps/landing/package.json }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26, cache: pnpm, cache-dependency-path: apps/landing/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint

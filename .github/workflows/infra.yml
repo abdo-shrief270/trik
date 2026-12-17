@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: ShellCheck
         run: shellcheck -S warning infra/production/*.sh infra/production/postgres/trik-pgbackrest infra/production/postgres/*.sh infra/docker/redis/*.sh
@@ -44,7 +44,7 @@ jobs:
           cd infra/ansible
           ansible-playbook --syntax-check -i localhost, site.yml -e @vault.example.yml -e @vars.yml
 
-      - name: app.env renders (APP_PREVIOUS_KEYS with 0 and 2 keys)
+      - name: app.env renders (APP_PREVIOUS_KEYS with 0 and 2 keys; the defaults of #23, #29, #31, #364)
         working-directory: infra/ansible
         run: |
           render() { ansible -i localhost, -c local localhost -o -m ansible.builtin.template \
@@ -54,6 +54,12 @@ jobs:
           grep -qx 'APP_PREVIOUS_KEYS=' /tmp/app0.env
           grep -qx 'APP_PREVIOUS_KEYS=base64:old1,base64:old2' /tmp/app2.env
           grep -qx 'APP_KEY=base64:new' /tmp/app2.env
+          # #23, #31, #364, #29: encrypted sessions and JSON logs by default; Turnstile, tracing and the outbox off
+          grep -qx 'SESSION_ENCRYPT=true' /tmp/app0.env
+          grep -qx 'LOG_FORMAT=json' /tmp/app0.env
+          grep -qx 'TURNSTILE_ENABLED=false' /tmp/app0.env
+          grep -qx 'SENTRY_DSN=' /tmp/app0.env
+          grep -qx 'FEATURE_OUTBOX=none' /tmp/app0.env
 
       # production's redis-queue and redis-cache with the Ansible users: settings, ACLs, 1,000 jobs through clean and
       # hard restarts and an AOF rewrite, noeviction when full, the cache evicting and coming back empty (#361)

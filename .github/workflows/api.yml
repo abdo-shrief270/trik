@@ -29,7 +29,7 @@ jobs:
     outputs:
       present: ${{ steps.check.outputs.present }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { sparse-checkout: "apps/api" }
       - id: check
         run: |
@@ -60,11 +60,11 @@ jobs:
       REDIS_CACHE_PASSWORD: test-cache-secret
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Redis, split as in production
         run: sh ../../infra/docker/redis/pair.sh up
         env: { REDIS_PAIR_PROJECT: trik-redis-ci, REDIS_QUEUE_PORT: "6379" }
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: "8.5"
           extensions: pdo_pgsql, redis, intl, bcmath, swoole
@@ -148,9 +148,9 @@ jobs:
       REDIS_HOST: 127.0.0.1
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: "8.5"
           extensions: pdo_pgsql, redis, intl, bcmath, swoole
@@ -226,12 +226,12 @@ jobs:
       TRIK_SHARD_PLACEMENT: 2
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: docker compose -f ../../infra/docker/replica/compose.yml up -d --wait
       - name: Redis, split as in production
         run: sh ../../infra/docker/redis/pair.sh up
         env: { REDIS_PAIR_PROJECT: trik-redis-ci, REDIS_QUEUE_PORT: "6379" }
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: "8.5"
           extensions: pdo_pgsql, redis, intl, bcmath, swoole

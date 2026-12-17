@@ -107,6 +107,10 @@ paths:
                   - en
                   - null
                   description: 'The person''s language (#89). Without it: the first of ar/en in Accept-Language, else ar.'
+                cf-turnstile-response:
+                  type: string
+                  maxLength: 2048
+                  description: 'The Cloudflare Turnstile token from the form (#364). Required while bot protection is on (`TURNSTILE_ENABLED` with a secret key); ignored while it is off. Checked before anything else: a missing or refused token answers 422 `bot-check-failed`.'
       security: []
       responses:
         '201':
@@ -126,6 +130,13 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'Bot protection is on and Cloudflare''s check didn''t answer (`bot-check-unavailable`): nothing was done. Try again shortly.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      description: 'Bot protection (#364): while `TURNSTILE_ENABLED` is on, send the Turnstile token as `cf-turnstile-response` (422 `bot-check-failed` without a valid one; 503 `bot-check-unavailable` when Cloudflare does not answer).'
   /auth/login:
     post:
       operationId: login
@@ -274,6 +285,10 @@ paths:
                 email:
                   type: string
                   format: email
+                cf-turnstile-response:
+                  type: string
+                  maxLength: 2048
+                  description: 'The Cloudflare Turnstile token from the form (#364). Required while bot protection is on (`TURNSTILE_ENABLED` with a secret key); ignored while it is off. Checked before anything else: a missing or refused token answers 422 `bot-check-failed`.'
       security: []
       responses:
         '200':
@@ -286,6 +301,13 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'Bot protection is on and Cloudflare''s check didn''t answer (`bot-check-unavailable`): nothing was done. Try again shortly.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      description: 'Bot protection (#364): while `TURNSTILE_ENABLED` is on, send the Turnstile token as `cf-turnstile-response` (422 `bot-check-failed` without a valid one; 503 `bot-check-unavailable` when Cloudflare does not answer).'
   /auth/reset-password:
     post:
       operationId: resetPassword

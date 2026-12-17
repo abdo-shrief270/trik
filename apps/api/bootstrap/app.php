@@ -9,10 +9,13 @@ use App\Http\Middleware\ReadOnlyDuringMaintenance;
 use App\Http\Middleware\RejectMethodOverride;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\VerifyBotCheck;
 use App\Support\Http\Idempotency;
 use App\Support\Http\Problem;
 use App\Support\Http\ProblemRenderer;
 use App\Support\Http\RequestId;
+use App\Support\Observability\ErrorReporter;
+use App\Support\Observability\TraceRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -33,7 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // the proxy addresses: otherwise every user shares the proxy's IP in rate limits and lockouts,
         // and trusting everyone would let clients fake their IP.
         $middleware->trustProxies(at: array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,::1'))))));
-        $middleware->prepend([RequestId::class, LimitRequestSize::class, RejectMethodOverride::class]);
+        $middleware->prepend([RequestId::class, TraceRequests::class, LimitRequestSize::class, RejectMethodOverride::class]);
         $middleware->append(SecurityHeaders::class);
         // CORS minus the open, cookie-less public reads (config cors.open_paths)
         $middleware->replace(Illuminate\Http\Middleware\HandleCors::class, HandleCors::class);
@@ -49,6 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'idempotency' => Idempotency::class,
             'verified.email' => EnsureEmailIsVerified::class,
             'feature' => EnsureFeatureEnabled::class,
+            'bot-check' => VerifyBotCheck::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -58,5 +62,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // A client error is an answer, not an incident: only 5xx problems go to the error log
         // (otherwise anyone could flood the log, and alerts, with 403s and 422s).
         $exceptions->dontReportWhen(fn (Throwable $e): bool => $e instanceof Problem && $e->status < 500);
+        // what is reported also goes to the error tracker when SENTRY_DSN is set (#31), scrubbed; the log line stays
+        $exceptions->report(function (Throwable $e): void {
+            app(ErrorReporter::class)->report($e);
+        });
         $exceptions->render(fn (Throwable $e, Request $request) => $isApi($request) ? ProblemRenderer::render($e, $request) : null);
     })->create();

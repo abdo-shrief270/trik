@@ -35,6 +35,13 @@ backup_alert_url: ""
 # The app's own dead man's switch (platform:watch, every minute): another healthchecks.io check, period 1 min, grace
 # 10 min. Pinged after each good run, /fail while an alert is open (failed jobs piling up). Empty = email only.
 platform_alert_url: ""
+# Error tracking (#31): a Sentry-compatible DSN (Sentry, GlitchTip…). Empty = errors only in the log.
+sentry_dsn: ""
+# Traces (#31): an OpenTelemetry collector's OTLP/HTTP address and, if it needs one, `key=value` headers. Empty = off.
+otel_exporter_otlp_endpoint: ""
+otel_exporter_otlp_headers: ""
+# Bot protection (#364): Cloudflare Turnstile's secret key (the widget's site key is public and goes to the web app).
+turnstile_secret_key: ""
 
 # Laravel
 app_key: ""                     # php artisan key:generate --show (one key per environment, never shared)
