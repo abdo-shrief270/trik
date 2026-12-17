@@ -27,6 +27,14 @@ final class TeamServiceProvider extends ModuleServiceProvider
         return [
             'workspace.teams.view' => 'See teams, working hours and the inbox rules (assignment, messages, response targets)',
             'workspace.teams.manage' => 'Manage teams, working hours, assignment, welcome and away messages, response targets, and agents\' capacity, shifts and status',
+            // supervision (WP27, the `supervision` feature)
+            'team.supervision.view' => 'See the live view of agents and the queue, and agents\' activity (sign-in and active time)',
+            'team.supervision.manage' => 'Take over and reassign conversations, and write coaching notes',
+            'team.quality.view' => 'See quality checklists, reviews and scores',
+            'team.quality.review' => 'Review agents\' conversations against a quality checklist',
+            'team.quality.manage' => 'Manage quality checklists',
+            'team.targets.view' => 'See agents\' targets, results and commission',
+            'team.targets.manage' => 'Set agents\' monthly targets and commission',
         ];
     }
 

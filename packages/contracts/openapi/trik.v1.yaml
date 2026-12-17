@@ -59,6 +59,8 @@ tags:
   description: 'The public REST API (#284) under `/v1/public`, with a developer key (`developerApiKey`): contacts, conversations, messages, orders, templates, campaigns, reports, sending messages (#146) and one-time codes (#287), REST hooks for Zapier, Make and n8n (#208). Cursor pagination (`per_page`, `cursor`), problem+json errors with a stable `code`, `Idempotency-Key` on writes that send or create (24 hours, per workspace and key mode). Phones and emails are masked unless the key has `contacts.pii`. The filtered OpenAPI document is at `GET /v1/public/openapi.json`; the guide is docs/guides/en/developer-api.md.'
 - name: CRM
   description: 'CRM depth (WP27, feature flag `crm`): dynamic segments (#75, #124) used as campaign and automation audiences, the sales pipeline with lost reasons (#270, #271), tasks and follow-ups (#272), and duplicate customers with merge and undo (#273, #236).'
+- name: Supervision
+  description: 'Team supervision (WP27, feature flag `supervision`): the live view, take-over, reassign and coaching notes (#277), quality scorecards (#278), targets and commission (#279), and agent activity from the app heartbeat only (#280).'
 paths:
   /auth/register:
     post:
@@ -22335,6 +22337,998 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/live:
+    get:
+      operationId: supervisionLive
+      summary: 'The live view: agents and the queue'
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: team.supervision.view
+      description: 'Requires `team.supervision.view`. Each agent who answers customers: status, open conversations, how many wait for a reply and since when; the queue of unassigned conversations, in all and per team. Agents waiting longest first. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: The live view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupervisionLive'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/supervision/conversations/{conversation}/take-over:
+    post:
+      operationId: takeOverConversation
+      summary: Take over a conversation
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`. The conversation becomes the supervisor's; the agent who had it gets `conversation.taken_over` on `user:{id}`. Audited (`team.conversation_taken_over`). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupervisionMove'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/conversations/{conversation}/reassign:
+    post:
+      operationId: reassignConversation
+      summary: Reassign a conversation
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - assignee_id
+              properties:
+                assignee_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: team.supervision.manage
+      description: 'Requires `team.supervision.manage`. To a member who can see conversations (422 `assignee-cannot-view`), or null: back to the queue. Audited; the previous agent is told in real time. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupervisionMove'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/agents/{user}/notes:
+    get:
+      operationId: listCoachingNotes
+      summary: An agent's coaching notes
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The agent
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`. Newest first; `before` is `meta.next_before`. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CoachingNote'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createCoachingNote
+      summary: Write a coaching note
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - body
+              properties:
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`. Private to supervisors and the agent (`coaching_note.created` on `user:{agent}`); optionally about a conversation. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '201':
+          description: The note
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CoachingNote'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/supervision/notes/{note}:
+    delete:
+      operationId: deleteCoachingNote
+      summary: Delete a coaching note
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: note
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The note
+      x-permission: team.supervision.manage
+      description: Requires `team.supervision.manage`; only the author (403 `not-note-author`). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /team/activity:
+    get:
+      operationId: listAgentActivity
+      summary: The team's activity
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      x-permission: team.supervision.view
+      description: 'Requires `team.supervision.view`. Per agent and day (the workspace''s time zone): first and last time the app was open and minutes open, from the app''s heartbeat only (no keystrokes, screen or message content). `from`/`to` days (default the last 14; at most 92). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: Days, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentActivityDay'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/checklists:
+    get:
+      operationId: listQualityChecklists
+      summary: Quality checklists
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: archived
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '0'
+          - '1'
+          - 'true'
+          - 'false'
+      x-permission: team.quality.view
+      description: Requires `team.quality.view`. `archived=1` includes archived ones. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Checklists
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QualityChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createQualityChecklist
+      summary: Create a quality checklist
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - items
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - key
+                    - label
+                    properties:
+                      key:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_]{0,39}$
+                      label:
+                        type: string
+                        maxLength: 200
+                      weight:
+                        type: integer
+                        minimum: 1
+                        maximum: 10
+      x-permission: team.quality.manage
+      description: Requires `team.quality.manage`. 1 to 20 items, keys unique. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '201':
+          description: The checklist
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QualityChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/checklists/{checklist}:
+    put:
+      operationId: updateQualityChecklist
+      summary: Change or archive a checklist
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: checklist
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The checklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - items
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - key
+                    - label
+                    properties:
+                      key:
+                        type: string
+                        pattern: ^[a-z][a-z0-9_]{0,39}$
+                      label:
+                        type: string
+                        maxLength: 200
+                      weight:
+                        type: integer
+                        minimum: 1
+                        maximum: 10
+                archived:
+                  type: boolean
+      x-permission: team.quality.manage
+      description: Requires `team.quality.manage`. Reviews already made keep their score. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: The checklist
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QualityChecklist'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/reviews:
+    get:
+      operationId: listQualityReviews
+      summary: Quality reviews
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: team.quality.view
+      description: Requires `team.quality.view`. Newest first, optionally one agent. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QualityReview'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createQualityReview
+      summary: Review a conversation
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - checklist_id
+              - agent_id
+              - answers
+              properties:
+                checklist_id:
+                  type: string
+                  format: uuid
+                agent_id:
+                  type: string
+                  format: uuid
+                conversation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                answers:
+                  type: object
+                  additionalProperties:
+                    type:
+                    - boolean
+                    - 'null'
+                comment:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+      x-permission: team.quality.review
+      description: 'Requires `team.quality.review`. Answers per item: met (true), not met (false) or not applicable (null). Score = weight met / weight answered × 100. Not of your own conversations (422 `self-review`). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '201':
+          description: The review
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QualityReview'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/quality/scores:
+    get:
+      operationId: qualityScores
+      summary: Scores over time
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: interval
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - week
+          - month
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      x-permission: team.quality.view
+      description: Requires `team.quality.view`. The average score per agent per week or month (workspace time zone) between two days (default the last 12 weeks; at most a year). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Averages
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - agent_id
+                      - period
+                      - reviews
+                      - average
+                      properties:
+                        agent_id:
+                          type: string
+                          format: uuid
+                        period:
+                          type: string
+                          format: date
+                        reviews:
+                          type: integer
+                        average:
+                          type: number
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/targets:
+    get:
+      operationId: listAgentTargets
+      summary: Targets, results and commission
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+      x-permission: team.targets.view
+      description: 'Requires `team.targets.view`. Per agent for a month (default this month, workspace time zone): orders they confirmed, orders delivered that they confirmed, their targets, progress and commission (piastres). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/targets/{user}/{month}:
+    put:
+      operationId: setAgentTarget
+      summary: Set an agent's monthly target
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The agent
+      - name: month
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+        description: YYYY-MM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmed_orders:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                delivered_orders:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                delivered_value:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                commission_per_delivered:
+                  type: integer
+                  minimum: 0
+                commission_rate_bp:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+      x-permission: team.targets.manage
+      description: 'Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).'
+      responses:
+        '200':
+          description: The agent's month
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/coaching-notes:
+    get:
+      operationId: myCoachingNotes
+      summary: My coaching notes
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CoachingNote'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/quality-reviews:
+    get:
+      operationId: myQualityReviews
+      summary: My quality reviews
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: A page, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/QualityReview'
+                  meta:
+                    type: object
+                    required:
+                    - next_before
+                    properties:
+                      next_before:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/targets:
+    get:
+      operationId: myTargets
+      summary: My target and results
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: My month
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/me/activity:
+    get:
+      operationId: myActivity
+      summary: My activity
+      tags:
+      - Supervision
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      x-permission: inbox.conversations.reply
+      description: Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+      responses:
+        '200':
+          description: Days
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentActivityDay'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -36779,6 +37773,346 @@ components:
         undo_until:
           type: string
           format: date-time
+    SupervisionLive:
+      type: object
+      required:
+      - agents
+      - queue
+      properties:
+        agents:
+          type: array
+          items:
+            type: object
+            required:
+            - user_id
+            - name
+            - role
+            - status
+            - last_seen_at
+            - on_shift
+            - open_conversations
+            - effective_capacity
+            - awaiting_reply
+            - oldest_awaiting_since
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              name:
+                type:
+                - string
+                - 'null'
+              role:
+                type:
+                - string
+                - 'null'
+              status:
+                type: string
+              last_seen_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              on_shift:
+                type: boolean
+              open_conversations:
+                type: integer
+              effective_capacity:
+                type:
+                - integer
+                - 'null'
+              awaiting_reply:
+                type: integer
+              oldest_awaiting_since:
+                type:
+                - string
+                - 'null'
+                format: date-time
+        queue:
+          type: object
+          required:
+          - unassigned
+          - oldest_waiting_since
+          - by_team
+          properties:
+            unassigned:
+              type: integer
+            oldest_waiting_since:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            by_team:
+              type: array
+              items:
+                type: object
+                required:
+                - team_id
+                - unassigned
+                properties:
+                  team_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                  unassigned:
+                    type: integer
+    SupervisionMove:
+      type: object
+      required:
+      - conversation_id
+      - assignee_id
+      - previous_assignee_id
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        previous_assignee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    CoachingNote:
+      type: object
+      required:
+      - id
+      - agent_id
+      - author_id
+      - conversation_id
+      - body
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        body:
+          type: string
+          maxLength: 4000
+        created_at:
+          type: string
+          format: date-time
+    QualityChecklist:
+      type: object
+      required:
+      - id
+      - name
+      - items
+      - archived
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - label
+            properties:
+              key:
+                type: string
+                pattern: ^[a-z][a-z0-9_]{0,39}$
+              label:
+                type: string
+                maxLength: 200
+              weight:
+                type: integer
+                minimum: 1
+                maximum: 10
+        archived:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    QualityReview:
+      type: object
+      required:
+      - id
+      - checklist_id
+      - agent_id
+      - conversation_id
+      - reviewer_id
+      - answers
+      - score
+      - comment
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        checklist_id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reviewer_id:
+          type: string
+          format: uuid
+        answers:
+          type: object
+          additionalProperties:
+            type:
+            - boolean
+            - 'null'
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        comment:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+    AgentTarget:
+      type: object
+      required:
+      - user_id
+      - name
+      - month
+      - currency
+      - results
+      - targets
+      - progress
+      - commission
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        month:
+          type: string
+          pattern: ^[0-9]{4}-[0-9]{2}$
+        currency:
+          type: string
+        results:
+          type: object
+          required:
+          - confirmed_orders
+          - confirmed_value
+          - delivered_orders
+          - delivered_value
+          properties:
+            confirmed_orders:
+              type: integer
+            confirmed_value:
+              type: integer
+            delivered_orders:
+              type: integer
+            delivered_value:
+              type: integer
+        targets:
+          type: object
+          required:
+          - confirmed_orders
+          - delivered_orders
+          - delivered_value
+          properties:
+            confirmed_orders:
+              type:
+              - integer
+              - 'null'
+            delivered_orders:
+              type:
+              - integer
+              - 'null'
+            delivered_value:
+              type:
+              - integer
+              - 'null'
+        progress:
+          type: object
+          required:
+          - confirmed_orders
+          - delivered_orders
+          - delivered_value
+          properties:
+            confirmed_orders:
+              type:
+              - number
+              - 'null'
+            delivered_orders:
+              type:
+              - number
+              - 'null'
+            delivered_value:
+              type:
+              - number
+              - 'null'
+        commission:
+          type: object
+          required:
+          - per_delivered
+          - rate_bp
+          - amount
+          properties:
+            per_delivered:
+              type: integer
+            rate_bp:
+              type: integer
+            amount:
+              type: integer
+              description: Piastres.
+    AgentActivityDay:
+      type: object
+      required:
+      - user_id
+      - name
+      - day
+      - first_seen_at
+      - last_seen_at
+      - active_minutes
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        day:
+          type: string
+          format: date
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        active_minutes:
+          type: integer
 webhooks:
   storeOrderChanged:
     post:

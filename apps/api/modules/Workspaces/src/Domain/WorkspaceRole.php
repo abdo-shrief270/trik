@@ -79,6 +79,9 @@ enum WorkspaceRole: string
         'inbox.conversations.view',
         'orders.orders.view',
         'risk.settings.view',
+        'team.quality.view',
+        'team.supervision.view',
+        'team.targets.view',
         'whatsapp.messages.view',
         'whatsapp.numbers.view',
         'whatsapp.templates.view',
@@ -114,6 +117,13 @@ enum WorkspaceRole: string
                 'contacts.segments.view',
                 'contacts.tasks.assign',
                 'contacts.contacts.merge',
+                // supervision (WP27): the live view, take-over, coaching, quality reviews; targets to look at
+                'team.supervision.view',
+                'team.supervision.manage',
+                'team.quality.view',
+                'team.quality.review',
+                'team.quality.manage',
+                'team.targets.view',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders

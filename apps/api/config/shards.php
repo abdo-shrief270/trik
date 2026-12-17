@@ -64,6 +64,7 @@ return [
         'campaigns_campaigns', 'campaigns_pending_recipients',
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',
+        'team_coaching_notes', 'team_quality_checklists', 'team_quality_reviews', 'team_targets', 'team_activity_days',
         'billing_subscriptions', 'billing_usage', 'billing_invoices', 'billing_payments', 'billing_payment_methods',
         'billing_credits', 'billing_data_exports',
         'message_costs_daily', 'message_costs_broadcasts', 'message_costs_budgets', 'message_costs_alerts',
