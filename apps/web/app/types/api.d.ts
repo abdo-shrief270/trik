@@ -5846,7 +5846,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the customer for a deposit
-         * @description Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can't be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag).
+         * @description Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can't be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag). With `payment_links` on and a gateway account connected, a `link` deposit is a payment link on that account (its webhook pays the deposit).
          */
         post: operations["requestOrderDeposit"];
         delete?: never;
@@ -6681,6 +6681,186 @@ export interface paths {
          * @description Requires the `couriers.returns.manage` permission in the workspace. received → refunded (amount up to the order's total, method, reference), exchanged (optionally the new order) or closed. Audited `couriers.return_resolved`. 409 `return-transition` for any other move. Returns 404 where couriers are not rolled out yet (feature flag `couriers`).
          */
         post: operations["resolveReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The seller's payment gateway accounts (#205)
+         * @description Requires the `payments.accounts.view` permission in the workspace. Active accounts, the default first; never the credentials. `meta.gateways` lists the gateways this installation offers (the fake one outside production; Paymob when `PAYMENTS_PAYMOB_ENABLED`, untested against the live API). Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        get: operations["listPaymentAccounts"];
+        put?: never;
+        /**
+         * Connect the seller's payment gateway account (#205, ADR 0005)
+         * @description Requires the `payments.accounts.manage` permission in the workspace. Payments go to the seller's own account; Trik never holds money. The credentials are checked with the gateway first (422 `invalid-credentials`, 502 `gateway-unavailable`) and kept encrypted. One active account per gateway (409 `account-exists`); the first is the default. The answer carries `webhook_url` and `webhook_secret` (shown once). System Lab workspaces only get the fake gateway. Audited `payments.account_connected`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        post: operations["connectPaymentAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/accounts/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a payment gateway account (#205)
+         * @description Requires the `payments.accounts.manage` permission in the workspace. The credentials and secret are wiped; open links on it are cancelled; paid ones keep their history; the webhook URL stops answering. Audited `payments.account_disconnected`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        delete: operations["disconnectPaymentAccount"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a payment gateway account (#205)
+         * @description Requires the `payments.accounts.manage` permission in the workspace. Label, default, credentials (checked again), or a new webhook secret (`rotate_webhook_secret`, returned once). Audited `payments.account_updated`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        patch: operations["updatePaymentAccount"];
+        trace?: never;
+    };
+    "/payments/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payment link settings (#189, #215)
+         * @description Requires the `payments.accounts.view` permission in the workspace. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        get: operations["getPaymentsSettings"];
+        /**
+         * Change the payment link settings (#189, #215)
+         * @description Requires the `payments.accounts.manage` permission in the workspace. Partial updates: the prepaid offer (on, offered on its own after a confirmation, discount), how long links live, the language of the messages. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        put: operations["updatePaymentsSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/payment-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order's payment links (#215)
+         * @description Requires the `orders.orders.view` permission in the workspace. Newest first (up to 50). Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        get: operations["listOrderPaymentLinks"];
+        put?: never;
+        /**
+         * A payment link for the order (#215, #189)
+         * @description Requires the `payments.links.create` permission in the workspace. On the seller's gateway account (`account_id`, else the default; 409 `no-gateway-account`): `order` for what the order still owes, `prepaid` for that less the seller's prepaid discount (409 `prepaid-off`). Only for a cash-on-delivery order not yet shipped with something left to pay (409 `order-not-payable`, `nothing-to-pay`); one open link per order and kind (409 `link-open`). `send: true` sends it in chat inside the 24-hour window (`sent` says whether it went). Paid (the gateway's signed webhook, amount and currency checked): the discount comes off the order's total, the amount off the cash to collect, and an order with nothing left becomes prepaid (timeline `paid_online`). 502 `gateway-unavailable`, 422 `gateway-refused`. Audited `payments.link_created`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        post: operations["createPaymentLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment-links/{link}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an open link to the customer in chat (#215)
+         * @description Requires the `payments.links.create` permission in the workspace. 409 `window-closed` outside the 24-hour window, `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        post: operations["sendPaymentLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment-links/{link}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an open link (#215)
+         * @description Requires the `payments.links.create` permission in the workspace. An order or prepaid link (a deposit link follows its deposit). 409 `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        post: operations["cancelPaymentLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment-links/{link}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund a paid link through the gateway (#205)
+         * @description Requires the `payments.links.refund` permission in the workspace. All of what is left (default) or part (where the gateway can), through the seller's gateway. 409 `not-refundable`, `gateway-unsupported` (refund it from the gateway's dashboard); 422 `refund-refused`; 502 `gateway-unavailable`. The gateway's own refund webhook doesn't count twice. Audited `payments.link_refunded`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         */
+        post: operations["refundPaymentLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pay/link/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fake gateway account's payment page (not in production)
+         * @description **Fake gateway, for local work, tests and demos only** (the fake gateway isn't offered in production). A payment link on a `fake` gateway account opens this page: Pay or Fail, reported as the gateway's webhook would. 404 for an unknown, closed or expired link.
+         */
+        get: operations["fakeLinkCheckout"];
+        put?: never;
+        /**
+         * Pay or fail on the fake gateway account (not in production)
+         * @description Form post from the fake page (`result=paid|failed`). 10 a minute per address.
+         */
+        post: operations["fakeLinkComplete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12369,6 +12549,93 @@ export interface components {
             created_at?: string;
             /** Format: date-time */
             updated_at?: string | null;
+        };
+        /** PaymentAccount */
+        PaymentAccount: {
+            /** Format: uuid */
+            id: string;
+            /** @example paymob */
+            provider: string;
+            name?: string | null;
+            label: string;
+            /** @enum {string} */
+            status: "active" | "disconnected";
+            is_default: boolean;
+            last_error?: string | null;
+            /**
+             * Format: uri
+             * @description Paste into the gateway's dashboard (Paymob: the transaction processed callback): payment webhooks for this account, checked with its secret
+             */
+            webhook_url: string;
+            /** @description Only when connecting or rotating: shown once, never again */
+            webhook_secret?: string;
+            capabilities?: ("refunds" | "partial_refunds")[];
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /** PaymentLink */
+        PaymentLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            order_id: string;
+            /** Format: uuid */
+            account_id?: string | null;
+            provider: string;
+            /** @enum {string} */
+            purpose: "order" | "prepaid" | "deposit";
+            /** Format: uuid */
+            deposit_id?: string | null;
+            /** @description To pay, in minor units (after the discount) */
+            amount: number;
+            /** @description The prepaid discount, minor units */
+            discount?: number;
+            currency: string;
+            /** @enum {string} */
+            status: "open" | "paid" | "failed" | "expired" | "cancelled" | "refunded";
+            /**
+             * Format: uri
+             * @description The payment page (only while open)
+             */
+            url?: string | null;
+            transaction_id?: string | null;
+            paid_amount?: number | null;
+            refunded_amount?: number;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: date-time */
+            paid_at?: string | null;
+            /** @description Sent to the customer in chat */
+            sent?: boolean;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        /** PaymentsSettings */
+        PaymentsSettings: {
+            prepaid: {
+                /** @default false */
+                enabled: boolean;
+                /**
+                 * @description Offer it on its own right after a confirmation
+                 * @default false
+                 */
+                on_confirm: boolean;
+                /** @enum {string} */
+                discount_type?: "percent" | "fixed";
+                /** @description percent: basis points (500 = 5%, at most 5000); fixed: minor units */
+                discount_value?: number;
+            };
+            /** @default 24 */
+            link_hours: number;
+            /**
+             * @default ar
+             * @enum {string}
+             */
+            language: "ar" | "en";
         };
     };
     responses: {
@@ -28744,6 +29011,456 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listPaymentAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentAccount"][];
+                        meta: {
+                            gateways?: {
+                                key?: string;
+                                name?: string;
+                                capabilities?: string[];
+                                credentials?: string[];
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    connectPaymentAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: string;
+                    label?: string | null;
+                    /** @description fake: api_key; paymob: secret_key, public_key, integration_id, hmac_secret */
+                    credentials: {
+                        [key: string]: string;
+                    };
+                    is_default?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    disconnectPaymentAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePaymentAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label?: string;
+                    credentials?: {
+                        [key: string]: string;
+                    };
+                    is_default?: boolean;
+                    rotate_webhook_secret?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getPaymentsSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentsSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePaymentsSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    prepaid?: {
+                        enabled?: boolean;
+                        on_confirm?: boolean;
+                        /** @enum {string} */
+                        discount_type?: "percent" | "fixed";
+                        discount_value?: number;
+                    };
+                    link_hours?: number;
+                    /** @enum {string} */
+                    language?: "ar" | "en";
+                };
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentsSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listOrderPaymentLinks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentLink"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createPaymentLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    purpose: "order" | "prepaid";
+                    /** Format: uuid */
+                    account_id?: string | null;
+                    send?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    sendPaymentLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelPaymentLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    refundPaymentLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    amount?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentLink"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    fakeLinkCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A small HTML page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    fakeLinkComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    /** @enum {string} */
+                    result: "paid" | "failed";
+                };
+            };
+        };
+        responses: {
+            /** @description A small HTML page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     storeOrderChanged: {

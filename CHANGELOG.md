@@ -60,6 +60,16 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   refund/exchange tracking. The fake courier does it all; Bosta (`COURIERS_BOSTA_ENABLED`, off) is untested against the
   live API. Automations: `order_out_for_delivery` and `order_delivery_failed` triggers (#568).
 
+- **Payment links on the seller's own gateway (API, WP20: #205, #215, #189, #191)**, behind the `payment_links` flag
+  (`none` in production; ADR 0005: the money goes to the seller's account, Trik only reads signed events): gateway
+  accounts per workspace (credentials and webhook secret encrypted, checked with the gateway, per-account webhooks routed
+  by `payments_account_route()`); payment links for what an order owes (`POST /v1/orders/{id}/payment-links`), sent in
+  chat inside the 24-hour window; the prepaid offer with the seller's discount, by hand or on its own after a
+  confirmation; deposits as links on the connected account; each gateway event applied once with amount and currency
+  checks; a paid link takes the discount off the order and the amount off the cash to collect (fully paid → prepaid);
+  refunds (all or part) through the gateway. The fake gateway does it all; Paymob (`PAYMENTS_PAYMOB_ENABLED`, off) is
+  untested against the live API.
+
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

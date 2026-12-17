@@ -54,7 +54,7 @@ return [
         'commerce_products', 'commerce_customers', 'commerce_carts', 'commerce_api_keys', 'commerce_webhook_endpoints',
         'commerce_webhook_deliveries', 'commerce_sheet_rows',
         'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests', 'confirmation_calls', 'confirmation_attempts', 'confirmation_upsells',
-        'payments_deposits',
+        'payments_deposits', 'payments_accounts', 'payments_links', 'payments_events', 'payments_settings',
         'risk_settings', 'risk_assessments',
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',
         'couriers_accounts', 'couriers_handoffs', 'couriers_settlements', 'couriers_rescues', 'couriers_suggestions', 'couriers_returns',

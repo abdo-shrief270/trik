@@ -286,5 +286,7 @@ return [
         // fallback, settlements, delivery rescue, scorecards, suggestions, returns and exchanges. Off in production until
         // a real courier is checked with a pilot seller; on elsewhere (the fake courier).
         'couriers' => env('FEATURE_COURIERS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // the seller's payment gateway accounts, payment links, the prepaid offer and refunds (WP20: #205, #215, #189)
+        'payment_links' => env('FEATURE_PAYMENT_LINKS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];
