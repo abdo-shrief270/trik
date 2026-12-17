@@ -64,6 +64,10 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   (`scripts/developer/public-api.py`). Order tracking data for a signed token at `/v1/track/{token}` with nothing
   personal (#289). Permission `developer.api.manage` (owners and admins). The store API keeps its behaviour and now
   shares the key hashing, idempotency and signing code. Guide: `docs/guides/{en,ar}/developer-api.md`.
+  The public REST resources (#284): customers (list, read, find-or-add by phone, change), conversations (list, read,
+  messages, assign, close), orders (list, read, create, fix the address or note, cancel while the board allows it),
+  templates, campaigns (list, read, start a draft) and reports (dashboard, funnel); cursor pagination, filters and
+  `updated_since` for polling, unknown fields refused, idempotent creates, problem+json errors.
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

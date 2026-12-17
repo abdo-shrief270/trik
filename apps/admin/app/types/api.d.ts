@@ -6631,6 +6631,342 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Customers
+         * @description Newest first, cursor-paginated. `phone` finds one customer (any format). Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicListContacts"];
+        put?: never;
+        /**
+         * Add a customer (or find them by phone)
+         * @description Finds the customer with this phone or adds them (201 when new, 200 when found), then applies the other fields. Never changes blocking or flags. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicCreateContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/contacts/{contact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A customer
+         * @description One customer. Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicGetContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a customer
+         * @description Name, email, language and custom fields. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        patch: operations["publicUpdateContact"];
+        trace?: never;
+    };
+    "/public/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversations
+         * @description The most recent message first, cursor-paginated. `updated_since` compares with the last message. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicListConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/conversations/{conversation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A conversation
+         * @description One conversation. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicGetConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/conversations/{conversation}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A conversation's messages
+         * @description Newest first, cursor-paginated, both directions. The customer's phone is masked without `contacts.pii`. Scope: `messages:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicListConversationMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/conversations/{conversation}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign a conversation
+         * @description To a teammate who can see conversations (422 `assignee-cannot-view`), or to nobody (`null`). Recorded with source `api`; sends `conversation.assigned`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicAssignConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/conversations/{conversation}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a conversation
+         * @description Closing a closed conversation changes nothing. The customer writing again reopens it. Sends `conversation.closed`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicCloseConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Orders
+         * @description Newest first (by when placed), cursor-paginated. `updated_since` finds changed orders (polling). Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicListOrders"];
+        put?: never;
+        /**
+         * Create an order
+         * @description An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicCreateOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/orders/{order}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An order
+         * @description One order with its items. Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicGetOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Fix an order's address or note
+         * @description A new `address` is read and scored again (and clears the "needs a fix" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        patch: operations["publicUpdateOrder"];
+        trace?: never;
+    };
+    "/public/orders/{order}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an order
+         * @description Only while it may still be cancelled (new, confirming, awaiting a deposit, confirmed or ready to ship); 409 `invalid-transition` after that. A store order is cancelled in Trik like from the board (the store hears it through its write-back). Sends `order.status_changed`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicCancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Message templates
+         * @description The templates of `number_id`, or of the default number (409 `no-number`), from the provider (503 `templates-unavailable` when it does not answer in time). `status=approved` keeps those a send can use. Scope: `templates:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicListTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Campaigns
+         * @description Newest first, cursor-paginated, with their counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicListCampaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/campaigns/{campaign}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A campaign
+         * @description One campaign with its counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicGetCampaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/campaigns/{campaign}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a draft campaign
+         * @description A draft made in the app, now or at `schedule_at` (within 30 days). The same checks as Send in the app (the template, billing, the daily broadcast limit; consent and quiet hours as it sends). 409 `campaign-state` when it is not a draft; 402 `billing-required`. Sends `campaign.started` when it begins. A sandbox key checks and answers without writing. Scope: `campaigns:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        post: operations["publicStartCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/reports/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dashboard numbers
+         * @description Today, this week and this month, as Reports in the app shows them. `source` limits to one order source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicReportsDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/reports/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The order funnel
+         * @description Orders through each stage for a period (`from`, `to` as dates in the workspace's time zone; default the last 30 days), optionally grouped `by` source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).
+         */
+        get: operations["publicReportsFunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -12221,6 +12557,13 @@ export interface components {
             placed_at?: string | null;
             /** Format: date-time */
             delivered_at?: string | null;
+            /** @description On a single order (read, create). */
+            items?: {
+                title?: string;
+                variant?: string | null;
+                quantity?: number;
+                sku?: string | null;
+            }[];
         };
         /** OneTimeCode */
         OneTimeCode: {
@@ -12279,6 +12622,58 @@ export interface components {
             placed_at?: string;
             /** Format: date-time */
             delivered_at?: string | null;
+        };
+        /**
+         * PublicContact
+         * @description A customer as the public API and webhooks show it. `phone` and `email` are masked unless the key has `contacts.pii`.
+         */
+        PublicContact: {
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            phone: string;
+            email?: string | null;
+            language?: string | null;
+            attributes?: {
+                [key: string]: unknown;
+            };
+            blocked: boolean;
+            flagged: boolean;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /** PublicConversation */
+        PublicConversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            number_id?: string | null;
+            /** @enum {string} */
+            status: "open" | "closed";
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            team_id?: string | null;
+            priority?: string;
+            unread_count?: number;
+            /** Format: date-time */
+            last_message_at: string;
+            /** @enum {string} */
+            last_message_direction?: "in" | "out";
+            /** Format: date-time */
+            last_inbound_at?: string | null;
+            /** @description The customer wrote in the last 24 hours: a text may be sent. */
+            window_open?: boolean;
+            /** Format: date-time */
+            snoozed_until?: string | null;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
         };
     };
     responses: {
@@ -28539,6 +28934,739 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicListContacts: {
+        parameters: {
+            query?: {
+                phone?: string;
+                blocked?: boolean;
+                /** @description Only records changed at or after this time (polling: keep the newest `updated_at` you saw). */
+                updated_since?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Customers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicContact"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicCreateContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same on retries of one request (24 hours, per workspace and key mode). */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example +201012345678 */
+                    phone: string;
+                    name?: string | null;
+                    /** Format: email */
+                    email?: string | null;
+                    /** @enum {string|null} */
+                    language?: "ar" | "en" | null;
+                    /** @description Custom fields by key (defined in Settings › Custom fields). */
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description An existing customer, updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicContact"];
+                    };
+                };
+            };
+            /** @description The customer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicContact"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicGetContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicContact"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicUpdateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string | null;
+                    /** Format: email */
+                    email?: string | null;
+                    /** @enum {string|null} */
+                    language?: "ar" | "en" | null;
+                    /** @description Custom fields by key (defined in Settings › Custom fields). */
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The customer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicContact"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicListConversations: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed";
+                contact_id?: string;
+                assignee_id?: string;
+                /** @description Only records changed at or after this time (polling: keep the newest `updated_at` you saw). */
+                updated_since?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicConversation"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicGetConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicConversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicListConversationMessages: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsAppMessage"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicAssignConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    assignee_id: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicConversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicCloseConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicConversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicListOrders: {
+        parameters: {
+            query?: {
+                status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
+                source?: "chat" | "shopify" | "easyorders" | "woocommerce" | "custom";
+                external_id?: string;
+                contact_id?: string;
+                /** @description Only records changed at or after this time (polling: keep the newest `updated_at` you saw). */
+                updated_since?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicOrder"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicCreateOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The same on retries of one request (24 hours, per workspace and key mode). */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    customer: {
+                        phone: string;
+                        name?: string | null;
+                    };
+                    items: {
+                        title: string;
+                        sku?: string | null;
+                        variant?: string | null;
+                        quantity: number;
+                        /** @description Piastres. */
+                        unit_price: number;
+                    }[];
+                    shipping?: number;
+                    discount?: number;
+                    /** @enum {string} */
+                    payment_method?: "cod" | "prepaid";
+                    note?: string | null;
+                    address?: components["schemas"]["Address"];
+                };
+            };
+        };
+        responses: {
+            /** @description The order */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicGetOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicOrder"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicUpdateOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address?: components["schemas"]["Address"];
+                    address_needs_fix?: boolean;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicOrder"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicCancelOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string | null;
+                    reason_code?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicOrder"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicListTemplates: {
+        parameters: {
+            query?: {
+                number_id?: string;
+                status?: "approved";
+                category?: "marketing" | "utility" | "authentication";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Template"][];
+                        meta: {
+                            /** Format: uuid */
+                            number_id?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description `templates-unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publicListCampaigns: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CampaignStatus"];
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Campaigns */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicGetCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaign */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicStartCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    schedule_at?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The campaign */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `billing-required` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicReportsDashboard: {
+        parameters: {
+            query?: {
+                source?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dashboard */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AnalyticsDashboard"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    publicReportsFunnel: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                by?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Funnel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderFunnel"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
     };

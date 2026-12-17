@@ -11,6 +11,7 @@ updated: 2026-12-17
 
 تتيح الواجهة البرمجية للمطوّرين للسيرفر الخاص بك، أو لأداة أتمتة مثل Zapier أو Make أو n8n، أن تعمل مع مساحة العمل في تريك:
 
+- قراءة العملاء والمحادثات والطلبات وتعديلها، وقراءة القوالب والحملات والتقارير؛
 - إرسال رسالة WhatsApp أو قالب معتمد إلى عميل؛
 - إرسال رمز دخول لمرة واحدة على WhatsApp (أو برسالة SMS) والتحقق من الرمز الذي يكتبه العميل؛
 - استقبال webhook موقّع عندما يتغير طلب أو محادثة أو عميل أو حملة أو أتمتة؛
@@ -35,15 +36,21 @@ updated: 2026-12-17
 
 | الصلاحية | ما تسمح به |
 |---|---|
+| contacts:read | عرض العملاء وقراءتهم؛ واستقبال أحداث العملاء |
+| contacts:write | إضافة عملاء وتعديل الاسم والبريد واللغة والحقول المخصصة |
+| conversations:read | عرض المحادثات وقراءتها؛ واستقبال أحداث المحادثات |
+| conversations:write | إسناد المحادثات وإغلاقها |
+| messages:read | قراءة رسائل المحادثة؛ واستقبال الرسائل الواردة |
 | messages:write | إرسال رسائل وقوالب WhatsApp |
+| orders:read | عرض الطلبات وقراءتها؛ واستقبال أحداث الطلبات |
+| orders:write | إنشاء طلبات وتصحيح عنوانها أو ملاحظتها وإلغاؤها |
+| templates:read | عرض قوالب رسائلك |
+| campaigns:read | عرض الحملات وقراءتها؛ واستقبال أحداث الحملات |
+| campaigns:write | بدء حملة مسودة أنشأتها في التطبيق |
+| reports:read | قراءة أرقام لوحة المتابعة وقمع الطلبات |
 | otp:write | إرسال رموز الدخول والتحقق منها |
 | webhooks:read | عرض اشتراكات الـ webhooks الخاصة بالمفتاح |
 | webhooks:write | الاشتراك في الـ webhooks وإلغاؤه (Zapier وMake وn8n) |
-| orders:read | استقبال أحداث الطلبات |
-| conversations:read | استقبال أحداث المحادثات |
-| messages:read | استقبال الرسائل الواردة |
-| contacts:read | استقبال أحداث العملاء |
-| campaigns:read | استقبال أحداث الحملات |
 | contacts.pii | رؤية أرقام الهواتف والبريد كاملة؛ بدونها تظهر مخفية (2010•••••678) |
 
 ويمكنك أيضًا أن تحدد لكل مفتاح:
@@ -85,6 +92,39 @@ Postman أو Insomnia، أو استخدم مجموعة Postman الجاهزة ف
 
 الطلبات التي ترسل شيئًا تحتاج ترويسة `Idempotency-Key`: أي نص فريد، ونفسه عندما تعيد نفس الطلب. الإعادة بنفس المفتاح
 تحصل على الرد الأول ولا ترسل شيئًا مرة أخرى.
+
+<a id="resources"></a>
+
+## العملاء والمحادثات والطلبات وغيرها
+
+| العنوان | ماذا يفعل | الصلاحية |
+|---|---|---|
+| GET /v1/public/contacts | العملاء، الأحدث أولًا (مرشحات: phone وblocked وupdated_since) | contacts:read |
+| GET /v1/public/contacts/{id} | عميل واحد | contacts:read |
+| POST /v1/public/contacts | إضافة عميل، أو إيجاده برقم هاتفه وتعديله | contacts:write |
+| PATCH /v1/public/contacts/{id} | تعديل الاسم أو البريد أو اللغة أو الحقول المخصصة | contacts:write |
+| GET /v1/public/conversations | المحادثات، صاحبة آخر رسالة أولًا (مرشحات: status وcontact_id وassignee_id وupdated_since) | conversations:read |
+| GET /v1/public/conversations/{id}/messages | رسائل المحادثة، الأحدث أولًا | messages:read |
+| POST /v1/public/conversations/{id}/assign | الإسناد لزميل يرى المحادثات، أو لا أحد | conversations:write |
+| POST /v1/public/conversations/{id}/close | إغلاق محادثة | conversations:write |
+| GET /v1/public/orders | الطلبات، الأحدث أولًا (مرشحات: status وsource وexternal_id وcontact_id وupdated_since) | orders:read |
+| GET /v1/public/orders/{id} | طلب واحد بمنتجاته | orders:read |
+| POST /v1/public/orders | إنشاء طلب (يُؤكَّد على WhatsApp مثل أي طلب) | orders:write |
+| PATCH /v1/public/orders/{id} | تصحيح العنوان أو تعليمه أو تعديل الملاحظة | orders:write |
+| POST /v1/public/orders/{id}/cancel | إلغاء طلب لم يُشحن بعد | orders:write |
+| GET /v1/public/templates | قوالب رسائلك (`status=approved` للقوالب التي يمكنك إرسالها) | templates:read |
+| GET /v1/public/campaigns | الحملات وأرقامها | campaigns:read |
+| POST /v1/public/campaigns/{id}/start | بدء حملة مسودة أنشأتها في التطبيق، الآن أو في `schedule_at` | campaigns:write |
+| GET /v1/public/reports/dashboard | اليوم وهذا الأسبوع وهذا الشهر | reports:read |
+| GET /v1/public/reports/funnel | قمع الطلبات بين `from` و`to` | reports:read |
+
+تصل القوائم صفحة بعد صفحة: `per_page` (حتى 100) و`meta.next_cursor` من الصفحة السابقة في `cursor`. أي طلب فيه حقل أو مرشح
+لا يعرفه تريك يُرفض، حتى لا يمر خطأ كتابة دون أن تلاحظه. المبالغ بالقرش (475.00 جنيه تساوي 47500).
+
+```bash
+curl "https://api.trik.chat/v1/public/orders?status=confirmed&per_page=50" \
+  -H "Authorization: Bearer $TRIK_API_KEY"
+```
 
 <a id="send-message"></a>
 
@@ -204,6 +244,9 @@ function trik_verify(string $rawBody, string $ts, string $signature, string $sec
 
 رد الاشتراك يحتوي على سر التوقيع الخاص به؛ تحقق من التوقيعات كما في الأعلى إذا سمحت الأداة بذلك. `GET /v1/public/hooks`
 يعرض اشتراكات المفتاح، و`DELETE /v1/public/hooks/<id>` يحذف واحدًا. لكل حدث `id` فريد: استخدمه لتتجاهل التكرار.
+
+إذا كانت الأداة لا تستطيع استقبال webhooks، فاسأل بشكل دوري بدلًا من ذلك: اطلب `GET /v1/public/orders?updated_since=<آخر
+مرة سألت فيها>` (أو العملاء أو المحادثات) كل بضع دقائق، وتجاهل أي `id` رأيته من قبل.
 
 <a id="order-tracking"></a>
 

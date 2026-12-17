@@ -781,6 +781,1768 @@
           }
         }
       }
+    },
+    "/public/contacts": {
+      "get": {
+        "operationId": "publicListContacts",
+        "summary": "Customers",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "phone",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "blocked",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updated_since",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only records changed at or after this time (polling: keep the newest `updated_at` you saw)."
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "x-api-scope": "contacts:read",
+        "description": "Newest first, cursor-paginated. `phone` finds one customer (any format). Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Customers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicContact"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/CursorMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "operationId": "publicCreateContact",
+        "summary": "Add a customer (or find them by phone)",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "The same on retries of one request (24 hours, per workspace and key mode)."
+          }
+        ],
+        "x-api-scope": "contacts:write",
+        "description": "Finds the customer with this phone or adds them (201 when new, 200 when found), then applies the other fields. Never changes blocking or flags. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "phone"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "+201012345678"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "language": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "ar",
+                      "en",
+                      null
+                    ]
+                  },
+                  "attributes": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Custom fields by key (defined in Settings › Custom fields)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicContact"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "An existing customer, updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicContact"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/contacts/{contact}": {
+      "get": {
+        "operationId": "publicGetContact",
+        "summary": "A customer",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "contacts:read",
+        "description": "One customer. Scope: `contacts:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "The customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicContact"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "publicUpdateContact",
+        "summary": "Change a customer",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "contacts:write",
+        "description": "Name, email, language and custom fields. A sandbox key checks and answers without writing. Scope: `contacts:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "language": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "ar",
+                      "en",
+                      null
+                    ]
+                  },
+                  "attributes": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Custom fields by key (defined in Settings › Custom fields)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicContact"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/conversations": {
+      "get": {
+        "operationId": "publicListConversations",
+        "summary": "Conversations",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "contact_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updated_since",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only records changed at or after this time (polling: keep the newest `updated_at` you saw)."
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "x-api-scope": "conversations:read",
+        "description": "The most recent message first, cursor-paginated. `updated_since` compares with the last message. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Conversations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicConversation"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/CursorMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/conversations/{conversation}": {
+      "get": {
+        "operationId": "publicGetConversation",
+        "summary": "A conversation",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "conversations:read",
+        "description": "One conversation. Scope: `conversations:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "The conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicConversation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/conversations/{conversation}/messages": {
+      "get": {
+        "operationId": "publicListConversationMessages",
+        "summary": "A conversation's messages",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "x-api-scope": "messages:read",
+        "description": "Newest first, cursor-paginated, both directions. The customer's phone is masked without `contacts.pii`. Scope: `messages:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WhatsAppMessage"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/CursorMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/conversations/{conversation}/assign": {
+      "post": {
+        "operationId": "publicAssignConversation",
+        "summary": "Assign a conversation",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "conversations:write",
+        "description": "To a teammate who can see conversations (422 `assignee-cannot-view`), or to nobody (`null`). Recorded with source `api`; sends `conversation.assigned`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "assignee_id"
+                ],
+                "properties": {
+                  "assignee_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicConversation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/conversations/{conversation}/close": {
+      "post": {
+        "operationId": "publicCloseConversation",
+        "summary": "Close a conversation",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "conversations:write",
+        "description": "Closing a closed conversation changes nothing. The customer writing again reopens it. Sends `conversation.closed`. A sandbox key checks and answers without writing. Scope: `conversations:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "The conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicConversation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/orders": {
+      "get": {
+        "operationId": "publicListOrders",
+        "summary": "Orders",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "confirming",
+                "awaiting_deposit",
+                "confirmed",
+                "ready_to_ship",
+                "shipped",
+                "delivered",
+                "returned",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "chat",
+                "shopify",
+                "easyorders",
+                "woocommerce",
+                "custom"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "external_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contact_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updated_since",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only records changed at or after this time (polling: keep the newest `updated_at` you saw)."
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "x-api-scope": "orders:read",
+        "description": "Newest first (by when placed), cursor-paginated. `updated_since` finds changed orders (polling). Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicOrder"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/CursorMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "operationId": "publicCreateOrder",
+        "summary": "Create an order",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "The same on retries of one request (24 hours, per workspace and key mode)."
+          }
+        ],
+        "x-api-scope": "orders:write",
+        "description": "An order taken outside a store (a call, a form): numbered like orders made in Trik (source `chat`) and confirmed like any other. Money in piastres. 422 `invalid-phone`. A sandbox key answers the total and writes nothing. To send a store's orders, use the store API. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "customer",
+                  "items"
+                ],
+                "properties": {
+                  "customer": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "phone"
+                    ],
+                    "properties": {
+                      "phone": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 255
+                      }
+                    }
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "title",
+                        "quantity",
+                        "unit_price"
+                      ],
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "maxLength": 255
+                        },
+                        "sku": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 100
+                        },
+                        "variant": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 255
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000
+                        },
+                        "unit_price": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Piastres."
+                        }
+                      }
+                    }
+                  },
+                  "shipping": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "discount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "cod",
+                      "prepaid"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "address": {
+                    "$ref": "#/components/schemas/Address"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/orders/{order}": {
+      "get": {
+        "operationId": "publicGetOrder",
+        "summary": "An order",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "orders:read",
+        "description": "One order with its items. Scope: `orders:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "publicUpdateOrder",
+        "summary": "Fix an order's address or note",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "orders:write",
+        "description": "A new `address` is read and scored again (and clears the \"needs a fix\" flag when it is deliverable); or flag it with `address_needs_fix`; or change the `note`. Sends `order.address_fixed` or `order.updated`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "address_needs_fix": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/orders/{order}/cancel": {
+      "post": {
+        "operationId": "publicCancelOrder",
+        "summary": "Cancel an order",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "orders:write",
+        "description": "Only while it may still be cancelled (new, confirming, awaiting a deposit, confirmed or ready to ship); 409 `invalid-transition` after that. A store order is cancelled in Trik like from the board (the store hears it through its write-back). Sends `order.status_changed`. A sandbox key checks and answers without writing. Scope: `orders:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "reason_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/templates": {
+      "get": {
+        "operationId": "publicListTemplates",
+        "summary": "Message templates",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "number_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "approved"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "marketing",
+                "utility",
+                "authentication"
+              ]
+            }
+          }
+        ],
+        "x-api-scope": "templates:read",
+        "description": "The templates of `number_id`, or of the default number (409 `no-number`), from the provider (503 `templates-unavailable` when it does not answer in time). `status=approved` keeps those a send can use. Scope: `templates:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Templates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Template"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "number_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "description": "`templates-unavailable`"
+          }
+        }
+      }
+    },
+    "/public/campaigns": {
+      "get": {
+        "operationId": "publicListCampaigns",
+        "summary": "Campaigns",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "$ref": "#/components/schemas/CampaignStatus"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PerPage"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "x-api-scope": "campaigns:read",
+        "description": "Newest first, cursor-paginated, with their counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Campaigns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Campaign"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/CursorMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/campaigns/{campaign}": {
+      "get": {
+        "operationId": "publicGetCampaign",
+        "summary": "A campaign",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "campaigns:read",
+        "description": "One campaign with its counts. Scope: `campaigns:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "The campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Campaign"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/campaigns/{campaign}/start": {
+      "post": {
+        "operationId": "publicStartCampaign",
+        "summary": "Start a draft campaign",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-api-scope": "campaigns:write",
+        "description": "A draft made in the app, now or at `schedule_at` (within 30 days). The same checks as Send in the app (the template, billing, the daily broadcast limit; consent and quiet hours as it sends). 409 `campaign-state` when it is not a draft; 402 `billing-required`. Sends `campaign.started` when it begins. A sandbox key checks and answers without writing. Scope: `campaigns:write`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "schedule_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Campaign"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "402": {
+            "description": "`billing-required`"
+          }
+        }
+      }
+    },
+    "/public/reports/dashboard": {
+      "get": {
+        "operationId": "publicReportsDashboard",
+        "summary": "The dashboard numbers",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            }
+          }
+        ],
+        "x-api-scope": "reports:read",
+        "description": "Today, this week and this month, as Reports in the app shows them. `source` limits to one order source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AnalyticsDashboard"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/reports/funnel": {
+      "get": {
+        "operationId": "publicReportsFunnel",
+        "summary": "The order funnel",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "developerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-api-scope": "reports:read",
+        "description": "Orders through each stage for a period (`from`, `to` as dates in the workspace's time zone; default the last 30 days), optionally grouped `by` source. Scope: `reports:read`. Unknown fields and filters are refused (422 `unknown-fields`). Behind the feature flag `developer_api` (404 where it is off).",
+        "responses": {
+          "200": {
+            "description": "Funnel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OrderFunnel"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -811,6 +2573,26 @@
     }
   },
   "components": {
+    "parameters": {
+      "Cursor": {
+        "in": "query",
+        "name": "cursor",
+        "schema": {
+          "type": "string"
+        },
+        "description": "meta.next_cursor or meta.prev_cursor from the previous page"
+      },
+      "PerPage": {
+        "in": "query",
+        "name": "per_page",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 25
+        }
+      }
+    },
     "responses": {
       "BadRequest": {
         "description": "Bad request",
@@ -921,6 +2703,634 @@
       }
     },
     "schemas": {
+      "Address": {
+        "title": "Address",
+        "type": "object",
+        "description": "Delivery address. `raw` as the store or customer wrote it; the structured fields are filled by an agent (#344).",
+        "properties": {
+          "raw": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "governorate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166-2:EG code, see GET /addresses/governorates"
+          },
+          "area": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "building": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "floor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          },
+          "apartment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          },
+          "landmark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "AnalyticsDashboard": {
+        "type": "object",
+        "required": [
+          "timezone",
+          "generated_at",
+          "source",
+          "now",
+          "periods"
+        ],
+        "properties": {
+          "timezone": {
+            "type": "string"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The order source filter, if any."
+          },
+          "now": {
+            "type": "object",
+            "required": [
+              "open_conversations",
+              "unread_conversations",
+              "overdue_conversations"
+            ],
+            "properties": {
+              "open_conversations": {
+                "type": "integer"
+              },
+              "unread_conversations": {
+                "type": "integer"
+              },
+              "overdue_conversations": {
+                "type": "integer"
+              }
+            }
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPeriod"
+            }
+          }
+        },
+        "description": "The owner dashboard (#140): cash-on-delivery orders placed in each period, by their status now."
+      },
+      "BroadcastStats": {
+        "type": "object",
+        "description": "A campaign's messages per status now (#354): `sent`, `delivered` and `read` count where each message is now (a read message counts only in `read`); `reached` is the funnel (at least sent / delivered / read).",
+        "required": [
+          "total",
+          "queued",
+          "sent",
+          "delivered",
+          "read",
+          "failed",
+          "cancelled",
+          "reached",
+          "updated_at"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "queued": {
+            "type": "integer"
+          },
+          "sent": {
+            "type": "integer"
+          },
+          "delivered": {
+            "type": "integer"
+          },
+          "read": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "cancelled": {
+            "type": "integer"
+          },
+          "reached": {
+            "type": "object",
+            "required": [
+              "sent",
+              "delivered",
+              "read"
+            ],
+            "properties": {
+              "sent": {
+                "type": "integer"
+              },
+              "delivered": {
+                "type": "integer"
+              },
+              "read": {
+                "type": "integer"
+              }
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Campaign": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "number_id",
+          "template",
+          "audience",
+          "schedule_at",
+          "deferred_for_quiet_hours",
+          "deferred_for_daily_limit",
+          "parts",
+          "failure",
+          "stats",
+          "scheduled_at",
+          "started_at",
+          "completed_at",
+          "cancelled_at",
+          "failed_at",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "tracked_links"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CampaignStatus"
+          },
+          "number_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template": {
+            "type": "object",
+            "required": [
+              "name",
+              "language",
+              "category",
+              "components"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "language": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "marketing",
+                  "utility"
+                ],
+                "description": "As WhatsApp had it at the last check."
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "audience": {
+            "type": "object",
+            "required": [
+              "purpose",
+              "count"
+            ],
+            "properties": {
+              "purpose": {
+                "$ref": "#/components/schemas/ConsentPurpose"
+              },
+              "count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Frozen when the campaign started; null before."
+              }
+            }
+          },
+          "schedule_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it starts (scheduled) or was due to."
+          },
+          "deferred_for_quiet_hours": {
+            "type": "boolean",
+            "description": "The start was moved to the end of quiet hours."
+          },
+          "deferred_for_daily_limit": {
+            "type": "boolean",
+            "description": "The start was moved to the next day: nothing was left of the daily broadcast limit."
+          },
+          "parts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CampaignParts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until it starts. A campaign bigger than what was left of the daily broadcast limit sends in parts, one a day: \"part 1 of 2, the rest sends tomorrow\"."
+          },
+          "failure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "code",
+              "detail"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "`broadcast-daily-cap` (the daily limit is 0), `template-not-approved`, `template-category-not-allowed`, `number-disconnected`, `campaign-audience-empty`"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "description": "Why it failed (`failed`), or why its remaining parts stopped (a `sending`/`completed` campaign sent in parts whose template or number was refused before a later part)."
+          },
+          "stats": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BroadcastStats"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until it starts."
+          },
+          "scheduled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "failed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tracked_links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackedLink"
+            },
+            "description": "Personal tracked links (#128)."
+          }
+        }
+      },
+      "CampaignParts": {
+        "type": "object",
+        "description": "Progress of a campaign sent in parts (one part a day within the daily broadcast limit). The page polls the campaign for it.",
+        "required": [
+          "current",
+          "total",
+          "remaining_recipients",
+          "skipped_recipients",
+          "next_at",
+          "remaining_cancelled_at"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "description": "Parts queued so far (1 once it started)."
+          },
+          "total": {
+            "type": "integer",
+            "description": "Expected number of parts (an estimate: later parts are re-checked against consent and other campaigns may use the day's limit). Equals `current` once nothing is left."
+          },
+          "remaining_recipients": {
+            "type": "integer",
+            "description": "Recipients frozen at the start and not queued yet."
+          },
+          "next_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next part goes out (the workspace's next midnight, or the end of quiet hours for marketing); null when none is left."
+          },
+          "remaining_cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the seller cancelled the remaining parts."
+          },
+          "skipped_recipients": {
+            "type": "integer",
+            "description": "Recipients frozen at the start but left out of a later part: opted out, blocked or deleted since (#554)."
+          }
+        }
+      },
+      "CampaignStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "scheduled",
+          "sending",
+          "completed",
+          "cancelled",
+          "failed"
+        ]
+      },
+      "ConsentPurpose": {
+        "type": "string",
+        "enum": [
+          "marketing",
+          "utility"
+        ],
+        "default": "marketing",
+        "description": "Meta's template categories: marketing needs an opt-in; utility goes to existing customers except those who opted out."
+      },
+      "CostTotals": {
+        "type": "object",
+        "required": [
+          "messages",
+          "billable",
+          "free",
+          "cost_micros"
+        ],
+        "properties": {
+          "messages": {
+            "type": "integer",
+            "description": "Delivered outgoing messages (Meta bills on delivery)."
+          },
+          "billable": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer",
+            "description": "Delivered free: inside a free entry point, the monthly free service tier, or marked free by Meta."
+          },
+          "cost_micros": {
+            "type": "integer",
+            "description": "Cost in millionths of the currency (USD): 0.0036 USD is 3600. Integer, never a float."
+          }
+        },
+        "description": "Message counts and their cost. Costs are computed from Meta's rate card (`/message-costs/rates`) per delivered message by its category, the recipient's market and whether it was free."
+      },
+      "CursorMeta": {
+        "type": "object",
+        "properties": {
+          "per_page": {
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prev_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DashboardPeriod": {
+        "type": "object",
+        "required": [
+          "key",
+          "from",
+          "to",
+          "orders",
+          "confirmation_rate",
+          "refusal_rate",
+          "revenue",
+          "conversations",
+          "message_costs"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "today",
+              "7d",
+              "30d"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "orders": {
+            "type": "object",
+            "required": [
+              "placed",
+              "open",
+              "confirmed",
+              "cancelled",
+              "shipped",
+              "delivered",
+              "refused"
+            ],
+            "properties": {
+              "placed": {
+                "type": "integer"
+              },
+              "open": {
+                "type": "integer"
+              },
+              "confirmed": {
+                "type": "integer"
+              },
+              "cancelled": {
+                "type": "integer"
+              },
+              "shipped": {
+                "type": "integer"
+              },
+              "delivered": {
+                "type": "integer"
+              },
+              "refused": {
+                "type": "integer"
+              }
+            }
+          },
+          "confirmation_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Confirmed out of confirmed plus cancelled (0–1); null with nothing decided."
+          },
+          "refusal_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Refused at the door out of delivered plus refused."
+          },
+          "revenue": {
+            "type": "object",
+            "required": [
+              "currency",
+              "confirmed_minor",
+              "delivered_minor"
+            ],
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "confirmed_minor": {
+                "type": "integer",
+                "description": "Totals of the orders confirmed or beyond, in the store currency's minor unit."
+              },
+              "delivered_minor": {
+                "type": "integer",
+                "description": "Of them, delivered (cash collected on delivery)."
+              }
+            }
+          },
+          "conversations": {
+            "type": "object",
+            "required": [
+              "started",
+              "first_responses",
+              "first_response_avg_seconds",
+              "targets_missed"
+            ],
+            "properties": {
+              "started": {
+                "type": "integer"
+              },
+              "first_responses": {
+                "type": "integer"
+              },
+              "first_response_avg_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "targets_missed": {
+                "type": "integer"
+              }
+            }
+          },
+          "message_costs": {
+            "$ref": "#/components/schemas/CostTotals"
+          }
+        }
+      },
       "DeveloperWebhookEvent": {
         "title": "DeveloperWebhookEvent",
         "type": "object",
@@ -1038,6 +3448,169 @@
             "type": "boolean"
           }
         }
+      },
+      "OrderFunnel": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "by",
+          "stages",
+          "rates",
+          "groups"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "source",
+              "governorate",
+              "courier",
+              "agent",
+              null
+            ]
+          },
+          "stages": {
+            "type": "object",
+            "required": [
+              "placed",
+              "contacted",
+              "confirmed",
+              "shipped",
+              "delivered",
+              "refused",
+              "cancelled"
+            ],
+            "properties": {
+              "placed": {
+                "type": "integer"
+              },
+              "contacted": {
+                "type": "integer"
+              },
+              "confirmed": {
+                "type": "integer"
+              },
+              "shipped": {
+                "type": "integer"
+              },
+              "delivered": {
+                "type": "integer"
+              },
+              "refused": {
+                "type": "integer"
+              },
+              "cancelled": {
+                "type": "integer"
+              }
+            }
+          },
+          "rates": {
+            "type": "object",
+            "required": [
+              "contacted",
+              "confirmed",
+              "delivered",
+              "refused"
+            ],
+            "properties": {
+              "contacted": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "confirmed": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "delivered": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "refused": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "description": "contacted ÷ placed, confirmed ÷ (confirmed + cancelled), delivered ÷ shipped, refused ÷ (delivered + refused)."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "stages"
+              ],
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "stages": {
+                  "type": "object",
+                  "required": [
+                    "placed",
+                    "contacted",
+                    "confirmed",
+                    "shipped",
+                    "delivered",
+                    "refused",
+                    "cancelled"
+                  ],
+                  "properties": {
+                    "placed": {
+                      "type": "integer"
+                    },
+                    "contacted": {
+                      "type": "integer"
+                    },
+                    "confirmed": {
+                      "type": "integer"
+                    },
+                    "shipped": {
+                      "type": "integer"
+                    },
+                    "delivered": {
+                      "type": "integer"
+                    },
+                    "refused": {
+                      "type": "integer"
+                    },
+                    "cancelled": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "The order funnel (#141) for cash-on-delivery orders placed in the period: placed → contacted (a confirmation was sent, or the order moved past new) → confirmed → shipped → delivered or refused."
       },
       "OrderTrackingPage": {
         "title": "OrderTrackingPage",
@@ -1159,6 +3732,165 @@
           },
           "request_id": {
             "type": "string"
+          }
+        }
+      },
+      "PublicContact": {
+        "title": "PublicContact",
+        "type": "object",
+        "required": [
+          "id",
+          "phone",
+          "blocked",
+          "flagged"
+        ],
+        "description": "A customer as the public API and webhooks show it. `phone` and `email` are masked unless the key has `contacts.pii`.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "flagged": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicConversation": {
+        "title": "PublicConversation",
+        "type": "object",
+        "required": [
+          "id",
+          "contact_id",
+          "status",
+          "last_message_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "unread_count": {
+            "type": "integer"
+          },
+          "last_message_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_message_direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "last_inbound_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "window_open": {
+            "type": "boolean",
+            "description": "The customer wrote in the last 24 hours: a text may be sent."
+          },
+          "snoozed_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -1351,6 +4083,96 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "description": "On a single order (read, create).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "variant": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "sku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "TrackedLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "place",
+          "position",
+          "code"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "place": {
+            "type": "string",
+            "enum": [
+              "button",
+              "body"
+            ]
+          },
+          "position": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
           }
         }
       },
@@ -1374,6 +4196,100 @@
             }
           }
         ]
+      },
+      "WhatsAppMessage": {
+        "title": "WhatsAppMessage",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number_id": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "provider_message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact_phone": {
+            "type": "string",
+            "description": "Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85)."
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "delivered",
+              "read",
+              "failed",
+              "received"
+            ]
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sent_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Team member who sent it (outbound, from the API or the inbox)"
+          },
+          "content": {
+            "type": "object",
+            "description": "What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name). Outbound: the Cloud API content object (text, template, interactive or media)."
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Sent by Trik on its own (a welcome or away message, #132), not typed by a person (#553)."
+          }
+        }
       }
     },
     "securitySchemes": {

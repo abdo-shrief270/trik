@@ -16,6 +16,7 @@ use Modules\Inbox\Http\Controllers\RealtimeTokenController;
 use Modules\Inbox\Http\Controllers\SnoozeController;
 use Modules\Inbox\Http\Controllers\TagController;
 use Modules\Inbox\Http\Controllers\ViewController;
+use Modules\Inbox\Http\PublicApi\PublicConversationsController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox'])->prefix('inbox')->name('inbox.')->group(function (): void {
     Route::get('conversations', [ConversationController::class, 'index'])->middleware('can:inbox.conversations.view')->name('conversations.index');
@@ -68,3 +69,13 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
 // Real-time connection for the current workspace (outside the inbox flag: badges arrive on the user's own channel).
 Route::post('realtime/token', RealtimeTokenController::class)
     ->middleware(['auth:sanctum', 'verified.email', 'workspace', 'throttle:30,1'])->name('realtime.token');
+
+// The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
+// key's own limits replace the app-wide per-IP one.
+Route::prefix('public')->name('public.')->withoutMiddleware('throttle:api')->group(function (): void {
+    Route::get('conversations', [PublicConversationsController::class, 'index'])->middleware('api-key:conversations:read')->name('conversations.index');
+    Route::get('conversations/{conversation}', [PublicConversationsController::class, 'show'])->whereUuid('conversation')->middleware('api-key:conversations:read')->name('conversations.show');
+    Route::get('conversations/{conversation}/messages', [PublicConversationsController::class, 'messages'])->whereUuid('conversation')->middleware('api-key:messages:read')->name('conversations.messages');
+    Route::post('conversations/{conversation}/assign', [PublicConversationsController::class, 'assign'])->whereUuid('conversation')->middleware('api-key:conversations:write')->name('conversations.assign');
+    Route::post('conversations/{conversation}/close', [PublicConversationsController::class, 'close'])->whereUuid('conversation')->middleware('api-key:conversations:write')->name('conversations.close');
+});
