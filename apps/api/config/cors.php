@@ -8,6 +8,9 @@ declare(strict_types=1);
  */
 return [
     'paths' => ['v1/*', 'sanctum/csrf-cookie'],
+    // public, cookie-less GETs any site may read: they send `Access-Control-Allow-Origin: *` themselves, without
+    // credentials (App\Http\Middleware\HandleCors skips them): the public API's OpenAPI document and order tracking
+    'open_paths' => ['v1/public/openapi.json', 'v1/track/*'],
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', env('FRONTEND_URL', 'http://localhost:3000')))))),
     'allowed_origins_patterns' => [],

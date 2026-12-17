@@ -24,6 +24,7 @@ final class EncryptedColumns
         'whatsapp_numbers' => ['credentials' => 'encrypted:array'],
         'commerce_stores' => ['access_token' => 'encrypted', 'webhook_secret' => 'encrypted'],
         'commerce_webhook_endpoints' => ['secret' => 'encrypted'],
+        'developer_webhook_subscriptions' => ['secret' => 'encrypted'],
         'compliance_requests' => ['subject' => 'encrypted:array', 'export' => 'encrypted:array'],
         'billing_payment_methods' => ['token' => 'encrypted'],
         'couriers_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
