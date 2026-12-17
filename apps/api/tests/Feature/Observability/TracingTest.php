@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 
 it('continues the caller\'s trace and returns it in traceparent', function (): void {
+    // the trace id is continued; the sampled flag is ours, not the caller's (anyone can send `-01`)
+    config(['observability.tracing.sample_ratio' => 0.0]);
     $response = $this->getJson('/healthz', ['traceparent' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'])->assertOk();
 
-    expect($response->headers->get('traceparent'))->toMatch('/^00-4bf92f3577b34da6a3ce929d0e0e4736-[0-9a-f]{16}-01$/');
+    expect($response->headers->get('traceparent'))->toMatch('/^00-4bf92f3577b34da6a3ce929d0e0e4736-[0-9a-f]{16}-00$/');
     $fresh = $this->getJson('/healthz')->headers->get('traceparent');
     expect($fresh)->toMatch('/^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/')->not->toContain('4bf92f3577b34da6a3ce929d0e0e4736');
 });
@@ -40,7 +42,7 @@ it('exports the request span to the collector when one is set, and nothing other
     $this->getJson('/healthz', ['traceparent' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'])->assertOk();
     Http::assertNothingSent();
 
-    config(['observability.tracing.endpoint' => 'http://collector.test:4318', 'observability.tracing.headers' => 'x-api-key=abc']);
+    config(['observability.tracing.endpoint' => 'http://collector.test:4318', 'observability.tracing.headers' => 'x-api-key=abc', 'observability.tracing.sample_ratio' => 1.0]);
     $this->getJson('/healthz', ['traceparent' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'])->assertOk();
 
     Http::assertSent(function (HttpRequest $request): bool {

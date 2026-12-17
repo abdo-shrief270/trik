@@ -97,7 +97,7 @@ final class Redactor
     /** @return array<string, mixed> */
     private static function normalized(Throwable $e, int $depth): array
     {
-        $base = function_exists('base_path') ? base_path().'/' : '';
+        $base = dirname(__DIR__, 3).'/'; // the app's root (app/Support/Observability → apps/api)
         $data = [
             'class' => $e::class,
             'message' => self::text($e->getMessage()),
