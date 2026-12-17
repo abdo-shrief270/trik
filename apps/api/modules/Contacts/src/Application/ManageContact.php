@@ -46,6 +46,8 @@ final class ManageContact
             $this->activity->record($contact->id, 'updated', $actorId, ['fields' => $changed]);
             $this->activity->audit('contacts.contact_updated', $actorId, ['contact_id' => $contact->id, 'fields' => $changed]);
 
+            PublicContact::announceUpdate($contact, 'updated');
+
             return $contact;
         });
     }
@@ -64,6 +66,8 @@ final class ManageContact
             $this->activity->record($contact->id, 'blocked', $actorId);
             $this->activity->audit('contacts.contact_blocked', $actorId, ['contact_id' => $contact->id]);
 
+            PublicContact::announceUpdate($contact, 'blocked');
+
             return $contact;
         });
     }
@@ -78,6 +82,8 @@ final class ManageContact
             $contact->forceFill(['blocked_at' => null, 'blocked_by' => null, 'blocked_reason' => null])->save();
             $this->activity->record($contact->id, 'unblocked', $actorId);
             $this->activity->audit('contacts.contact_unblocked', $actorId, ['contact_id' => $contact->id]);
+
+            PublicContact::announceUpdate($contact, 'unblocked');
 
             return $contact;
         });
@@ -95,6 +101,8 @@ final class ManageContact
             $this->activity->record($contact->id, 'flagged', $actorId); // the reason stays on the contact (see block)
             $this->activity->audit('contacts.contact_flagged', $actorId, ['contact_id' => $contact->id]);
 
+            PublicContact::announceUpdate($contact, 'flagged');
+
             return $contact;
         });
     }
@@ -109,6 +117,8 @@ final class ManageContact
             $contact->forceFill(['flagged_at' => null, 'flagged_by' => null, 'flag_reason' => null])->save();
             $this->activity->record($contact->id, 'unflagged', $actorId);
             $this->activity->audit('contacts.contact_unflagged', $actorId, ['contact_id' => $contact->id]);
+
+            PublicContact::announceUpdate($contact, 'unflagged');
 
             return $contact;
         });

@@ -6,6 +6,8 @@ namespace Modules\Inbox\Application;
 
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Events\EventPublisher;
+use App\Support\Events\IntegrationEvent;
 use App\Support\Http\Problem;
 use App\Support\Inbox\TeamDirectory;
 use App\Support\Realtime\Realtime;
@@ -187,6 +189,7 @@ final class ManageConversation
 
         DB::transaction(function () use ($conversation, $actorId, $source, $reason): void {
             $assigned = $conversation->isDirty(['assignee_id', 'team_id']);
+            $statusChanged = $conversation->isDirty('status');
             $before = ['assignee_id' => $conversation->getOriginal('assignee_id'), 'team_id' => $conversation->getOriginal('team_id')];
             $conversation->save();
             if ($assigned) {
@@ -195,6 +198,15 @@ final class ManageConversation
                     $conversation->workspace_id, $conversation->id, $conversation->assignee_id, is_string($before['assignee_id']) ? $before['assignee_id'] : null,
                     $conversation->team_id, is_string($before['team_id']) ? $before['team_id'] : null, $source, $actorId, $reason,
                 ));
+            }
+            if ($statusChanged) {
+                // webhooks (#285): a person (or the public API) closed or reopened it; a customer reopening is CustomersWrote
+                $closed = $conversation->status === ConversationStatus::Closed;
+                $event = new IntegrationEvent($conversation->workspace_id, $closed ? 'conversation.closed' : 'conversation.opened', ['conversation' => [
+                    'id' => $conversation->id, 'contact_id' => $conversation->contact_id, 'number_id' => $conversation->number_id,
+                    'status' => $conversation->status->value, 'assignee_id' => $conversation->assignee_id, 'team_id' => $conversation->team_id,
+                ], ...($closed ? [] : ['opened' => 'reopened']), 'by' => $actorId === null ? 'system' : 'person']);
+                DB::afterCommit(fn () => app(EventPublisher::class)->publish($event));
             }
         });
 

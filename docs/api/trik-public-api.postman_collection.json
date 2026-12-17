@@ -1,0 +1,297 @@
+{
+  "info": {
+    "name": "Trik public API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Generated from packages/contracts/openapi/trik.v1.yaml by scripts/developer/public-api.py. Set apiKey to a developer key (trk_dev_… or trk_test_… for the sandbox)."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{apiKey}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.trik.chat/v1"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "code",
+      "value": ""
+    },
+    {
+      "key": "hook",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "The public API's OpenAPI document",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/openapi.json",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "openapi.json"
+          ]
+        },
+        "description": "Only the public API (`/public/*`, `/track/{token}`) and what it references, generated from this contract by `scripts/developer/public-api.py` (which writes the Postman collection too). No key needed; any site may read it. Behind the feature flag `developer_api` (404 where it is off).",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Check a key",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "me"
+          ]
+        },
+        "description": "The key's workspace, mode and scopes (Zapier's connection test). Scope: any live key. Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "This key's REST hooks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/hooks",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "hooks"
+          ]
+        },
+        "description": "The subscriptions this key made (Zapier, Make, n8n). Scope: `webhooks:read`. Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "Subscribe a REST hook",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/hooks",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "hooks"
+          ]
+        },
+        "description": "Zapier's REST Hook subscribe: `target_url` and `event` (or `events`, wildcards allowed). The key also needs the scope that reads the event's data (`orders:read` for `order.*`, `conversations:read`, `messages:read`, `contacts:read`, `campaigns:read`; automation events need only `webhooks:write`). Deliveries are signed with the returned secret, retried and logged like any webhook (`DeveloperWebhookEvent`); revoking the key removes its hooks. 422 `unknown-event`, `unsafe-url`, `unknown-fields`; 409 `subscription-limit`. Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target_url\": \"https://example.com/hook\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Unsubscribe a REST hook",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/hooks/{{hook}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "hooks",
+            "{{hook}}"
+          ]
+        },
+        "description": "Only this key's hooks (another key's is a 404). Scope: `webhooks:write`. Behind the feature flag `developer_api` (404 where it is off)."
+      }
+    },
+    {
+      "name": "Send a WhatsApp message",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "messages"
+          ]
+        },
+        "description": "A `text` (only inside the 24-hour window: 409 `window-closed`) or an approved MARKETING or UTILITY `template` (`params` fill the body, or Cloud API `components`; authentication templates go through `/public/otp`). From `number_id`, else the number the customer last wrote to, else the default number (409 `no-number`; 422 `number-not-active`). Refused: blocked customers (409 `contact-blocked`); consent (409 `opted-out`: a text's `purpose`, utility by default, or the template's category); marketing in quiet hours (409 `quiet-hours` with `retry_at`) or past the budget's hard stop (409 `message-budget-reached`); 422 `template-not-approved`, `template-category-not-allowed`, `invalid-phone`, `unknown-fields`. A new number becomes a contact. Queued and marked automatic; the sandbox checks everything and sends nothing (`status: sandbox`). Scope: `messages:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"+201012345678\",\n  \"type\": \"text\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Send a one-time code",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/otp",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "otp"
+          ]
+        },
+        "description": "A login code through an approved AUTHENTICATION `template` (its body parameter, and its copy-code button when it has one), or by SMS (`channel: sms`, the text in `language`). With `sms_fallback`, a WhatsApp failure sends a NEW code by SMS (the first is replaced). The code is stored hashed, never logged or kept in the message log (it shows `••••••`). 10 minutes, 5 attempts. Limits: one code to a phone every 30 seconds (429 `otp-too-soon`) and 5 an hour (429 `otp-phone-limit`), 30 a minute per key (429 `rate-limited`). 409 `contact-blocked`, `no-number`; 422 `template-required`, `template-not-approved`, `template-category-not-allowed`, `invalid-phone`. Sandbox keys send nothing and the code is always `000000`. SMS goes through the SMS provider interface (a fake one until a provider is connected). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"to\": \"string\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Verify a one-time code",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/public/otp/{{code}}/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "public",
+            "otp",
+            "{{code}}",
+            "verify"
+          ]
+        },
+        "description": "`code` in the path is the id from sending. 200 with `status: verified` once; then 409 `code-already-used`. A wrong code is 422 `code-incorrect` with `attempts_left`; after the fifth the code is `failed` and every later try, the right code included, is 409 `too-many-attempts`; 409 `code-expired`; 404 `code-not-found` (also a sandbox key verifying a live code, and the other way round). Scope: `otp:write`. Behind the feature flag `developer_api` (404 where it is off).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"123456\"\n}"
+        }
+      }
+    },
+    {
+      "name": "The order-tracking page's data",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/track/{{token}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "track",
+            "{{token}}"
+          ]
+        },
+        "description": "For whoever holds the order's signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller's own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items and the total; never the phone, the name or the address. Unknown, forged or switched off (feature flag `developer_api`) is 404. 60 requests a minute per address (#289).",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    }
+  ]
+}

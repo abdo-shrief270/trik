@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Orders\Http\Controllers\BoardController;
 use Modules\Orders\Http\Controllers\ChangeRequestController;
 use Modules\Orders\Http\Controllers\OrderController;
+use Modules\Orders\Http\Controllers\TrackingController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->prefix('orders')->name('orders.')->group(function (): void {
     Route::get('/', [OrderController::class, 'index'])->middleware('can:orders.orders.view')->name('index');
@@ -25,3 +26,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:order
             ->middleware('can:orders.orders.update')->name('change-requests.reject');
     });
 });
+
+// The order-tracking page's data (#289): a signed token instead of a session; any site may read it (a widget).
+Route::get('track/{token}', [TrackingController::class, 'show'])
+    ->where('token', '[A-Za-z0-9_-]{59}')->middleware('throttle:60,1')->name('orders.track');

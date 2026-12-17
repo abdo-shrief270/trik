@@ -3,6 +3,7 @@
 use App\Http\Controllers\HealthController;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureFeatureEnabled;
+use App\Http\Middleware\HandleCors;
 use App\Http\Middleware\LimitRequestSize;
 use App\Http\Middleware\ReadOnlyDuringMaintenance;
 use App\Http\Middleware\RejectMethodOverride;
@@ -34,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,::1'))))));
         $middleware->prepend([RequestId::class, LimitRequestSize::class, RejectMethodOverride::class]);
         $middleware->append(SecurityHeaders::class);
+        // CORS minus the open, cookie-less public reads (config cors.open_paths)
+        $middleware->replace(Illuminate\Http\Middleware\HandleCors::class, HandleCors::class);
         // An API has no sign-in page to send guests to: without this, a request without Accept: application/json
         // looked up a "login" route that doesn't exist and answered 500 instead of 401.
         $middleware->redirectGuestsTo(fn (): ?string => null);

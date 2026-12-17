@@ -82,8 +82,9 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
     // check #58: cached per workspace, so a statement only on a miss, plus the shard's tenant settings with two shards, and
     // one read of the numbers' default teams for new conversations #267, one read of open confirmations for the senders'
     // phones (stop on reply, #194); the webhook check #48 rides on the mark-processed statement; Automations' index of
-    // keyword and message rules, WP21: Generational-cached per workspace, so a statement only on a miss, as here…)
-    expect($queries)->toBeLessThan(20);
+    // keyword and message rules, WP21: Generational-cached per workspace, so a statement only on a miss, as here; the
+    // developer webhooks' index of subscriptions, #285: the same, one statement on a miss, then nothing per message…)
+    expect($queries)->toBeLessThan(21);
     $this->ctx->run($this->owner['workspace'], function (): void {
         expect(Message::query()->count())->toBe(120)
             ->and(WebhookEvent::query()->whereNull('processed_at')->count())->toBe(0);

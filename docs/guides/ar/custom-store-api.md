@@ -170,5 +170,6 @@ $ok = abs(time() - (int) $ts) <= 300 && hash_equals($expected, $_SERVER['HTTP_TR
 ## أدلة ذات صلة
 
 - [ربط المتجر](./connect-store.md)
+- [واجهة تريك البرمجية للمطوّرين](./developer-api.md)
 - [الطلبات](./orders.md)
 - [قواعد التأكيد](./confirmation-rules.md)

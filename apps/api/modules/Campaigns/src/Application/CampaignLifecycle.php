@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Campaigns\Application;
 
+use App\Support\Events\EventPublisher;
+use App\Support\Events\IntegrationEvent;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Domain\CampaignStatus;
@@ -41,6 +43,26 @@ final class CampaignLifecycle
         $from = $campaign->status;
         $campaign->forceFill([...$attributes, 'status' => $to, 'updated_at' => now()])->save();
         $this->record($campaign, $action, $actorId, ['from' => $from->value, 'to' => $to->value, ...$audit]);
+        $this->announce($campaign, $from, $to);
+    }
+
+    /** Webhooks (#285): started, completed, failed, cancelled; after commit. */
+    private function announce(Campaign $campaign, CampaignStatus $from, CampaignStatus $to): void
+    {
+        $type = match (true) {
+            $to === CampaignStatus::Sending && $from !== CampaignStatus::Sending => 'campaign.started',
+            $to === CampaignStatus::Completed => 'campaign.completed',
+            $to === CampaignStatus::Failed => 'campaign.failed',
+            $to === CampaignStatus::Cancelled => 'campaign.cancelled',
+            default => null,
+        };
+        if ($type === null) {
+            return;
+        }
+        $event = new IntegrationEvent($campaign->workspace_id, $type, ['campaign' => [
+            'id' => $campaign->id, 'name' => $campaign->name, 'status' => $to->value, 'previous_status' => $from->value,
+        ]]);
+        DB::afterCommit(fn () => app(EventPublisher::class)->publish($event));
     }
 
     /** @param array<string, mixed> $data */
