@@ -11,9 +11,11 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\MediaTooLarge;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
+use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\SendResult;
@@ -39,6 +41,67 @@ abstract class CloudApiProvider implements WhatsAppProvider
     abstract protected function client(): PendingRequest;
 
     abstract protected function messagesPath(): string;
+
+    /** Where files are uploaded for sending (Meta: /{phone-number-id}/media, 360dialog: /media). */
+    abstract protected function mediaPath(): string;
+
+    /** The download URL a media lookup returned, as this provider fetches it (360dialog proxies Meta's host). */
+    abstract protected function mediaDownload(string $url): Response;
+
+    public function downloadMedia(string $mediaId, ?int $maxBytes = null): MediaFile
+    {
+        $this->guard(Capability::Media);
+        if (preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $mediaId) !== 1) {
+            throw new ProviderRequestFailed('Not a media id.', retryable: false);
+        }
+        // a fresh lookup every time: the URL it returns works for 5 minutes only
+        $meta = $this->request('get', '/'.rawurlencode($mediaId));
+        $url = $meta['url'] ?? null;
+        if (! is_string($url) || $url === '') {
+            throw new ProviderRequestFailed("No download URL for media {$mediaId}.", retryable: false);
+        }
+        $size = is_numeric($meta['file_size'] ?? null) ? (int) $meta['file_size'] : null;
+        if ($maxBytes !== null && $size !== null && $size > $maxBytes) {
+            throw new MediaTooLarge($size, $maxBytes);
+        }
+
+        try {
+            $response = $this->mediaDownload($url);
+        } catch (ConnectionException $e) {
+            throw new ProviderRequestFailed('Could not download the media: '.$e->getMessage(), retryable: true, previous: $e);
+        }
+        if ($response->failed()) {
+            throw $this->failure($response);
+        }
+        $body = $response->body();
+        if ($maxBytes !== null && strlen($body) > $maxBytes) {
+            throw new MediaTooLarge(strlen($body), $maxBytes);
+        }
+        $mime = $meta['mime_type'] ?? $response->header('Content-Type');
+
+        return new MediaFile(is_string($mime) && $mime !== '' ? $mime : 'application/octet-stream', $body);
+    }
+
+    public function uploadMedia(string $mimeType, string $filename, mixed $body): string
+    {
+        $this->guard(Capability::Media);
+        try {
+            $response = $this->client()->asMultipart()->timeout(120)
+                ->attach('file', $body, $filename, ['Content-Type' => $mimeType])
+                ->post($this->mediaPath(), ['messaging_product' => 'whatsapp', 'type' => $mimeType]);
+        } catch (ConnectionException $e) {
+            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.$e->getMessage(), retryable: true, previous: $e);
+        }
+        if ($response->failed()) {
+            throw $this->failure($response);
+        }
+        $id = $response->json('id');
+        if (! is_string($id) || $id === '') {
+            throw new ProviderRequestFailed('The provider took the file but returned no media id.', retryable: false);
+        }
+
+        return $id;
+    }
 
     public function supports(Capability $capability): bool
     {

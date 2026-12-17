@@ -7,6 +7,7 @@ namespace Modules\Payments\Application;
 use App\Support\Privacy\DataSubject;
 use App\Support\Privacy\PersonalDataSource;
 use Illuminate\Support\Facades\Storage;
+use Modules\Media\Application\MediaLibrary;
 use Modules\Payments\Infrastructure\Models\Deposit;
 
 /** Deposits in privacy requests (#191, #192): what was asked and paid; redaction deletes the proof images and notes. */
@@ -42,10 +43,12 @@ final class DepositsPersonalData implements PersonalDataSource
         }
         $count = 0;
         foreach (Deposit::query()->whereIn('customer_phone', $subject->phones)->get() as $d) {
-            if ($d->proof_path !== null) {
+            if ($d->proof_media_id !== null) {
+                app(MediaLibrary::class)->delete([$d->proof_media_id]); // the bytes, and the workspace's usage
+            } elseif ($d->proof_path !== null) {
                 Storage::disk((string) $d->proof_disk)->delete($d->proof_path);
             }
-            $d->fill(['customer_phone' => '', 'proof_path' => null, 'proof_disk' => null, 'proof_mime' => null, 'note' => null])->save();
+            $d->fill(['customer_phone' => '', 'proof_path' => null, 'proof_disk' => null, 'proof_mime' => null, 'proof_media_id' => null, 'note' => null])->save();
             $count++;
         }
 

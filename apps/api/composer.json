@@ -12,7 +12,8 @@
         "laravel/framework": "^13.17",
         "laravel/octane": "^2.25",
         "laravel/sanctum": "^4.4",
-        "laravel/tinker": "^3.0"
+        "laravel/tinker": "^3.0",
+        "league/flysystem-aws-s3-v3": "^3.30"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -53,7 +54,8 @@
             "Modules\\Workspaces\\": "modules/Workspaces/src/",
             "Modules\\Platform\\": "modules/Platform/src/",
             "Modules\\Support\\": "modules/Support/src/",
-            "Modules\\Team\\": "modules/Team/src/"
+            "Modules\\Team\\": "modules/Team/src/",
+            "Modules\\Media\\": "modules/Media/src/"
         }
     },
     "autoload-dev": {
@@ -82,7 +84,8 @@
             "Modules\\Workspaces\\Tests\\": "modules/Workspaces/tests/",
             "Modules\\Platform\\Tests\\": "modules/Platform/tests/",
             "Modules\\Support\\Tests\\": "modules/Support/tests/",
-            "Modules\\Team\\Tests\\": "modules/Team/tests/"
+            "Modules\\Team\\Tests\\": "modules/Team/tests/",
+            "Modules\\Media\\Tests\\": "modules/Media/tests/"
         }
     },
     "scripts": {

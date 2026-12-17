@@ -13,7 +13,10 @@ production.
    of the order total, in piastres. One open deposit per order; the order's `deposit_status` follows it (Orders).
 2. **Manual** (InstaPay, wallet, bank): the customer gets the seller's instructions on WhatsApp; an agent records it
    with the proof picture (`POST …/deposit/received`, multipart). The file is checked by its bytes (JPEG, PNG, WebP;
-   `PAYMENTS_PROOF_MAX_KB`) and kept on `PAYMENTS_PROOF_DISK`; `GET …/deposit/proof` streams it back.
+   `PAYMENTS_PROOF_MAX_KB`). With the `media` flag on it is stored by the Media module (private, virus-scanned, counted
+   in the workspace's usage; `proof_media_id`), and `GET …/deposit/proof` serves it once its scan is clean (409
+   `media-not-ready`, `media-quarantined`, `media-scan-failed` before or instead). Without it, and for every proof
+   recorded before, it is kept on `PAYMENTS_PROOF_DISK` and read from there (`proof_disk`, `proof_path`), unchanged.
 3. **Link** (`deposit_links`): the gateway makes a payment page; its webhook (`POST /webhooks/payments/{gateway}`, signed)
    marks it paid when the amount matches. The fake gateway's page (`/v1/pay/fake/{token}`) says "test payment" and is
    refused in production.

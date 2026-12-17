@@ -89,6 +89,7 @@ final class RunFacts
                 'order.payment' => $this->order() === null ? null : ($this->order()->isCod() ? 'cod' : 'prepaid'),
                 'conversation.window_open' => $this->window()['open'],
                 'time.business_hours' => $this->once('open', fn (): bool => app(WorkingHours::class)->isOpen(now())),
+                'message.reply_id' => is_string($this->context['reply_id'] ?? null) ? $this->context['reply_id'] : null,
                 default => null,
             };
         }

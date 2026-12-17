@@ -6,11 +6,13 @@ use App\Support\Events\EventPublisher;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Contracts\WebhookAdapter;
 use Modules\WhatsApp\Application\Events\BroadcastProgressed;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
+use Modules\WhatsApp\Application\Jobs\FetchInboundMedia;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendMessage;
@@ -89,6 +91,29 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
             ->and(WebhookEvent::query()->whereNull('processed_at')->count())->toBe(0);
     });
     Event::assertDispatchedTimes(MessageReceived::class, 120);
+});
+
+it('keeps the batch within its query budget with files: downloads are queued, never inline (#65)', function (): void {
+    Event::fake([MessageReceived::class]);
+    Queue::fake([FetchInboundMedia::class]);
+    $payloads = array_map(fn (int $i): array => CloudApi::wrap('PNID-1', ['messages' => [[
+        'from' => '2010'.str_pad((string) $i, 8, '0', STR_PAD_LEFT), 'id' => "wamid.IMG{$i}", 'timestamp' => (string) time(),
+        'type' => 'image', 'image' => ['id' => "media-{$i}", 'mime_type' => 'image/jpeg'],
+    ]]]), range(1, 120));
+    storeDeliveries($this->owner['workspace'], $this->number->id, $payloads);
+
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+    $started = hrtime(true);
+    (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
+    $ms = (hrtime(true) - $started) / 1e6;
+
+    expect($queries)->toBeLessThan(20)
+        ->and(app(FakeWhatsApp::class)->downloads)->toBe([]);
+    Queue::assertPushed(FetchInboundMedia::class, 12);
+    fwrite(STDERR, sprintf("batch of 120 image messages: %d queries, %.1f ms\n", $queries, $ms));
 });
 
 it('drops duplicates inside one batch too', function (): void {

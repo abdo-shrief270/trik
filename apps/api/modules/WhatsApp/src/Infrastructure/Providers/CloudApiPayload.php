@@ -6,8 +6,13 @@ namespace Modules\WhatsApp\Infrastructure\Providers;
 
 use InvalidArgumentException;
 use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
+use Modules\WhatsApp\Domain\Messages\CtaUrlMessage;
+use Modules\WhatsApp\Domain\Messages\ListMessage;
 use Modules\WhatsApp\Domain\Messages\MediaMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
+use Modules\WhatsApp\Domain\Messages\ProductListMessage;
+use Modules\WhatsApp\Domain\Messages\ProductMessage;
+use Modules\WhatsApp\Domain\Messages\ReactionMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -33,6 +38,16 @@ final class CloudApiPayload
         return $body;
     }
 
+    /** @return array<string, mixed>|null a text or image header */
+    private static function header(?string $text, ?string $image): ?array
+    {
+        return match (true) {
+            $text !== null => ['type' => 'text', 'text' => $text],
+            $image !== null => ['type' => 'image', 'image' => ['link' => $image]],
+            default => null,
+        };
+    }
+
     /** @return array<string, mixed> */
     private static function content(OutgoingMessage $message): array
     {
@@ -45,15 +60,51 @@ final class CloudApiPayload
             ])],
             $message instanceof ButtonsMessage => ['interactive' => array_filter([
                 'type' => 'button',
-                'header' => $message->header !== null ? ['type' => 'text', 'text' => $message->header] : null,
+                'header' => self::header($message->header, $message->headerImage),
                 'body' => ['text' => $message->body],
                 'footer' => $message->footer !== null ? ['text' => $message->footer] : null,
                 'action' => ['buttons' => array_map(
-                    fn (string $id, string $title): array => ['type' => 'reply', 'reply' => ['id' => $id, 'title' => $title]],
+                    fn (string|int $id, string $title): array => ['type' => 'reply', 'reply' => ['id' => (string) $id, 'title' => $title]],
                     array_keys($message->buttons),
                     array_values($message->buttons),
                 )],
             ])],
+            $message instanceof ListMessage => ['interactive' => array_filter([
+                'type' => 'list',
+                'header' => self::header($message->header, null),
+                'body' => ['text' => $message->body],
+                'footer' => $message->footer !== null ? ['text' => $message->footer] : null,
+                'action' => ['button' => $message->button, 'sections' => array_map(fn (array $section): array => array_filter([
+                    'title' => $section['title'] ?? null,
+                    'rows' => array_map(fn (array $row): array => array_filter([
+                        'id' => $row['id'], 'title' => $row['title'], 'description' => $row['description'] ?? null,
+                    ], fn ($v) => $v !== null), $section['rows']),
+                ], fn ($v) => $v !== null), $message->sections)],
+            ])],
+            $message instanceof CtaUrlMessage => ['interactive' => array_filter([
+                'type' => 'cta_url',
+                'header' => self::header($message->header, $message->headerImage),
+                'body' => ['text' => $message->body],
+                'footer' => $message->footer !== null ? ['text' => $message->footer] : null,
+                'action' => ['name' => 'cta_url', 'parameters' => ['display_text' => $message->displayText, 'url' => $message->url]],
+            ])],
+            $message instanceof ProductMessage => ['interactive' => array_filter([
+                'type' => 'product',
+                'body' => $message->body !== null ? ['text' => $message->body] : null,
+                'footer' => $message->footer !== null ? ['text' => $message->footer] : null,
+                'action' => ['catalog_id' => $message->catalogId, 'product_retailer_id' => $message->productRetailerId],
+            ])],
+            $message instanceof ProductListMessage => ['interactive' => array_filter([
+                'type' => 'product_list',
+                'header' => ['type' => 'text', 'text' => $message->header],
+                'body' => ['text' => $message->body],
+                'footer' => $message->footer !== null ? ['text' => $message->footer] : null,
+                'action' => ['catalog_id' => $message->catalogId, 'sections' => array_map(fn (array $section): array => [
+                    'title' => $section['title'],
+                    'product_items' => array_map(fn (string $sku): array => ['product_retailer_id' => $sku], $section['products']),
+                ], $message->sections)],
+            ])],
+            $message instanceof ReactionMessage => ['reaction' => ['message_id' => $message->messageId, 'emoji' => $message->emoji]],
             $message instanceof MediaMessage => [$message->kind => array_filter([
                 'link' => $message->link,
                 'id' => $message->mediaId,

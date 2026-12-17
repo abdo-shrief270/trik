@@ -5,14 +5,24 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
+use Modules\WhatsApp\Domain\Messages\CtaUrlMessage;
+use Modules\WhatsApp\Domain\Messages\ListMessage;
 use Modules\WhatsApp\Domain\Messages\MediaMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
+use Modules\WhatsApp\Domain\Messages\ProductListMessage;
+use Modules\WhatsApp\Domain\Messages\ProductMessage;
+use Modules\WhatsApp\Domain\Messages\ReactionMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 
 /** The request shape of an outgoing message, shared by every endpoint that sends one. */
 final class OutgoingMessages
 {
+    public const TYPES = ['text', 'template', 'buttons', 'media', 'list', 'cta_url', 'product', 'products', 'reaction'];
+
+    /** Types behind the `interactive_messages` flag (#66); reply buttons were there before it. */
+    public const INTERACTIVE_TYPES = ['list', 'cta_url', 'product', 'products'];
+
     /**
      * Meta's template names: lowercase letters, digits and underscores (sends and TemplateController::store). `\z`, not
      * `$`, which also matches before a trailing new line.
@@ -41,8 +51,10 @@ final class OutgoingMessages
     public static function rules(): array
     {
         return [
-            'type' => ['required', 'in:text,template,buttons,media'],
+            'type' => ['required', 'in:'.implode(',', self::TYPES)],
             'reply_to' => ['nullable', 'string', 'max:128'],
+            // a quoted reply by Trik's id of the customer's message (#65)
+            'reply_to_message_id' => ['sometimes', 'nullable', 'uuid'],
             'text' => ['required_if:type,text', 'string', 'max:4096'],
             'template' => ['required_if:type,template', 'array'],
             'template.name' => ['required_if:type,template', 'string', 'regex:'.self::TEMPLATE_NAME],
@@ -55,18 +67,57 @@ final class OutgoingMessages
             'template.components.*.parameters.*' => ['required_array_keys:type'],
             'template.components.*.parameters.*.text' => ['sometimes', 'string', 'max:32768', 'not_regex:'.self::TEMPLATE_TEXT],
             'buttons' => ['required_if:type,buttons', 'array'],
-            'body' => ['required_if:type,buttons', 'string', 'max:1024'],
+            'body' => ['required_if:type,buttons,list,cta_url,products', 'string', 'max:4096'],
+            'header' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'header_image' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'footer' => ['sometimes', 'nullable', 'string', 'max:60'],
             'media' => ['required_if:type,media', 'array'],
+            'media.kind' => ['sometimes', 'nullable', 'string', 'in:'.implode(',', MediaMessage::KINDS)],
+            'media.link' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'media.id' => ['sometimes', 'nullable', 'string', 'max:128'],
+            // a file uploaded to Trik (POST /v1/media), sent once it is scanned (#65)
+            'media.file_id' => ['sometimes', 'nullable', 'uuid'],
+            'media.caption' => ['sometimes', 'nullable', 'string', 'max:1024'],
+            'media.filename' => ['sometimes', 'nullable', 'string', 'max:160'],
+            // interactive messages (#66)
+            'list' => ['required_if:type,list', 'array'],
+            'list.button' => ['required_if:type,list', 'string', 'max:20'],
+            'list.sections' => ['required_if:type,list', 'list', 'min:1', 'max:10'],
+            'list.sections.*.title' => ['sometimes', 'nullable', 'string', 'max:24'],
+            'list.sections.*.rows' => ['required', 'list', 'min:1', 'max:'.ListMessage::MAX_ROWS],
+            'list.sections.*.rows.*.id' => ['required', 'string', 'max:200'],
+            'list.sections.*.rows.*.title' => ['required', 'string', 'max:24'],
+            'list.sections.*.rows.*.description' => ['sometimes', 'nullable', 'string', 'max:72'],
+            'cta' => ['required_if:type,cta_url', 'array'],
+            'cta.text' => ['required_if:type,cta_url', 'string', 'max:20'],
+            'cta.url' => ['required_if:type,cta_url', 'string', 'max:2000'],
+            'product' => ['required_if:type,product', 'array'],
+            'product.product_id' => ['required_if:type,product', 'uuid'],
+            'product.button' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'products' => ['required_if:type,products', 'array'],
+            'products.product_ids' => ['required_if:type,products', 'list', 'min:1', 'max:'.ProductListMessage::MAX_PRODUCTS],
+            'products.product_ids.*' => ['uuid'],
+            'products.section_title' => ['sometimes', 'nullable', 'string', 'max:24'],
+            // the language of the words Trik adds to a product card (its button, the section title): Arabic by default
+            'language' => ['sometimes', 'nullable', 'in:ar,en'],
+            'reaction' => ['required_if:type,reaction', 'array'],
+            'reaction.message_id' => ['required_if:type,reaction', 'uuid'],
+            'reaction.emoji' => ['present_if:type,reaction', 'nullable', 'string', 'max:32'],
         ];
     }
 
     /**
+     * The message for the types that need nothing but the request (text, template, buttons, list, link button, media by
+     * link or provider id). Media files, reactions and products need the conversation: MessageComposer.
+     *
      * @param  array<string, mixed>  $data  validated with rules()
      *
      * @throws \InvalidArgumentException when the content is not valid for WhatsApp
      */
     public static function fromArray(array $data): OutgoingMessage
     {
+        $str = fn (string $key): ?string => is_string(data_get($data, $key)) && data_get($data, $key) !== '' ? (string) data_get($data, $key) : null;
+
         return match ($data['type']) {
             'text' => new TextMessage((string) $data['text']),
             'template' => new TemplateMessage(
@@ -74,14 +125,23 @@ final class OutgoingMessages
                 (string) data_get($data, 'template.language'),
                 array_values((array) data_get($data, 'template.components', [])),
             ),
-            'buttons' => new ButtonsMessage((string) $data['body'], array_map('strval', (array) $data['buttons'])),
-            default => new MediaMessage(
+            'buttons' => new ButtonsMessage((string) $data['body'], array_map('strval', (array) $data['buttons']), $str('header'), $str('footer'), $str('header_image')),
+            'list' => new ListMessage((string) $data['body'], (string) data_get($data, 'list.button'), array_map(fn (array $section): array => [
+                'title' => isset($section['title']) && is_string($section['title']) && $section['title'] !== '' ? $section['title'] : null,
+                'rows' => array_map(fn (array $row): array => [
+                    'id' => (string) $row['id'], 'title' => (string) $row['title'],
+                    'description' => isset($row['description']) && is_string($row['description']) && $row['description'] !== '' ? $row['description'] : null,
+                ], array_values((array) ($section['rows'] ?? []))),
+            ], array_values((array) data_get($data, 'list.sections', []))), $str('header'), $str('footer')),
+            'cta_url' => new CtaUrlMessage((string) $data['body'], (string) data_get($data, 'cta.text'), (string) data_get($data, 'cta.url'), $str('header'), $str('footer'), $str('header_image')),
+            'media' => new MediaMessage(
                 (string) data_get($data, 'media.kind'),
-                data_get($data, 'media.link'),
-                data_get($data, 'media.id'),
-                data_get($data, 'media.caption'),
-                data_get($data, 'media.filename'),
+                $str('media.link'),
+                $str('media.id'),
+                $str('media.caption'),
+                $str('media.filename'),
             ),
+            default => throw new \InvalidArgumentException('This message needs its conversation: '.$data['type']),
         };
     }
 
@@ -91,6 +151,11 @@ final class OutgoingMessages
         return match (true) {
             $message instanceof TextMessage => $message->body,
             $message instanceof ButtonsMessage => $message->body,
+            $message instanceof ListMessage => $message->body,
+            $message instanceof CtaUrlMessage => $message->body,
+            $message instanceof ProductMessage => $message->body,
+            $message instanceof ProductListMessage => $message->body,
+            $message instanceof ReactionMessage => $message->emoji === '' ? null : $message->emoji,
             $message instanceof MediaMessage => $message->caption,
             $message instanceof TemplateMessage => $message->name,
             default => null,

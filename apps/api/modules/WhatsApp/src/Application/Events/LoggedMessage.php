@@ -24,5 +24,7 @@ final readonly class LoggedMessage
         public ?string $sentBy = null,
         /** Sent by Trik on its own (welcome and away messages, #132): it doesn't mark the conversation read, nor answer it. */
         public bool $automatic = false,
+        /** The button or list row a customer's reply chose (#66), or a template quick-reply payload. */
+        public ?string $replyId = null,
     ) {}
 }

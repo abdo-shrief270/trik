@@ -8,10 +8,12 @@ use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
+use Modules\Media\Application\MediaLibrary;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Direction;
+use Modules\WhatsApp\Domain\Messages\MediaMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -51,16 +53,21 @@ final class SendMessage
         }
 
         return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy, $automatic): Message {
+            $fileId = $message instanceof MediaMessage ? $message->fileId : null;
             $row = Message::query()->create([
                 'number_id' => $number->id,
                 'direction' => Direction::Outbound,
                 'contact_phone' => $to->digits,
                 'type' => $message->type(),
-                'body' => CloudApiPayload::message($to, $message, $replyTo),
+                // a stored file (#65): its id rides along; the provider's media id is added when the send job uploads it
+                'body' => [...CloudApiPayload::message($to, $message, $replyTo), ...($fileId !== null ? ['attachment_id' => $fileId] : [])],
                 'status' => MessageStatus::Queued,
                 'sent_by' => $sentBy,
                 'automatic' => $automatic,
             ]);
+            if ($fileId !== null) {
+                app(MediaLibrary::class)->attach($fileId, $row->id);
+            }
 
             $this->events->dispatch(new MessagesLogged($row->workspace_id, [new LoggedMessage(
                 messageId: $row->id,

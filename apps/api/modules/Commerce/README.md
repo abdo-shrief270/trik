@@ -98,6 +98,7 @@ job for the right number of seconds.
 | `Shopify\ShopifyOrderMapper` | Webhook (REST JSON) or GraphQL order → `OrderInput` |
 | `Shopify\ShopifyInstall` | OAuth start / finish (bound to the browser), installs started in Shopify and their claim, app launch verification |
 | `Consent\BrowserBinding` | The consent cookies (issue, read, compare, clear) |
+| `Catalog\ProductCatalog` | `search()` the active products, `find(ids)` them in the asked order (WhatsApp product cards, #66) |
 | `AbandonedCarts` | open carts with a phone, by last update (on `commerce_carts_open_idx`), for Automations' abandoned-cart trigger; `isOpen()`, `find()` |
 
 ## Permissions

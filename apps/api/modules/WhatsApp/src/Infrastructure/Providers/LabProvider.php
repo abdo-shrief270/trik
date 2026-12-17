@@ -132,7 +132,13 @@ final class LabProvider implements WhatsAppProvider
         Durable::store()->put($this->cacheKey(), $created, now()->addDays(30));
     }
 
-    public function downloadMedia(string $mediaId): MediaFile
+    /** Never calls WhatsApp: a lab upload gets a made-up id. */
+    public function uploadMedia(string $mimeType, string $filename, mixed $body): string
+    {
+        return 'lab-media-'.Str::lower(Str::random(16));
+    }
+
+    public function downloadMedia(string $mediaId, ?int $maxBytes = null): MediaFile
     {
         return new MediaFile('image/png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==') ?: '');
     }

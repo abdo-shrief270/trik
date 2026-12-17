@@ -9,6 +9,8 @@ use App\Support\Http\Problem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
+use Modules\WhatsApp\Application\MessageComposer;
+use Modules\WhatsApp\Application\MessagePresenter;
 use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\SendMessage;
@@ -35,33 +37,38 @@ final class MessageController
             ->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
 
-        return CursorPage::response($page, fn (Message $m): array => $m->toApi());
+        $shaped = app(MessagePresenter::class)->present($page->items());
+        $i = 0;
+
+        return CursorPage::response($page, function () use ($shaped, &$i): array {
+            return $shaped[$i++];
+        });
     }
 
     /**
      * A template counts against the workspace's `template-sends` limit and must be approved on the number (any
      * category: this is the API for integrations, the inbox is narrower).
      */
-    public function store(Request $request, string $number, SendMessage $send, NumberTemplates $templates, TemplateSendLimit $limit): JsonResponse
+    public function store(Request $request, string $number, SendMessage $send, NumberTemplates $templates, TemplateSendLimit $limit, MessageComposer $composer): JsonResponse
     {
         $data = $request->validate(['to' => ['required', 'string', 'max:32'], ...OutgoingMessages::rules()]);
 
         try {
             $to = PhoneNumber::fromString($data['to'], $this->country());
-            $message = OutgoingMessages::fromArray($data);
         } catch (InvalidArgumentException $e) {
-            throw Problem::invalid([str_contains($e->getMessage(), 'phone') ? 'to' : 'message' => [$e->getMessage()]]);
+            throw Problem::invalid(['to' => [$e->getMessage()]]);
         }
 
         $model = WhatsAppNumber::query()->findOrFail($number);
+        [$message, $replyTo] = $composer->compose($data, $model->id, $to->digits, self::userId($request));
         if ($message instanceof TemplateMessage) {
             $limit->hit($request);
             $templates->ensureSendable($model, $message);
         }
 
-        $row = $send->handle($model, $to, $message, $data['reply_to'] ?? null, self::userId($request));
+        $row = $send->handle($model, $to, $message, $replyTo, self::userId($request));
 
-        return response()->json(['data' => $row->refresh()->toApi()], 202);
+        return response()->json(['data' => app(MessagePresenter::class)->one($row->refresh())], 202);
     }
 
     private static function userId(Request $request): ?string
