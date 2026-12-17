@@ -6,8 +6,10 @@ namespace Modules\Contacts\Infrastructure\Models;
 
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Modules\Contacts\Infrastructure\Factories\ContactFactory;
 
 /**
  * @property string $id
@@ -31,6 +33,9 @@ use Illuminate\Support\Carbon;
 final class Contact extends Model
 {
     use BelongsToWorkspace;
+
+    /** @use HasFactory<ContactFactory> */
+    use HasFactory;
     use HasUuids;
 
     protected $table = 'contacts_contacts';
@@ -50,5 +55,10 @@ final class Contact extends Model
 
         /** @var array<string, string|int|float> */
         return is_array($value) ? $value : [];
+    }
+
+    protected static function newFactory(): ContactFactory
+    {
+        return ContactFactory::new();
     }
 }

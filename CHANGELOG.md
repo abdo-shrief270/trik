@@ -8,6 +8,37 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 Nothing here is live until the next release is published.
 
+### Added
+- **Transactional outbox** (#29, ADR 0006): `order.confirmed.v1` and `deposit.paid.v1` (gateway payments) are written to
+  `events_outbox` in the change's transaction, on the workspace's shard, behind the `outbox` flag (`none` by default).
+  `trik:outbox:relay` (every minute) publishes them in order per workspace through a transport: `log` by default
+  (Redpanda isn't deployed), `null`, or `redpanda` (its HTTP Proxy); `trik:outbox:status` and `trik:outbox:prune`
+  (daily, 7 days). An `OutboxConsumer` base deduplicates on `event_id`; CI checks every produced envelope against its
+  JSON Schema. In-process listeners are unchanged. Runbook `docs/runbooks/outbox.md`.
+- **Structured logs, traces and error tracking** (#31): every log line carries `request_id` (also in the jobs a request
+  queues), `workspace_id` and `trace_id`, with emails, phone numbers and secret-looking keys masked; `LOG_FORMAT=json` for
+  one JSON object per line. W3C `traceparent` in and out of every request, continued by its jobs; spans exported over
+  OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Reported errors go to a Sentry-compatible tracker when
+  `SENTRY_DSN` is set, scrubbed (no bodies, headers, query strings or IPs) and rate limited. Runbook
+  `docs/runbooks/observability.md`.
+- **Bot protection on sign-up and password reset** (#364, API part): Cloudflare Turnstile checked server-side before
+  anything else (`cf-turnstile-response`; 422 `bot-check-failed`, 503 `bot-check-unavailable`), off unless
+  `TURNSTILE_ENABLED` and `TURNSTILE_SECRET_KEY` are set.
+- **Factories and Egyptian fake data** (#93): `Contact`, `Order` and `Conversation` factories with made-up Egyptian names,
+  mobiles, governorates and addresses (`EgyptianFake`); `trik:seed-demo` is the demo dataset command (`trik:demo`).
+- **Runbooks** (#186): rollback, incident response, queue backlog, webhook outage, dispatcher rate limited, courier API
+  down, adding a shard, rotating every secret, observability and the outbox.
+- **Encryption review** (#23): `docs/security/encryption.md` (what is encrypted in transit and at rest, what isn't and
+  why).
+
+### Changed
+- **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
+  run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).
+- **CI supply chain** (#363): every GitHub Action is pinned to a commit SHA with its tag as a comment; the Security
+  workflow fails on an unpinned `uses:`. Dependabot (already on for actions, composer, npm, gomod and docker) bumps the
+  SHAs.
+- The request id reaches logs through Laravel's Context (`extra.request_id`) instead of the log context.
+
 ## [1.7.0] - 2026-12-15
 
 The deploy checklist is in `docs/releases/v1.7.0.md` (concurrent index builds, new settings, the security follow-ups before the store connectors are enabled for a pilot, owner steps).

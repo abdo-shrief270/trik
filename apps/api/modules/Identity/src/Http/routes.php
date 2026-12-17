@@ -11,9 +11,9 @@ use Modules\Identity\Http\Controllers\TwoFactorController;
 
 Route::prefix('auth')->name('identity.')->group(function (): void {
     Route::middleware('throttle:auth')->group(function (): void {
-        Route::post('register', [AuthController::class, 'register'])->name('register');
+        Route::post('register', [AuthController::class, 'register'])->middleware('bot-check:register')->name('register');
         Route::post('login', [AuthController::class, 'login'])->name('login');
-        Route::post('forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
+        Route::post('forgot-password', [PasswordResetController::class, 'sendLink'])->middleware('bot-check:forgot_password')->name('password.email');
         Route::post('reset-password', [PasswordResetController::class, 'reset'])->name('password.reset');
         // the second step of signing in (two-step sign-in): no session yet, so here with the other sign-in routes
         Route::post('two-factor/challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');

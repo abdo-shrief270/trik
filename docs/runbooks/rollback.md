@@ -1,0 +1,64 @@
+# Rolling back
+
+What to undo depends on what broke. Go top to bottom and stop at the first step that fixes it: each later one is
+slower and touches more. Write what you did in the incident notes ([`incident-template.md`](incident-template.md)).
+
+| What broke | Undo with | Time |
+|---|---|---|
+| A new feature misbehaves for some sellers | its feature flag (Trik HQ, the workspace's features, or `FEATURE_*` via Ansible) | seconds |
+| The release itself (errors, a bad screen, a slow endpoint) | the previous release (below) | ~3 minutes |
+| A server setting (`app.env`, compose, Caddy) | the previous value in `infra/ansible` (git revert), then Ansible `--tags app` | ~5 minutes |
+| Data (a bad migration, a deleted table) | a point-in-time restore ([`backups.md`](backups.md#restore)) | up to 1 hour |
+
+## 1. Turn the feature off
+
+New behaviour ships behind a flag that is `none` in production (CLAUDE.md, "Feature flags"). Turn it off for the
+workspace in **Trik HQ** (the workspace's feature overrides; an override, effective within seconds on every server:
+the flags are cached through `Generational`), or for everyone by setting the `FEATURE_<NAME>` value in
+`infra/ansible/vars.yml` and running Ansible (`--tags app`). Nothing is deleted: turning it on again resumes.
+
+## 2. Deploy the previous release
+
+**Actions → Deploy → Run workflow → release:** type the release to go back to (e.g. `v1.7.0`). It must be a published,
+full release whose images were built. On the server it runs `infra/production/deploy.sh <tag>`, which pulls the images,
+runs `trik:migrate` (nothing new for an older release), switches every service and waits for `/healthz` and `/readyz`;
+if those fail it goes back to the last release that passed (`.live_tag`).
+
+By hand, as `deploy` on the server (see [`deploy.md`](deploy.md#choosing-the-production-release-and-rolling-back)):
+
+```bash
+cd /srv/trik/infra/production
+cat .live_tag .previous_tag          # what runs now, and before
+./deploy.sh "$(cat .previous_tag)"
+```
+
+**Migrations are not undone.** Every migration is additive and safe while the previous release serves (the rule for
+every PR), so the older release simply ignores new tables and columns. Each release's notes (`docs/releases/vX.Y.Z.md`,
+"Rolling back") list what stops working and whether any `down` is worth running; run one only when the notes say so,
+newest first:
+
+```bash
+# the release notes give the exact command; migrations run through the `migrate` service (the owner role). E.g. the
+# newest migration only:
+docker compose run --rm migrate php artisan migrate:rollback --database=owner --step=1 --force
+# with more than one shard, the same on each shard's owner connection too (--database=shard_<N>_owner)
+```
+
+After a rollback: check HQ → Health (queues draining, no failed-jobs alert), `/v1/status`, and the error tracker or the
+logs (`docker compose logs --since 10m api worker`) for the errors that started it.
+
+## 3. Undo a server setting
+
+Server configuration reaches the server only through `infra/ansible` (never by hand over SSH). Revert the change in git
+(a PR, like any other), then on your machine in `infra/ansible`:
+
+```bash
+ansible-playbook -i inventory.ini site.yml --ask-vault-pass -e ansible_user=deploy --tags app
+```
+
+This rewrites `/srv/trik/app.env` and the compose files and recreates the containers whose settings changed.
+
+## 4. Restore data
+
+Only for lost or corrupted data: a point-in-time restore replaces the database with its state at a moment, and loses
+every write after it. Put the app in maintenance mode first and follow [`backups.md`](backups.md#restore). 🔒 Abdo.

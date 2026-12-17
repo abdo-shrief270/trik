@@ -6,11 +6,19 @@ namespace App\Providers;
 
 use App\Support\Authorization\PermissionGate;
 use App\Support\Authorization\PermissionRegistry;
+use App\Support\BotCheck\BotCheck;
+use App\Support\BotCheck\TurnstileBotCheck;
 use App\Support\Cache\Durable;
 use App\Support\Database\ReadConnectionEstablished;
 use App\Support\Database\TrikPostgresConnection;
 use App\Support\Events\EventPublisher;
 use App\Support\Events\LaravelEventPublisher;
+use App\Support\Events\Outbox\LogTransport;
+use App\Support\Events\Outbox\NullTransport;
+use App\Support\Events\Outbox\OutboxTransport;
+use App\Support\Events\Outbox\RedpandaTransport;
+use App\Support\Observability\TraceContext;
+use App\Support\Observability\Tracing;
 use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\NullRealtime;
@@ -48,6 +56,14 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(TenantContext::class);
         $this->app->singleton(QueueTenancy::class);
         $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
+        // bot protection on sign-up and password reset (#364); tests bind FakeBotCheck
+        $this->app->bind(BotCheck::class, TurnstileBotCheck::class);
+        // where the outbox relay sends contract events (#29): the log until Redpanda is deployed
+        $this->app->bind(OutboxTransport::class, fn (): OutboxTransport => match ((string) config('trik.outbox.transport', 'log')) {
+            'redpanda' => new RedpandaTransport,
+            'null' => new NullTransport,
+            default => new LogTransport,
+        });
         $this->app->singleton(Realtime::class, function (): Realtime {
             $url = config('services.centrifugo.url');
 
@@ -58,6 +74,8 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PermissionRegistry::class);
         $this->app->singleton(PersonalDataRegistry::class);
         $this->app->scoped(PermissionGate::class);
+        // the request's or job's trace (#31): scoped, so each one starts empty under Octane and in queue workers
+        $this->app->scoped(TraceContext::class);
     }
 
     public function boot(): void
@@ -67,6 +85,8 @@ final class AppServiceProvider extends ServiceProvider
 
         $this->bootDatabaseRole();
         $this->bootQueueSignals();
+        // queued jobs continue the trace of what queued them (#31)
+        Tracing::listen($this->app->make('events'));
 
         // app(), not $this->app: under Octane each request runs in its own container copy, and the
         // per-request (scoped) gate must come from it, or memoised grants would leak across requests.

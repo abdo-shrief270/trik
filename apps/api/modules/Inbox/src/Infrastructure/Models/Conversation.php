@@ -6,11 +6,13 @@ namespace Modules\Inbox\Infrastructure\Models;
 
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Modules\Inbox\Domain\ConversationStatus;
 use Modules\Inbox\Domain\MessagingWindow;
 use Modules\Inbox\Domain\Priority;
+use Modules\Inbox\Infrastructure\Factories\ConversationFactory;
 
 /**
  * @property string $id
@@ -44,6 +46,9 @@ use Modules\Inbox\Domain\Priority;
 final class Conversation extends Model
 {
     use BelongsToWorkspace;
+
+    /** @use HasFactory<ConversationFactory> */
+    use HasFactory;
     use HasUuids;
 
     protected $table = 'inbox_conversations';
@@ -84,5 +89,10 @@ final class Conversation extends Model
     public function window(): MessagingWindow
     {
         return MessagingWindow::at(now(), $this->last_inbound_at, $this->ad_referral_at, $this->free_until);
+    }
+
+    protected static function newFactory(): ConversationFactory
+    {
+        return ConversationFactory::new();
     }
 }

@@ -20,7 +20,7 @@ jobs:
     outputs:
       present: ${{ steps.check.outputs.present }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { sparse-checkout: "apps/web" }
       - id: check
         run: |
@@ -36,10 +36,10 @@ jobs:
         working-directory: apps/web
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6   # version comes from packageManager in apps/web/package.json
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6; version comes from packageManager in apps/web/package.json
         with: { package_json_file: apps/web/package.json }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile
       - name: API types match the contract (run `pnpm api:types` after changing trik.v1.yaml)

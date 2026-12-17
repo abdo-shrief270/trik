@@ -53,7 +53,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3200
 ## 4. Load the demo data
 
 ```bash
-make demo                            # from the repository root; = php artisan trik:demo
+make demo                            # from the repository root; = php artisan trik:demo (alias: trik:seed-demo)
 make demo args=--with-hq             # also an HQ owner account (for the HQ part of the tour)
 make demo args="--fresh --with-hq"   # delete the demo data (only that) and create it again, with new logins
 ```

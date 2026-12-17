@@ -42,6 +42,16 @@ swap_size_mb: 4096
 # Features rolled out per workspace: 'all', 'none', or comma-separated workspace ids (pilot sellers first).
 feature_commerce: none
 feature_risk: none
+# The transactional outbox (#29): workspaces whose contract events are written and relayed; `log` transport until
+# Redpanda exists (then outbox_transport: redpanda and redpanda_proxy_url).
+feature_outbox: none
+outbox_transport: log
+
+# Logs and sessions (#31, #23): JSON log lines for a log shipper; sessions encrypted in Redis (signs web users out once).
+app_log_format: json
+session_encrypt: true
+# Bot protection on sign-up and password reset (#364): only with turnstile_secret_key in the vault and the web widget.
+turnstile_enabled: false
 
 # Redis roles (#361, docs/runbooks/deploy.md "Redis roles cutover"). false: the app's cache stays on the queue
 # instance (database 1, as with the single Redis); true: the cache moves to redis-cache. Rolling back = false again.
