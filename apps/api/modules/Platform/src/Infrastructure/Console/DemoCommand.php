@@ -16,7 +16,7 @@ use Modules\Platform\Application\Demo\DemoGuard;
  * 150 orders, conversations, consents, campaigns and, when asked for, an HQ demo account. Never runs in production;
  * sends nothing.
  *
- *   php artisan trik:demo                 create it, or say it exists (safe to run again)
+ *   php artisan trik:demo                 create it, or say it exists (safe to run again); also `trik:seed-demo`
  *   php artisan trik:demo --fresh         delete the demo data (and only that), then create it again
  *   php artisan trik:demo --with-hq       also an HQ owner account (two-step sign-in)
  *   php artisan trik:demo --password=…    use this password instead of a random one
@@ -28,6 +28,9 @@ use Modules\Platform\Application\Demo\DemoGuard;
 final class DemoCommand extends Command
 {
     protected $signature = 'trik:demo {--fresh : Delete the demo data first, then create it again} {--with-hq : Also create an HQ owner account (staff, two-step sign-in)} {--password= : The password for the demo accounts (at least 12 characters; random when omitted)} {--i-know-this-is-not-production : Allow an environment other than local, testing or demo, or a remote database}';
+
+    /** `trik:seed-demo` (#93) is the same command. */
+    protected $aliases = ['trik:seed-demo'];
 
     protected $description = 'Create a demo organisation with realistic data (two workspaces, orders, inbox, campaigns, HQ login)';
 

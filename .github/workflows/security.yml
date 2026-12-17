@@ -22,24 +22,33 @@ jobs:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0 } # the whole history: a secret removed later is still leaked
       - name: Scan every commit
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 \
             git /repo --no-banner --redact --log-opts="--all" --config /repo/.gitleaks.toml --exit-code 1
+      # #363: a tag can be moved to other code; a full commit SHA can't. Dependabot bumps the SHA and its comment.
+      - name: Actions pinned to commit SHAs
+        run: |
+          unpinned=$(grep -rnE '^\s*-?\s*uses:\s' .github/workflows | grep -vE 'uses:\s*\./' | grep -vE '@[0-9a-f]{40}(\s|$)' || true)
+          if [ -n "$unpinned" ]; then
+            echo "::error::Pin these actions to a full commit SHA (keep the tag as a comment):"
+            echo "$unpinned"
+            exit 1
+          fi
 
   dependencies:
     name: Vulnerable dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with: { php-version: "8.5", tools: composer:v2, coverage: none }
       - name: PHP (composer audit, from the lockfile)
         working-directory: apps/api
         run: composer audit --locked --abandoned=report
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with: { package_json_file: apps/web/package.json }
       - name: JavaScript (pnpm audit, high and critical fail)
         run: |
@@ -51,7 +60,7 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version-file: services/webhook-intake/go.mod } # the services share one Go version
       - name: Go (govulncheck)
         run: |
@@ -68,10 +77,10 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Generate (syft, SPDX JSON)
         run: |
           docker run --rm -v "$PWD:/src:ro" anchore/syft:v1.33.0 dir:/src -o spdx-json > sbom.spdx.json
           echo "Packages: $(jq '.packages | length' sbom.spdx.json)"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: sbom, path: sbom.spdx.json, retention-days: 90 }

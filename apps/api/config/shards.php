@@ -65,6 +65,8 @@ return [
         'billing_credits', 'billing_data_exports',
         'message_costs_daily', 'message_costs_broadcasts', 'message_costs_budgets', 'message_costs_alerts',
         'analytics_digest_preferences', 'analytics_digest_runs', 'analytics_digest_sends', 'analytics_report_schedules',
+        // the transactional outbox and what consumers handled (#29): written in the change's transaction, so on its shard
+        'events_outbox', 'events_consumed',
         'automations_automations', 'automations_versions', 'automations_runs', 'automations_run_steps',
     ],
 

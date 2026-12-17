@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Orders\Application;
 
 use App\Support\Events\EventPublisher;
+use App\Support\Events\Outbox\Outbox;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Modules\Addresses\Domain\Address;
@@ -24,7 +25,7 @@ use Modules\Orders\Infrastructure\Models\OrderItem;
  */
 final class ManageOrder
 {
-    public function __construct(private readonly EventPublisher $events, private readonly OrderNotifier $notifier, private readonly AddressScore $score) {}
+    public function __construct(private readonly EventPublisher $events, private readonly OrderNotifier $notifier, private readonly AddressScore $score, private readonly Outbox $outbox) {}
 
     /**
      * @param  'whatsapp'|'call'|'sms'|'agent'  $channel
@@ -51,7 +52,11 @@ final class ManageOrder
             throw Problem::conflict('deposit-required', 'This order needs its deposit first: mark it received or waive it.');
         }
 
-        $delivery = DB::transaction(function () use ($order, $from, $to, $actorId, $channel, $reason, $reasonCode): ?DeliveryStatus {
+        // the contract event (order.confirmed.v1) is written to the outbox in the change's transaction (#29), and the
+        // same event is published in process after commit
+        $confirmed = $to === OrderStatus::Confirmed ? new OrderConfirmed($order->workspace_id, $order->id, $channel, $actorId) : null;
+
+        $delivery = DB::transaction(function () use ($order, $from, $to, $actorId, $channel, $reason, $reasonCode, $confirmed): ?DeliveryStatus {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($locked->status !== $from) {
                 throw Problem::conflict('order-changed', 'The order changed meanwhile. Reload it and try again.');
@@ -75,6 +80,10 @@ final class ManageOrder
             }
             $order->save();
 
+            if ($confirmed !== null) {
+                $this->outbox->record($confirmed);
+            }
+
             OrderTimeline::add($order->id, 'status_changed', $actorId, array_filter([
                 'from' => $from->value, 'to' => $to->value, 'channel' => $channel, 'reason' => $reason,
                 // why it was cancelled, for the confirmation report (#142)
@@ -94,8 +103,8 @@ final class ManageOrder
         });
 
         $this->events->publish(new OrderChanged($order->workspace_id, $order->id, 'status_changed', $from, $to, $actorId));
-        if ($to === OrderStatus::Confirmed) {
-            $this->events->publish(new OrderConfirmed($order->workspace_id, $order->id, $channel, $actorId));
+        if ($confirmed !== null) {
+            $this->events->publish($confirmed);
         }
         if ($delivery !== null) {
             $this->events->publish(new OrderDeliveryChanged($order->workspace_id, $order->id, $delivery, $channel));

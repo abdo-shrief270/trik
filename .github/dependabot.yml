@@ -1,5 +1,7 @@
-# Dependency updates (plan 5, the security program). Weekly, grouped so a week's updates arrive as a few PRs; security
-# updates come as soon as an advisory is published, whatever the schedule. CI (tests, audits, gitleaks) runs on each.
+# Dependency updates (plan 5, the security program; #363). Weekly, grouped so a week's updates arrive as a few PRs;
+# security updates come as soon as an advisory is published, whatever the schedule. CI (tests, audits, gitleaks) runs on
+# each. Workflow actions are pinned to full commit SHAs with the tag as a comment (the Security workflow fails on an
+# unpinned `uses:`); Dependabot's github-actions updates bump the SHA and the comment together.
 version: 2
 updates:
   - package-ecosystem: composer
