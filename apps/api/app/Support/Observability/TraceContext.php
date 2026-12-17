@@ -30,14 +30,18 @@ final class TraceContext
         return $this->traceId !== null && $this->spanId !== null;
     }
 
-    /** Starts a span: a child of $parent (a `traceparent` header value) when it is valid, else a new trace. */
-    public function start(?string $parent, float $sampleRatio): void
+    /**
+     * Starts a span: a child of $parent (a `traceparent` header value) when it is valid, else a new trace. With
+     * $followSampled false (a header from the internet) the parent's sampled flag is ignored and the ratio decides: a
+     * client can't make every request export a span.
+     */
+    public function start(?string $parent, float $sampleRatio, bool $followSampled = true): void
     {
         $parsed = $parent !== null ? self::parse($parent) : null;
         $this->traceId = $parsed['trace_id'] ?? bin2hex(random_bytes(16));
         $this->parentSpanId = $parsed['span_id'] ?? null;
         $this->spanId = bin2hex(random_bytes(8));
-        $this->sampled = $parsed !== null ? $parsed['sampled'] : ($sampleRatio >= 1.0 || ($sampleRatio > 0.0 && mt_rand() / mt_getrandmax() < $sampleRatio));
+        $this->sampled = $parsed !== null && $followSampled ? $parsed['sampled'] : ($sampleRatio >= 1.0 || ($sampleRatio > 0.0 && mt_rand() / mt_getrandmax() < $sampleRatio));
         $this->startNs = (int) round(microtime(true) * 1_000_000) * 1000;
     }
 

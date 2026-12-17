@@ -177,6 +177,21 @@ it('relays in order per workspace, stamps what went out, and retries a failed wo
     expect(array_map(fn (OutboxMessage $m): string => $m->workspaceId, $transport->sent))->toBe([$b['ws'], $b['ws']]);
 });
 
+it('does not let a failing workspace with a full page of rows hold back the rest of the shard', function (): void {
+    $stuck = committedOutboxWorkspace($this, 4, 'Stuck'); // older rows: the whole first page
+    $next = committedOutboxWorkspace($this, 2, 'Next');
+    $transport = new RecordingTransport;
+    $transport->fail = $stuck['ws'];
+    app()->instance(OutboxTransport::class, $transport);
+
+    $result = app(OutboxRelay::class)->relayOnce(4);
+
+    expect($result['failed'])->toBe(4)->and($result['published'])->toBe(2)
+        ->and(array_map(fn (OutboxMessage $m): string => $m->workspaceId, $transport->sent))->toBe([$next['ws'], $next['ws']]);
+    // the stuck workspace keeps its rows, in order, for the next run
+    $this->ctx->run($stuck['ws'], fn () => expect(DB::table('events_outbox')->whereNull('published_at')->count())->toBe(4));
+});
+
 it('reports the backlog and prunes old published rows', function (): void {
     $a = committedOutboxWorkspace($this, 2, 'Backlog');
     DB::connection('owner')->table('events_outbox')->where('workspace_id', $a['ws'])->update(['created_at' => now()->subMinutes(5)]);

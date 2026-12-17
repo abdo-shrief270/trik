@@ -21,7 +21,8 @@ final class TraceRequests
     public function handle(Request $request, Closure $next): Response
     {
         $trace = app(TraceContext::class);
-        $trace->start($request->headers->get('traceparent'), (float) config('observability.tracing.sample_ratio', 0.1));
+        // the trace id is continued; the sampling decision is ours (anyone can send `traceparent` with sampled=01)
+        $trace->start($request->headers->get('traceparent'), (float) config('observability.tracing.sample_ratio', 0.1), followSampled: false);
         Context::addHidden('traceparent', $trace->traceparent());
 
         $response = $next($request);

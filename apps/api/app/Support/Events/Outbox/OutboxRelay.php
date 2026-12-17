@@ -43,16 +43,31 @@ final class OutboxRelay
             }
 
             try {
-                /** @var list<object{seq: int|string, workspace_id: string}> $rows */
-                $rows = $owner->select('select seq, workspace_id from events_outbox where published_at is null order by seq limit ?', [$limit]);
-                $byWorkspace = [];
-                foreach ($rows as $row) {
-                    $byWorkspace[(string) $row->workspace_id][] = (int) $row->seq;
-                }
-                foreach ($byWorkspace as $workspace => $seqs) {
-                    [$published, $failed] = $this->tenant->run($workspace, fn (): array => $this->relayWorkspace($workspace, $seqs));
-                    $totals['published'] += $published;
-                    $totals['failed'] += $failed;
+                // A workspace that fails keeps its rows at the head of the queue: when a full page held one, list again
+                // without the failed workspaces, so one stuck workspace (a record the broker refuses) can't hold back
+                // the rest of the shard. A few pages at most; the success path lists once.
+                $failedWorkspaces = [];
+                for ($page = 0; $page < 5; $page++) {
+                    /** @var list<object{seq: int|string, workspace_id: string}> $rows */
+                    $rows = $failedWorkspaces === []
+                        ? $owner->select('select seq, workspace_id from events_outbox where published_at is null order by seq limit ?', [$limit])
+                        : $owner->select('select seq, workspace_id from events_outbox where published_at is null and workspace_id <> all (?::uuid[]) order by seq limit ?', ['{'.implode(',', $failedWorkspaces).'}', $limit]);
+                    $byWorkspace = [];
+                    foreach ($rows as $row) {
+                        $byWorkspace[(string) $row->workspace_id][] = (int) $row->seq;
+                    }
+                    $failedBefore = count($failedWorkspaces);
+                    foreach ($byWorkspace as $workspace => $seqs) {
+                        [$published, $failed] = $this->tenant->run($workspace, fn (): array => $this->relayWorkspace($workspace, $seqs));
+                        $totals['published'] += $published;
+                        $totals['failed'] += $failed;
+                        if ($failed > 0) {
+                            $failedWorkspaces[] = $workspace;
+                        }
+                    }
+                    if (count($rows) < $limit || count($failedWorkspaces) === $failedBefore) {
+                        break;
+                    }
                 }
             } finally {
                 $lock->release();

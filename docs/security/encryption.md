@@ -44,7 +44,7 @@ support access grants (`token_hash`), team invitations.
 |---|---|
 | Database backups and WAL archive (both pgBackRest repositories) | AES-256 with `backup_cipher_pass` (vault; Ansible refuses fewer than 32 characters) ([`backups.md`](../runbooks/backups.md)) |
 | Sessions (Redis, the queue instance) | **Filled here:** `SESSION_ENCRYPT=true` (the Ansible default from WP13: applies at the next Ansible run). Turning it on signs web users out once |
-| Secrets in configuration | the Ansible vault (`ansible-vault`, encrypted in the repository's shape `vault.example.yml`); on the server only in the files Ansible writes (`/srv/trik/app.env`, `.env`) |
+| Secrets in configuration | the Ansible vault (`ansible-vault`, encrypted in the repository's shape `vault.example.yml`); on the server only in the files Ansible writes (`/srv/trik/infra/production/app.env`, `.env`) |
 
 ### Kept masked out of logs and error reports (filled here, #31)
 

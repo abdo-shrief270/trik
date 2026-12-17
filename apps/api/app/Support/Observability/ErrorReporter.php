@@ -80,7 +80,7 @@ final class ErrorReporter
             'contexts' => $trace?->active() ? ['trace' => ['trace_id' => $trace->traceId, 'span_id' => $trace->spanId]] : null,
             'user' => is_scalar($user) ? ['id' => (string) $user] : null,
             // the method and path only: never the query string (tokens), headers, cookies, body or address
-            'request' => $request instanceof Request ? ['method' => $request->getMethod(), 'url' => $request->getSchemeAndHttpHost().'/'.ltrim($request->path(), '/')] : null,
+            'request' => $request instanceof Request ? ['method' => $request->getMethod(), 'url' => $request->getSchemeAndHttpHost().'/'.Redactor::text(ltrim($request->path(), '/'))] : null,
         ], fn (mixed $v): bool => $v !== null && $v !== []);
     }
 
@@ -118,6 +118,9 @@ final class ErrorReporter
         } catch (Throwable) {
             // no cache (Redis down): still report, but this process at most once per error and minute
             static $seen = [];
+            if (($seen['minute'] ?? null) !== $minute) {
+                $seen = ['minute' => $minute]; // only this minute's: a long-lived worker doesn't grow it forever
+            }
             $key = $fingerprint.$minute;
             if (isset($seen[$key])) {
                 return false;

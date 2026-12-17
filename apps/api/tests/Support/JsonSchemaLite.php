@@ -10,6 +10,8 @@ namespace Tests\Support;
  */
 final class JsonSchemaLite
 {
+    private const array KEYWORDS = ['$schema', '$id', 'title', 'description', 'examples', 'type', 'required', 'properties', 'const', 'enum', 'items', 'format'];
+
     /**
      * @param  array<string, mixed>  $schema
      * @return list<string>
@@ -17,6 +19,10 @@ final class JsonSchemaLite
     public static function errors(mixed $value, array $schema, string $path = '$'): array
     {
         $errors = [];
+        // a keyword this validator doesn't know would pass silently: fail instead, so a new contract can't outgrow it
+        foreach (array_diff(array_keys($schema), self::KEYWORDS) as $unknown) {
+            $errors[] = "{$path}: the schema uses `{$unknown}`, which JsonSchemaLite does not check (extend it)";
+        }
 
         if (array_key_exists('const', $schema) && $value !== $schema['const']) {
             $errors[] = "{$path}: must be ".json_encode($schema['const']);

@@ -56,7 +56,7 @@ Server configuration reaches the server only through `infra/ansible` (never by h
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass -e ansible_user=deploy --tags app
 ```
 
-This rewrites `/srv/trik/app.env` and the compose files and recreates the containers whose settings changed.
+This rewrites `/srv/trik/infra/production/app.env` and the compose files and recreates the containers whose settings changed.
 
 ## 4. Restore data
 

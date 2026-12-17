@@ -35,6 +35,20 @@ it('adds the request, workspace and trace ids, and masks personal data and secre
         ->and($record->extra['workspace_id'])->toBe($owner['workspace']);
 });
 
+it('masks personal data in a logged exception\'s message', function (): void {
+    config(['observability.logs.format' => 'json']);
+    $stream = fopen('php://memory', 'w+');
+    $logger = new Logger(new Monolog('test', [new StreamHandler($stream)]), app('events'));
+    (new StructuredLogging)($logger);
+
+    $logger->error('insert failed', ['exception' => new RuntimeException('values (01012345678, mona@example.com)')]);
+
+    rewind($stream);
+    $raw = (string) stream_get_contents($stream);
+    expect($raw)->not->toContain('01012345678')->not->toContain('mona@')
+        ->and(json_decode(trim($raw), true)['context']['exception']['message'])->toBe('values (***678, m***@example.com)');
+});
+
 it('writes one JSON object per line when LOG_FORMAT is json', function (): void {
     config(['observability.logs.format' => 'json']);
     $stream = fopen('php://memory', 'w+');

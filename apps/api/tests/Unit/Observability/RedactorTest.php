@@ -15,7 +15,28 @@ it('masks emails and phone numbers in text, and leaves ids, amounts and times al
     ['UK +44 7700 900123', 'UK ***123'],
     ['order 01a2850a-7d2e-79fb-967a-29e2ddf7cdbc total 95000 at 1764150400', 'order 01a2850a-7d2e-79fb-967a-29e2ddf7cdbc total 95000 at 1764150400'],
     ['', ''],
+    // Arabic-Indic digits, and a number written with spaces or dashes
+    ['العميل ٠١٠١٢٣٤٥٦٧٨ اتصل', 'العميل ***678 اتصل'],
+    ['call 010 1234 5678 or 0111-234-5679', 'call ***678 or ***679'],
+    // secrets in text: a header, a query string, a quoted JSON body, a JWT
+    ['Authorization: Bearer 12|abcdefghijklmnop', 'Authorization: Bearer [redacted]'],
+    ['GET /callback?access_token=s3cr3t-val&state=ok', 'GET /callback?access_token=[redacted]&state=ok'],
+    ['body {"client_secret":"abc123","ok":true}', 'body {"client_secret":"[redacted]","ok":true}'],
+    ['jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefSIGNATURE', 'jwt [redacted]'],
+    ['tokens left: 5, password reset sent', 'tokens left: 5, password reset sent'],
 ]);
+
+it('masks a logged exception whose message quotes personal data, and keeps the others as they are', function (): void {
+    $leaky = new RuntimeException('insert failed', 0, new RuntimeException('duplicate key (phone)=(01012345678) for mona@example.com'));
+    $out = Redactor::throwable($leaky);
+    expect($out)->toBeArray()
+        ->and($out['class'])->toBe(RuntimeException::class)
+        ->and($out['previous']['message'])->toBe('duplicate key (phone)=(***678) for m***@example.com')
+        ->and($out['trace'])->each->toBeString();
+
+    $clean = new RuntimeException('connection refused');
+    expect(Redactor::throwable($clean))->toBe($clean);
+});
 
 it('masks whatever sits under a secret-looking key, at any depth', function (): void {
     $out = Redactor::array([
@@ -48,4 +69,8 @@ it('continues a valid W3C traceparent and starts a new trace otherwise', functio
     }
     $t->start(null, 1.0);
     expect($t->sampled)->toBeTrue();
+
+    // from the internet: the trace id is continued, the sampled flag is not
+    $t->start('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01', 0.0, followSampled: false);
+    expect($t->traceId)->toBe('4bf92f3577b34da6a3ce929d0e0e4736')->and($t->sampled)->toBeFalse();
 });

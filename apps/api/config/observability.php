@@ -22,7 +22,8 @@ return [
         // extra headers for the collector, `key=value,key2=value2` (the OTel convention), e.g. an API key
         'headers' => env('OTEL_EXPORTER_OTLP_HEADERS'),
         'service_name' => env('OTEL_SERVICE_NAME', 'trik-api'),
-        // share of new traces exported (0..1); a caller's sampled `traceparent` is always followed
+        // share of requests exported (0..1): an incoming `traceparent` keeps its trace id, but its sampled flag is not
+        // followed (anyone can send one); a job follows the request that queued it
         'sample_ratio' => (float) env('OTEL_TRACES_SAMPLER_ARG', 0.1),
         'timeout' => (float) env('OTEL_EXPORTER_OTLP_TIMEOUT_SECONDS', 1.0),
     ],
