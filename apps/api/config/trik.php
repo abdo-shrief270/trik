@@ -266,5 +266,11 @@ return [
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.
         'automations' => env('FEATURE_AUTOMATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // WP28 (#291, #293, #294, #296): branches and their routing, customers' direct data requests, retention
+        // settings and the purge, Gulf countries (country, Hijri calendar) in the workspace settings. Off in production.
+        'branches' => env('FEATURE_BRANCHES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'data_requests' => env('FEATURE_DATA_REQUESTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'retention' => env('FEATURE_RETENTION', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'gulf' => env('FEATURE_GULF', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

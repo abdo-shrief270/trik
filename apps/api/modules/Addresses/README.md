@@ -76,3 +76,20 @@ second on one core.
 | Emits | Listens to |
 |---|---|
 | none | none |
+
+## Gulf countries (#296, flag `gulf` for workspaces)
+
+`data/sa.php` (Saudi Arabia: 13 regions `SA-01`…`SA-14`, ISO 3166-2 with the prefix) and `data/ae.php` (the UAE's 7
+emirates, `AE-AZ`, `AE-DU`…) with each region's main cities and best-known districts (`<region>.<slug>`). `GulfPlaces`
+reads them in memory; `GulfSeed` copies them into `addresses_districts` (country `SA`/`AE`, `governorate` = the region
+code) for the search, by the migration that ships a version. `Places` answers for Egypt and the Gulf (is it a region,
+a district, which region). Coverage is the main places, not every district (see the file headers).
+
+`Country` (EG, SA, AE): calling code (20, 966, 971), the national mobile pattern and an example, currency (EGP, SAR, AED),
+time zone. `Currency::minorDigits`: amounts are integers in minor units; 2 digits, 3 for KWD, BHD, OMR, JOD, TND, LYD, IQD.
+
+| | |
+|---|---|
+| `GET /v1/addresses/countries` | the three countries with those details |
+| `GET /v1/addresses/regions?country=` | Egypt's governorates or a Gulf country's regions |
+| `GET /v1/addresses/districts?country=SA\|AE&region=` or `&q=` | a region's places, or a search (trigram, at most 20) |

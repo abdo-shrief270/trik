@@ -140,4 +140,16 @@ final class MessageHistory
 
         return is_scalar($code) && (string) $code !== '' ? (string) $code : null;
     }
+
+    /**
+     * When this phone last wrote to the workspace, within the last `$days` (a privacy request made in the customer's
+     * own WhatsApp chat, #293). The contact index; partitions older than the window are pruned.
+     */
+    public function lastInboundAt(string $contactPhone, int $days = 30): ?Carbon
+    {
+        $at = Message::query()->where('contact_phone', $contactPhone)->where('direction', Direction::Inbound->value)
+            ->where('created_at', '>=', now()->subDays($days))->max('created_at');
+
+        return $at === null ? null : Carbon::parse((string) $at);
+    }
 }

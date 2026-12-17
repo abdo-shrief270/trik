@@ -11,7 +11,10 @@ namespace App\Support\Privacy;
  *  - orderSource: where the request came from ("shopify"); order redaction stays within that source;
  *  - orderIds:    the source's own order ids (Shopify order ids);
  *  - storeId:     the connected store, when the request is about a store;
- *  - wholeStore:  every customer of that store (Shopify's shop/redact).
+ *  - wholeStore:  every customer of that store (Shopify's shop/redact);
+ *  - erase:       a direct erasure request from the customer (#293): sources remove what they hold about the person
+ *                 (contact, conversations, messages, logs), not just what a store sent; orders are anonymised (the
+ *                 seller's books, the legal exception).
  *
  * Sources widen it with expand() before exporting or redacting (e.g. Orders adds the phones on the
  * subject's orders, so a Shopify request that names only orders still reaches the contact).
@@ -28,18 +31,19 @@ final readonly class DataSubject
         public array $orderIds = [],
         public ?string $storeId = null,
         public bool $wholeStore = false,
+        public bool $erase = false,
     ) {}
 
     /** @param list<string> $phones */
     public function withPhones(array $phones): self
     {
-        return new self(array_values(array_unique([...$this->phones, ...$phones])), $this->orderSource, $this->orderIds, $this->storeId, $this->wholeStore);
+        return new self(array_values(array_unique([...$this->phones, ...$phones])), $this->orderSource, $this->orderIds, $this->storeId, $this->wholeStore, $this->erase);
     }
 
     /** @param list<string> $orderIds */
     public function withOrderIds(array $orderIds): self
     {
-        return new self($this->phones, $this->orderSource, array_values(array_unique([...$this->orderIds, ...$orderIds])), $this->storeId, $this->wholeStore);
+        return new self($this->phones, $this->orderSource, array_values(array_unique([...$this->orderIds, ...$orderIds])), $this->storeId, $this->wholeStore, $this->erase);
     }
 
     public function isEmpty(): bool
@@ -50,7 +54,7 @@ final readonly class DataSubject
     /** @return array<string, mixed> */
     public function toArray(): array
     {
-        return ['phones' => $this->phones, 'order_source' => $this->orderSource, 'order_ids' => $this->orderIds, 'store_id' => $this->storeId, 'whole_store' => $this->wholeStore];
+        return ['phones' => $this->phones, 'order_source' => $this->orderSource, 'order_ids' => $this->orderIds, 'store_id' => $this->storeId, 'whole_store' => $this->wholeStore, 'erase' => $this->erase];
     }
 
     /** @param array<string, mixed> $a */
@@ -64,6 +68,7 @@ final readonly class DataSubject
             $strings($a['order_ids'] ?? []),
             is_string($a['store_id'] ?? null) ? $a['store_id'] : null,
             ($a['whole_store'] ?? false) === true,
+            ($a['erase'] ?? false) === true,
         );
     }
 }

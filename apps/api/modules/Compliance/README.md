@@ -1,7 +1,8 @@
 # Compliance
 
-Privacy requests, retention and policy guardrails. **Now:** the privacy requests store platforms send (Shopify's mandatory
-webhooks, #333). Later: direct requests from customers, retention settings.
+Privacy requests, retention and policy guardrails: the privacy requests store platforms send (Shopify's mandatory
+webhooks, #333), customers' own requests recorded by the seller (#293, flag `data_requests`), and retention periods with
+a daily purge (#294, flag `retention`).
 
 **Phase:** Launch  ·  **Table prefix:** `compliance_`
 
@@ -22,7 +23,33 @@ webhooks, #333). Later: direct requests from customers, retention settings.
 |---|---|
 | Orders | Exports the subject's orders from that source. Redaction anonymises the customer on those orders (name, phone, address, note, and free-text `reason`s in the timeline through the narrow `orders_redact_event_reasons()`, as the timeline is append-only); items, amounts and dates stay for the seller's books. Chat orders are the seller's own records and are not touched by a store's request. |
 | Contacts | Exports the contact; redaction clears the name. The phone stays: it is the seller's own WhatsApp conversation with the person. |
-| Commerce | Redaction deletes raw store deliveries about the subject; `shop_redact` deletes the store record (with its deliveries and order versions). |
+| Commerce | Redaction deletes raw store deliveries about the subject; `shop_redact` deletes the store record (with its deliveries and order versions). A `customer_erase` also deletes the store webhook deliveries in and out that name the phone. |
+| Messages (WhatsApp) | Exports the latest 5,000 messages with the number (and how many campaign sends); `customer_erase` deletes them and the campaign sends. |
+| Conversations (Inbox) | Exports the conversations with their internal notes; `customer_erase` deletes them (notes and assignment history cascade). |
+| Automation runs | Exports the runs with the automation's name; `customer_erase` deletes them. |
+| Address requests (Confirmation) | `customer_erase` also clears the phone kept on confirmation runs. |
+
+### Direct requests (#293, flag `data_requests`)
+
+`POST /v1/compliance/requests` (owners and admins, `compliance.requests.create`, `Idempotency-Key`) records a customer's
+own request: `data_request` (their data) or `customer_erase` (to be forgotten). `DirectRequests`:
+
+- **verifies the requester:** `whatsapp_chat` means the request came from the same number on WhatsApp, and that number
+  wrote to the workspace in the last 30 days (checked; 422 `requester-not-verified` otherwise). `email`, `document` and
+  `in_person` need a `reference` (how it was checked). The method, reference and the check are stored encrypted;
+- **is idempotent:** an HMAC of the workspace and the number (`subject_hash`, cleared once done) finds an open request
+  of the same kind, which is returned (200) instead of a second one; an advisory lock covers a double submit;
+- **has a deadline:** `due_at` = now + `COMPLIANCE_SLA_DAYS` (30). The list shows `overdue` and `meta.overdue`;
+  `compliance:prune` logs `compliance.requests_overdue` with the count (never who) every day;
+- runs in the same `ProcessPrivacyRequest` as store requests (the workspace's shard, one transaction, contacts last).
+
+**Erasure** (`customer_erase`, `DataSubject::$erase`): the contact is deleted (its consents and events cascade);
+messages, conversations (with notes and assignment history), automation runs, campaign sends and store webhook logs
+naming the number are deleted; orders are **anonymised and kept** for the books (amounts, items, dates) and moved to the
+workspace's erased-customer placeholder contact (`ContactDirectory::erasedPlaceholder()`: phone `0`, blocked, no name),
+because orders must reference a contact. Invoices and message costs never name customers. Raw WhatsApp webhook events
+(partitioned, dropped after 2 months by `whatsapp:maintain`) are not searched; there are no developer logs yet (no
+Developer module).
 
 A module joins by implementing `PersonalDataSource` and registering it in its provider:
 `app(PersonalDataRegistry::class)->register(MySource::class)`.
@@ -33,14 +60,38 @@ A module joins by implementing `PersonalDataSource` and registering it in its pr
 |---|---|
 | `GET /v1/compliance/requests` | `compliance.requests.view`: requests, status and counts, never the subject |
 | `GET /v1/compliance/requests/{id}/export` | `compliance.requests.export`: the data export, as an attachment, `no-store`; the download is audited |
+| `POST /v1/compliance/requests` | `compliance.requests.create`, flag `data_requests`: a customer's own request (above); 201, or 200 with the open one |
+| `GET /v1/compliance/retention` | `compliance.retention.view`, flag `retention`: the periods, limits, what is never purged, the last run |
+| `PUT /v1/compliance/retention` | `compliance.retention.manage`, flag `retention`: change them (audited `compliance.retention_changed`) |
 
-Owners and admins have both permissions; agents neither.
+Owners and admins have every permission; read-only members see retention; agents none.
+
+## Retention (#294, flag `retention`)
+
+Per workspace (`compliance_retention`), every period `null` (kept) by default:
+
+| Setting | Limits | Purges, when older |
+|---|---|---|
+| `conversations_days` | 30 to 3,650 | messages and internal notes (the conversation row stays; its preview is cleared) |
+| `media_days` | 7 to 3,650 | image, video, audio, document and sticker messages: the media reference is removed, the message stays marked `expired` |
+| `logs_days` | 7 to 3,650 | campaign sends (not queued ones), finished automation runs, processed store webhook deliveries, finished outbound webhook deliveries, the assignment timeline |
+
+**Never purged** (the books and the law): orders, invoices, payments, deposits, subscriptions, message costs, contacts,
+consents, audit logs, privacy requests. Erasing a customer is a privacy request, not retention.
+
+`compliance:retention` (daily 04:50, one server) lists, per shard on the owner connection (ids only), the workspaces with
+a period and queues one `PurgeRetainedData` each, inside the workspace (unique per workspace). The job checks the flag
+and deletes set-based, in batches of `compliance.retention.batch` (5,000) rows, at most `max_batches` (20) per kind a
+day (partitioned tables by `(id, created_at)`); what is left goes the next day. `last_run_at` and `last_result` (rows
+per kind) are kept on the settings. Defaults in `config/compliance.php`.
 
 ## Tables
 
-`compliance_requests`: one row per request per workspace, unique per (origin, delivery); `subject` and `export` encrypted.
+`compliance_requests`: one row per request per workspace, unique per (origin, delivery); `subject`, `export` and
+`verification` encrypted; `requested_by`, `due_at`, `subject_hash` for direct requests.
+`compliance_retention`: one row per workspace (RLS), the periods and the last run.
 
 ## Not yet
 
-Direct requests from customers (and full erasure of a contact and their WhatsApp history); retention settings; a web screen
-for the requests (the export endpoint is ready for it).
+The web screens for requests and retention; a customer asking through a public form (today the seller records it);
+purging raw WhatsApp webhook events by customer (they age out in 2 months).

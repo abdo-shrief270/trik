@@ -46,6 +46,8 @@ enum WorkspaceRole: string
         'contacts.pii.view',
         // the teams and the inbox's rules (hours, assignment), to read only (#553): who to move a conversation to
         'workspace.teams.view',
+        // the branches and the places they serve (#291), to read only
+        'workspace.branches.view',
         // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
         'analytics.performance.view',
     ];
@@ -64,6 +66,7 @@ enum WorkspaceRole: string
         'channels.links.view',
         'commerce.stores.view',
         'compliance.requests.view',
+        'compliance.retention.view',
         'confirmation.settings.view',
         'contacts.consent.view',
         'contacts.contacts.view',
@@ -75,6 +78,7 @@ enum WorkspaceRole: string
         'whatsapp.numbers.view',
         'whatsapp.templates.view',
         'workspace.audit.view',
+        'workspace.branches.view',
         'workspace.members.view',
         'workspace.teams.view',
     ];
@@ -120,6 +124,7 @@ enum WorkspaceRole: string
                 'contacts.contacts.view',
                 'contacts.pii.view',
                 'workspace.teams.view',
+                'workspace.branches.view',
                 'analytics.performance.view',
             ],
             // campaigns and the consent they rely on; orders only to look at

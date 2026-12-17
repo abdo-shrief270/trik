@@ -54,6 +54,23 @@ final class ConversationRouting
     }
 
     /**
+     * Moves an open conversation nobody routed yet (no team, no agent) to a team, automatically (branches, #291), before
+     * the assignment runs. Call inside the workspace. False when it already has a team or an agent, or isn't open.
+     */
+    public function routeToTeam(string $conversationId, string $teamId, string $reason): bool
+    {
+        return DB::transaction(function () use ($conversationId, $teamId, $reason): bool {
+            $c = Conversation::query()->whereKey($conversationId)->lockForUpdate()->first();
+            if ($c === null || $c->status !== ConversationStatus::Open || $c->assignee_id !== null || $c->team_id !== null) {
+                return false;
+            }
+            $this->manage->save($c, ['team_id' => $teamId], null, 'auto', $reason);
+
+            return true;
+        });
+    }
+
+    /**
      * The queue (#544): open, unassigned conversations that aren't snoozed, the longest wait first (`awaiting_since`,
      * else the last message), for the backlog sweep. Only the queues asked for: those without a team when
      * `$withoutTeam`, and those of `$teamIds`. Read on the primary (the caller holds the assignment lock).

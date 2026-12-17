@@ -30,6 +30,7 @@ return [
         // workspaces, organizations, membership and permissions
         'workspaces', 'workspaces_organizations', 'workspaces_organization_members', 'workspaces_organization_audit_events',
         'workspaces_members', 'workspaces_roles', 'workspaces_invitations', 'workspaces_audit_events', 'workspace_features',
+        'workspaces_transfers',
         // Trik HQ and support
         'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs', 'platform_alerts',
         'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
@@ -57,7 +58,7 @@ return [
         'payments_deposits',
         'risk_settings', 'risk_assessments',
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',
-        'analytics_pilots', 'compliance_requests',
+        'analytics_pilots', 'compliance_requests', 'compliance_retention', 'team_branches',
         'campaigns_campaigns', 'campaigns_pending_recipients',
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',
         'team_settings', 'team_teams', 'team_team_members', 'team_agents', 'team_auto_messages', 'team_assignment_events', 'team_response_breaches',

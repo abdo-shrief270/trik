@@ -65,6 +65,8 @@ final class ProcessPrivacyRequest implements ShouldQueue
                     $export = null;
 
                     if ($request->kind->isRedaction()) {
+                        // contacts last: the others find the person through their contact, and an erasure deletes it
+                        usort($sources, fn ($a, $b): int => ($a->name() === 'contacts') <=> ($b->name() === 'contacts'));
                         foreach ($sources as $source) {
                             $result[$source->name()] = $source->redact($subject);
                         }
@@ -84,6 +86,7 @@ final class ProcessPrivacyRequest implements ShouldQueue
                         'export_expires_at' => $export === null ? null : now()->addDays(self::EXPORT_DAYS),
                         // done: the request itself no longer needs to name anyone (the export, if any, says the rest)
                         'subject' => ['done' => true],
+                        'subject_hash' => null,
                         'attempts' => $request->attempts + 1,
                         'error' => null,
                         'completed_at' => now(),
