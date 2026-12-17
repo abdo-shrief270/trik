@@ -87,6 +87,7 @@ job for the right number of seconds.
 | `ImportStoreOrder` | Versioned, locked import of a mapped store order into Orders |
 | `Shopify\ShopifyOrderMapper` | Webhook (REST JSON) or GraphQL order → `OrderInput` |
 | `Shopify\ShopifyInstall` | OAuth start / finish, app launch verification |
+| `AbandonedCarts` | open carts with a phone, by last update (on `commerce_carts_open_idx`), for Automations' abandoned-cart trigger; `isOpen()`, `find()` |
 
 ## Permissions
 

@@ -31,7 +31,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
     inboxAs($reader['headers'])->getJson('/v1/workspace/features')->assertOk()
         ->assertJsonPath('data.features', ['inbox' => true, 'orders' => true, 'commerce' => false, 'commerce_woocommerce' => false, 'commerce_sheets' => false, 'commerce_custom' => false, 'risk' => false, 'campaigns' => false, 'billing' => false, 'contacts' => true, 'whatsapp_onboarding' => true, 'reports' => true,
             // the confirmation power-ups: on outside production by default (none in production)
-            'confirmation_ladder' => true, 'call_queue' => true, 'risk_actions' => true, 'deposits' => true, 'deposit_links' => true, 'order_checks' => true, 'upsell' => true, 'outbox' => false]);
+            'confirmation_ladder' => true, 'call_queue' => true, 'risk_actions' => true, 'deposits' => true, 'deposit_links' => true, 'order_checks' => true, 'upsell' => true, 'outbox' => false,
+            // automations (WP21): on outside production by default (none in production)
+            'automations' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Team\Application;
 
+use App\Support\Automations\KeywordAnswers;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,8 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  * Never twice for one customer message (a unique key on it), at most once per contact and kind per cooldown
  * (default 12 hours, a per-contact lock against two batches at once), never to a contact who opted out
  * (ContactConsents: utility), and it doesn't count as an answer (the conversation stays unread and waiting).
+ * A published keyword rule that answers the message (Automations, #131) wins over the welcome message; the away message
+ * still goes.
  */
 final class AutoReplies
 {
@@ -38,6 +41,7 @@ final class AutoReplies
         private readonly ContactDirectory $contacts,
         private readonly ConversationReader $conversations,
         private readonly SendMessage $send,
+        private readonly KeywordAnswers $keywordAnswers,
     ) {}
 
     /** @return string|null the kind sent (welcome, away) */
@@ -49,7 +53,7 @@ final class AutoReplies
         $kind = $settings->away_enabled && ! $this->hours->isOpen(now(), $settings)
             ? 'away'
             : ($settings->welcome_enabled && $wrote->opened !== null ? 'welcome' : null);
-        if ($kind === null) {
+        if ($kind === null || ($kind === 'welcome' && $this->keywordAnswers->answers($this->tenant->require(), $wrote->text))) {
             return null;
         }
         $text = CustomerLanguage::pick($kind === 'away' ? $settings->away_text : $settings->welcome_text, CustomerLanguage::guess($wrote->text));

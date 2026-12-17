@@ -38,6 +38,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `Contracts\WhatsAppProvider` | send (text, template, buttons, media), mark read, templates, media download, number info, webhook setup |
 | `Contracts\WebhookAdapter` | verify a delivery, normalise it to `InboundMessage` / `StatusUpdate` |
 | `ProviderRegistry` | the adapter for a connected number |
+| `CampaignRecipients::recent(phones, since)` | the last campaign message sent, delivered or read to each phone since a time (Automations' "campaign reply" trigger) |
 | `ConnectNumber` | connect a number with provider credentials (pilot onboarding) |
 | `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |

@@ -67,6 +67,7 @@ return [
         'analytics_digest_preferences', 'analytics_digest_runs', 'analytics_digest_sends', 'analytics_report_schedules',
         // the transactional outbox and what consumers handled (#29): written in the change's transaction, so on its shard
         'events_outbox', 'events_consumed',
+        'automations_automations', 'automations_versions', 'automations_runs', 'automations_run_steps',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

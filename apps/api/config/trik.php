@@ -262,5 +262,9 @@ return [
         // The transactional outbox (#29): contract events of these workspaces go to events_outbox and the relay. Off
         // everywhere by default (System Lab workspaces have every feature, so the lab exercises it).
         'outbox' => env('FEATURE_OUTBOX', 'none'),
+        // Automations (WP21: #245, #131, #130, #240): rules, flows, journeys, keyword answers and the recipe library. Off in
+        // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
+        // runs already waiting stay where they are until it is on again.
+        'automations' => env('FEATURE_AUTOMATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

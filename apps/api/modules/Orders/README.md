@@ -126,6 +126,7 @@ within a window. The order's API shape carries `hold`, `deposit`, `checks` and `
 | `OrderChangeRequests` | customers' change requests: open, collect their words, approve (apply) or reject (#111) |
 | `OrderPresenter` | API shape; `forContact()` for the order card; `byId()` |
 | `DuplicateOrders` | the same phone's other open orders within a window (#198) |
+| `OrderReader::contactsLastOrderedBetween()` | customers whose last order falls in a range (Automations' "no order for N days", on `orders_orders_contact_idx`); `OrderSnapshot` now carries `deliveredAt` (a return without delivery is a refusal) |
 
 ## Events
 
