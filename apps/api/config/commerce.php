@@ -36,6 +36,9 @@ return [
 
         // Install links and OAuth callbacks older than this are refused (replay).
         'oauth_max_age_seconds' => 600,
+        // An install started in Shopify (App Store, install link) waits this long, in the browser that did it, for a
+        // signed-in member to claim it into a workspace (POST /v1/commerce/shopify/claim).
+        'claim_ttl_seconds' => 1800,
 
         // HTTP timeouts for Shopify calls, in seconds.
         'timeout' => (int) env('SHOPIFY_TIMEOUT', 15),
@@ -66,6 +69,8 @@ return [
         // Orders (and products) read per backfill page; one page per job run.
         'page_size' => 50,
         'timeout' => (int) env('WOOCOMMERCE_TIMEOUT', 20),
+        // Largest answer read from a WooCommerce site (a page of 50 orders is a few hundred KB); more is refused.
+        'max_response_bytes' => 5 * 1024 * 1024,
         // The "approve Trik in WooCommerce" link (/wc-auth/v1/authorize) works this long.
         'authorize_ttl_seconds' => 1800,
         'app_name' => env('WOOCOMMERCE_APP_NAME', 'Trik'),
@@ -80,13 +85,16 @@ return [
         'client_id' => env('GOOGLE_SHEETS_CLIENT_ID', ''),
         'client_secret' => env('GOOGLE_SHEETS_CLIENT_SECRET', ''),
         // Least privilege that still opens a sheet the seller already has (drive.file would need Google's Picker).
-        'scope' => 'https://www.googleapis.com/auth/spreadsheets',
+        // `openid email`: the approving Google account, shown on the store (#564 review); non-sensitive scopes.
+        'scope' => 'openid email https://www.googleapis.com/auth/spreadsheets',
         'oauth_max_age_seconds' => 600,
         // Minutes between syncs (the scheduler runs every minute and picks the stores that are due).
         'sync_minutes' => (int) env('GOOGLE_SHEETS_SYNC_MINUTES', 5),
         // Orders appended per sync, oldest first.
         'rows_per_sync' => 200,
         'timeout' => (int) env('GOOGLE_SHEETS_TIMEOUT', 20),
+        // Largest answer read from Google.
+        'max_response_bytes' => 5 * 1024 * 1024,
     ],
 
     'store_api' => [
@@ -94,6 +102,8 @@ return [
         'workspace_requests_per_minute' => (int) env('STORE_API_WORKSPACE_REQUESTS_PER_MINUTE', 600),
         // Failed key checks per minute from one address before it is refused (429).
         'failures_per_minute' => 30,
+        // Keys a store can have. A key replaced by a rotation (working for its last 24 hours) doesn't count; keys and
+        // replaced keys together are capped at twice this, so rotating can't pile up keys.
         'keys_per_store' => 10,
         'rotation_overlap_hours' => 24,
         'custom_stores_per_workspace' => 10,
@@ -102,6 +112,9 @@ return [
     'outbound_webhooks' => [
         'endpoints_per_store' => 5,
         'timeout' => 10,
+        // A receiver's answer is read up to this much (only the status and 300 characters are kept); a 2xx over it
+        // still counts as delivered.
+        'max_response_bytes' => 1024 * 1024,
         // Seconds before each retry; after the last one the delivery is failed (replay it from the log).
         'backoff' => [60, 300, 1800, 7200, 21600, 43200],
         'retention_days' => 30,

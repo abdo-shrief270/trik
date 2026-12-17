@@ -7,8 +7,10 @@ namespace Modules\Commerce;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Event;
 use Modules\Commerce\Application\CommercePersonalData;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Outbound\OutboundWebhookListener;
 use Modules\Commerce\Application\Sheets\SheetsClient;
 use Modules\Commerce\Application\WriteBackListener;
@@ -33,6 +35,9 @@ final class CommerceServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         app(PersonalDataRegistry::class)->register(CommercePersonalData::class);
+        // The consent cookies hold a random nonce (only its hash is kept) and are read by callbacks that run without the
+        // cookie middleware: never encrypted (#564 review).
+        EncryptCookies::except(BrowserBinding::cookieNames());
         Event::listen(OrderChanged::class, [WriteBackListener::class, 'orderChanged']);
         Event::listen(OrderChanged::class, [OutboundWebhookListener::class, 'orderChanged']);
         Event::listen(OrderDeliveryChanged::class, [OutboundWebhookListener::class, 'deliveryChanged']);

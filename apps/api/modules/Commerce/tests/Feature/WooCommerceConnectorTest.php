@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Cache\Durable;
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
 use Illuminate\Http\Client\Request;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Orders\Application\ManageOrder;
@@ -17,6 +19,8 @@ use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Domain\WorkspaceRole;
+
+require_once dirname(__DIR__).'/ConsentHelpers.php';
 
 const WOO_SITE = 'https://shop.laila.example';
 const WOO_KEY = 'ck_0123456789abcdef0123456789abcdef01234567';
@@ -50,6 +54,19 @@ function wooConnected(array $owner): array
     $hook = collect(test()->calls)->first(fn (array $c): bool => $c[0] === 'POST' && str_ends_with($c[1], '/webhooks'));
 
     return [inWs($owner['workspace'], fn () => Store::query()->sole()), (string) parse_url($hook[2]['delivery_url'], PHP_URL_PATH), $hook[2]['secret']];
+}
+
+/**
+ * Starts WooCommerce's approval as $owner; the browser keeps the consent cookie. Returns [the keys callback path, the
+ * token, the browser's nonce].
+ */
+function wooApproval(array $owner): array
+{
+    $response = inboxAs($owner['headers'])->postJson('/v1/commerce/woocommerce/authorize', ['url' => WOO_SITE])->assertOk();
+    $nonce = keepConsentCookie($response, BrowserBinding::WOOCOMMERCE);
+    parse_str((string) parse_url((string) $response->json('data.authorize_url'), PHP_URL_QUERY), $q);
+
+    return [(string) parse_url($q['callback_url'], PHP_URL_PATH), $q['user_id'], $nonce];
 }
 
 beforeEach(function (): void {
@@ -157,12 +174,14 @@ describe('connecting', function (): void {
         inboxAs($this->owner['headers'])->postJson('/v1/commerce/woocommerce/connect', ['url' => WOO_SITE, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET])->assertNotFound();
     });
 
-    it("connects through WooCommerce's approval page: single-use token, keys posted back", function (): void {
-        $url = inboxAs($this->owner['headers'])->postJson('/v1/commerce/woocommerce/authorize', ['url' => 'shop.laila.example'])->assertOk()->json('data.authorize_url');
+    it("connects through WooCommerce's approval page: keys posted back, then the starting browser returns", function (): void {
+        $response = inboxAs($this->owner['headers'])->postJson('/v1/commerce/woocommerce/authorize', ['url' => 'shop.laila.example'])->assertOk();
+        keepConsentCookie($response, BrowserBinding::WOOCOMMERCE);
+        $url = (string) $response->json('data.authorize_url');
         parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
         expect(str_starts_with($url, WOO_SITE.'/wc-auth/v1/authorize?'))->toBeTrue()
             ->and($q['scope'])->toBe('read_write')
-            ->and($q['return_url'])->toBe('https://app.trik.test/settings/stores?woocommerce=connected');
+            ->and($q['return_url'])->toBe('https://api.trik.test/webhooks/woocommerce/return');
         $callback = (string) parse_url($q['callback_url'], PHP_URL_PATH);
 
         $this->flushHeaders()->postJson($callback, ['consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET, 'user_id' => 'someone-else', 'key_permissions' => 'read_write'])
@@ -170,10 +189,64 @@ describe('connecting', function (): void {
         // the token was used up by the refused attempt: the seller starts again
         $this->flushHeaders()->postJson($callback, ['consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET, 'user_id' => $q['user_id']])->assertNotFound();
 
-        $url = inboxAs($this->owner['headers'])->postJson('/v1/commerce/woocommerce/authorize', ['url' => WOO_SITE])->json('data.authorize_url');
-        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
-        $this->flushHeaders()->postJson((string) parse_url($q['callback_url'], PHP_URL_PATH), ['key_id' => 1, 'user_id' => $q['user_id'], 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET, 'key_permissions' => 'read_write'])->assertOk();
-        expect(inWs($this->ws, fn () => Store::query()->sole()->status))->toBe(StoreStatus::Active);
+        [$callback, $token] = wooApproval($this->owner);
+        $this->flushHeaders()->postJson($callback, ['key_id' => 1, 'user_id' => $token, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET, 'key_permissions' => 'read_write'])->assertOk();
+        // the keys wait, encrypted; nothing is connected before the browser comes back
+        expect((string) Durable::store()->get('commerce:woocommerce:keys:'.hash('sha256', $token)))->not->toContain(WOO_SECRET)->not->toContain(WOO_KEY)
+            ->and(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
+        // a second POST for the same approval is refused (the first one wins)
+        $this->flushHeaders()->postJson($callback, ['user_id' => $token, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET])->assertUnprocessable();
+
+        $back = $this->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 1, 'user_id' => $token]))->assertRedirectContains('https://app.trik.test/settings/stores?woocommerce=connected&store=');
+        expect($back->getCookie(BrowserBinding::name(BrowserBinding::WOOCOMMERCE), false)?->getExpiresTime())->toBeLessThan(now()->getTimestamp())
+            ->and(inWs($this->ws, fn () => Store::query()->sole()->status))->toBe(StoreStatus::Active);
+        // replayed return: single use
+        $this->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 1, 'user_id' => $token]))
+            ->assertRedirect('https://app.trik.test/settings/stores?woocommerce_error=expired');
+    });
+
+    it('refuses an approval link forwarded to someone else: their keys never reach the workspace (#564 review)', function (): void {
+        [$callback, $token, $nonce] = wooApproval($this->owner);
+        // the store's owner approves in their browser: WooCommerce posts the keys, then sends that browser back
+        $this->flushHeaders()->postJson($callback, ['key_id' => 7, 'user_id' => $token, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET, 'key_permissions' => 'read_write'])->assertOk();
+        $page = browserWith()->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 1, 'user_id' => $token]))->assertForbidden();
+        expect($page->getContent())->toContain('Nothing was connected');
+
+        // the member who sent the link can't finish it afterwards: the first return decided, the keys are gone
+        browserWith([BrowserBinding::name(BrowserBinding::WOOCOMMERCE) => $nonce])
+            ->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 1, 'user_id' => $token]))
+            ->assertRedirect('https://app.trik.test/settings/stores?woocommerce_error=expired');
+        expect(Durable::store()->get('commerce:woocommerce:keys:'.hash('sha256', $token)))->toBeNull()
+            ->and(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
+
+        // nor by returning before the keys arrive (the first return decides): the approval is over
+        [$callback, $token] = wooApproval($this->owner);
+        $this->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 1, 'user_id' => $token]))
+            ->assertRedirect('https://app.trik.test/settings/stores?woocommerce_error=not-received');
+        $this->flushHeaders()->postJson($callback, ['user_id' => $token, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET])->assertNotFound();
+        expect(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
+    });
+
+    it('says when the seller declines, and when the approval has expired', function (): void {
+        [, $token] = wooApproval($this->owner);
+        $this->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 0, 'user_id' => $token]))
+            ->assertRedirect('https://app.trik.test/settings/stores?woocommerce_error=denied');
+
+        [$callback, $token] = wooApproval($this->owner);
+        $this->travel(31)->minutes();
+        $this->flushHeaders()->postJson($callback, ['user_id' => $token, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET])->assertNotFound();
+        $this->get('/webhooks/woocommerce/return?'.http_build_query(['success' => 1, 'user_id' => $token]))
+            ->assertRedirect('https://app.trik.test/settings/stores?woocommerce_error=expired');
+        expect(inWs($this->ws, fn () => Store::query()->count()))->toBe(0);
+    });
+
+    it('refuses an answer over the size cap, in plain words (#564 review)', function (): void {
+        config(['commerce.woocommerce.max_response_bytes' => 2048]);
+        $this->respond = fn (Request $r, string $path) => Http::response(str_repeat('x', 4096));
+        inboxAs($this->owner['headers'])->postJson('/v1/commerce/woocommerce/connect', ['url' => WOO_SITE, 'consumer_key' => WOO_KEY, 'consumer_secret' => WOO_SECRET])->assertAccepted();
+
+        inboxAs($this->owner['headers'])->getJson('/v1/commerce/stores')->assertOk()
+            ->assertJsonPath('data.0.health.last_error', 'response-too-large');
     });
 
     it('marks the store when WooCommerce refuses the keys, in plain words', function (): void {

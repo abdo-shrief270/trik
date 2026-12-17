@@ -13,6 +13,7 @@ use Modules\Commerce\Http\Middleware\AuthenticateStoreKey;
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:commerce'])->prefix('commerce')->name('commerce.')->group(function (): void {
     Route::get('stores', [StoreController::class, 'index'])->middleware('can:commerce.stores.view')->name('stores.index');
     Route::post('shopify/install', [StoreController::class, 'installShopify'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('shopify.install');
+    Route::post('shopify/claim', [StoreController::class, 'claimShopify'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('shopify.claim');
     Route::post('easyorders/install', [StoreController::class, 'installEasyOrders'])->middleware(['can:commerce.stores.manage', 'throttle:10,1'])->name('easyorders.install');
 
     // WooCommerce (#118)

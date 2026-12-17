@@ -530,6 +530,7 @@ describe('late scheduled tasks', function (): void {
     });
 
     it('names the late critical tasks; platform:watch and other tasks never count; an unseen task is listed', function (): void {
+        $this->freezeTime(); // overdue seconds are exact: a second boundary between setup and the watch made this flaky
         config(['trik.alerts.scheduler.critical_tasks' => ['whatsapp:sweep', 'queue:prune-failed', 'platform:watch', 'commerce:sweep']]);
         oaScheduled('whatsapp:sweep', 400);
         oaScheduled('queue:prune-failed --hours=336', 900);
@@ -726,6 +727,7 @@ describe('the watch', function (): void {
 
 describe('Trik HQ', function (): void {
     it('lists the alerts in /admin/health, loudest first, failed jobs and unconfigured keys aside', function (): void {
+        $this->freezeTime(); // overdue seconds are exact: a second boundary between setup and the watch made this flaky
         oaSources(app(FailedJobsWatch::class), app(SchedulerSource::class), app(WebhookBacklogSource::class));
         oaHook();
         oaScheduled('whatsapp:sweep', 400);

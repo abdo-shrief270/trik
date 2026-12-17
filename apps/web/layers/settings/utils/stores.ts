@@ -68,6 +68,7 @@ export function spreadsheetId(input: string): string | null {
 const HEALTH = [
   'credentials-rejected', 'rate-limited', 'store-unreachable', 'store-redirected', 'permission-missing', 'store-error', 'unsafe-url',
   'webhooks-not-registered', 'sheet-not-found', 'sheet-access-denied', 'sheet-invalid-status', 'sheet-columns-invalid', 'secret-unreadable',
+  'response-too-large',
 ]
 
 /** The store's last problem in plain words: an i18n key under stores.health, or null when all is well. */
@@ -87,7 +88,7 @@ export function deliveryError(error: string | null | undefined): { key: string; 
   if (!error) return null
   const http = error.match(/^http-(\d{3})$/)
   if (http) return { key: 'stores.dev.error.http', params: { status: http[1]! } }
-  const known = ['timeout', 'connection-failed', 'redirect-not-followed', 'unsafe-url', 'endpoint-disabled', 'secret-unreadable']
+  const known = ['timeout', 'connection-failed', 'redirect-not-followed', 'unsafe-url', 'endpoint-disabled', 'secret-unreadable', 'response-too-large']
   return { key: `stores.dev.error.${known.includes(error) ? error : 'connection-failed'}`, params: {} }
 }
 
@@ -115,17 +116,19 @@ export function backfillView(b: BackfillLike | undefined): { key: string; params
 export type ReturnNotice =
   | { kind: 'success'; key: string }
   | { kind: 'error'; key: string }
-  | { kind: 'connect'; shop: string }
+  | { kind: 'connect'; shop: string; claim: boolean }
   | { kind: 'sheet'; store: string }
   | null
 
 const ERRORS = ['invalid-signature', 'invalid-shop', 'expired', 'shop-mismatch', 'forbidden', 'store-connected-elsewhere', 'denied', 'shopify-error']
 const SHEETS_ERRORS = ['expired', 'denied', 'forbidden', 'google-error']
+const WOO_ERRORS = ['expired', 'denied', 'not-received', 'forbidden', 'store-connected-elsewhere']
 
 /**
  * What the query says when the browser comes back from a store platform:
- * ?shopify=connected, ?shopify_error=<code>, ?connect=shopify&shop=<domain> (arrived from Shopify), ?easyorders=connected,
- * ?woocommerce=connected, ?sheets=connected&store=<id> (next: choose the spreadsheet), ?sheets_error=<code>.
+ * ?shopify=connected, ?shopify_error=<code>, ?connect=shopify&shop=<domain> (arrived from Shopify; with &claim=1 the
+ * install waits in this browser to be claimed), ?easyorders=connected, ?woocommerce=connected, ?woocommerce_error=<code>,
+ * ?sheets=connected&store=<id> (next: choose the spreadsheet), ?sheets_error=<code>.
  */
 export function returnNotice(q: Record<string, unknown>): ReturnNotice {
   const str = (v: unknown) => (Array.isArray(v) ? v[0] : v)
@@ -136,9 +139,25 @@ export function returnNotice(q: Record<string, unknown>): ReturnNotice {
   if (str(q.sheets) === 'connected' && typeof sheetStore === 'string' && /^[0-9a-f-]{36}$/i.test(sheetStore)) return { kind: 'sheet', store: sheetStore }
   const sheetsErr = str(q.sheets_error)
   if (typeof sheetsErr === 'string') return { kind: 'error', key: `stores.sheetsErrors.${SHEETS_ERRORS.includes(sheetsErr) ? sheetsErr : 'google-error'}` }
+  const wooErr = str(q.woocommerce_error)
+  if (typeof wooErr === 'string') return { kind: 'error', key: `stores.wooErrors.${WOO_ERRORS.includes(wooErr) ? wooErr : 'expired'}` }
   const err = str(q.shopify_error)
   if (typeof err === 'string') return { kind: 'error', key: `stores.errors.${ERRORS.includes(err) ? err : 'shopify-error'}` }
   const shop = str(q.shop)
-  if (str(q.connect) === 'shopify' && typeof shop === 'string' && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) return { kind: 'connect', shop }
+  if (str(q.connect) === 'shopify' && typeof shop === 'string' && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) return { kind: 'connect', shop, claim: str(q.claim) === '1' }
   return null
+}
+
+/** Why claiming a Shopify install failed (POST /commerce/shopify/claim): a key under stores.claim, and whether to offer a fresh connect. */
+export function claimProblem(code: string | undefined): { key: string; retry: boolean } {
+  switch (code) {
+    case 'shop-mismatch':
+      return { key: 'stores.claim.wrongShop', retry: true }
+    case 'store-connected-elsewhere':
+      return { key: 'stores.claim.elsewhere', retry: false }
+    case 'forbidden':
+      return { key: 'stores.claim.forbidden', retry: false }
+    default: // install-not-found: expired, or installed in another browser
+      return { key: 'stores.claim.expired', retry: true }
+  }
 }
