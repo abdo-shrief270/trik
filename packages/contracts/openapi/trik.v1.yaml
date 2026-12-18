@@ -59,12 +59,16 @@ tags:
   description: 'The public REST API (#284) under `/v1/public`, with a developer key (`developerApiKey`): contacts, conversations, messages, orders, templates, campaigns, reports, sending messages (#146) and one-time codes (#287), REST hooks for Zapier, Make and n8n (#208). Cursor pagination (`per_page`, `cursor`), problem+json errors with a stable `code`, `Idempotency-Key` on writes that send or create (24 hours, per workspace and key mode). Phones and emails are masked unless the key has `contacts.pii`. The filtered OpenAPI document is at `GET /v1/public/openapi.json`; the guide is docs/guides/en/developer-api.md.'
 - name: Media
   description: 'Private files for conversations: uploads, signed links, virus scanning (#94, #65).'
-- name: Profit
-  description: 'True profit and ad spend (WP25: #220–#224): product costs, exchange rates, cost settings, ad accounts and spend imports, each order''s profit.'
+- name: Catalog
+  description: 'The catalogue (#119, #213): built-in products (variants, SKUs, prices, stock, weight, images) for sellers without an online store, the products synced from connected stores (read-only), and collections to send as lists. Behind `chat_commerce`.'
+- name: Selling
+  description: 'Selling in chat (WP23): the conversation''s cart and checkout (#214), discounts (#216), receipts (#217), one-tap re-order (#218), stock-aware replies (#219), back-in-stock alerts (#199) and the shipping calculator (#122). Customers'' taps on "Add to cart", "Notify me" and "Confirm order" (ids `trik:s1:…`) are handled on the queue. Money in minor units. Behind `chat_commerce`.'
 - name: CRM
   description: 'CRM depth (WP27, feature flag `crm`): dynamic segments (#75, #124) used as campaign and automation audiences, the sales pipeline with lost reasons (#270, #271), tasks and follow-ups (#272), and duplicate customers with merge and undo (#273, #236).'
 - name: Supervision
   description: 'Team supervision (WP27, feature flag `supervision`): the live view, take-over, reassign and coaching notes (#277), quality scorecards (#278), targets and commission (#279), and agent activity from the app heartbeat only (#280).'
+- name: Profit
+  description: 'True profit and ad spend (WP25: #220–#224): product costs, exchange rates, cost settings, ad accounts and spend imports, each order''s profit.'
 - name: Ai
   description: 'The AI assistant (`ai_assist`: suggested replies, summaries, rewrites, spelling, translation, voice note transcripts, template category advice) and the AI agent (`ai_agent`: knowledge, guarded replies to customers with order actions, hand-off with a summary, the review queue, results). Every model call is metered against a monthly AI budget with a hard stop; money in millionths of a USD. Real time on `inbox:{workspace}`: `ai.handoff`, `ai.paused`, `ai.resumed`.'
 paths:
@@ -23664,548 +23668,56 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /channels/accounts:
+  /catalog/products:
     get:
-      operationId: listChannelAccounts
-      summary: Connected Pages, Instagram accounts and website chat widgets
+      operationId: listCatalogProducts
+      summary: 'List the catalogue: built-in and synced products'
       tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: query
-        name: kind
-        required: false
-        schema:
-          type: string
-          enum:
-          - messenger
-          - instagram
-          - webchat
-      x-permission: channels.accounts.view
-      description: Requires `channels.accounts.view` (owners, admins, supervisors, marketers, read-only). Never a token.
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ChannelAccount'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /channels/accounts/{account}:
-    delete:
-      operationId: disconnectChannelAccount
-      summary: Disconnect an account
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: account
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.accounts.manage
-      description: Requires `channels.accounts.manage` (owners, admins). Keeps the conversations and messages; deletes the token, stops receiving and sending, and unsubscribes Trik's app from the Page when no other account uses it. Audited (`channels.account_disconnected`).
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelAccount'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /channels/meta/connect:
-    post:
-      operationId: startMetaConnect
-      summary: Start connecting a Facebook Page or Instagram account
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      x-permission: channels.accounts.manage
-      description: Requires `channels.accounts.manage`, and the `instagram` or `messenger` feature (404 otherwise). Returns the session, its `state` (48 characters; only its hash is kept) and what the web app needs to open Facebook Login for Business. Expires after an hour.
-      responses:
-        '201':
-          description: Started
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/MetaConnectSession'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /channels/meta/connect/{session}/authorize:
-    post:
-      operationId: authorizeMetaConnect
-      summary: Hand Meta's login code over and list the granted Pages
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: session
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.accounts.manage
-      description: Requires `channels.accounts.manage`. Exchanges the code for a user token (kept encrypted) and lists the Pages it granted, with their Instagram accounts (no tokens). 403 `connect-state-invalid`, 410 `connect-expired`, 409 `connect-closed`, 422 `connect-token-invalid`, 503 `meta-unavailable` (retry). Another workspace's session, or one another member started, is 404.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                state:
-                  type: string
-                  minLength: 48
-                  maxLength: 48
-                code:
-                  type: string
-                  maxLength: 2000
-              required:
-              - state
-              - code
-      responses:
-        '200':
-          description: The Pages
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      pages:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MetaPage'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /channels/meta/connect/{session}/accounts:
-    post:
-      operationId: connectMetaAccounts
-      summary: Connect a Page as Messenger and/or its Instagram account
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: session
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.accounts.manage
-      description: Requires `channels.accounts.manage`. The Page must be one the login granted (422); `instagram` needs a linked professional account (422 `no-instagram-account`) and each channel its feature (422). An account connected in another Trik workspace is 409 `account-connected-elsewhere`. Only the member who started the session may finish it (404 otherwise). Subscribes Trik's app to the Page; a disconnected account comes back with its conversations. Audited (`channels.account_connected`).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                state:
-                  type: string
-                  minLength: 48
-                  maxLength: 48
-                page_id:
-                  type: string
-                  pattern: ^\d{1,40}$
-                channels:
-                  type: array
-                  minItems: 1
-                  maxItems: 2
-                  items:
-                    type: string
-                    enum:
-                    - messenger
-                    - instagram
-              required:
-              - state
-              - page_id
-              - channels
-      responses:
-        '201':
-          description: Connected
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ChannelAccount'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /channels/web-widgets:
-    post:
-      operationId: createWebchatWidget
-      summary: Set up a website chat widget
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      x-permission: channels.accounts.manage
-      description: Requires `channels.accounts.manage` and the `webchat` feature (404 otherwise). Up to `WEBCHAT_MAX_WIDGETS` (10) per workspace (409 `webchat-widget-limit`). The public API the site uses is under `/webchat/{key}` (outside /v1, see the Channels README). Audited.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                allowed_origins:
-                  type: array
-                  minItems: 1
-                  maxItems: 10
-                  items:
-                    type: string
-                    maxLength: 200
-                  description: 'The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser''s Origin.'
-                chat_link_id:
-                  type:
-                  - string
-                  - 'null'
-                  format: uuid
-                  description: 'A chat link of this workspace: "continue on WhatsApp" opens its number.'
-                greeting:
-                  type: object
-                  properties:
-                    ar:
-                      type:
-                      - string
-                      - 'null'
-                      maxLength: 200
-                    en:
-                      type:
-                      - string
-                      - 'null'
-                      maxLength: 200
-                enabled:
-                  type: boolean
-              required:
-              - name
-              - allowed_origins
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelAccount'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /channels/web-widgets/{account}:
-    patch:
-      operationId: updateWebchatWidget
-      summary: Change a website chat widget
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: account
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.accounts.manage
-      description: 'Requires `channels.accounts.manage` and the `webchat` feature. Turning it off (`enabled: false`) makes the public API answer 404 at once. Audited.'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                allowed_origins:
-                  type: array
-                  minItems: 1
-                  maxItems: 10
-                  items:
-                    type: string
-                    maxLength: 200
-                  description: 'The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser''s Origin.'
-                chat_link_id:
-                  type:
-                  - string
-                  - 'null'
-                  format: uuid
-                  description: 'A chat link of this workspace: "continue on WhatsApp" opens its number.'
-                greeting:
-                  type: object
-                  properties:
-                    ar:
-                      type:
-                      - string
-                      - 'null'
-                      maxLength: 200
-                    en:
-                      type:
-                      - string
-                      - 'null'
-                      maxLength: 200
-                enabled:
-                  type: boolean
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelAccount'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /channels/identities/{identity}:
-    get:
-      operationId: getChannelIdentity
-      summary: A Messenger, Instagram or website chat person
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: identity
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: inbox.conversations.view
-      description: Requires `inbox.conversations.view`.
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelIdentity'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /channels/identities/{identity}/contact:
-    put:
-      operationId: linkChannelIdentity
-      summary: Link the person to a customer
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: identity
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.identities.link
-      description: 'Requires `channels.identities.link` (agents, supervisors, owners, admins). Never automatic: the conversation then shows that customer (panel, orders); the conversations stay apart. A customer of another workspace is 422. Audited (`channels.identity_linked`).'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                contact_id:
-                  type: string
-                  format: uuid
-              required:
-              - contact_id
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelIdentity'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-    delete:
-      operationId: unlinkChannelIdentity
-      summary: Unlink the person from their customer
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: identity
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.identities.link
-      description: Requires `channels.identities.link`. Audited (`channels.identity_unlinked`).
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelIdentity'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /channels/comments:
-    get:
-      operationId: listChannelComments
-      summary: Comments on posts and ads, newest first
-      tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: Title or SKU contains.
+      - in: query
+        name: source
+        required: false
+        schema:
+          type: string
+          enum:
+          - builtin
+          - store
       - in: query
         name: status
         required: false
         schema:
           type: string
           enum:
-          - open
-          - done
-          - all
-          default: open
+          - active
+          - draft
+          - archived
       - in: query
-        name: account_id
+        name: in_stock
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: collection_id
         required: false
         schema:
           type: string
           format: uuid
-      - in: query
-        name: post_id
-        required: false
-        schema:
-          type: string
-          maxLength: 100
-      - in: query
-        name: channel
-        required: false
-        schema:
-          type: string
-          enum:
-          - facebook
-          - instagram
-      x-permission: channels.comments.view
-      description: Requires `channels.comments.view` (agents, supervisors, marketers, read-only, owners, admins). The business's own comments never appear. 404 where both `instagram` and `messenger` are off.
+      x-permission: commerce.catalog.view
+      description: Requires `commerce.catalog.view` in the workspace. Built-in products (#119) and those synced from connected stores, newest first. Deleted products are left out. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       responses:
         '200':
-          description: A page of comments
+          description: OK
           content:
             application/json:
               schema:
@@ -24217,9 +23729,11 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/ChannelComment'
+                      $ref: '#/components/schemas/CatalogProduct'
                   meta:
                     $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -24228,22 +23742,60 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /channels/comments/{comment}:
-    get:
-      operationId: getChannelComment
-      summary: A comment
+    post:
+      operationId: createCatalogProduct
+      summary: Add a built-in product
       tags:
-      - Channels
+      - Catalog
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: commerce.catalog.manage
+      description: 'Requires `commerce.catalog.manage` in the workspace. A product of the built-in catalogue (#119) for a seller without an online store: variants, SKUs, prices in minor units, stock (null: not tracked), weight and an image (an https link, or `media_id` from the Media library). Fields the endpoint doesn''t take (`source`, `store_id`, `workspace_id`…) are refused (422). 422 for a SKU another built-in product has. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogProductInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CatalogProduct'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /catalog/products/{product}:
+    get:
+      operationId: getCatalogProduct
+      summary: One product of the catalogue
+      tags:
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: comment
+        name: product
         required: true
         schema:
           type: string
           format: uuid
-      x-permission: channels.comments.view
-      description: Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+      x-permission: commerce.catalog.view
+      description: Requires `commerce.catalog.view` in the workspace. Built-in or synced. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       responses:
         '200':
           description: OK
@@ -24255,7 +23807,7 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/ChannelComment'
+                    $ref: '#/components/schemas/CatalogProduct'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -24263,35 +23815,26 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
-      operationId: updateChannelComment
-      summary: Mark a comment done or open
+      operationId: updateCatalogProduct
+      summary: Change a built-in product
       tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: comment
+        name: product
         required: true
         schema:
           type: string
           format: uuid
-      x-permission: channels.comments.reply
-      description: Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+      x-permission: commerce.catalog.manage
+      description: 'Requires `commerce.catalog.manage` in the workspace. Only what is sent changes; `variants` replaces them (keep one by its `id`). A product synced from a store is read-only here: 409 `product-synced`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                status:
-                  type: string
-                  enum:
-                  - open
-                  - done
-              required:
-              - status
+              $ref: '#/components/schemas/CatalogProductUpdate'
       responses:
         '200':
           description: OK
@@ -24303,32 +23846,60 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/ChannelComment'
+                    $ref: '#/components/schemas/CatalogProduct'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /channels/comments/{comment}/reply:
-    post:
-      operationId: replyToChannelComment
-      summary: Reply publicly under the comment
+    delete:
+      operationId: deleteCatalogProduct
+      summary: Remove a built-in product
       tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: product
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: commerce.catalog.manage
+      description: Requires `commerce.catalog.manage` in the workspace. Taken off sale and out of every collection (kept for the orders and carts that name it); its SKU is free again. 409 `product-synced` for a store product. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /catalog/products/{product}/stock:
+    post:
+      operationId: changeCatalogStock
+      summary: Set or adjust a built-in product's stock
+      tags:
+      - Catalog
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: product
+        required: true
+        schema:
+          type: string
+          format: uuid
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      - in: path
-        name: comment
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.comments.reply
-      description: 'Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account''s hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta''s refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.'
+      x-permission: commerce.catalog.manage
+      description: Requires `commerce.catalog.manage` in the workspace. `set` (null stops tracking) or `adjust` (+ restock, − count), for the product or one of its variants (`variant_id`, required when it has variants). Never below zero (422). Waiting back-in-stock alerts (#199) go out on the next run once it is above zero. 409 `product-synced` for a store product. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       requestBody:
         required: true
         content:
@@ -24337,12 +23908,21 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                text:
-                  type: string
-                  minLength: 1
-                  maxLength: 1000
-              required:
-              - text
+                variant_id:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 64
+                set:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 1000000
+                adjust:
+                  type: integer
+                  minimum: -1000000
+                  maximum: 1000000
       responses:
         '200':
           description: OK
@@ -24354,7 +23934,7 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/ChannelComment'
+                    $ref: '#/components/schemas/CatalogProduct'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -24365,123 +23945,18 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /channels/comments/{comment}/private-reply:
-    post:
-      operationId: privateReplyToChannelComment
-      summary: Send the comment's author one private message
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - $ref: '#/components/parameters/IdempotencyKeyRequired'
-      - in: path
-        name: comment
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.comments.reply
-      description: Requires `channels.comments.reply`. Meta allows one private reply per comment (409 `private-reply-sent`, whoever or whatever sent it) within 7 days of the comment (409 `private-reply-window-closed`). Their answer arrives in the inbox as a Messenger or Instagram conversation. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PRIVATE_REPLIES_PER_HOUR`); a refusal gives the reply back (it can be sent again). 404 where both `instagram` and `messenger` are off.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                text:
-                  type: string
-                  minLength: 1
-                  maxLength: 1000
-              required:
-              - text
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelComment'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /channels/comments/{comment}/hide:
-    post:
-      operationId: hideChannelComment
-      summary: Hide or show a comment on Facebook or Instagram
-      tags:
-      - Channels
-      parameters:
-      - $ref: '#/components/parameters/WorkspaceId'
-      - in: path
-        name: comment
-        required: true
-        schema:
-          type: string
-          format: uuid
-      x-permission: channels.comments.reply
-      description: Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                hidden:
-                  type: boolean
-              required:
-              - hidden
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/ChannelComment'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /channels/comment-rules:
+  /catalog/collections:
     get:
-      operationId: listCommentRules
-      summary: Comment rules, in the order they are tried
+      operationId: listCatalogCollections
+      summary: List collections
       tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
-      x-permission: channels.comments.view
-      description: Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: commerce.catalog.view
+      description: Requires `commerce.catalog.view` in the workspace. Named, ordered groups of products to send as one list (#213), by name. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       responses:
         '200':
           description: OK
@@ -24491,11 +23966,16 @@ paths:
                 type: object
                 required:
                 - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/CommentRule'
+                      $ref: '#/components/schemas/CatalogCollection'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -24503,67 +23983,24 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     post:
-      operationId: createCommentRule
-      summary: Answer matching comments by themselves (comment-to-message)
+      operationId: createCatalogCollection
+      summary: Create a collection
       tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
-      x-permission: channels.comments.rules
-      description: Requires `channels.comments.rules` (marketers, owners, admins). A rule sends a private message, a public reply, or both (422 otherwise); its account must be a Page or Instagram account of this workspace (422). Up to 50 (409 `comment-rule-limit`). Never answers the business's own comments or replies inside a thread; one automatic private message per person and post in `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` (24). Audited. 404 where both `instagram` and `messenger` are off.
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: commerce.catalog.manage
+      description: Requires `commerce.catalog.manage` in the workspace. Up to 30 products (built-in or synced), in order. At most 200 collections (409 `collection-limit`); names are unique (422). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                account_id:
-                  type:
-                  - string
-                  - 'null'
-                  format: uuid
-                keywords:
-                  type: array
-                  maxItems: 20
-                  items:
-                    type: string
-                    minLength: 1
-                    maxLength: 60
-                post_ids:
-                  type: array
-                  maxItems: 50
-                  items:
-                    type: string
-                    pattern: ^[0-9_]{1,100}$
-                private_reply:
-                  type:
-                  - string
-                  - 'null'
-                  maxLength: 1000
-                public_replies:
-                  type: array
-                  maxItems: 5
-                  items:
-                    type: string
-                    minLength: 1
-                    maxLength: 1000
-                active:
-                  type: boolean
-                position:
-                  type: integer
-                  minimum: 0
-                  maximum: 1000
-              required:
-              - name
+              $ref: '#/components/schemas/CatalogCollectionInput'
       responses:
         '201':
-          description: Created
+          description: OK
           content:
             application/json:
               schema:
@@ -24572,7 +24009,7 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/CommentRule'
+                    $ref: '#/components/schemas/CatalogCollection'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -24583,70 +24020,28 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
-  /channels/comment-rules/{rule}:
+  /catalog/collections/{collection}:
     patch:
-      operationId: updateCommentRule
-      summary: Change a comment rule
+      operationId: updateCatalogCollection
+      summary: Change a collection
       tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: rule
+        name: collection
         required: true
         schema:
           type: string
           format: uuid
-      x-permission: channels.comments.rules
-      description: Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+      x-permission: commerce.catalog.manage
+      description: Requires `commerce.catalog.manage` in the workspace. `product_ids` replaces the products and their order. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                account_id:
-                  type:
-                  - string
-                  - 'null'
-                  format: uuid
-                keywords:
-                  type: array
-                  maxItems: 20
-                  items:
-                    type: string
-                    minLength: 1
-                    maxLength: 60
-                post_ids:
-                  type: array
-                  maxItems: 50
-                  items:
-                    type: string
-                    pattern: ^[0-9_]{1,100}$
-                private_reply:
-                  type:
-                  - string
-                  - 'null'
-                  maxLength: 1000
-                public_replies:
-                  type: array
-                  maxItems: 5
-                  items:
-                    type: string
-                    minLength: 1
-                    maxLength: 1000
-                active:
-                  type: boolean
-                position:
-                  type: integer
-                  minimum: 0
-                  maximum: 1000
+              $ref: '#/components/schemas/CatalogCollectionUpdate'
       responses:
         '200':
           description: OK
@@ -24658,7 +24053,7 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/CommentRule'
+                    $ref: '#/components/schemas/CatalogCollection'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -24668,23 +24063,1436 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
-      operationId: deleteCommentRule
-      summary: Delete a comment rule
+      operationId: deleteCatalogCollection
+      summary: Delete a collection
       tags:
-      - Channels
+      - Catalog
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: path
-        name: rule
+        name: collection
         required: true
         schema:
           type: string
           format: uuid
-      x-permission: channels.comments.rules
-      description: Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+      x-permission: commerce.catalog.manage
+      description: Requires `commerce.catalog.manage` in the workspace. The products stay in the catalogue. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
       responses:
         '204':
-          description: Deleted
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/cart:
+    get:
+      operationId: getConversationCart
+      summary: The conversation's open cart, priced now
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.carts.manage
+      description: Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. Null when there is none. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/Cart'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateConversationCart
+      summary: Set the cart's coupon, payment, note or address
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.carts.manage
+      description: Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. Opens a cart when there is none. `address` null uses the customer's last good address (as a chat order would). A coupon that doesn't apply is kept and reported in `discount.error` and `problems`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                discount_code:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 40
+                payment_method:
+                  type: string
+                  enum:
+                  - cod
+                  - prepaid
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                address:
+                  oneOf:
+                  - $ref: '#/components/schemas/Address'
+                  - type: 'null'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: abandonConversationCart
+      summary: Empty and close the open cart
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.carts.manage
+      description: Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. 404 `cart-not-found` without one. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /inbox/conversations/{conversation}/cart/items:
+    post:
+      operationId: addCartItem
+      summary: Add a product to the cart
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: selling.carts.manage
+      description: 'Requires `selling.carts.manage` in the workspace. The customer is the conversation''s contact. Opens a cart when there is none; the same product and variant again adds to its quantity. Stock-aware (#219): 409 `out-of-stock` with `available` and in-stock `alternatives`. 422 `variant-required` (with `variants`) for a product with several variants, `product-has-no-price`. At most 30 lines (409 `cart-full`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - product_id
+              properties:
+                product_id:
+                  type: string
+                  format: uuid
+                variant_id:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 64
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  default: 1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/cart/items/{line}:
+    patch:
+      operationId: updateCartItem
+      summary: Change a line's quantity (0 removes it)
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: line
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The cart line id.
+      x-permission: selling.carts.manage
+      description: 'Requires `selling.carts.manage` in the workspace. The customer is the conversation''s contact. More than in stock: 409 `out-of-stock`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - quantity
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/cart/checkout:
+    post:
+      operationId: checkoutConversationCart
+      summary: Place the order in the cart
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: orders.orders.create
+      description: 'Requires `orders.orders.create` and `selling.carts.manage` in the workspace. The cart becomes an order through the chat order path (#214): the order number, the board rules, the risk score and the confirmation engine apply as for any chat order. Priced again; built-in stock is taken (all or nothing) and the coupon''s use counted in the same transaction. The receipt (#217) follows when the selling settings say so (`send_receipt` overrides). 409 `cart-not-ready` (with `problems`), `out-of-stock` (with `items`), `discount-unavailable` (with `reason`), `cart-checked-out`; 404 `cart-not-found`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                send_receipt:
+                  type: boolean
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - order
+                    - cart
+                    properties:
+                      order:
+                        $ref: '#/components/schemas/Order'
+                      cart:
+                        $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/cart/send:
+    post:
+      operationId: sendConversationCart
+      summary: Send the cart to the customer with "Confirm order"
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: whatsapp.messages.send
+      description: 'Requires `whatsapp.messages.send` and `selling.carts.manage` in the workspace. The lines, discount, delivery and total, with a "Confirm order" button: the customer''s tap places the order (guided checkout, #214). A session message: 409 `window-closed` outside the 24-hour window, `number-unavailable`, `cart-empty`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      message_ids:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+                      cart:
+                        $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/cart/checkout-link:
+    post:
+      operationId: cartCheckoutLink
+      summary: A pre-filled checkout link to the connected store
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: selling.carts.manage
+      description: Requires `selling.carts.manage` in the workspace. Every product from the same connected Shopify store (a cart permalink, any number of lines) or one WooCommerce product (an add-to-cart link); `send` also sends it to the customer as a link button. The order comes back through the store's webhooks. Untested against live stores. 422 `checkout-link-unsupported`, `variant-required`, `store-not-connected`, `cart-empty`; 409 `checkout-links-disabled`, `window-closed`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                send:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - url
+                    - message_ids
+                    properties:
+                      url:
+                        type: string
+                        format: uri
+                      message_ids:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/reorder:
+    get:
+      operationId: previewReorder
+      summary: The customer's last order, mapped to today's catalogue
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: order_id
+        required: false
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.carts.manage
+      description: 'Requires `selling.carts.manage` in the workspace. One-tap re-order (#218): each line of the order (`order_id`, else the latest) with the product it maps to (the chat checkout''s reference, else the SKU), today''s price and whether it can be sold. 404 `no-previous-order`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReorderPreview'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: startReorder
+      summary: Fill the cart from a past order (and offer it)
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: selling.carts.manage
+      description: Requires `selling.carts.manage` in the workspace. The lines that can be sold go in the cart at today's prices (`skipped` lists the rest); `send` offers it to the customer with "Confirm order" (one tap places it). 409 `cart-not-empty` (send `replace`), `nothing-to-reorder`, `window-closed`; 404 `no-previous-order`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                order_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                replace:
+                  type: boolean
+                send:
+                  type: boolean
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - cart
+                    - skipped
+                    - message_ids
+                    properties:
+                      cart:
+                        $ref: '#/components/schemas/Cart'
+                      skipped:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - title
+                          - quantity
+                          - product_id
+                          - variant_id
+                          - available
+                          - in_stock
+                          properties:
+                            title:
+                              type: string
+                            variant:
+                              type:
+                              - string
+                              - 'null'
+                            quantity:
+                              type: integer
+                            then_unit_price:
+                              type: integer
+                            product_id:
+                              type:
+                              - string
+                              - 'null'
+                              format: uuid
+                            variant_id:
+                              type:
+                              - string
+                              - 'null'
+                            unit_price:
+                              type:
+                              - integer
+                              - 'null'
+                            in_stock:
+                              type: boolean
+                            available:
+                              type: boolean
+                            stock:
+                              type:
+                              - integer
+                              - 'null'
+                      message_ids:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/stock-reply:
+    post:
+      operationId: sendStockReply
+      summary: Answer "is it in stock?"
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: whatsapp.messages.send
+      description: 'Requires `whatsapp.messages.send` and `selling.carts.manage` in the workspace. Stock-aware reply (#219): in stock, the product with "Add to cart"; out of stock, the news with "Notify me" (#199) and up to three in-stock alternatives as a list whose rows add to the cart. 409 `window-closed`, `number-unavailable`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - product_id
+              properties:
+                product_id:
+                  type: string
+                  format: uuid
+                variant_id:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 64
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - in_stock
+                    - message_ids
+                    - alternatives
+                    properties:
+                      in_stock:
+                        type: boolean
+                      message_ids:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+                      alternatives:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProductAlternative'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /inbox/conversations/{conversation}/stock-alerts:
+    post:
+      operationId: createStockAlert
+      summary: Record a back-in-stock request
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: conversation
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: selling.carts.manage
+      description: 'Requires `selling.carts.manage` in the workspace. The customer asked to be told when a product is back (#199): `customer_asked` is the agent''s confirmation (their consent, kept on the alert with who recorded it). One waiting alert per customer and product or variant (the same one is returned). It lapses after the settings'' `stock_alert_days`. 409 `in-stock`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - product_id
+              - customer_asked
+              properties:
+                product_id:
+                  type: string
+                  format: uuid
+                variant_id:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 64
+                customer_asked:
+                  type: boolean
+                  const: true
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StockAlert'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /selling/settings:
+    get:
+      operationId: getSellingSettings
+      summary: The selling settings
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: selling.settings.view
+      description: Requires `selling.settings.view` in the workspace. The defaults until saved once. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SellingSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateSellingSettings
+      summary: Change the selling settings
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: selling.settings.manage
+      description: Requires `selling.settings.manage` in the workspace. Only what is sent changes. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SellingSettingsUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SellingSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /selling/discounts:
+    get:
+      operationId: listDiscounts
+      summary: List discounts
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: archived
+        required: false
+        schema:
+          type: boolean
+      x-permission: selling.settings.view
+      description: Requires `selling.settings.view` in the workspace. Coupons and automatic discounts (#216), newest first; archived ones with `archived=1`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Discount'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createDiscount
+      summary: Create a coupon or an automatic discount
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: selling.settings.manage
+      description: 'Requires `selling.settings.manage` in the workspace. One discount per order: the coupon given, else the best automatic one that applies. Limits are checked when the cart is priced and again at checkout with the discount locked, so the last use can''t be taken twice. Codes are unique per workspace (422). At most 500 (409 `discount-limit`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscountInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Discount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /selling/discounts/{discount}:
+    patch:
+      operationId: updateDiscount
+      summary: Change a discount
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: discount
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.settings.manage
+      description: Requires `selling.settings.manage` in the workspace. A discount already used keeps its code and kind (409 `discount-used`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscountUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Discount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteDiscount
+      summary: Delete (or archive) a discount
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: discount
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.settings.manage
+      description: Requires `selling.settings.manage` in the workspace. A discount orders used is archived instead (its redemptions stay). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /selling/shipping-rates:
+    get:
+      operationId: listShippingRates
+      summary: List delivery rates
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      x-permission: selling.settings.view
+      description: 'Requires `selling.settings.view` in the workspace. The seller''s rates (#122): everywhere, by governorate, by district. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ShippingRate'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createShippingRate
+      summary: Add a delivery rate
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: selling.settings.manage
+      description: 'Requires `selling.settings.manage` in the workspace. One rate per place (409 `shipping-rate-exists`): the most precise active one wins (district, governorate, everywhere). Fee: `base_fee` covers `included_grams`, plus `per_kg_fee` per started kilogram above it; free from `free_over`. At most 500 (409 `shipping-rate-limit`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShippingRateInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ShippingRate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /selling/shipping-rates/{rate}:
+    patch:
+      operationId: updateShippingRate
+      summary: Change a delivery rate
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: rate
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.settings.manage
+      description: Requires `selling.settings.manage` in the workspace.  Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShippingRateUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ShippingRate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteShippingRate
+      summary: Delete a delivery rate
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: rate
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.settings.manage
+      description: Requires `selling.settings.manage` in the workspace.  Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /selling/shipping/quote:
+    post:
+      operationId: quoteShipping
+      summary: The delivery fee to a place
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: selling.carts.manage
+      description: 'Requires `selling.carts.manage` in the workspace. The shipping calculator (#122): the fee and expected days for a governorate and area (a district code or name), a weight (default: the settings'') and a subtotal after discounts. `quoted: false` when the seller has no rate at all; 422 `shipping-not-covered` when no rate covers the place. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - governorate
+              properties:
+                governorate:
+                  type: string
+                  enum:
+                  - C
+                  - GZ
+                  - ALX
+                  - KB
+                  - SHR
+                  - DK
+                  - GH
+                  - MNF
+                  - BH
+                  - KFS
+                  - DT
+                  - PTS
+                  - IS
+                  - SUZ
+                  - FYM
+                  - BNS
+                  - MN
+                  - AST
+                  - SHG
+                  - KN
+                  - LX
+                  - ASN
+                  - BA
+                  - WAD
+                  - MT
+                  - SIN
+                  - JS
+                area:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+                weight_grams:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+                subtotal:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ShippingQuote'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /selling/stock-alerts:
+    get:
+      operationId: listStockAlerts
+      summary: List back-in-stock alerts
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - waiting
+          - notified
+          - cancelled
+          - expired
+      - in: query
+        name: product_id
+        required: false
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.carts.manage
+      description: 'Requires `selling.carts.manage` in the workspace. Newest first (#199). Sent by `selling:stock-alerts` (every five minutes, at most `SELLING_STOCK_ALERTS_PER_RUN` per workspace per run): inside the 24-hour window with "Add to cart", outside it with the settings'' template, else the alert waits for the customer to write again; never to a blocked customer or one who opted out. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockAlert'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /selling/stock-alerts/{alert}/cancel:
+    post:
+      operationId: cancelStockAlert
+      summary: Cancel a waiting alert
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: alert
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: selling.carts.manage
+      description: Requires `selling.carts.manage` in the workspace. Nothing happens to an alert already sent. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StockAlert'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /selling/products/{product}/availability:
+    get:
+      operationId: productAvailability
+      summary: Is a product in stock, and what instead
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: product
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: variant_id
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      x-permission: commerce.catalog.view
+      description: 'Requires `commerce.catalog.view` in the workspace. Stock-aware replies (#219): the stock of the product (or `variant_id`) and its variants, in-stock alternatives when it is out, and how many customers wait for it. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StockAvailability'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/receipt:
+    get:
+      operationId: getOrderReceipt
+      summary: An order's receipt
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: language
+        required: false
+        schema:
+          type: string
+          enum:
+          - ar
+          - en
+      x-permission: orders.orders.view
+      description: Requires `orders.orders.view` in the workspace. The receipt (#217) as the customer gets it, and its parts. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Receipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: sendOrderReceipt
+      summary: Send the receipt to the customer
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: whatsapp.messages.send
+      description: 'Requires `whatsapp.messages.send` and `selling.carts.manage` in the workspace. A session message: 409 `window-closed` outside the 24-hour window, `number-unavailable`. Recorded on the order''s timeline (`receipt_sent`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - result
+                    - message_id
+                    properties:
+                      result:
+                        type: string
+                        enum:
+                        - sent
+                        - skipped
+                      message_id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      reason:
+                        type:
+                        - string
+                        - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/stock:
+    get:
+      operationId: getOrderStockCheck
+      summary: Check an order's items against the stock
+      tags:
+      - Selling
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: 'Requires `orders.orders.view` in the workspace. The stock check at confirmation (#199): each line, the catalogue product it maps to and whether that quantity is in stock now. Returns 404 where selling in chat is off (feature flag `chat_commerce`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderStockCheck'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -29188,6 +29996,1033 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /channels/accounts:
+    get:
+      operationId: listChannelAccounts
+      summary: Connected Pages, Instagram accounts and website chat widgets
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+          enum:
+          - messenger
+          - instagram
+          - webchat
+      x-permission: channels.accounts.view
+      description: Requires `channels.accounts.view` (owners, admins, supervisors, marketers, read-only). Never a token.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/accounts/{account}:
+    delete:
+      operationId: disconnectChannelAccount
+      summary: Disconnect an account
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage` (owners, admins). Keeps the conversations and messages; deletes the token, stops receiving and sending, and unsubscribes Trik's app from the Page when no other account uses it. Audited (`channels.account_disconnected`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/meta/connect:
+    post:
+      operationId: startMetaConnect
+      summary: Start connecting a Facebook Page or Instagram account
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage`, and the `instagram` or `messenger` feature (404 otherwise). Returns the session, its `state` (48 characters; only its hash is kept) and what the web app needs to open Facebook Login for Business. Expires after an hour.
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MetaConnectSession'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/meta/connect/{session}/authorize:
+    post:
+      operationId: authorizeMetaConnect
+      summary: Hand Meta's login code over and list the granted Pages
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: session
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage`. Exchanges the code for a user token (kept encrypted) and lists the Pages it granted, with their Instagram accounts (no tokens). 403 `connect-state-invalid`, 410 `connect-expired`, 409 `connect-closed`, 422 `connect-token-invalid`, 503 `meta-unavailable` (retry). Another workspace's session, or one another member started, is 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                state:
+                  type: string
+                  minLength: 48
+                  maxLength: 48
+                code:
+                  type: string
+                  maxLength: 2000
+              required:
+              - state
+              - code
+      responses:
+        '200':
+          description: The Pages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      pages:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/MetaPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/meta/connect/{session}/accounts:
+    post:
+      operationId: connectMetaAccounts
+      summary: Connect a Page as Messenger and/or its Instagram account
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: session
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage`. The Page must be one the login granted (422); `instagram` needs a linked professional account (422 `no-instagram-account`) and each channel its feature (422). An account connected in another Trik workspace is 409 `account-connected-elsewhere`. Only the member who started the session may finish it (404 otherwise). Subscribes Trik's app to the Page; a disconnected account comes back with its conversations. Audited (`channels.account_connected`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                state:
+                  type: string
+                  minLength: 48
+                  maxLength: 48
+                page_id:
+                  type: string
+                  pattern: ^\d{1,40}$
+                channels:
+                  type: array
+                  minItems: 1
+                  maxItems: 2
+                  items:
+                    type: string
+                    enum:
+                    - messenger
+                    - instagram
+              required:
+              - state
+              - page_id
+              - channels
+      responses:
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/web-widgets:
+    post:
+      operationId: createWebchatWidget
+      summary: Set up a website chat widget
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage` and the `webchat` feature (404 otherwise). Up to `WEBCHAT_MAX_WIDGETS` (10) per workspace (409 `webchat-widget-limit`). The public API the site uses is under `/webchat/{key}` (outside /v1, see the Channels README). Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                allowed_origins:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: 'The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser''s Origin.'
+                chat_link_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'A chat link of this workspace: "continue on WhatsApp" opens its number.'
+                greeting:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                enabled:
+                  type: boolean
+              required:
+              - name
+              - allowed_origins
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/web-widgets/{account}:
+    patch:
+      operationId: updateWebchatWidget
+      summary: Change a website chat widget
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: 'Requires `channels.accounts.manage` and the `webchat` feature. Turning it off (`enabled: false`) makes the public API answer 404 at once. Audited.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                allowed_origins:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: 'The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser''s Origin.'
+                chat_link_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'A chat link of this workspace: "continue on WhatsApp" opens its number.'
+                greeting:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/identities/{identity}:
+    get:
+      operationId: getChannelIdentity
+      summary: A Messenger, Instagram or website chat person
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: identity
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: Requires `inbox.conversations.view`.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/identities/{identity}/contact:
+    put:
+      operationId: linkChannelIdentity
+      summary: Link the person to a customer
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: identity
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.identities.link
+      description: 'Requires `channels.identities.link` (agents, supervisors, owners, admins). Never automatic: the conversation then shows that customer (panel, orders); the conversations stay apart. A customer of another workspace is 422. Audited (`channels.identity_linked`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                contact_id:
+                  type: string
+                  format: uuid
+              required:
+              - contact_id
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: unlinkChannelIdentity
+      summary: Unlink the person from their customer
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: identity
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.identities.link
+      description: Requires `channels.identities.link`. Audited (`channels.identity_unlinked`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/comments:
+    get:
+      operationId: listChannelComments
+      summary: Comments on posts and ads, newest first
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - done
+          - all
+          default: open
+      - in: query
+        name: account_id
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: post_id
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+      - in: query
+        name: channel
+        required: false
+        schema:
+          type: string
+          enum:
+          - facebook
+          - instagram
+      x-permission: channels.comments.view
+      description: Requires `channels.comments.view` (agents, supervisors, marketers, read-only, owners, admins). The business's own comments never appear. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '200':
+          description: A page of comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelComment'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comments/{comment}:
+    get:
+      operationId: getChannelComment
+      summary: A comment
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.view
+      description: Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateChannelComment
+      summary: Mark a comment done or open
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - open
+                  - done
+              required:
+              - status
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comments/{comment}/reply:
+    post:
+      operationId: replyToChannelComment
+      summary: Reply publicly under the comment
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: 'Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account''s hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta''s refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+              required:
+              - text
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /channels/comments/{comment}/private-reply:
+    post:
+      operationId: privateReplyToChannelComment
+      summary: Send the comment's author one private message
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: Requires `channels.comments.reply`. Meta allows one private reply per comment (409 `private-reply-sent`, whoever or whatever sent it) within 7 days of the comment (409 `private-reply-window-closed`). Their answer arrives in the inbox as a Messenger or Instagram conversation. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PRIVATE_REPLIES_PER_HOUR`); a refusal gives the reply back (it can be sent again). 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+              required:
+              - text
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /channels/comments/{comment}/hide:
+    post:
+      operationId: hideChannelComment
+      summary: Hide or show a comment on Facebook or Instagram
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                hidden:
+                  type: boolean
+              required:
+              - hidden
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comment-rules:
+    get:
+      operationId: listCommentRules
+      summary: Comment rules, in the order they are tried
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.comments.view
+      description: Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CommentRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createCommentRule
+      summary: Answer matching comments by themselves (comment-to-message)
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.comments.rules
+      description: Requires `channels.comments.rules` (marketers, owners, admins). A rule sends a private message, a public reply, or both (422 otherwise); its account must be a Page or Instagram account of this workspace (422). Up to 50 (409 `comment-rule-limit`). Never answers the business's own comments or replies inside a thread; one automatic private message per person and post in `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` (24). Audited. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                keywords:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 60
+                post_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    pattern: ^[0-9_]{1,100}$
+                private_reply:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                public_replies:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 1000
+                active:
+                  type: boolean
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+              required:
+              - name
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comment-rules/{rule}:
+    patch:
+      operationId: updateCommentRule
+      summary: Change a comment rule
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: rule
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.rules
+      description: Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                keywords:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 60
+                post_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    pattern: ^[0-9_]{1,100}$
+                private_reply:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                public_replies:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 1000
+                active:
+                  type: boolean
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteCommentRule
+      summary: Delete a comment rule
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: rule
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.rules
+      description: Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -30272,7 +32107,7 @@ components:
               description: https only.
         product:
           type: object
-          description: 'A product card from the Commerce catalogue (#66): a catalogue card when the number has a Meta `catalog_id` (the SKU is the retailer id), else a link button to the product''s page with its picture, name and price (422 `product-has-no-link` without an https page).'
+          description: 'A product card from the Commerce catalogue (#66): a catalogue card when the number has a Meta `catalog_id` (the SKU is the retailer id), else a link button to the product''s page with its picture, name and price (422 `product-has-no-link` without an https page). With selling in chat (`chat_commerce`): a product out of stock is refused (422 `out-of-stock`, with `alternatives`); a built-in product, or one without an https page, goes as a card with an "Add to cart" button whose tap fills the conversation''s cart (`action` chooses).'
           required:
           - product_id
           properties:
@@ -30285,11 +32120,19 @@ components:
               - 'null'
               maxLength: 20
               description: The link button's text (default "عرض المنتج" / "View product").
+            action:
+              type:
+              - string
+              - 'null'
+              enum:
+              - link
+              - add_to_cart
+              - null
+              description: 'Selling in chat (#213): `add_to_cart` sends the card with an "Add to cart" button; `link` the link button (or the catalogue card).'
         products:
           type: object
-          description: 'Several products as a catalogue list (#66): needs a Meta `catalog_id` on the number (422 `catalog-not-connected`).'
-          required:
-          - product_ids
+          description: 'Several products as a catalogue list (#66): needs a Meta `catalog_id` on the number (422 `catalog-not-connected`). With selling in chat (`chat_commerce`): `collection_id` instead of `product_ids`; products out of stock are left out; and without a Meta catalogue the first 10 go as a list whose rows add to the customer''s cart.'
+          required: []
           properties:
             product_ids:
               type: array
@@ -30303,6 +32146,12 @@ components:
               - string
               - 'null'
               maxLength: 24
+            collection_id:
+              type:
+              - string
+              - 'null'
+              format: uuid
+              description: A collection of the catalogue (`GET /catalog/collections`), instead of `product_ids`.
         reaction:
           type: object
           description: An emoji on one of the customer's messages; an empty emoji removes it (#65).
@@ -44746,31 +46595,256 @@ components:
         hidden:
           type: integer
           description: The organization's workspaces the viewer belongs to but may not see reports in (left out).
-    ChannelAccount:
-      title: ChannelAccount
+    CatalogProductInput:
       type: object
-      description: A Facebook Page (`messenger`), an Instagram professional account (`instagram`) or a website chat widget (`webchat`) of the workspace (WP26). Never a token.
+      additionalProperties: false
+      required:
+      - title
+      - price
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        status:
+          type: string
+          enum:
+          - active
+          - draft
+          - archived
+        sku:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: Unique among the built-in products (422 otherwise).
+        price:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: Minor units (piastres).
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          default: EGP
+        stock:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 1000000
+          description: 'Null: not tracked (never out of stock). A product with variants keeps each variant''s stock instead.'
+        weight_grams:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 1000000
+          description: For the shipping calculator; null uses the default weight of the selling settings.
+        image_url:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          format: uri
+          description: An https picture.
+        media_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: An image from the Media library (`POST /media`), instead of or as well as `image_url`.
+        url:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          format: uri
+          description: An https page of the product, if it has one.
+        variants:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - title
+            properties:
+              id:
+                type:
+                - string
+                - 'null'
+                maxLength: 64
+                description: An existing variant to keep (its id); leave out to add one.
+              title:
+                type: string
+                minLength: 1
+                maxLength: 100
+              sku:
+                type:
+                - string
+                - 'null'
+                maxLength: 100
+                description: Letters, digits and . _ / - only.
+              price:
+                type:
+                - integer
+                - 'null'
+                minimum: 0
+                maximum: 100000000
+                description: Minor units; null uses the product's price.
+              stock:
+                type:
+                - integer
+                - 'null'
+                minimum: 0
+                maximum: 1000000
+                description: 'Null: not tracked.'
+          description: Replaces the variants. Keep a variant by sending its `id`.
+    CatalogProductUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        status:
+          type: string
+          enum:
+          - active
+          - draft
+          - archived
+        sku:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: Unique among the built-in products (422 otherwise).
+        price:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: Minor units (piastres).
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          default: EGP
+        stock:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 1000000
+          description: 'Null: not tracked (never out of stock). A product with variants keeps each variant''s stock instead.'
+        weight_grams:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 1000000
+          description: For the shipping calculator; null uses the default weight of the selling settings.
+        image_url:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          format: uri
+          description: An https picture.
+        media_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: An image from the Media library (`POST /media`), instead of or as well as `image_url`.
+        url:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          format: uri
+          description: An https page of the product, if it has one.
+        variants:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - title
+            properties:
+              id:
+                type:
+                - string
+                - 'null'
+                maxLength: 64
+                description: An existing variant to keep (its id); leave out to add one.
+              title:
+                type: string
+                minLength: 1
+                maxLength: 100
+              sku:
+                type:
+                - string
+                - 'null'
+                maxLength: 100
+                description: Letters, digits and . _ / - only.
+              price:
+                type:
+                - integer
+                - 'null'
+                minimum: 0
+                maximum: 100000000
+                description: Minor units; null uses the product's price.
+              stock:
+                type:
+                - integer
+                - 'null'
+                minimum: 0
+                maximum: 1000000
+                description: 'Null: not tracked.'
+          description: Replaces the variants. Keep a variant by sending its `id`.
+    CatalogProduct:
+      type: object
+      description: 'A product of the catalogue (#119): built-in (`source: builtin`, editable) or synced from a connected store (`source: store`, read-only here: change it in the store). Money in minor units.'
+      required:
+      - id
+      - source
+      - title
+      - status
+      - price
+      - currency
+      - stock
+      - in_stock
+      - variants
+      - editable
       properties:
         id:
           type: string
           format: uuid
-        kind:
+        source:
           type: string
           enum:
-          - messenger
-          - instagram
-          - webchat
-        external_id:
-          type: string
-          description: The Page id, the Instagram account id, or the widget's public key.
-        page_id:
+          - builtin
+          - store
+        store_id:
           type:
           - string
           - 'null'
-          description: The Page an Instagram account sends through.
-        name:
+          format: uuid
+        title:
           type: string
-        username:
+        description:
           type:
           - string
           - 'null'
@@ -44778,135 +46852,292 @@ components:
           type: string
           enum:
           - active
-          - disconnected
-        connected_at:
+          - draft
+          - archived
+        sku:
           type:
           - string
           - 'null'
-          format: date-time
-        disconnected_at:
+        price:
+          type:
+          - integer
+          - 'null'
+        currency:
+          type: string
+        stock:
+          type:
+          - integer
+          - 'null'
+        in_stock:
+          type: boolean
+        weight_grams:
+          type:
+          - integer
+          - 'null'
+        image_url:
           type:
           - string
           - 'null'
-          format: date-time
-        webchat:
-          oneOf:
-          - type: object
+        media_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        url:
+          type:
+          - string
+          - 'null'
+        variants:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - title
+            - sku
+            - price
+            - stock
             properties:
-              key:
+              id:
                 type: string
-                description: The public key the website uses (`/webchat/{key}/…`).
-              enabled:
-                type: boolean
-              allowed_origins:
-                type: array
-                items:
-                  type: string
-              chat_link_id:
+              title:
+                type: string
+              sku:
                 type:
                 - string
                 - 'null'
-                format: uuid
-                description: The chat link "continue on WhatsApp" opens.
-              greeting:
-                type: object
-                properties:
-                  ar:
-                    type:
-                    - string
-                    - 'null'
-                  en:
-                    type:
-                    - string
-                    - 'null'
-          - type: 'null'
-    ChannelIdentity:
-      title: ChannelIdentity
+              price:
+                type:
+                - integer
+                - 'null'
+              stock:
+                type:
+                - integer
+                - 'null'
+        editable:
+          type: boolean
+          description: True for built-in products.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CatalogCollectionInput:
       type: object
-      description: A person on Messenger, Instagram or the website chat (WP26). Linked to a customer only by a person on the team; a WhatsApp hand-off only suggests one.
+      additionalProperties: false
+      required:
+      - name
+      - product_ids
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        product_ids:
+          type: array
+          maxItems: 30
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+          description: In the order to show them (built-in and store products alike).
+    CatalogCollectionUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        product_ids:
+          type: array
+          maxItems: 30
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+          description: In the order to show them (built-in and store products alike).
+    CatalogCollection:
+      type: object
+      required:
+      - id
+      - name
+      - product_ids
       properties:
         id:
-          type: string
-          format: uuid
-        channel:
-          type: string
-          enum:
-          - messenger
-          - instagram
-          - webchat
-        account_id:
           type: string
           format: uuid
         name:
+          type: string
+        description:
           type:
           - string
           - 'null'
-        username:
-          type:
-          - string
-          - 'null'
-        contact_id:
-          type:
-          - string
-          - 'null'
-          format: uuid
-          description: The customer they are linked to.
-        linked_by:
-          type:
-          - string
-          - 'null'
-          format: uuid
-        linked_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        suggested_contact_id:
-          type:
-          - string
-          - 'null'
-          format: uuid
-          description: The WhatsApp customer who sent this website visitor's hand-off code (#275).
-        last_inbound_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
+        product_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
         created_at:
-          type:
-          - string
-          - 'null'
+          type: string
           format: date-time
-    ChannelComment:
-      title: ChannelComment
+        updated_at:
+          type: string
+          format: date-time
+    ProductAlternative:
       type: object
-      description: A comment on a Facebook or Instagram post or ad (#274), with its answers.
+      required:
+      - id
+      - title
+      - price
+      - currency
+      - stock
       properties:
         id:
           type: string
           format: uuid
-        account_id:
+        title:
+          type: string
+        price:
+          type:
+          - integer
+          - 'null'
+        currency:
+          type: string
+        stock:
+          type:
+          - integer
+          - 'null'
+        image_url:
+          type:
+          - string
+          - 'null'
+    Cart:
+      type: object
+      description: 'A conversation''s cart priced now (#214): names, prices and stock read from the catalogue, the discount (#216) and the delivery fee from the seller''s rates (#122). `problems` lists what still stops the checkout (`ready` when empty).'
+      required:
+      - id
+      - conversation_id
+      - status
+      - origin
+      - currency
+      - lines
+      - subtotal
+      - discount
+      - shipping
+      - total
+      - payment_method
+      - problems
+      - ready
+      properties:
+        id:
           type: string
           format: uuid
-        channel:
+        conversation_id:
+          type: string
+          format: uuid
+        status:
           type: string
           enum:
-          - facebook
-          - instagram
-        comment_id:
+          - open
+          - checked_out
+          - abandoned
+        origin:
           type: string
-        post_id:
+          enum:
+          - agent
+          - customer
+          - reorder
+        order_id:
           type:
           - string
           - 'null'
-        parent_id:
-          type:
-          - string
-          - 'null'
-        author:
+          format: uuid
+        currency:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - product_id
+            - variant_id
+            - quantity
+            - available
+            - in_stock
+            properties:
+              id:
+                type: string
+                format: uuid
+              product_id:
+                type: string
+                format: uuid
+              variant_id:
+                type:
+                - string
+                - 'null'
+              title:
+                type:
+                - string
+                - 'null'
+              variant_title:
+                type:
+                - string
+                - 'null'
+              sku:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+              unit_price:
+                type:
+                - integer
+                - 'null'
+              total:
+                type:
+                - integer
+                - 'null'
+              available:
+                type: boolean
+                description: Still for sale, with a price.
+              in_stock:
+                type: boolean
+              stock:
+                type:
+                - integer
+                - 'null'
+              image_url:
+                type:
+                - string
+                - 'null'
+              source:
+                type:
+                - string
+                - 'null'
+        subtotal:
+          type: integer
+        discount:
           type: object
+          required:
+          - code
+          - amount
+          - free_shipping
+          - error
           properties:
-            id:
+            code:
               type:
               - string
               - 'null'
@@ -44914,176 +47145,911 @@ components:
               type:
               - string
               - 'null'
-        text:
+            amount:
+              type: integer
+            free_shipping:
+              type: boolean
+            error:
+              type:
+              - string
+              - 'null'
+              description: Why the coupon given doesn't apply.
+            discount_id:
+              type:
+              - string
+              - 'null'
+              format: uuid
+        shipping:
+          type: object
+          required:
+          - quoted
+          - fee
+          properties:
+            quoted:
+              type: boolean
+              description: False when the seller has no delivery rates (no fee).
+            fee:
+              type: integer
+            min_days:
+              type:
+              - integer
+              - 'null'
+            max_days:
+              type:
+              - integer
+              - 'null'
+            free:
+              type: boolean
+            weight_grams:
+              type: integer
+            governorate:
+              type:
+              - string
+              - 'null'
+            area:
+              type:
+              - string
+              - 'null'
+            address_source:
+              type:
+              - string
+              - 'null'
+              enum:
+              - cart
+              - fixed
+              - previous_order
+              - null
+        total:
+          type: integer
+        payment_method:
+          type: string
+          enum:
+          - cod
+          - prepaid
+        note:
           type:
           - string
           - 'null'
+        address:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type:
+            - string
+            - 'null'
+        problems:
+          type: array
+          items:
+            type: string
+            enum:
+            - cart-empty
+            - unavailable
+            - out-of-stock
+            - mixed-currency
+            - currency-mismatch
+            - needs-address
+            - shipping-not-covered
+            - discount-not-found
+            - discount-inactive
+            - discount-not-started
+            - discount-expired
+            - discount-minimum-not-met
+            - discount-used-up
+            - discount-customer-limit
+        ready:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+    DiscountInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - kind
+      properties:
+        code:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 3
+          pattern: ^[A-Za-z0-9_-]+$
+          description: 'Stored upper case. Null: an automatic discount (the best one that applies is taken when the customer gives no code).'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        kind:
+          type: string
+          enum:
+          - percent
+          - fixed
+          - free_shipping
+        value:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: 'percent: 1–100; fixed: minor units; free_shipping: ignored.'
+        max_discount:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          description: The most a percentage takes off (minor units).
+        min_subtotal:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        usage_limit:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 10000000
+          description: Uses in all (a cancelled order gives its use back).
+        per_customer_limit:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 1000
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        active:
+          type: boolean
+    DiscountUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 3
+          pattern: ^[A-Za-z0-9_-]+$
+          description: 'Stored upper case. Null: an automatic discount (the best one that applies is taken when the customer gives no code).'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        kind:
+          type: string
+          enum:
+          - percent
+          - fixed
+          - free_shipping
+        value:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: 'percent: 1–100; fixed: minor units; free_shipping: ignored.'
+        max_discount:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          description: The most a percentage takes off (minor units).
+        min_subtotal:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        usage_limit:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 10000000
+          description: Uses in all (a cancelled order gives its use back).
+        per_customer_limit:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 1000
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        active:
+          type: boolean
+    Discount:
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - kind
+      - value
+      - used_count
+      - automatic
+      - active
+      - archived
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - percent
+          - fixed
+          - free_shipping
+        value:
+          type: integer
+        max_discount:
+          type:
+          - integer
+          - 'null'
+        min_subtotal:
+          type: integer
+        usage_limit:
+          type:
+          - integer
+          - 'null'
+        per_customer_limit:
+          type:
+          - integer
+          - 'null'
+        used_count:
+          type: integer
+        automatic:
+          type: boolean
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        active:
+          type: boolean
+        archived:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ShippingRateInput:
+      type: object
+      additionalProperties: false
+      required:
+      - base_fee
+      properties:
+        governorate:
+          type:
+          - string
+          - 'null'
+          enum:
+          - C
+          - GZ
+          - ALX
+          - KB
+          - SHR
+          - DK
+          - GH
+          - MNF
+          - BH
+          - KFS
+          - DT
+          - PTS
+          - IS
+          - SUZ
+          - FYM
+          - BNS
+          - MN
+          - AST
+          - SHG
+          - KN
+          - LX
+          - ASN
+          - BA
+          - WAD
+          - MT
+          - SIN
+          - JS
+          - null
+          description: 'Null: the rate for everywhere else.'
+        district:
+          type:
+          - string
+          - 'null'
+          maxLength: 32
+          description: A district code of the governorate (`GET /addresses/districts`).
+        name:
+          type:
+          - string
+          - 'null'
+          maxLength: 60
+        base_fee:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: Minor units; covers `included_grams`.
+        included_grams:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        per_kg_fee:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          default: 0
+          description: For each started kilogram above `included_grams`.
+        free_over:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 100000000
+          description: Free delivery when the subtotal after discounts reaches it.
+        min_days:
+          type: integer
+          minimum: 0
+          maximum: 60
+          default: 1
+        max_days:
+          type: integer
+          minimum: 0
+          maximum: 60
+          default: 3
+        active:
+          type: boolean
+          default: true
+    ShippingRateUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        governorate:
+          type:
+          - string
+          - 'null'
+          enum:
+          - C
+          - GZ
+          - ALX
+          - KB
+          - SHR
+          - DK
+          - GH
+          - MNF
+          - BH
+          - KFS
+          - DT
+          - PTS
+          - IS
+          - SUZ
+          - FYM
+          - BNS
+          - MN
+          - AST
+          - SHG
+          - KN
+          - LX
+          - ASN
+          - BA
+          - WAD
+          - MT
+          - SIN
+          - JS
+          - null
+          description: 'Null: the rate for everywhere else.'
+        district:
+          type:
+          - string
+          - 'null'
+          maxLength: 32
+          description: A district code of the governorate (`GET /addresses/districts`).
+        name:
+          type:
+          - string
+          - 'null'
+          maxLength: 60
+        base_fee:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: Minor units; covers `included_grams`.
+        included_grams:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        per_kg_fee:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          default: 0
+          description: For each started kilogram above `included_grams`.
+        free_over:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          maximum: 100000000
+          description: Free delivery when the subtotal after discounts reaches it.
+        min_days:
+          type: integer
+          minimum: 0
+          maximum: 60
+          default: 1
+        max_days:
+          type: integer
+          minimum: 0
+          maximum: 60
+          default: 3
+        active:
+          type: boolean
+          default: true
+    ShippingRate:
+      type: object
+      required:
+      - id
+      - governorate
+      - district
+      - base_fee
+      - included_grams
+      - per_kg_fee
+      - free_over
+      - min_days
+      - max_days
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        governorate:
+          type:
+          - string
+          - 'null'
+        district:
+          type:
+          - string
+          - 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        base_fee:
+          type: integer
+        included_grams:
+          type: integer
+        per_kg_fee:
+          type: integer
+        free_over:
+          type:
+          - integer
+          - 'null'
+        min_days:
+          type: integer
+        max_days:
+          type: integer
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ShippingQuote:
+      type: object
+      required:
+      - quoted
+      - fee
+      - rate_id
+      - min_days
+      - max_days
+      - free
+      - weight_grams
+      properties:
+        quoted:
+          type: boolean
+          description: False when the seller has no rate at all (no fee).
+        fee:
+          type: integer
+        rate_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        min_days:
+          type:
+          - integer
+          - 'null'
+        max_days:
+          type:
+          - integer
+          - 'null'
+        free:
+          type: boolean
+        weight_grams:
+          type: integer
+        district:
+          type:
+          - string
+          - 'null'
+          description: The district the area names, when Trik recognised it.
+    StockAlert:
+      type: object
+      required:
+      - id
+      - product_id
+      - variant_id
+      - contact_id
+      - status
+      - consent_source
+      - consented_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        variant_id:
+          type:
+          - string
+          - 'null'
+        contact_id:
+          type: string
+          format: uuid
         status:
           type: string
           enum:
-          - open
-          - done
-        hidden:
-          type: boolean
-        rule_id:
-          type:
-          - string
-          - 'null'
-          format: uuid
-        rule_outcome:
-          type:
-          - string
-          - 'null'
-          description: 'What the rules did: `no-match`, `matched`, or a list of `private-sent`, `public-sent`, `private-repeat` (the same person on the same post within the hours set), `private-<code>` / `public-<code>` when Meta or a limit refused.'
-        private_reply:
-          oneOf:
-          - type: object
-            properties:
-              at:
-                type: string
-                format: date-time
-              by:
-                type:
-                - string
-                - 'null'
-                format: uuid
-              text:
-                type:
-                - string
-                - 'null'
-              automatic:
-                type: boolean
-          - type: 'null'
-        public_reply:
-          oneOf:
-          - type: object
-            properties:
-              at:
-                type: string
-                format: date-time
-              by:
-                type:
-                - string
-                - 'null'
-                format: uuid
-              text:
-                type:
-                - string
-                - 'null'
-              automatic:
-                type: boolean
-          - type: 'null'
-        commented_at:
+          - waiting
+          - notified
+          - cancelled
+          - expired
+        consent_source:
+          type: string
+          enum:
+          - customer_tap
+          - agent
+          description: The customer tapped "Notify me", or asked an agent who recorded it.
+        consented_at:
           type: string
           format: date-time
-    CommentRule:
-      title: CommentRule
-      type: object
-      description: 'Answers new comments by itself (#254): the first active rule by position whose account, posts and keywords match.'
-      properties:
-        id:
-          type: string
-          format: uuid
-        account_id:
+        recorded_by:
           type:
           - string
           - 'null'
           format: uuid
-          description: 'Null: every Page and Instagram account.'
-        name:
-          type: string
-        keywords:
-          type: array
-          items:
-            type: string
-          description: 'Whole words or phrases (Arabic forms, case and digits folded). Empty: every comment.'
-        post_ids:
-          type: array
-          items:
-            type: string
-          description: 'Only these posts. Empty: every post.'
-        private_reply:
-          type:
-          - string
-          - 'null'
-          description: The one private message to the comment's author.
-        public_replies:
-          type: array
-          items:
-            type: string
-          description: One of these is posted under the comment (chosen by the comment, so replies vary).
-        active:
-          type: boolean
-        position:
-          type: integer
-        created_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        updated_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-    MetaPage:
-      title: MetaPage
-      type: object
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        instagram:
-          oneOf:
-          - type: object
-            properties:
-              id:
-                type: string
-              username:
-                type:
-                - string
-                - 'null'
-          - type: 'null'
-    MetaConnectSession:
-      title: MetaConnectSession
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          minLength: 48
-          maxLength: 48
-          description: Send it to Meta and back with each next step (only its hash is kept).
-        status:
-          type: string
         expires_at:
           type: string
           format: date-time
-        launch:
-          type: object
-          description: What the web app needs to open Facebook Login for Business.
-          properties:
-            type:
-              type: string
-              enum:
-              - facebook_login_for_business
-            app_id:
-              type:
-              - string
-              - 'null'
-            config_id:
-              type:
-              - string
-              - 'null'
-            redirect_uri:
-              type:
-              - string
-              - 'null'
-            state:
-              type: string
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        outcome:
+          type:
+          - string
+          - 'null'
+          description: sent, window-closed (waiting for the customer to write, or a template), opted-out, expired, cancelled, redacted.
+        created_at:
+          type: string
+          format: date-time
+    SellingSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        receipts_enabled:
+          type: boolean
+          description: Send the receipt after a chat checkout (default on).
+        language:
+          type: string
+          enum:
+          - ar
+          - en
+          description: The words Trik adds to carts, receipts and alerts.
+        default_weight_grams:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        back_in_stock_template:
+          type:
+          - string
+          - 'null'
+          maxLength: 512
+          pattern: ^[a-z0-9_]+$
+          description: 'An approved template (one body parameter: the product) for alerts outside the 24-hour window. Null: alerts wait until the customer writes again.'
+        back_in_stock_template_language:
+          type:
+          - string
+          - 'null'
+          maxLength: 15
+          pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
+        stock_alert_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+        checkout_links_enabled:
+          type: boolean
+    SellingSettings:
+      type: object
+      required:
+      - receipts_enabled
+      - language
+      - default_weight_grams
+      - back_in_stock_template
+      - back_in_stock_template_language
+      - stock_alert_days
+      - checkout_links_enabled
+      properties:
+        receipts_enabled:
+          type: boolean
+          description: Send the receipt after a chat checkout (default on).
+        language:
+          type: string
+          enum:
+          - ar
+          - en
+          description: The words Trik adds to carts, receipts and alerts.
+        default_weight_grams:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        back_in_stock_template:
+          type:
+          - string
+          - 'null'
+          maxLength: 512
+          pattern: ^[a-z0-9_]+$
+          description: 'An approved template (one body parameter: the product) for alerts outside the 24-hour window. Null: alerts wait until the customer writes again.'
+        back_in_stock_template_language:
+          type:
+          - string
+          - 'null'
+          maxLength: 15
+          pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
+        stock_alert_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+        checkout_links_enabled:
+          type: boolean
+    Receipt:
+      type: object
+      required:
+      - order_id
+      - number
+      - language
+      - text
+      - lines
+      - subtotal
+      - discount
+      - shipping
+      - total
+      - cod_amount
+      - currency
+      - payment_method
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        language:
+          type: string
+          enum:
+          - ar
+          - en
+        text:
+          type: string
+          description: The message as the customer gets it.
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              variant:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+              unit_price:
+                type: integer
+              total:
+                type: integer
+        subtotal:
+          type: integer
+        discount:
+          type: integer
+        shipping:
+          type: integer
+        total:
+          type: integer
+        cod_amount:
+          type: integer
+        currency:
+          type: string
+        payment_method:
+          type: string
+    StockAvailability:
+      type: object
+      required:
+      - product_id
+      - variant_id
+      - in_stock
+      - stock
+      - variants
+      - alternatives
+      - waiting_alerts
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        variant_id:
+          type:
+          - string
+          - 'null'
+        in_stock:
+          type: boolean
+        stock:
+          type:
+          - integer
+          - 'null'
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              stock:
+                type:
+                - integer
+                - 'null'
+              in_stock:
+                type: boolean
+        alternatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductAlternative'
+          description: In-stock products to offer instead (same collection, then a similar title), when this one is out of stock.
+        waiting_alerts:
+          type: integer
+    ReorderPreview:
+      type: object
+      required:
+      - order_id
+      - number
+      - placed_at
+      - lines
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        placed_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - title
+            - quantity
+            - product_id
+            - variant_id
+            - available
+            - in_stock
+            properties:
+              title:
+                type: string
+              variant:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+              then_unit_price:
+                type: integer
+              product_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              variant_id:
+                type:
+                - string
+                - 'null'
+              unit_price:
+                type:
+                - integer
+                - 'null'
+              in_stock:
+                type: boolean
+              available:
+                type: boolean
+              stock:
+                type:
+                - integer
+                - 'null'
+    OrderStockCheck:
+      type: object
+      required:
+      - order_id
+      - all_in_stock
+      - lines
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        all_in_stock:
+          type: boolean
+          description: No matched line is short.
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              variant:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+              matched:
+                type: boolean
+                description: A catalogue product was found (by the chat checkout's reference or the SKU).
+              product_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              variant_id:
+                type:
+                - string
+                - 'null'
+              available:
+                type: boolean
+              in_stock:
+                type: boolean
+              stock:
+                type:
+                - integer
+                - 'null'
     ProfitSettings:
       type: object
       description: 'The seller''s cost assumptions (#220), in the workspace''s currency (minor units). Null: not entered (counts as 0, the profit is estimated).'
@@ -47105,6 +50071,344 @@ components:
             - promotional_words
             - no_transaction_named
             - no_variable_for_the_transaction
+    ChannelAccount:
+      title: ChannelAccount
+      type: object
+      description: A Facebook Page (`messenger`), an Instagram professional account (`instagram`) or a website chat widget (`webchat`) of the workspace (WP26). Never a token.
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - messenger
+          - instagram
+          - webchat
+        external_id:
+          type: string
+          description: The Page id, the Instagram account id, or the widget's public key.
+        page_id:
+          type:
+          - string
+          - 'null'
+          description: The Page an Instagram account sends through.
+        name:
+          type: string
+        username:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - active
+          - disconnected
+        connected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disconnected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        webchat:
+          oneOf:
+          - type: object
+            properties:
+              key:
+                type: string
+                description: The public key the website uses (`/webchat/{key}/…`).
+              enabled:
+                type: boolean
+              allowed_origins:
+                type: array
+                items:
+                  type: string
+              chat_link_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+                description: The chat link "continue on WhatsApp" opens.
+              greeting:
+                type: object
+                properties:
+                  ar:
+                    type:
+                    - string
+                    - 'null'
+                  en:
+                    type:
+                    - string
+                    - 'null'
+          - type: 'null'
+    ChannelIdentity:
+      title: ChannelIdentity
+      type: object
+      description: A person on Messenger, Instagram or the website chat (WP26). Linked to a customer only by a person on the team; a WhatsApp hand-off only suggests one.
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+          - messenger
+          - instagram
+          - webchat
+        account_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        username:
+          type:
+          - string
+          - 'null'
+        contact_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The customer they are linked to.
+        linked_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        linked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suggested_contact_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The WhatsApp customer who sent this website visitor's hand-off code (#275).
+        last_inbound_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ChannelComment:
+      title: ChannelComment
+      type: object
+      description: A comment on a Facebook or Instagram post or ad (#274), with its answers.
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+          - facebook
+          - instagram
+        comment_id:
+          type: string
+        post_id:
+          type:
+          - string
+          - 'null'
+        parent_id:
+          type:
+          - string
+          - 'null'
+        author:
+          type: object
+          properties:
+            id:
+              type:
+              - string
+              - 'null'
+            name:
+              type:
+              - string
+              - 'null'
+        text:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - open
+          - done
+        hidden:
+          type: boolean
+        rule_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        rule_outcome:
+          type:
+          - string
+          - 'null'
+          description: 'What the rules did: `no-match`, `matched`, or a list of `private-sent`, `public-sent`, `private-repeat` (the same person on the same post within the hours set), `private-<code>` / `public-<code>` when Meta or a limit refused.'
+        private_reply:
+          oneOf:
+          - type: object
+            properties:
+              at:
+                type: string
+                format: date-time
+              by:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              text:
+                type:
+                - string
+                - 'null'
+              automatic:
+                type: boolean
+          - type: 'null'
+        public_reply:
+          oneOf:
+          - type: object
+            properties:
+              at:
+                type: string
+                format: date-time
+              by:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              text:
+                type:
+                - string
+                - 'null'
+              automatic:
+                type: boolean
+          - type: 'null'
+        commented_at:
+          type: string
+          format: date-time
+    CommentRule:
+      title: CommentRule
+      type: object
+      description: 'Answers new comments by itself (#254): the first active rule by position whose account, posts and keywords match.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'Null: every Page and Instagram account.'
+        name:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+          description: 'Whole words or phrases (Arabic forms, case and digits folded). Empty: every comment.'
+        post_ids:
+          type: array
+          items:
+            type: string
+          description: 'Only these posts. Empty: every post.'
+        private_reply:
+          type:
+          - string
+          - 'null'
+          description: The one private message to the comment's author.
+        public_replies:
+          type: array
+          items:
+            type: string
+          description: One of these is posted under the comment (chosen by the comment, so replies vary).
+        active:
+          type: boolean
+        position:
+          type: integer
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    MetaPage:
+      title: MetaPage
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        instagram:
+          oneOf:
+          - type: object
+            properties:
+              id:
+                type: string
+              username:
+                type:
+                - string
+                - 'null'
+          - type: 'null'
+    MetaConnectSession:
+      title: MetaConnectSession
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          minLength: 48
+          maxLength: 48
+          description: Send it to Meta and back with each next step (only its hash is kept).
+        status:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        launch:
+          type: object
+          description: What the web app needs to open Facebook Login for Business.
+          properties:
+            type:
+              type: string
+              enum:
+              - facebook_login_for_business
+            app_id:
+              type:
+              - string
+              - 'null'
+            config_id:
+              type:
+              - string
+              - 'null'
+            redirect_uri:
+              type:
+              - string
+              - 'null'
+            state:
+              type: string
 webhooks:
   storeOrderChanged:
     post:

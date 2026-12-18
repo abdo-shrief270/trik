@@ -255,6 +255,11 @@ window applies, 409 `window-closed`).
   body 4,096), `cta_url` (https only, button 20), `product` (a Meta catalogue card when the number has a `catalog_id`
   (`PATCH /whatsapp/numbers/{id}`), the product's SKU as retailer id; otherwise a link button to its page with its
   picture, name and price), `products` (a catalogue list, up to 30, needs `catalog_id`).
+- **Selling in chat** (`chat_commerce`, WP23): `product` refuses a product out of stock (422 `out-of-stock` with in-stock
+  `alternatives`) and sends a built-in product, one without an https page, or `product.action: add_to_cart` as a card
+  with an "Add to cart" button (`trik:s1:add:<product>`; the Selling module handles the tap); `products` takes
+  `collection_id` instead of `product_ids`, leaves out what is out of stock, and without a Meta catalogue sends the first
+  10 as a list whose rows add to the customer's cart (no more 422 `catalog-not-connected` there).
 
 ## Not yet
 

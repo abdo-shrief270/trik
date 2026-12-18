@@ -11,6 +11,17 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **Selling in chat** (WP23, API part; flag `chat_commerce`, `none` in production): a built-in catalogue with variants,
+  SKUs, prices, stock, weight, images and collections (#119); product cards with "Add to cart" and product lists or
+  collections without a Meta catalogue, stock-aware (#213, #219); an in-chat cart per conversation with a guided checkout
+  ("Confirm order" places the order through the chat order path) or a pre-filled Shopify/WooCommerce checkout link (#214);
+  coupons and automatic discounts with limits and dates (#216); a receipt message after the order (#217); one-tap
+  re-order (#218); back-in-stock alerts with the customer's consent, sent every five minutes, capped per run (#199); the
+  stock check of an order's items; delivery rates by governorate, district and weight (#122). New `Selling` module,
+  permissions `commerce.catalog.view|manage` and `selling.carts.manage`, `selling.settings.view|manage`. Carts are priced
+  and ordered in the workspace's currency (also every chat order now, instead of always EGP); a customer's "Confirm order"
+  places only the cart they were shown (`cart-changed` otherwise); back-in-stock alerts wait for the end of quiet hours;
+  carts, alerts and coupon uses follow a customer merge (#273).
 - **AI assistant and AI agent** (WP22, API: #233, #232, #234, #256–#266; fake model): an `Ai` module with an
   `LlmProvider` interface (chat with tools, embeddings, transcription), a deterministic fake and an Anthropic Messages API
   adapter (`claude-sonnet-5-5` by default; tested with HTTP fakes only). A monthly AI budget per workspace with usage

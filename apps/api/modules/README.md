@@ -14,6 +14,7 @@
 | [`Risk`](Risk/README.md) | Refusal risk score with reasons, flags, deposit rules, shared risk network (opt-in). | Launch → Scale |
 | [`Addresses`](Addresses/README.md) | Arabic address capture, normalisation, confidence score, local address data. | Launch |
 | [`Commerce`](Commerce/README.md) | Store connectors (Shopify, EasyOrders, WooCommerce, Salla, Zid), built-in catalogue, stock. | Launch → Growth |
+| [`Selling`](Selling/README.md) | Selling in chat: the conversation's cart and checkout, discounts, receipts, re-order, stock-aware replies, back-in-stock alerts, shipping rates. | Growth |
 | [`Couriers`](Couriers/README.md) | Courier connectors, shipment tracking, scorecard by area, courier suggestion, delivery rescue. | Growth |
 | [`Payments`](Payments/README.md) | Gateways (Paymob, Kashier, Fawry), payment links, deposits into the seller's own account. | Growth |
 | [`Campaigns`](Campaigns/README.md) | Broadcasts, segments, cost estimate before sending, frequency caps, attribution. | Launch |

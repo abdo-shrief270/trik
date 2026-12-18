@@ -310,9 +310,12 @@ it('sends product cards from the catalogue: a Meta catalogue card, or a link but
         ->and($card->url)->toBe('https://shop.example.com/p')
         ->and($card->headerImage)->toBe('https://cdn.example.com/p.jpg')
         ->and($card->body)->toContain('فستان كتان')->toContain('450');
+    // without selling in chat (WP23): no link and no catalogue means nothing to send (with it, an "Add to cart" card and list)
+    config(['trik.features.chat_commerce' => 'none']);
     inboxReply($this->headers, $this->conversation, ['type' => 'product', 'product' => ['product_id' => $noLink]])->assertStatus(422)->assertJsonPath('code', 'product-has-no-link');
     inboxReply($this->headers, $this->conversation, ['type' => 'products', 'body' => 'الجديد', 'header' => 'وصل حديثاً', 'products' => ['product_ids' => [$product]]])
         ->assertStatus(422)->assertJsonPath('code', 'catalog-not-connected');
+    config(['trik.features.chat_commerce' => 'all']);
 
     inboxAs($this->headers)->patchJson("/v1/whatsapp/numbers/{$this->number->id}", ['catalog_id' => '1234567890'])->assertOk()->assertJsonPath('data.catalog_id', '1234567890');
     inboxAs($this->headers)->patchJson("/v1/whatsapp/numbers/{$this->number->id}", ['catalog_id' => '12ab'])->assertStatus(422);

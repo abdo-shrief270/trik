@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Orders\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use InvalidArgumentException;
 use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Application\AddressRules;
@@ -12,6 +13,7 @@ use Modules\Addresses\Domain\Address;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Creating an order inside a conversation (#112): the customer's name and phone come from the contact, the address
@@ -21,7 +23,12 @@ use Modules\Orders\Infrastructure\Models\Order;
  */
 final class ChatOrders
 {
-    public function __construct(private readonly RecordOrder $record, private readonly ContactDirectory $contacts) {}
+    public function __construct(
+        private readonly RecordOrder $record,
+        private readonly ContactDirectory $contacts,
+        private readonly WorkspaceLocale $locale,
+        private readonly TenantContext $tenant,
+    ) {}
 
     /** @return array<string, list<mixed>> */
     public static function rules(): array
@@ -99,8 +106,12 @@ final class ChatOrders
                 address: $address,
                 items: array_values(array_map(fn (array $i): OrderItemInput => new OrderItemInput(
                     (string) $i['title'], (int) $i['quantity'], (int) $i['unit_price'], isset($i['sku']) ? (string) $i['sku'] : null, isset($i['variant']) ? (string) $i['variant'] : null,
+                    // the catalogue reference of a chat checkout's line (#214); the inbox form never sends one (not in rules())
+                    isset($i['external_id']) ? mb_substr((string) $i['external_id'], 0, 100) : null,
                 ), $items)),
                 placedAt: now(),
+                // the chat checkout's currency (Selling, #214; not in rules()), else the workspace's (#296)
+                currency: is_string($data['currency'] ?? null) ? $data['currency'] : $this->locale->get($this->tenant->require())['currency'],
                 shipping: (int) ($data['shipping'] ?? 0),
                 discount: (int) ($data['discount'] ?? 0),
                 paymentMethod: (string) ($data['payment_method'] ?? 'cod'),

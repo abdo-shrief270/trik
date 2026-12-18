@@ -128,7 +128,8 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 |---|---|
 | `RecordOrder` + `OrderInput` / `OrderItemInput` | the intake for every source (idempotent) |
 | `ManageOrder` | confirm / cancel / move status, fix or flag the address, note, owner, needs-a-call, change items, record delivery, set tracking (all on the timeline) |
-| `ChatOrders` | the draft and the creation of an order from a conversation (#112) |
+| `ChatOrders` | the draft and the creation of an order from a conversation (#112); a line may carry an `external_id` (the chat checkout's catalogue reference, #214, never taken from the inbox form) |
+| `OrderReader::receipt()`, `recentIdsForContact()` | an order's money and priced lines for receipts and re-order (Selling, #217, #218) |
 | `OrderChangeRequests` | customers' change requests: open, collect their words, approve (apply) or reject (#111) |
 | `OrderPresenter` | API shape; `forContact()` for the order card; `byId()` |
 | `DuplicateOrders` | the same phone's other open orders within a window (#198) |

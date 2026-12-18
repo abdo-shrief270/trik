@@ -302,6 +302,11 @@ return [
         // Interactive messages (WP5: #66): lists, link buttons and product cards from the inbox and the API (reply buttons
         // were already there). Off in production until the inbox screens ship; on elsewhere.
         'interactive_messages' => env('FEATURE_INTERACTIVE_MESSAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Selling in chat (WP23: #119, #213, #214, #216, #217, #218, #219, #199, #122): the built-in catalogue, product lists
+        // and collections, the in-chat cart and checkout, discounts, receipts, one-tap re-order, stock-aware replies,
+        // back-in-stock alerts and the shipping calculator. Off in production until Abdo turns it on for a pilot; on
+        // elsewhere. Off: the endpoints answer 404, customers' taps on old buttons are ignored and no alert is sent.
+        'chat_commerce' => env('FEATURE_CHAT_COMMERCE', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // The developer platform (WP24: #286, #284, #285, #146, #287, #288, #208, #289): API keys, the public REST API under
         // /v1/public, webhooks, the messaging and one-time code APIs, Zapier/Make/n8n hooks and the order tracking page.
         // Off in production until Abdo turns it on for a pilot; on elsewhere. Off: keys answer 404 and nothing is sent.
