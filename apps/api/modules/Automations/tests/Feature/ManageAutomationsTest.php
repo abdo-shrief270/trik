@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Modules\Contacts\Application\Segments;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 require_once __DIR__.'/../AutomationsHelpers.php';
@@ -206,4 +207,25 @@ it('test-runs a draft against a customer without sending anything, and shows the
     $stats = inboxAs($this->a['headers'])->getJson("/v1/automations/{$id}/stats")->assertOk()->json('data');
     expect($stats['runs'])->toBe(['waiting' => 1])
         ->and(collect($stats['steps'])->firstWhere('step_id', 'hi'))->toMatchArray(['reached' => 1, 'done' => 1]);
+});
+
+it('enters only customers of a dynamic segment (#75, #124) and refuses another workspace\'s segment', function (): void {
+    $segments = app(Segments::class);
+    $english = inWs($this->a['ws'], fn () => $segments->create(['name' => 'English', 'definition' => ['match' => 'all', 'rules' => [['field' => 'language', 'op' => 'eq', 'value' => 'en']]]], null))->id;
+    $other = ownerWithWorkspace('Other');
+    $foreign = inWs($other['workspace'], fn () => $segments->create(['name' => 'All', 'definition' => ['match' => 'all', 'rules' => []]], null))->id;
+    $definition = fn (string $segment): array => ['trigger' => ['type' => 'keyword', 'keywords' => ['price']], 'conditions' => [['field' => 'contact.segment', 'op' => 'member', 'value' => $segment]],
+        'steps' => [['id' => 'answer', 'type' => 'send_text', 'text' => ['en' => 'Prices']]]];
+    autoCreate($this->a['headers'], $definition($foreign))->assertCreated(); // a draft may name anything
+    $draft = autoCreate($this->a['headers'], $definition($foreign))->json('data.id');
+    inboxAs($this->a['headers'])->postJson("/v1/automations/{$draft}/publish")->assertUnprocessable()->assertJsonPath('code', 'definition-invalid');
+
+    $id = autoLive($this->a['headers'], $definition($english));
+    autoWrites($this->a['number'], '201033330101', 'price');
+    expect(autoRuns($this->a['ws'], $id))->toHaveCount(0);
+    inWs($this->a['ws'], fn () => DB::table('contacts_contacts')->where('phone', '201033330102')->update(['language' => 'en']));
+    autoWrites($this->a['number'], '201033330102', 'hello');
+    inWs($this->a['ws'], fn () => DB::table('contacts_contacts')->where('phone', '201033330102')->update(['language' => 'en']));
+    autoWrites($this->a['number'], '201033330102', 'price');
+    expect(autoRuns($this->a['ws'], $id))->toHaveCount(1);
 });

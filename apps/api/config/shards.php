@@ -46,6 +46,8 @@ return [
 
     'shard_tables' => [
         'contacts_contacts', 'contacts_consents', 'contacts_attributes', 'contacts_events', 'contacts_imports', 'contacts_exports',
+        // CRM depth (WP27): segments, the pipeline, tasks, duplicates and merges
+        'contacts_segments', 'contacts_pipeline_stages', 'contacts_lost_reasons', 'contacts_deals', 'contacts_tasks', 'contacts_duplicates', 'contacts_merges',
         'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests',
         'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
         'inbox_conversation_tags', 'inbox_saved_views',

@@ -4656,7 +4656,16 @@
         "contact_unflagged": "Flag removed",
         "contact_imported": "Updated by an import",
         "contact_imported_new": "Added by an import",
-        "note": "Internal note"
+        "note": "Internal note",
+        "contact_deal_created": "Deal created",
+        "contact_deal_moved": "Deal moved",
+        "contact_deal_won": "Deal won",
+        "contact_deal_lost": "Deal lost",
+        "contact_task_created": "Follow-up planned",
+        "contact_task_done": "Follow-up done",
+        "contact_merged": "Merged with another customer",
+        "contact_merged_into": "Merged into another customer",
+        "contact_merge_undone": "Merge undone"
       },
       "field": {
         "name": "Name",

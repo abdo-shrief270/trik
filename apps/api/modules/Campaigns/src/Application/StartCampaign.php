@@ -70,7 +70,7 @@ final class StartCampaign
         }
 
         $purpose = CampaignTemplates::purpose($category);
-        $count = $this->consents->audienceCount($purpose);
+        $count = $this->consents->audienceCount($purpose, segmentId: $campaign->segment_id);
         if ($count === 0) {
             $this->lifecycle->fail($campaignId, 'campaign-audience-empty', (string) SendCampaign::emptyAudience($purpose->value)->detail);
 
@@ -123,7 +123,7 @@ final class StartCampaign
                 }
 
                 // today's part goes to WhatsApp now; the rest is kept, in order, for the next days' parts
-                $split = new AudienceSplit($this->consents->audience($purpose), $usage['remaining']);
+                $split = new AudienceSplit($this->consents->audience($purpose, segmentId: $campaign->segment_id), $usage['remaining']);
                 $queued = $this->broadcasts->stream($campaign->number_id, $campaign->id, $message, $split->head());
                 $rest = $this->recipients->store($campaign->workspace_id, $campaign->id, $split->rest());
                 if ($queued === 0) {
@@ -257,7 +257,7 @@ final class StartCampaign
                     return StartOutcome::Started;
                 }
 
-                $page = $this->consents->audiencePage($purpose, $state['after'], $chunk);
+                $page = $this->consents->audiencePage($purpose, $state['after'], $chunk, segmentId: $campaign->segment_id);
                 $state['count'] += $this->recipients->store($campaign->workspace_id, $campaign->id, [$page['members']], $state['count']);
                 $state['after'] = $page['next'];
                 $state['done'] = $page['next'] === null;

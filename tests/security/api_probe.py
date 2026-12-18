@@ -57,10 +57,10 @@ def call(method, path, token=None, ws=None, body=None, headers=None, raw=None):
     return requests.request(method, BASE + path, headers=h, json=body, timeout=60)
 
 
-def patient(m, path, token=None, ws=None, body=None):
+def patient(m, path, token=None, ws=None, body=None, headers=None):
     """The probe makes more calls per minute than the global API limit (120/IP) allows: wait it out, then retry."""
     for _ in range(3):
-        r = call(m, path, token, ws, body)
+        r = call(m, path, token, ws, body, headers)
         if r.status_code != 429:
             return r
         time.sleep(int(r.json().get("retry_after", 10)) + 1)
@@ -1834,6 +1834,77 @@ r = call("GET", f"/v1/automations/{AUTO}", B["token"], A["ws"])
 check("a non-member cannot read a workspace's automation", r.status_code == 403, r.status_code)
 r = call("GET", f"/v1/automations/{AUTO}/runs", SUP["token"], A["ws"])
 check("a supervisor sees an automation's runs", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+
+# ---------------- CRM depth (WP27, the `crm` flag): segments, pipeline, tasks, duplicates and merge
+# Agents work their own deals and tasks; segments are the marketers'; merging is the supervisors'; another workspace
+# sees none of it. Its own outsider: OUT's budget was spent above.
+CRM_OUT = signup("crm-outsider")
+idem = lambda: {"Idempotency-Key": str(uuid.uuid4())}
+r = call("POST", "/v1/crm/segments", A["token"], A["ws"], headers=idem(), body={"name": f"Probe {uuid.uuid4().hex[:6]}", "workspace_id": CRM_OUT["ws"], "last_count": 999, "created_by": B["id"],
+         "definition": {"match": "all", "rules": [{"field": "name", "op": "contains", "value": "x'); drop table contacts_contacts; --"}]}})
+SEG = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || coalesce(created_by::text, '-') from contacts_segments where id = '{SEG}'")
+check("creating a segment ignores forged workspace and author, and binds its values", r.status_code == 201 and row == f"{A['ws']}/{A['id']}" and data_sql("select to_regclass('contacts_contacts') is not null") == "t", f"{r.status_code} {row} {r.text[:160]}")
+for bad in [{"field": "phone) or (1=1", "op": "eq", "value": 1}, {"field": "orders.count", "op": "> 0 or 1=1 --", "value": 1}, {"field": "attribute.x\"; drop", "op": "eq", "value": 1}, {"field": "orders.governorate", "op": "in", "value": ["C') or ('1'='1"]}]:
+    r = call("POST", "/v1/crm/segments/preview", A["token"], A["ws"], {"definition": {"match": "all", "rules": [bad]}})
+    check(f"a segment field or operator outside the allow-list is refused ({bad['field'][:20]})", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/crm/segments/preview", A["token"], A["ws"], {"definition": {"match": "all", "rules": [{"field": "tag", "op": "has", "value": str(uuid.uuid4())}]}})
+check("a segment naming another workspace's tag is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/campaigns", A["token"], A["ws"], {"name": "Seg", "number_id": NA, "template": {"name": "x", "language": "ar"}, "segment_id": data_sql(f"select id from contacts_segments where workspace_id <> '{A['ws']}' limit 1") or str(uuid.uuid4())})
+check("a campaign can't use another workspace's segment", r.status_code in (404, 422), f"{r.status_code} {r.text[:120]}")
+
+r = call("POST", "/v1/crm/deals", A["token"], A["ws"], headers=idem(), body={"contact_id": CONTACT, "title": "Probe deal", "workspace_id": CRM_OUT["ws"], "status": "won", "created_by": B["id"]})
+DEAL = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || status || '/' || coalesce(created_by::text, '-') from contacts_deals where id = '{DEAL}'")
+check("creating a deal ignores forged workspace, status and author", r.status_code == 201 and row == f"{A['ws']}/open/{A['id']}", f"{r.status_code} {row} {r.text[:160]}")
+r = call("POST", "/v1/crm/deals", A["token"], A["ws"], headers=idem(), body={"contact_id": CONTACT, "title": "x", "owner_id": CRM_OUT["id"]})
+check("a deal can't be given to someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/crm/tasks", A["token"], A["ws"], headers=idem(), body={"title": "Probe task", "due_at": "2030-01-01T10:00:00Z", "contact_id": CONTACT, "workspace_id": CRM_OUT["ws"], "status": "done", "reminded_at": "2020-01-01T00:00:00Z"})
+TASK = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || status || '/' || coalesce(reminded_at::text, '-') from contacts_tasks where id = '{TASK}'")
+check("creating a task ignores forged workspace, status and reminder", r.status_code == 201 and row == f"{A['ws']}/open/-", f"{r.status_code} {row} {r.text[:160]}")
+r = call("POST", "/v1/crm/tasks", AGENT["token"], A["ws"], headers=idem(), body={"title": "x", "due_at": "2030-01-01T10:00:00Z", "owner_id": A["id"]})
+check("an agent can't give a task to someone else", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/crm/tasks/{TASK}", AGENT["token"], A["ws"], {"status": "done"})
+check("an agent can't complete someone else's task", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/contacts/{CONTACT}/merge", A["token"], A["ws"], headers=idem(), body={"source_id": data_sql(f"select id from contacts_contacts where workspace_id = '{CRM_OUT['ws']}' limit 1") or str(uuid.uuid4())})
+check("a customer can't be merged with another workspace's", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/crm/deals?cursor=forged", A["token"], A["ws"])
+check("a forged deals cursor is refused", r.status_code == 400, r.status_code)
+
+PAIR, MERGE = str(uuid.uuid4()), str(uuid.uuid4())
+for method, path, body, agent_ok, marketer_ok in [
+    ("GET", "/v1/crm/segments", None, False, True),
+    ("POST", "/v1/crm/segments/preview", {"definition": {"match": "all", "rules": []}}, False, True),
+    ("GET", f"/v1/crm/segments/{SEG}", None, False, True),
+    ("PATCH", f"/v1/crm/segments/{SEG}", {"name": "agent"}, False, True),
+    ("GET", f"/v1/crm/segments/{SEG}/contacts", None, False, True),
+    ("DELETE", f"/v1/crm/segments/{uuid.uuid4()}", None, False, None),
+    ("PUT", "/v1/crm/pipeline/stages", {"stages": [{"name": "x", "kind": "open"}]}, False, False),
+    ("PUT", "/v1/crm/pipeline/lost-reasons", {"reasons": []}, False, False),
+    ("GET", f"/v1/crm/deals/{DEAL}", None, True, True),
+    ("PATCH", f"/v1/crm/deals/{DEAL}", {"title": "x"}, True, False),
+    ("GET", f"/v1/crm/tasks/{TASK}", None, True, False),
+    ("GET", "/v1/crm/duplicates", None, False, False),
+    ("POST", "/v1/crm/duplicates/scan", None, False, False),
+    ("POST", f"/v1/crm/duplicates/{PAIR}/dismiss", None, False, False),
+    ("GET", "/v1/crm/merges", None, False, False),
+    ("POST", f"/v1/crm/merges/{MERGE}/undo", None, False, False),
+    ("GET", f"/v1/contacts/{CONTACT}/duplicates", None, False, False),
+    ("POST", f"/v1/inbox/conversations/{CONV}/merge", {"conversation_id": str(uuid.uuid4())}, False, False),
+]:
+    hdr = idem() if path.endswith("/merge") else None
+    if agent_ok is False:
+        r = call(method, path, AGENT["token"], A["ws"], body, headers=hdr)
+        check(f"an agent cannot {method} {path.split('/v1/')[1][:40]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+    if marketer_ok is False:
+        r = call(method, path, PW_MKT["token"], A["ws"], body, headers=hdr)
+        check(f"a marketer cannot {method} {path.split('/v1/')[1][:40]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+    if any(x in path for x in (SEG, DEAL, TASK, CONTACT, CONV)):
+        r = patient(method, path, CRM_OUT["token"], CRM_OUT["ws"], body, idem() if hdr else None)
+        check(f"IDOR {method} {path.split('/v1/')[1][:40]} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/crm/segments", B["token"], A["ws"])
+check("a non-member cannot read a workspace's segments", r.status_code == 403, r.status_code)
 
 # ---------------- couriers (WP20: #195–#197, #202–#204): accounts, handoff, labels, settlements, scorecard, returns
 import datetime
