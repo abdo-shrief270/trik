@@ -49,6 +49,24 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   `.manage` (owners, admins, marketers). Steps are checked again against the publisher's permissions when they run (a
   publisher who lost the permission or left fails the step, and a webhook drops the phone); a webhook's answer is read
   up to 64 KB; win-back and abandoned-cart triggers are queued per automation from the tick and paged.
+- **Media and interactive messages (API, WP5: #94, #65, #66)**, behind the `media` and `interactive_messages` flags
+  (`none` in production). A new Media module: private files on the local disk (a shared `app_private` volume in
+  production) or any S3-compatible bucket, typed by their bytes with WhatsApp's types and limits, names cleaned,
+  scanned by ClamAV (clamd) before they are shown or sent, infected files quarantined, served through 5-minute signed
+  links (`POST /v1/media`, `GET /v1/media/{id}`, `GET /v1/media/{id}/url`), counted per workspace with an optional quota,
+  and deleted by `media:prune` (unsent uploads after a day, files after 180 days, quarantine after 30). Customers'
+  images, video, voice notes, documents and stickers are downloaded on the queue (never in the webhook batch; expired
+  ids, oversize files and outages handled) and attached to their messages; locations, contact cards, reactions,
+  button and list choices and quoted messages are shown in the message API (`attachment`, `quoted`, `content`). Agents
+  send uploaded files (uploaded to the provider once per number), reactions, quoted replies, lists, link buttons and
+  product cards from the Commerce catalogue (a Meta catalogue card with a number's `catalog_id`, otherwise a link
+  button with picture and price), all checked against WhatsApp's limits. Browser voice notes (WebM) become Ogg voice
+  notes when ffmpeg is installed, otherwise they go as documents. Automations: a `button_reply` trigger and a
+  `message.reply_id` condition. Deposit proofs (#563) are stored on the media storage when `media` is on; older proofs
+  are read where they are. Hardened in review: a file read only in part (a truncated file, a dropped bucket
+  connection) is never scanned and recorded clean; inbound downloads stream to a temporary file and stop at the size
+  limit (a 100 MB document no longer has to fit in PHP's memory); Meta media is fetched only from Meta's media host over
+  https; two overlapping runs of one download keep a single file.
 - **Developer platform (API, WP24: #286, #285, #146, #287, #288, #208, #289)**, behind the `developer_api` flag
   (`none` in production). Workspace API keys (`trk_dev_…`, or `trk_test_…` for the sandbox) with read/write scopes per
   resource and a `contacts.pii` scope (phones and emails masked without it), granted only within the member's own
@@ -76,6 +94,12 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   workflow fails on an unpinned `uses:`. Dependabot (already on for actions, composer, npm, gomod and docker) bumps the
   SHAs.
 - The request id reaches logs through Laravel's Context (`extra.request_id`) instead of the log context.
+- Idempotency keys on multipart requests compare the form fields and the files' names, sizes and SHA-256 instead of the
+  raw body (its boundary changes on every retry, so a retried upload was refused as a different request).
+- The production compose shares `storage/app/private` between the api, worker and scheduler containers (the
+  `app_private` volume); before, files written by one container were invisible to the others and lost on redeploy.
+- PHP accepts uploads up to 101 MB, and `/v1/media` takes request bodies up to 101 MB (`MAX_BODY_BYTES_MEDIA_UPLOADS`,
+  and the edge Caddyfile); every other route keeps its limit.
 
 ### Security
 - **Store consent links are bound to the browser that started them** (#564 review). Google Sheets sign-in,

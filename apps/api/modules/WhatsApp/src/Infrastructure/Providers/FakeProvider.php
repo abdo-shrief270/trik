@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\MediaTooLarge;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\MediaFile;
@@ -45,7 +46,7 @@ final class FakeProvider implements WhatsAppProvider
         }
 
         $id = 'wamid.fake.'.Str::lower(Str::random(24));
-        $this->state->sent[] = ['number' => $this->number->id, 'to' => $to, 'message' => $message, 'id' => $id];
+        $this->state->sent[] = ['number' => $this->number->id, 'to' => $to, 'message' => $message, 'id' => $id, 'reply_to' => $replyToMessageId];
 
         return new SendResult($id);
     }
@@ -95,9 +96,33 @@ final class FakeProvider implements WhatsAppProvider
         unset($this->state->templates[$name]);
     }
 
-    public function downloadMedia(string $mediaId): MediaFile
+    public function downloadMedia(string $mediaId, ?int $maxBytes = null): MediaFile
     {
-        return new MediaFile('image/jpeg', 'fake-bytes-'.$mediaId);
+        if ($failure = $this->state->mediaFailure) {
+            throw $failure;
+        }
+        $file = $this->state->media[$mediaId] ?? new MediaFile('image/jpeg', 'fake-bytes-'.$mediaId);
+        if ($maxBytes !== null && $file->size() > $maxBytes) {
+            throw new MediaTooLarge($file->size(), $maxBytes);
+        }
+        $this->state->downloads[] = $mediaId;
+        if ($this->state->whileDownloading !== null) {
+            ($this->state->whileDownloading)($mediaId);
+        }
+
+        return $file;
+    }
+
+    public function uploadMedia(string $mimeType, string $filename, mixed $body): string
+    {
+        if ($failure = $this->state->takeFailure()) {
+            throw $failure;
+        }
+        $id = 'fake-media-'.Str::lower(Str::random(16));
+        $this->state->uploads[] = ['number' => $this->number->id, 'id' => $id, 'mime' => $mimeType, 'filename' => $filename,
+            'bytes' => is_string($body) ? $body : (string) stream_get_contents($body)];
+
+        return $id;
     }
 
     public function numberInfo(): NumberInfo

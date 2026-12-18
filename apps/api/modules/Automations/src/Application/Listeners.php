@@ -28,10 +28,10 @@ final class Listeners
         }
         $items = [];
         foreach ($event->conversations as $wrote) {
-            $matches = InboundMatches::for($event->workspaceId, $wrote->text, $wrote->opened);
+            $matches = InboundMatches::for($event->workspaceId, $wrote->text, $wrote->opened, $wrote->replyId);
             if ($matches !== []) {
                 $items[] = ['contact_id' => $wrote->contactId, 'conversation_id' => $wrote->conversationId, 'number_id' => $wrote->numberId,
-                    'message_id' => $wrote->messageId, 'matches' => $matches];
+                    'message_id' => $wrote->messageId, 'reply_id' => $wrote->replyId, 'matches' => $matches];
             }
         }
         if ($items !== []) {

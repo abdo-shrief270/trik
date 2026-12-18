@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Features\Features;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,12 +16,14 @@ use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesDelivered;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
+use Modules\WhatsApp\Application\Jobs\FetchInboundMedia;
 use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Inbound\InboundMessage;
 use Modules\WhatsApp\Domain\Inbound\NumberHealthUpdate;
 use Modules\WhatsApp\Domain\Inbound\StatusUpdate;
 use Modules\WhatsApp\Domain\Inbound\TemplateStatusUpdate;
 use Modules\WhatsApp\Domain\MessageStatus;
+use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 
 /**
@@ -107,6 +110,9 @@ final class WebhookBatchProcessor
         $rows = [];
         $events = [];
         $logged = [];
+        $media = [];
+        // inbound files (#65) are downloaded on the queue, never here: one job per 10 files, after the commit
+        $fetch = Features::enabled('media', $workspaceId);
 
         foreach ($items as [$numberId, $m]) {
             if (! isset($isFresh[$numberId.'|'.$m->messageId])) {
@@ -115,6 +121,12 @@ final class WebhookBatchProcessor
 
             $id = (string) Str::uuid7();
             $receivedAt = $m->timestamp > 0 ? Carbon::createFromTimestamp($m->timestamp) : $now;
+            $hasFile = $m->mediaId !== null && in_array($m->type, Message::MEDIA_TYPES, true);
+            if ($hasFile && $fetch) {
+                $media[] = ['message_id' => $id, 'created_at' => $now->format(DB::connection()->getQueryGrammar()->getDateFormat()), 'number_id' => $numberId, 'media_id' => (string) $m->mediaId,
+                    'type' => $m->type, 'filename' => is_string(data_get($m->raw, 'document.filename')) ? data_get($m->raw, 'document.filename') : null,
+                    'received_at' => $receivedAt->toIso8601String()];
+            }
             $rows[] = [
                 'id' => $id,
                 'workspace_id' => $workspaceId,
@@ -130,6 +142,7 @@ final class WebhookBatchProcessor
                     'mime_type' => $m->mimeType,
                     'reply_id' => $m->replyId,
                     'context_message_id' => $m->contextMessageId,
+                    'attachment_status' => $hasFile && $fetch ? 'downloading' : null,
                     'raw' => $m->raw,
                 ], fn ($v) => $v !== null), JSON_THROW_ON_ERROR),
                 'status' => MessageStatus::Received->value,
@@ -148,12 +161,16 @@ final class WebhookBatchProcessor
                 preview: $m->text,
                 contactName: $m->contactName,
                 fromAd: isset($m->raw['referral']),
+                replyId: $m->replyId,
             );
         }
 
         if ($rows !== []) {
             DB::table('whatsapp_messages')->insert($rows);
             $this->dispatcher->dispatch(new MessagesLogged($workspaceId, $logged));
+        }
+        foreach (array_chunk($media, FetchInboundMedia::PER_JOB) as $chunk) {
+            FetchInboundMedia::dispatch($chunk)->afterCommit();
         }
 
         return $events;

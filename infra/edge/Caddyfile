@@ -148,11 +148,19 @@ www.{$LANDING_DOMAIN} {
 	# the sets must not overlap or the smallest would win):
 	# - the API: above the app's own limit (2 MB), so the app answers with its problem+json;
 	# - WhatsApp webhooks: 5 MiB, exactly the app's limit (5,242,880 bytes): Meta batches changes in one delivery;
-	# - the other webhooks (Shopify, EasyOrders, couriers, billing): 1 MiB, exactly the app's limit (1,048,576 bytes).
+	# - the other webhooks (Shopify, EasyOrders, couriers, billing): 1 MiB, exactly the app's limit (1,048,576 bytes);
+	# - media uploads (POST /v1/media, #94): 101 MiB, the app's limit (WhatsApp's 100 MB document and the form around it).
 	# An oversized delivery never reaches PHP (#360); the app would have answered 413 as well.
-	@not_webhooks not path /webhooks/*
+	@not_webhooks {
+		not path /webhooks/*
+		not path /v1/media
+	}
 	request_body @not_webhooks {
 		max_size 4MB
+	}
+	@media_uploads path /v1/media
+	request_body @media_uploads {
+		max_size 101MiB
 	}
 	@whatsapp_webhooks path /webhooks/whatsapp /webhooks/whatsapp/*
 	request_body @whatsapp_webhooks {

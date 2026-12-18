@@ -162,6 +162,13 @@ On the inbound hot path, per webhook batch:
 under 19): the index read on a cold cache. With the index cached a batch with no match adds no query; a match adds one
 job.
 
+## Button and list replies (#66)
+
+The `button_reply` trigger starts when a customer taps a reply button or chooses a list row (or a template's quick
+reply): `reply_ids` names the ids it answers (up to 30; none for any). It answers ahead of keyword rules for that
+message. The run's context keeps `reply_id`, and the `message.reply_id` condition (`eq`, `neq`, `in`) branches on it.
+The id comes from `LoggedMessage::$replyId` through Inbox's `CustomerWrote`.
+
 ## Recipe library (#130)
 
 `Domain\RecipeLibrary`: confirmation follow-up, abandoned cart, shipping updates, review request, re-order, welcome,

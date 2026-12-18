@@ -24,10 +24,11 @@ return [
         ],
     ],
 
-    // Largest accepted request body (also enforce at the edge). Media uploads will get their own
-    // route with a higher limit (or go straight to object storage with a signed URL).
+    // Largest accepted request body (also enforce at the edge).
     'max_body_bytes' => [
         'api' => (int) env('MAX_BODY_BYTES_API', 2 * 1024 * 1024),
+        // POST /v1/media (#94): the largest file WhatsApp takes (a 100 MB document) plus the form around it. Caddy matches.
+        'media_uploads' => (int) env('MAX_BODY_BYTES_MEDIA_UPLOADS', 101 * 1024 * 1024),
         'webhooks' => (int) env('MAX_BODY_BYTES_WEBHOOKS', 1024 * 1024),
         // WhatsApp (/webhooks/whatsapp*): Meta batches several changes in one delivery (up to ~3 MB seen); a refused
         // batch is retried and then dropped, so it gets more room than the other webhooks. Caddy matches it (5 MiB).
@@ -266,6 +267,13 @@ return [
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.
         'automations' => env('FEATURE_AUTOMATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Media (WP5: #94, #65): uploads, inbound media downloaded, scanned and stored, signed links, voice notes, and
+        // deposit proofs on the media storage. Off in production until the storage (bucket or shared volume) and ClamAV
+        // are set up; on elsewhere. Off: no downloads, the media endpoints answer 404, proofs keep the old path.
+        'media' => env('FEATURE_MEDIA', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Interactive messages (WP5: #66): lists, link buttons and product cards from the inbox and the API (reply buttons
+        // were already there). Off in production until the inbox screens ship; on elsewhere.
+        'interactive_messages' => env('FEATURE_INTERACTIVE_MESSAGES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // The developer platform (WP24: #286, #284, #285, #146, #287, #288, #208, #289): API keys, the public REST API under
         // /v1/public, webhooks, the messaging and one-time code APIs, Zapier/Make/n8n hooks and the order tracking page.
         // Off in production until Abdo turns it on for a pilot; on elsewhere. Off: keys answer 404 and nothing is sent.

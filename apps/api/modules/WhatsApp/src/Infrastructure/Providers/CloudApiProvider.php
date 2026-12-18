@@ -11,12 +11,16 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Exceptions\MediaTooLarge;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
+use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\SendResult;
+use Psr\Http\Message\ResponseInterface;
+use Throwable;
 
 /** Shared behaviour for providers that speak the Cloud API wire format. */
 abstract class CloudApiProvider implements WhatsAppProvider
@@ -39,6 +43,100 @@ abstract class CloudApiProvider implements WhatsAppProvider
     abstract protected function client(): PendingRequest;
 
     abstract protected function messagesPath(): string;
+
+    /** Where files are uploaded for sending (Meta: /{phone-number-id}/media, 360dialog: /media). */
+    abstract protected function mediaPath(): string;
+
+    /**
+     * The download URL a media lookup returned, as this provider fetches it (360dialog proxies Meta's host).
+     *
+     * @param  array<string, mixed>  $options  Guzzle options (the sink, the size checks, redirects)
+     */
+    abstract protected function mediaDownload(string $url, array $options): Response;
+
+    public function downloadMedia(string $mediaId, ?int $maxBytes = null): MediaFile
+    {
+        $this->guard(Capability::Media);
+        if (preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $mediaId) !== 1) {
+            throw new ProviderRequestFailed('Not a media id.', retryable: false);
+        }
+        // a fresh lookup every time: the URL it returns works for 5 minutes only
+        $meta = $this->request('get', '/'.rawurlencode($mediaId));
+        $url = $meta['url'] ?? null;
+        if (! is_string($url) || $url === '') {
+            throw new ProviderRequestFailed("No download URL for media {$mediaId}.", retryable: false);
+        }
+        $size = is_numeric($meta['file_size'] ?? null) ? (int) $meta['file_size'] : null;
+        if ($maxBytes !== null && $size !== null && $size > $maxBytes) {
+            throw new MediaTooLarge($size, $maxBytes);
+        }
+
+        // streamed to a temporary file, never held whole in memory (a document may be 100 MB), and cut off as soon as
+        // the provider announces or sends more than the limit
+        $local = (string) tempnam(sys_get_temp_dir(), 'trik-inbound-');
+        $over = null;
+        try {
+            $response = $this->mediaDownload($url, [
+                'sink' => $local,
+                // https only, a few hops at most (Guzzle drops the credentials when a redirect changes host)
+                'allow_redirects' => ['max' => 3, 'protocols' => ['https'], 'strict' => true, 'referer' => false],
+                'on_headers' => function (ResponseInterface $r) use ($maxBytes, &$over): void {
+                    $length = $r->getHeaderLine('Content-Length');
+                    if ($maxBytes !== null && is_numeric($length) && (int) $length > $maxBytes) {
+                        $over = (int) $length;
+                        throw new MediaTooLarge($over, $maxBytes);
+                    }
+                },
+                'progress' => function (mixed $total, mixed $downloaded) use ($maxBytes, &$over): void {
+                    if ($maxBytes !== null && is_numeric($downloaded) && (int) $downloaded > $maxBytes) {
+                        $over = (int) $downloaded;
+                        throw new MediaTooLarge($over, $maxBytes);
+                    }
+                },
+            ]);
+            if ($response->failed()) {
+                throw $this->failure($response);
+            }
+            clearstatcache(true, $local);
+            $size = (int) filesize($local);
+            if ($maxBytes !== null && $size > $maxBytes) {
+                throw new MediaTooLarge($size, $maxBytes);
+            }
+        } catch (Throwable $e) {
+            @unlink($local);
+            if ($over !== null && $maxBytes !== null) {
+                throw new MediaTooLarge($over, $maxBytes);
+            }
+            if ($e instanceof ConnectionException) {
+                throw new ProviderRequestFailed('Could not download the media: '.$e->getMessage(), retryable: true, previous: $e);
+            }
+            throw $e;
+        }
+        $mime = $meta['mime_type'] ?? $response->header('Content-Type');
+
+        return new MediaFile(is_string($mime) && $mime !== '' ? $mime : 'application/octet-stream', path: $local);
+    }
+
+    public function uploadMedia(string $mimeType, string $filename, mixed $body): string
+    {
+        $this->guard(Capability::Media);
+        try {
+            $response = $this->client()->asMultipart()->timeout(120)
+                ->attach('file', $body, $filename, ['Content-Type' => $mimeType])
+                ->post($this->mediaPath(), ['messaging_product' => 'whatsapp', 'type' => $mimeType]);
+        } catch (ConnectionException $e) {
+            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.$e->getMessage(), retryable: true, previous: $e);
+        }
+        if ($response->failed()) {
+            throw $this->failure($response);
+        }
+        $id = $response->json('id');
+        if (! is_string($id) || $id === '') {
+            throw new ProviderRequestFailed('The provider took the file but returned no media id.', retryable: false);
+        }
+
+        return $id;
+    }
 
     public function supports(Capability $capability): bool
     {
