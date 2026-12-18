@@ -6,6 +6,7 @@ use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Team\Application\Activity;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Domain\WorkspaceRole;
 use Tests\TestCase;
@@ -121,6 +122,11 @@ it('counts active minutes from the heartbeat only while supervision is on', func
     inboxAs($this->agent['headers'])->postJson('/v1/team/agents/me/heartbeat')->assertOk();
     $this->travel(30)->minutes(); // away: the gap doesn't count
     inboxAs($this->agent['headers'])->postJson('/v1/team/agents/me/heartbeat')->assertOk();
+    // more heartbeats in the same minute (two tabs, or sent on purpose) add nothing
+    for ($i = 0; $i < 3; $i++) {
+        $this->travel(10)->seconds();
+        inboxAs($this->agent['headers'])->postJson('/v1/team/agents/me/heartbeat')->assertOk();
+    }
 
     $mine = inboxAs($this->agent['headers'])->getJson('/v1/team/me/activity')->assertOk()->json('data');
     expect($mine)->toHaveCount(1)->and($mine[0]['active_minutes'])->toBe(5);
@@ -132,4 +138,20 @@ it('counts active minutes from the heartbeat only while supervision is on', func
     inboxAs($this->agent['headers'])->postJson('/v1/team/agents/me/heartbeat')->assertOk();
     expect(inWs($this->ws, fn () => DB::table('team_activity_days')->value('active_minutes')))->toBe(5);
     inboxAs($this->sup['headers'])->getJson('/v1/team/activity')->assertNotFound();
+});
+
+it('prunes activity past the retention in batches', function (): void {
+    $rows = [];
+    foreach (range(1, 7) as $i) {
+        $rows[] = ['workspace_id' => $this->ws, 'user_id' => $this->agent['user']->id, 'day' => now()->subDays(200 + $i)->toDateString(),
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'active_minutes' => 1];
+    }
+    $rows[] = ['workspace_id' => $this->ws, 'user_id' => $this->agent['user']->id, 'day' => now()->subDays(3)->toDateString(), 'first_seen_at' => now(), 'last_seen_at' => now(), 'active_minutes' => 1];
+    inWs($this->ws, fn () => DB::table('team_activity_days')->insert($rows));
+
+    $db = shardOf($this->ws);
+    $db->statement('set role "'.$db->scalar('select session_user').'"');
+    $pruned = Activity::prune($db, 180, 3);
+    $db->statement('set role "'.config('database.connections.pgsql.role').'"');
+    expect($pruned)->toBe(7)->and(inWs($this->ws, fn () => DB::table('team_activity_days')->count()))->toBe(1);
 });

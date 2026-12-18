@@ -19,7 +19,7 @@ use stdClass;
  * /team/agents/me/heartbeat`, once a minute while a tab is open; a gap over 3 minutes counts as away). Nothing else:
  * no keystrokes, mouse, screen, page or message content, no location. Recorded only while the workspace has the
  * `supervision` feature; agents see their own, supervisors their team's; rows older than
- * `team.activity_retention_days` (180) are deleted daily (`team:prune-activity`).
+ * `team.activity_retention_days` (180) are deleted daily (`team:tick --prune`).
  */
 final class Activity
 {
@@ -41,7 +41,10 @@ final class Activity
             .' select ?::uuid, ?::uuid, (t.at at time zone ?)::date, t.at, t.at, 1 from t'
             .' on conflict (workspace_id, user_id, day) do update set last_seen_at = greatest(d.last_seen_at, excluded.last_seen_at), active_minutes = d.active_minutes'
             .' + case when excluded.last_seen_at <= d.last_seen_at then 0'
-            .' when excluded.last_seen_at - d.last_seen_at <= make_interval(mins => ?) then ceil(extract(epoch from excluded.last_seen_at - d.last_seen_at) / 60)::int else 1 end',
+            // the clock minutes since the last heartbeat (not the elapsed time rounded up): heartbeats within one minute,
+            // from two tabs or sent on purpose, add nothing, so active time never runs faster than the clock
+            .' when excluded.last_seen_at - d.last_seen_at <= make_interval(mins => ?)'
+            .' then (floor(extract(epoch from excluded.last_seen_at) / 60) - floor(extract(epoch from d.last_seen_at) / 60))::int else 1 end',
             [$now, $ws, $userId, $this->locale->timezone($ws), self::GAP_MINUTES],
         );
     }
@@ -68,9 +71,19 @@ final class Activity
         ], $rows));
     }
 
-    /** Deletes days older than the retention, on one shard (owner connection: every workspace). */
-    public static function prune(ConnectionInterface $owner, int $days): int
+    /**
+     * Deletes days older than the retention, on one shard (owner connection: every workspace), in batches of `$batch`
+     * rows (short statements, short locks, however much is due, e.g. after the retention was shortened).
+     */
+    public static function prune(ConnectionInterface $owner, int $days, int $batch = 5000): int
     {
-        return $owner->delete('delete from team_activity_days where day < ?', [now()->subDays(max(1, $days))->toDateString()]);
+        $before = now()->subDays(max(1, $days))->toDateString();
+        $total = 0;
+        do {
+            $deleted = $owner->delete('delete from team_activity_days where ctid = any(array(select ctid from team_activity_days where day < ? limit ?))', [$before, max(1, $batch)]);
+            $total += $deleted;
+        } while ($deleted >= max(1, $batch));
+
+        return $total;
     }
 }
