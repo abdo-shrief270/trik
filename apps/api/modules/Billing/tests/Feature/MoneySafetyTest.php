@@ -27,7 +27,7 @@ beforeEach(function (): void {
 
 function msCredit(string $ws): int
 {
-    return inWs($ws, fn (): int => app(Credits::class)->balance());
+    return inWs($ws, fn (): int => app(Credits::class)->balance('EGP'));
 }
 
 function msPaymentsOf(string $ws, string $invoiceId): int
@@ -36,7 +36,7 @@ function msPaymentsOf(string $ws, string $invoiceId): int
 }
 
 it('gives credit used on an invoice back when the invoice is voided', function (): void {
-    inWs($this->ws, fn () => app(Credits::class)->grant(10_000, 'goodwill', null));
+    inWs($this->ws, fn () => app(Credits::class)->grant(10_000, 'EGP', 'goodwill', null));
     $first = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'start_now' => true])->assertOk()->json('data.invoice');
     expect($first)->toMatchArray(['credit_applied' => 10_000, 'amount_due' => 49_900 - 10_000])->and(msCredit($this->ws))->toBe(0);
 

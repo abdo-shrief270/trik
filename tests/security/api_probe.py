@@ -318,6 +318,24 @@ r = call("POST", "/v1/addresses/parse", A["token"], A["ws"], {"text": "ش" * 600
 check("parse refuses oversized text", r.status_code == 422, r.status_code)
 r = call("GET", f"/v1/orders/{OA}/address-request", B["token"], B["ws"])
 check("IDOR GET /v1/orders/{A-order}/address-request from another workspace", r.status_code == 404, r.status_code)
+
+# ---------------- Gulf regions on addresses (#296)
+r = call("PATCH", f"/v1/orders/{OA}", B["token"], B["ws"], {"address": {"region": "KW-HA", "area": "x", "street": "y"}})
+check("IDOR PATCH /v1/orders/{A-order} with a Gulf address from another workspace", r.status_code == 404, r.status_code)
+for forged in [{"region": "SA-01", "country": "AE"}, {"region": "SA-01", "governorate": "SA-02"}, {"region": "SA-99"},
+               {"region": "SA-01' or '1'='1"}, {"governorate": "C", "country": "KW"}, {"country": "XX"}, {"region": ["SA-01"]}]:
+    r = call("PATCH", f"/v1/orders/{OA}", A["token"], A["ws"], {"address": {**forged, "area": "x", "street": "y"}})
+    check(f"an order address refuses a forged region/country {str(forged)[:40]}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+check("the forged Gulf addresses left the order untouched",
+      data_sql(f"select coalesce(address->>'region', '-') from orders_orders where id = '{OA}'") == "-", "changed")
+r = call("GET", "/v1/orders/board?governorate=SA-01%27%20or%201%3D1--", A["token"], A["ws"])
+check("the board's Gulf region filter is validated", r.status_code == 422, r.status_code)
+r = call("GET", "/v1/couriers/scorecard?governorate=KW-ZZ", A["token"], A["ws"])
+check("the scorecard takes known regions only", r.status_code in (403, 404, 422), r.status_code)
+r = call("POST", "/v1/addresses/parse", A["token"], A["ws"], {"text": "السالمية", "country": "KW", "governorate": "SA-01"})
+check("parse refuses a region of another country", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/addresses/regions?country=JO", A["token"], A["ws"])
+check("regions are listed for known countries only", r.status_code == 422, r.status_code)
 r = call("POST", f"/v1/orders/{OA}/address-request", B["token"], B["ws"], None, {"Idempotency-Key": str(uuid.uuid4())})
 check("IDOR POST /v1/orders/{A-order}/address-request from another workspace", r.status_code == 404, r.status_code)
 r = call("POST", f"/v1/orders/{OA}/address-request", A["token"], A["ws"])
@@ -1054,6 +1072,22 @@ r = requests.put(BASE + "/v1/organization/billing/contact", json={"email": "x@pr
 check("a workspace admin cannot change the organization's billing contact", r.status_code == 403, r.status_code)
 r = requests.get(BASE + "/v1/organization/billing", headers={"Accept": "application/json", "Authorization": f"Bearer {A['token']}", "X-Organization-Id": org_a}, timeout=30)
 check("the organization owner sees every workspace's billing", r.status_code == 200 and any(w["workspace"]["id"] == A["ws"] for w in r.json()["data"]["workspaces"]), f"{r.status_code} {r.text[:120]}")
+# plans per currency and the overage setting (#147): the offer and the setting are the workspace's own, owners only
+r = call("GET", "/v1/billing/plans?currency=KWD")
+check("the public catalogue refuses a currency plans can't be priced in", r.status_code == 422, r.status_code)
+r = call("GET", "/v1/billing/offer", AGENT["token"], A["ws"])
+check("an agent cannot see the workspace's plan offer", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/billing/offer", B["token"], A["ws"])
+check("a non-member cannot see another workspace's plan offer", r.status_code == 403, r.status_code)
+for who, token, ws in (("an admin", admin["token"], A["ws"]), ("another workspace's owner", B["token"], A["ws"]), ("an agent", AGENT["token"], A["ws"])):
+    r = call("PUT", "/v1/billing/overage", token, ws, {"mode": "block"})
+    check(f"{who} cannot block the workspace's extra orders", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/billing/overage", B["token"], B["ws"], {"mode": "cap", "cap": 5, "workspace_id": A["ws"], "overage_mode": "block"})
+mode_a = data_sql(f"select overage_mode from billing_subscriptions where workspace_id = '{A['ws']}'")
+check("the overage setting ignores a forged workspace", r.status_code == 200 and mode_a == "allow", f"{r.status_code} {mode_a} {r.text[:120]}")
+for bad in ({"mode": "cap"}, {"mode": "cap", "cap": -1}, {"mode": "cap", "cap": "5"}, {"mode": "unlimited"}):
+    r = call("PUT", "/v1/billing/overage", A["token"], A["ws"], bad)
+    check(f"the overage setting refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- pilot results
 r = call("GET", "/v1/analytics/pilot", AGENT["token"], A["ws"])
@@ -1483,6 +1517,17 @@ r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body=
 audit = sql("select count(*) from platform_audit_events where action = 'billing.plan_changed' and target_id = 'starter'")
 check("an owner changes a plan, audited", r.status_code == 200 and r.json()["data"]["sort_order"] == int(before) + 1 and audit == "1", f"{r.status_code} {audit} {r.text[:120]}")
 patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, "sort_order": int(before)})
+# prices per currency (#147): strict, EGP can't go, other staff can't
+for bad in ({"prices": {"EGP": None}}, {"prices": {"KWD": {"monthly_price": 100, "overage_price": 1}}}, {"prices": {"SAR": {"monthly_price": 100}}},
+            {"prices": {"SAR": {"monthly_price": "100", "overage_price": 1}}}, {"prices": {"SAR": {"monthly_price": 100, "overage_price": 1, "currency": "EGP"}}},
+            {"prices": "SAR"}, {"monthly_price": 100, "prices": {"EGP": {"monthly_price": 200, "overage_price": 150}}}):
+    r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, **bad})
+    check(f"a plan price change refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_SUPPORT["admin"], body={**REASON, "prices": {"SAR": {"monthly_price": 1, "overage_price": 1}}})
+sar = sql("select count(*) from billing_plan_prices where plan_key = 'starter' and currency = 'SAR'")
+check("support staff cannot set plan prices", r.status_code == 403 and sar == "0", f"{r.status_code} {sar}")
+r = patient("POST", f"/v1/admin/workspaces/{C['ws']}/billing/credits", HQ_OWNER["admin"], body={**REASON, "amount": 100, "currency": "KWD"})
+check("a credit refuses a currency plans can't be billed in", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),
@@ -2398,6 +2443,12 @@ r = pcall("PUT", "/v1/selling/settings", A["token"], A["ws"], {"back_in_stock_te
 check("a back-in-stock template name is letters, digits and underscores only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = pcall("POST", "/v1/selling/shipping/quote", A["token"], A["ws"], {"governorate": "GZ'--"})
 check("a shipping quote takes a known governorate only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/selling/shipping/quote", A["token"], A["ws"], {"governorate": "SA-01'--"})
+check("a shipping quote takes a known Gulf region only (#296)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/selling/shipping-rates", A["token"], A["ws"], {"governorate": "SA-02", "district": "SA-01.olaya", "base_fee": 1}, headers=IDEM())
+check("a Gulf shipping rate refuses a place of another region", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("PATCH", f"/v1/selling/shipping-rates/{RATE}", SELL_OUT["token"], SELL_OUT["ws"], {"governorate": "KW-HA"})
+check("IDOR: another workspace cannot move a rate to a Gulf region", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 r = pcall("GET", "/v1/catalog/products/not-a-uuid", A["token"], A["ws"])
 check("a malformed product id is a 404", r.status_code == 404, r.status_code)
 r = pcall("GET", "/v1/catalog/products?cursor=forged", A["token"], A["ws"])

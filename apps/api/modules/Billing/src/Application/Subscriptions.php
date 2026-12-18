@@ -50,12 +50,18 @@ final class Subscriptions
         $start = $created !== null && CarbonImmutable::parse((string) $created)->greaterThan($now->subDay()) ? CarbonImmutable::parse((string) $created) : $now;
         $ends = $start->addDays(max(1, (int) config('billing.trial.days', 14)));
 
-        DB::transaction(function () use ($workspaceId, $start, $ends): void {
+        // billed in the workspace's billing currency (#147); the trial's terms in it where the trial plan is sold in it
+        $currency = $this->plans->billingCurrency($workspaceId);
+        $trial = $this->plans->get($this->plans->trialPlan());
+        $terms = ($trial->in($currency) ?? $trial->in('EGP') ?? $trial)->terms();
+
+        DB::transaction(function () use ($workspaceId, $start, $ends, $currency, $terms): void {
             $inserted = DB::table('billing_subscriptions')->insertOrIgnore([
                 'id' => (string) Str::uuid7(),
                 'workspace_id' => $workspaceId,
                 'plan' => $this->plans->trialPlan(),
-                'terms' => json_encode($this->plans->get($this->plans->trialPlan())->terms(), JSON_THROW_ON_ERROR),
+                'currency' => $currency,
+                'terms' => json_encode($terms, JSON_THROW_ON_ERROR),
                 'interval' => Interval::Month->value,
                 'status' => SubscriptionStatus::Trialing->value,
                 'trial_ends_at' => $ends,
@@ -98,11 +104,12 @@ final class Subscriptions
 
     /**
      * Starts a paid term now (a plan chosen after the trial, after cancelling, or paid early during the trial): the
-     * anchor moves to now, the first usage period and term begin, under the plan's terms as they are now.
+     * anchor moves to now, the first usage period and term begin, under the plan's terms as they are now, in the
+     * currency the start invoice was issued in.
      */
-    public function startTerm(Subscription $sub, string $plan, Interval $interval, CarbonImmutable $at): void
+    public function startTerm(Subscription $sub, string $plan, Interval $interval, CarbonImmutable $at, ?string $currency = null): void
     {
-        $this->plans->snapshot($sub, $plan);
+        $this->plans->snapshot($sub, $plan, $currency);
         $sub->forceFill([
             'interval' => $interval, 'status' => SubscriptionStatus::Active, 'plan_chosen_at' => $sub->plan_chosen_at ?? $at,
             'trial_ends_at' => $sub->status === SubscriptionStatus::Trialing ? $at : $sub->trial_ends_at,
@@ -118,7 +125,7 @@ final class Subscriptions
     {
         $sub = $this->lock();
         if ($invoice->kind === InvoiceKind::Start) {
-            $this->startTerm($sub, $invoice->plan, $invoice->interval, CarbonImmutable::now());
+            $this->startTerm($sub, $invoice->plan, $invoice->interval, CarbonImmutable::now(), $invoice->currency);
 
             return;
         }
@@ -165,6 +172,8 @@ final class Subscriptions
             'plan' => $this->plans->present($this->plans->forSubscription($sub)),
             'interval' => $sub->interval->value,
             'plan_chosen' => $sub->plan_chosen_at !== null,
+            'currency' => Plans::subscriptionCurrency($sub),
+            'overage' => ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap],
             'access' => [
                 'state' => $restriction === null ? 'full' : 'limited',
                 'reason' => $restriction,
@@ -188,11 +197,49 @@ final class Subscriptions
             ] : null,
             'coupon' => $sub->coupon_code !== null ? [
                 'code' => $sub->coupon_code, 'kind' => $sub->coupon_kind, 'value' => $sub->coupon_value, 'invoices_left' => $sub->coupon_cycles_left,
+                'currency' => $sub->coupon_kind === 'fixed' ? ($sub->coupon_currency ?? 'EGP') : null,
             ] : null,
-            'credit_balance' => $credits->balance(),
+            'credit_balance' => $credits->balance(Plans::subscriptionCurrency($sub)),
             'open_invoice' => $open === null ? null : ['id' => $open->id, 'number' => $open->number, 'amount_due' => $open->amount_due, 'due_at' => $open->due_at->toIso8601String()],
             'payment_method' => $method === null ? null : ['id' => $method->id, 'gateway' => $method->gateway, 'brand' => $method->brand, 'last4' => $method->last4, 'expires' => $method->expires],
         ];
+    }
+
+    /**
+     * The overage setting as a cap on billed extra orders (#147): null (allow, every extra order billed), N (cap: at most
+     * N extra orders a period, then new confirmations stop) or 0 (block: none; new confirmations stop at the bundle).
+     */
+    public static function overageCap(Subscription $sub): ?int
+    {
+        return match ($sub->overage_mode) {
+            'cap' => max(0, (int) $sub->overage_cap),
+            'block' => 0,
+            default => null,
+        };
+    }
+
+    /**
+     * The overage setting's last change in the current period (#147, ChangePlan::setOverage): the orders counted and the
+     * extra orders billable then; null when it didn't change in this period (a carry from an earlier period is stale).
+     *
+     * @return array{used: int, billed: int}|null
+     */
+    public static function overageCarry(Subscription $sub): ?array
+    {
+        return self::carryOf($sub->getAttribute('overage_carry'), $sub->period_start === null ? null : CarbonImmutable::parse($sub->period_start));
+    }
+
+    /** @return array{used: int, billed: int}|null */
+    public static function carryOf(mixed $carry, ?CarbonImmutable $periodStart): ?array
+    {
+        if (is_string($carry)) {
+            $carry = json_decode($carry, true);
+        }
+        if (! is_array($carry) || $periodStart === null || ! is_int($carry['period_start'] ?? null) || $carry['period_start'] !== $periodStart->getTimestamp()) {
+            return null;
+        }
+
+        return ['used' => max(0, (int) ($carry['used'] ?? 0)), 'billed' => max(0, (int) ($carry['billed'] ?? 0))];
     }
 
     public static function immutable(?Carbon $at): ?CarbonImmutable

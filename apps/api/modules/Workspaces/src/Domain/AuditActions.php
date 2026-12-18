@@ -137,6 +137,7 @@ final class AuditActions
         'billing.plan_chosen' => ['ar' => 'اختيار خطة الاشتراك', 'en' => 'Plan chosen'],
         'billing.cancelled' => ['ar' => 'إلغاء الاشتراك', 'en' => 'Subscription cancelled'],
         'billing.resumed' => ['ar' => 'استئناف الاشتراك', 'en' => 'Subscription resumed'],
+        'billing.overage_changed' => ['ar' => 'تغيير إعداد الطلبات الزائدة عن الباقة', 'en' => 'Extra orders setting changed'],
         'whatsapp.number_connected' => ['ar' => 'ربط رقم WhatsApp', 'en' => 'WhatsApp number connected'],
         'whatsapp.onboarding_failed' => ['ar' => 'تعذر ربط رقم WhatsApp', 'en' => 'WhatsApp number connection failed'],
         'whatsapp.number_updated' => ['ar' => 'تعديل إعدادات رقم WhatsApp', 'en' => 'WhatsApp number settings changed'],

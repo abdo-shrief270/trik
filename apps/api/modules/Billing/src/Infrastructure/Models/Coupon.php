@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $code
  * @property string $kind percent | fixed
  * @property int $value
+ * @property string|null $currency a fixed code's currency (null: a percent code; a fixed code without one is EGP)
  * @property string $duration once | repeating | forever
  * @property int|null $duration_months
  * @property list<string>|null $plans

@@ -42,7 +42,7 @@ it('takes a partner code off the plan price for as many invoices as it says, onc
 
     $r = billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'coupon' => ' nile50 ', 'start_now' => true])->assertOk()->json('data');
     expect($r['invoice'])->toMatchArray(['subtotal' => 49_900, 'discount' => 24_950, 'total' => 24_950])
-        ->and($r['subscription']['coupon'])->toBe(['code' => 'NILE50', 'kind' => 'percent', 'value' => 50, 'invoices_left' => 1]);
+        ->and($r['subscription']['coupon'])->toBe(['code' => 'NILE50', 'kind' => 'percent', 'value' => 50, 'invoices_left' => 1, 'currency' => null]);
     billPost($this->h, "/v1/billing/payments/{$r['checkout']['payment_id']}/fake-complete", ['outcome' => 'paid', 'save_method' => true])->assertOk();
 
     $this->travel(1)->months();

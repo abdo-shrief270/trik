@@ -14,7 +14,8 @@ use Modules\Billing\Infrastructure\Models\Coupon;
  * Partner and promotion codes (#292), created by staff in Trik HQ, on the catalog. A code gives a percent or a fixed
  * amount off the plan's price (never the overage) on the next invoice (`once`), on the next N plan invoices
  * (`repeating`, N = `duration_months`), or on every one (`forever`). It may expire, be limited to some plans and to a
- * number of uses; a workspace uses a code once. Redeeming locks the code's row: the last use can't be taken twice.
+ * number of uses; a workspace uses a code once. A fixed amount has a currency (#147) and is only redeemed by a
+ * subscription billed in it (`wrong_currency`); a percent code works in any currency. Redeeming locks the code's row: the last use can't be taken twice.
  * The redemption is committed on the catalog before the subscription (on the shard) takes the terms; no transaction
  * spans both, so the caller gives the use back (release()) when its own transaction fails.
  */
@@ -27,12 +28,16 @@ final class Coupons
         return Str::upper(trim($code));
     }
 
-    /** Takes one use of the code for the workspace and returns its terms. @throws Problem 422 coupon-invalid */
-    public function redeem(string $code, string $planKey, string $workspaceId): Discount
+    /**
+     * Takes one use of the code for the workspace (billed in $currency) and returns its terms.
+     *
+     * @throws Problem 422 coupon-invalid
+     */
+    public function redeem(string $code, string $planKey, string $workspaceId, string $currency): Discount
     {
         $code = self::normalise($code);
 
-        return Catalog::transaction(function () use ($code, $planKey, $workspaceId): Discount {
+        return Catalog::transaction(function () use ($code, $planKey, $workspaceId, $currency): Discount {
             $coupon = Coupon::query()->where('code', $code)->lockForUpdate()->first();
             if ($coupon === null || ! $coupon->active) {
                 throw self::invalid('unknown');
@@ -41,6 +46,7 @@ final class Coupons
                 $coupon->expires_at !== null && $coupon->expires_at->isPast() => 'expired',
                 $coupon->max_uses !== null && $coupon->used_count >= $coupon->max_uses => 'used_up',
                 $coupon->plans !== null && $coupon->plans !== [] && ! in_array($planKey, $coupon->plans, true) => 'not_for_plan',
+                $coupon->kind === 'fixed' && ($coupon->currency ?? 'EGP') !== $currency => 'wrong_currency',
                 Catalog::table('billing_coupon_redemptions')->where('coupon_id', $coupon->id)->where('workspace_id', $workspaceId)->exists() => 'already_used',
                 default => null,
             };
@@ -55,7 +61,7 @@ final class Coupons
                 'once' => 1,
                 'repeating' => max(1, (int) $coupon->duration_months),
                 default => null,
-            });
+            }, $coupon->kind === 'fixed' ? ($coupon->currency ?? 'EGP') : null);
         });
     }
 
@@ -87,7 +93,7 @@ final class Coupons
     }
 
     /**
-     * @param  array{code: string, kind: string, value: int, duration: string, duration_months?: int|null, plans?: list<string>|null, partner?: string|null, expires_at?: string|null, max_uses?: int|null}  $data
+     * @param  array{code: string, kind: string, value: int, currency?: string|null, duration: string, duration_months?: int|null, plans?: list<string>|null, partner?: string|null, expires_at?: string|null, max_uses?: int|null}  $data
      * @return array<string, mixed>
      */
     public function create(array $data, ?string $staffId): array
@@ -106,6 +112,8 @@ final class Coupons
             'code' => $code,
             'kind' => $data['kind'],
             'value' => $data['value'],
+            // a fixed amount is in one currency (EGP when HQ doesn't say, as before #147); a percent in none
+            'currency' => $data['kind'] === 'fixed' ? strtoupper((string) ($data['currency'] ?? 'EGP')) : null,
             'duration' => $data['duration'],
             'duration_months' => $data['duration'] === 'repeating' ? ($data['duration_months'] ?? 1) : null,
             'plans' => ($data['plans'] ?? []) === [] ? null : array_values($data['plans'] ?? []),
@@ -138,6 +146,7 @@ final class Coupons
             'code' => $c->code,
             'kind' => $c->kind,
             'value' => $c->value,
+            'currency' => $c->kind === 'fixed' ? ($c->currency ?? 'EGP') : null,
             'duration' => $c->duration,
             'duration_months' => $c->duration_months,
             'plans' => $c->plans,

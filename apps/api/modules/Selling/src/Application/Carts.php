@@ -263,12 +263,12 @@ final class Carts
         }
 
         [$address, $addressSource] = $this->address($cart);
-        $shipping = ['quoted' => false, 'fee' => 0, 'min_days' => null, 'max_days' => null, 'free' => false, 'weight_grams' => $weight, 'governorate' => $address->governorate?->value, 'area' => $address->area, 'address_source' => $addressSource];
+        $shipping = ['quoted' => false, 'fee' => 0, 'min_days' => null, 'max_days' => null, 'free' => false, 'weight_grams' => $weight, 'governorate' => $address->regionCode(), 'area' => $address->area, 'address_source' => $addressSource];
         $quote = null;
         try {
-            $quote = $this->shipping->quote($address->governorate, $address->area, $weight, $subtotal);
+            $quote = $this->shipping->quote($address->regionCode(), $address->area, $weight, $subtotal);
         } catch (Problem) {
-            $problems[] = $address->governorate === null ? 'needs-address' : 'shipping-not-covered';
+            $problems[] = $address->regionCode() === null ? 'needs-address' : 'shipping-not-covered';
         }
         $discount = $this->discounts->evaluate($cart->discount_code, $subtotal, $cart->contact_id, $quote['fee'] ?? 0);
         $discountAmount = $discount['error'] === null ? $discount['amount'] : 0;
@@ -277,7 +277,7 @@ final class Carts
         if ($quote !== null) {
             if ($discountAmount > 0) {
                 // free delivery above a threshold counts what the customer pays, after the discount
-                $quote = $this->shipping->quote($address->governorate, $address->area, $weight, $subtotal - $discountAmount);
+                $quote = $this->shipping->quote($address->regionCode(), $address->area, $weight, $subtotal - $discountAmount);
             }
             $fee = $freeShipping ? 0 : $quote['fee'];
             $shipping = [...$shipping, 'quoted' => $quote['quoted'], 'fee' => $fee, 'min_days' => $quote['min_days'], 'max_days' => $quote['max_days'], 'free' => $quote['quoted'] && $fee === 0];
@@ -285,7 +285,7 @@ final class Carts
         if ($discount['error'] !== null) {
             $problems[] = $discount['error'];
         }
-        if ($address->governorate === null && $address->raw === null && $address->street === null) {
+        if ($address->regionCode() === null && $address->raw === null && $address->street === null) {
             $problems[] = 'needs-address';
         }
         $problems = array_values(array_unique($problems));
@@ -339,7 +339,7 @@ final class Carts
             return [new Address, null];
         }
 
-        return [Address::fromArray(array_intersect_key($draft['address'], array_flip(['raw', 'governorate', 'area', 'street', 'building', 'floor', 'apartment', 'landmark']))), (string) $draft['address_source']];
+        return [Address::fromArray(array_intersect_key($draft['address'], array_flip(['raw', 'country', 'region', 'governorate', 'area', 'street', 'building', 'floor', 'apartment', 'landmark']))), (string) $draft['address_source']];
     }
 
     /**

@@ -29,6 +29,7 @@ final class OrganizationAuditActions
         'billing.plan_chosen' => ['ar' => 'اختيار خطة لمساحة عمل', 'en' => 'Plan chosen for a workspace'],
         'billing.cancelled' => ['ar' => 'إلغاء اشتراك مساحة عمل', 'en' => "Workspace's subscription cancelled"],
         'billing.resumed' => ['ar' => 'استئناف اشتراك مساحة عمل', 'en' => "Workspace's subscription resumed"],
+        'billing.overage_changed' => ['ar' => 'تغيير إعداد الطلبات الزائدة لمساحة عمل', 'en' => "Workspace's extra orders setting changed"],
     ];
 
     /** @return array<string, array{ar: string, en: string}> */

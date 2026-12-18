@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Modules\Addresses\Domain\Governorate;
+use Modules\Addresses\Application\RegionRule;
 use Modules\Couriers\Application\CourierScorecard;
 use Modules\Couriers\Application\Suggestions;
 
@@ -21,7 +21,7 @@ final class ScorecardController
         $data = $request->validate([
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d'],
-            'governorate' => ['sometimes', Rule::in(array_map(fn (Governorate $g): string => $g->value, Governorate::cases()))],
+            'governorate' => ['sometimes', 'string', 'max:8', new RegionRule('')], // a governorate or a Gulf region (#296)
             'group' => ['sometimes', Rule::in(['courier', 'governorate', 'area'])],
             'provider' => ['sometimes', 'string', 'max:32'],
         ]);

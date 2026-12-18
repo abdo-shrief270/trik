@@ -10,6 +10,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Modules\Addresses\Domain\Country;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /** Local formats of the workspace (#92): time zone and currency; country and calendar (#296, behind `gulf`). */
@@ -25,7 +26,7 @@ final class WorkspaceSettingsController
         $data = $request->validate([
             'timezone' => ['sometimes', 'string', 'max:64', fn (string $attribute, mixed $value, \Closure $fail) => is_string($value) && WorkspaceLocale::validTimezone($value) ? null : $fail('Not a known time zone (IANA name, e.g. Africa/Cairo).')],
             'currency' => ['sometimes', 'string', Rule::in(WorkspaceLocale::CURRENCIES)],
-            'country' => ['sometimes', 'string', Rule::in(['EG', 'SA', 'AE'])],
+            'country' => ['sometimes', 'string', Rule::enum(Country::class)],
             'calendar' => ['sometimes', 'string', Rule::in(WorkspaceLocale::CALENDARS)],
         ]);
         $workspaceId = $tenant->require();

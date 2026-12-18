@@ -6,7 +6,8 @@ namespace Modules\Addresses\Domain;
 
 /**
  * What the normaliser read in an address (#109): the structured address (raw text kept), the district it matched, where
- * the governorate came from, and the confidence (#110). toCheck() is what orders store in `address_check`.
+ * the governorate came from, and the confidence (#110). A Gulf address (#296) has the place it matched (`place`, a
+ * GulfPlaces city or area) instead of an Egyptian district. toCheck() is what orders store in `address_check`.
  */
 final readonly class NormalisedAddress
 {
@@ -21,6 +22,7 @@ final readonly class NormalisedAddress
         public AddressConfidence $confidence,
         public string $version,
         public ?array $location = null,
+        public ?Place $place = null,
     ) {}
 
     /** A courier has enough: governorate, area and street, and we are confident in it. */
@@ -42,7 +44,7 @@ final readonly class NormalisedAddress
             'low_below' => $threshold,
             'reasons' => $this->confidence->reasons,
             'governorate_source' => $this->governorateSource,
-            'district' => $this->district?->toArray(),
+            'district' => $this->district?->toArray() ?? $this->place?->toArray(),
             'suggestion' => $this->address->toArray(),
             'location' => $this->location,
             'version' => $this->version,
