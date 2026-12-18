@@ -182,6 +182,18 @@ it('answers 503 when a count runs past its time limit', function (): void {
     expect(DB::selectOne("select current_setting('statement_timeout') as t")->t)->not->toBe('100ms');
 });
 
+it('gives segment statements enough work_mem for their id sets to stay hashed, then puts it back', function (): void {
+    config(['contacts.segments.work_mem_mb' => 48]);
+    $before = DB::selectOne("select current_setting('work_mem') as m")->m;
+    $inside = inWs($this->ws, fn () => app(Segments::class)->bounded(fn () => DB::selectOne("select current_setting('work_mem') as m")->m));
+    expect($inside)->toBe('48MB');
+    // inside a caller's transaction too: the caller's value is back after the segment's statement
+    DB::transaction(function () use ($before): void {
+        inWs($this->ws, fn () => app(Segments::class)->bounded(fn () => DB::select('select 1')));
+        expect(DB::selectOne("select current_setting('work_mem') as m")->m)->toBe($before);
+    });
+});
+
 it("bounds a campaign audience's count over a segment with the segments' time limit", function (): void {
     $s = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
         ->postJson('/v1/crm/segments', ['name' => 'Bounded', 'definition' => ['match' => 'all', 'rules' => [['field' => 'orders.count', 'op' => 'gte', 'value' => 1]]]])

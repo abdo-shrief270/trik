@@ -45,6 +45,10 @@ return [
     'segments' => [
         'max' => (int) env('CONTACTS_SEGMENTS_MAX', 100),
         'timeout_ms' => (int) env('CONTACTS_SEGMENTS_TIMEOUT_MS', 15_000),
+        // work_mem (MB) for those statements: an order-history condition is a set of contact ids looked up by hash,
+        // which Postgres only plans while the set fits in work_mem × hash_mem_multiplier; past that it scans the set
+        // for every contact (minutes at 1M contacts with production's 16MB). 64MB keeps a set of ~2M ids hashed.
+        'work_mem_mb' => (int) env('CONTACTS_SEGMENTS_WORK_MEM_MB', 64),
         'previews_per_minute' => 30,
     ],
 

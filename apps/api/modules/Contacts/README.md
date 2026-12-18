@@ -151,8 +151,10 @@ Two compile forms: the **set** form (whole-workspace counts and member pages: ea
 uncorrelated `in (…)` computed once, a hashed subplan) and the **per-row** form (a chunk of ids or one contact: correlated
 lookups on the contact indexes). Campaign audience pages and automation checks use the per-row form
 (`Segments::among`, `Segments::contains`), so a 1,000-recipient page never aggregates the whole workspace again.
-Counts and pages run with a `statement_timeout` (`CONTACTS_SEGMENTS_TIMEOUT_MS`, 15 s; 503 `segment-timeout`), and
-counting is limited to 30 a minute per person. At most `CONTACTS_SEGMENTS_MAX` (100) segments per workspace.
+Counts and pages, a campaign's audience counts over a segment included, run with a `statement_timeout`
+(`CONTACTS_SEGMENTS_TIMEOUT_MS`, 15 s; 503 `segment-timeout`) and `work_mem` = `CONTACTS_SEGMENTS_WORK_MEM_MB` (64,
+so their id sets stay hashed lookups at 1M contacts); counting (a preview, saving a segment or its new definition) is
+limited to 30 a minute per person. At most `CONTACTS_SEGMENTS_MAX` (100) segments per workspace.
 
 Audiences: a campaign may name a segment (`segment_id`; only its opted-in customers get the campaign, frozen at start);
 an automation condition `contact.segment` (member / not_member). A deleted segment matches nobody.
