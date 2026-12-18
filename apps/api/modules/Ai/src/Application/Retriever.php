@@ -35,9 +35,9 @@ final class Retriever
             SQL, [$vector, $this->tenant->require(), $embeddings->model, (float) config('ai.knowledge.min_score', 0.15),
             max(1, min(20, $limit ?? (int) config('ai.knowledge.top_k', 5)))]);
 
-        return array_map(fn (object $r): array => [
+        return array_values(array_map(fn (\stdClass $r): array => [
             'id' => (string) $r->id, 'source_id' => (string) $r->source_id, 'kind' => (string) $r->kind, 'title' => (string) $r->title,
             'content' => (string) $r->content, 'score' => round((float) $r->score, 4),
-        ], $rows);
+        ], $rows));
     }
 }

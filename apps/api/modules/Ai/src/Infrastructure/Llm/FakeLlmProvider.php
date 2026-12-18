@@ -76,7 +76,7 @@ final class FakeLlmProvider implements LlmProvider
 
         $last = $request->messages === [] ? null : $request->messages[array_key_last($request->messages)];
         $text = null;
-        foreach ($last?->blocks ?? [] as $block) {
+        foreach ($last === null ? [] : $last->blocks as $block) {
             if (($block['type'] ?? null) === 'tool_result' && is_string($block['content'] ?? null)) {
                 $text = mb_substr($block['content'], 0, 300);
             }

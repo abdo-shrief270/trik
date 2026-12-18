@@ -20,6 +20,7 @@ final class HashingEmbedder
     /** @return list<float> */
     public static function embed(string $text): array
     {
+        /** @var array<int, float> $v */
         $v = array_fill(0, self::DIMENSIONS, 0.0);
         $words = TextNormaliser::words($text);
         foreach ($words as $word) {
@@ -32,13 +33,13 @@ final class HashingEmbedder
         }
         $norm = sqrt(array_sum(array_map(fn (float $x): float => $x * $x, $v)));
         if ($norm == 0.0) {
-            return $v;
+            return array_values($v);
         }
 
-        return array_map(fn (float $x): float => round($x / $norm, 6), $v);
+        return array_values(array_map(fn (float $x): float => round($x / $norm, 6), $v));
     }
 
-    /** @param list<float> $v */
+    /** @param array<int, float> $v */
     private static function add(array &$v, string $feature, float $weight): void
     {
         $h = crc32($feature);

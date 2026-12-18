@@ -304,7 +304,7 @@ final class Responder
             returning id
             SQL, [$this->tenant->require(), $wrote->conversationId, $phone, $wrote->messageId, $text === null ? null : mb_substr($text, 0, 4000), now()]);
 
-        return $id === null ? null : Answer::query()->find((string) $id->id);
+        return is_object($id) && isset($id->id) ? Answer::query()->find((string) $id->id) : null;
     }
 
     private function greeting(AiSettings $settings, string $text, AgentConversation $conversation, LanguageRead $read): ?string

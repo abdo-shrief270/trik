@@ -29,10 +29,10 @@ final class AiPersonalData implements PersonalDataSource
 
         return [
             'answers' => DB::table('ai_answers')->whereIn('contact_phone', $subject->phones)->orderBy('created_at')
-                ->get(['created_at', 'customer_text', 'reply', 'outcome'])->map(fn (object $r): array => (array) $r)->all(),
+                ->get(['created_at', 'customer_text', 'reply', 'outcome'])->map(fn (\stdClass $r): array => (array) $r)->all(),
             'summaries' => DB::table('ai_conversations')->whereIn('contact_phone', $subject->phones)->whereNotNull('summary')->pluck('summary')->all(),
             'transcripts' => DB::table('ai_transcripts')->whereIn('contact_phone', $subject->phones)->orderBy('created_at')
-                ->get(['created_at', 'text'])->map(fn (object $r): array => (array) $r)->all(),
+                ->get(['created_at', 'text'])->map(fn (\stdClass $r): array => (array) $r)->all(),
         ];
     }
 

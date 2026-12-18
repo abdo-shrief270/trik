@@ -2013,6 +2013,89 @@ r = requests.get(BASE + "/v1/public/openapi.json", headers={"Origin": "https://e
 check("the public OpenAPI document is readable from any site, without credentials",
       r.status_code == 200 and r.headers.get("Access-Control-Allow-Origin") == "*" and r.headers.get("Access-Control-Allow-Credentials") is None, dict(r.headers))
 
+# ---------------- AI assistant and agent (WP22): owners and admins configure; supervisors view and review; agents assist
+AI_RO = MEDIA_RO  # a read-only member of A (no new sign-up: the per-IP limit)
+
+
+def ai_create(token, ws, body, key=True):
+    """POST /v1/ai/knowledge, waiting out the global per-IP limit like patient()."""
+    for _ in range(3):
+        r = call("POST", "/v1/ai/knowledge", token, ws, body, headers=IDEM() if key else None)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+    return r
+
+
+r = patient("PUT", "/v1/ai/settings", A["token"], A["ws"], {"agent_enabled": False, "tone": "formal", "workspace_id": OUT["ws"], "updated_by": OUT["id"]})
+row = data_sql(f"select workspace_id || '/' || updated_by from ai_settings where workspace_id = '{A['ws']}'")
+check("saving the AI settings ignores a forged workspace and author", r.status_code == 200 and row == f"{A['ws']}/{A['id']}", f"{r.status_code} {row} {r.text[:120]}")
+check("the AI settings stay in their workspace", data_sql(f"select count(*) from ai_settings where workspace_id = '{OUT['ws']}'") == "0", "a row appeared in the other workspace")
+for body in [{"monthly_budget_micros": -1}, {"allowed_actions": ["refund_everything"]}, {"max_turns": 1000}, {"handoff_team_id": str(uuid.uuid4())}, {"tone": "<script>"}]:
+    r = patient("PUT", "/v1/ai/settings", A["token"], A["ws"], body)
+    check(f"invalid AI settings are refused: {list(body)[0]}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for who, name in [(AGENT, "an agent"), (SUP, "a supervisor"), (AI_RO, "a read-only member")]:
+    r = patient("PUT", "/v1/ai/settings", who["token"], A["ws"], {"agent_enabled": True, "monthly_budget_micros": 100000000000, "allowed_actions": ["create_order"]})
+    check(f"{name} cannot change the AI settings or budget", r.status_code == 403, r.status_code)
+for url in ["http://127.0.0.1/", "https://169.254.169.254/latest/meta-data/", "https://localhost/", "https://10.0.0.1/", "file:///etc/passwd", "https://user:pass@example.com/"]:
+    r = ai_create(A["token"], A["ws"], {"kind": "url", "url": url})
+    check(f"knowledge from {url} is refused (SSRF)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = ai_create(A["token"], A["ws"], {"kind": "faq", "question": "Probe shipping?", "answer": "Probe answer.", "workspace_id": OUT["ws"], "status": "ready", "chunk_count": 99, "created_by": OUT["id"]})
+AI_SRC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || created_by || '/' || kind from ai_knowledge_sources where id = '{AI_SRC}'")
+check("adding knowledge ignores a forged workspace, status, count and author", r.status_code == 201 and row == f"{A['ws']}/{A['id']}/faq" and r.json()["data"]["chunk_count"] != 99, f"{r.status_code} {row} {r.text[:120]}")
+r = ai_create(A["token"], A["ws"], {"kind": "faq", "question": "q?", "answer": "a"}, key=False)
+check("adding knowledge needs an idempotency key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = ai_create(A["token"], A["ws"], {"kind": "answer", "question": "q?", "answer": "a"})
+check("a reviewed answer can't be posted as knowledge directly", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/ai/knowledge?cursor=forged", A["token"], A["ws"])
+check("a forged knowledge cursor is refused", r.status_code == 400, r.status_code)
+r = patient("GET", "/v1/ai/answers?cursor=forged", A["token"], A["ws"])
+check("a forged answers cursor is refused", r.status_code == 400, r.status_code)
+r = patient("POST", "/v1/ai/knowledge/search", OUT["token"], OUT["ws"], {"query": "Probe shipping?"})
+check("knowledge search never returns another workspace's pieces", r.status_code in (200, 404) and AI_SRC not in r.text, f"{r.status_code} {r.text[:120]}")
+AI_MSG = data_sql(f"select id from whatsapp_messages where workspace_id = '{A['ws']}' and direction = 'in' limit 1") or str(uuid.uuid4())
+for method, path, body in [
+    ("GET", "/v1/ai/settings", None), ("GET", "/v1/ai/usage", None), ("GET", "/v1/ai/knowledge", None),
+    ("POST", f"/v1/ai/knowledge/{AI_SRC}/refresh", None), ("DELETE", f"/v1/ai/knowledge/{AI_SRC}", None),
+    ("GET", "/v1/ai/answers", None), ("POST", f"/v1/ai/answers/{uuid.uuid4()}/review", {"status": "approved"}), ("GET", "/v1/ai/actions", None),
+    ("GET", "/v1/ai/results", None),
+]:
+    r = patient(method, path, AGENT["token"], A["ws"], body)
+    check(f"an agent cannot {method} {path.replace(AI_SRC, '{id}')}", r.status_code == 403, r.status_code)
+for method, path, body in [
+    ("POST", f"/v1/ai/knowledge/{AI_SRC}/refresh", None), ("DELETE", f"/v1/ai/knowledge/{AI_SRC}", None),
+    ("GET", f"/v1/ai/conversations/{CONV}", None), ("POST", f"/v1/ai/conversations/{CONV}/pause", None), ("POST", f"/v1/ai/conversations/{CONV}/resume", None),
+    ("POST", f"/v1/ai/assist/conversations/{CONV}/suggestion", None), ("POST", f"/v1/ai/assist/conversations/{CONV}/summary", None),
+    ("GET", f"/v1/ai/assist/messages/{AI_MSG}/transcript", None), ("POST", f"/v1/ai/assist/messages/{AI_MSG}/transcript", None),
+]:
+    r = patient(method, path, OUT["token"], OUT["ws"], body)
+    check(f"IDOR {method} {path.replace(AI_SRC, '{A-source}').replace(CONV, '{A-conversation}').replace(AI_MSG, '{A-message}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+check("the other workspace changed nothing in A's AI state", data_sql(f"select count(*) from ai_knowledge_sources where id = '{AI_SRC}'") == "1"
+      and data_sql(f"select count(*) from ai_conversations where conversation_id = '{CONV}' and workspace_id <> '{A['ws']}'") == "0", "a row changed")
+for method, path, body in [("POST", f"/v1/ai/conversations/{CONV}/pause", None), ("POST", "/v1/ai/assist/compose", {"operation": "spelling", "text": "x"}),
+                           ("POST", f"/v1/ai/assist/conversations/{CONV}/suggestion", None), ("POST", f"/v1/ai/answers/{uuid.uuid4()}/review", {"status": "approved"})]:
+    r = patient(method, path, AI_RO["token"], A["ws"], body)
+    check(f"a read-only member cannot {method} {path.replace(CONV, '{id}')}", r.status_code == 403, r.status_code)
+r = patient("GET", "/v1/ai/results", AI_RO["token"], A["ws"])
+check("a read-only member sees the AI results", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", f"/v1/ai/answers/{uuid.uuid4()}/review", SUP["token"], A["ws"], {"status": "approved"})
+check("reviewing an unknown answer is a 404", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/ai/assist/compose", AGENT["token"], A["ws"], {"operation": "exec", "text": "x"})
+check("an unknown assistant operation is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/ai/assist/compose", AGENT["token"], A["ws"], {"operation": "spelling", "text": "x" * 5000})
+check("an oversized text for the assistant is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/ai/assist/conversations/not-a-uuid/summary", AGENT["token"], A["ws"])
+check("a malformed conversation id is a 404, not a database error", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/ai/assist/template-category", AGENT["token"], A["ws"], {"body": "x" * 2000})
+check("an oversized template body is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/ai/assist/template-category", AGENT["token"], A["ws"], {"body": "Hi {{1}}, your order {{2}} shipped", "category": "utility"})
+check("an agent gets template category advice", r.status_code == 200 and r.json()["data"]["likely_category"] == "utility", f"{r.status_code} {r.text[:120]}")
+r = patient("POST", "/v1/ai/results?from=2020-01-01&to=2026-01-01", A["token"], A["ws"])
+check("results are read only", r.status_code == 405, r.status_code)
+r = patient("GET", "/v1/ai/results?from=2020-01-01&to=2026-01-01", A["token"], A["ws"])
+check("a results period over a year is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))

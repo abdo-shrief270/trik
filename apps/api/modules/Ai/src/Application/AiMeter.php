@@ -24,7 +24,9 @@ final class AiMeter
 
     public function budget(): int
     {
-        return AiSettings::query()->value('monthly_budget_micros') ?? (int) config('ai.default_monthly_budget_micros', 20_000_000);
+        $own = AiSettings::query()->value('monthly_budget_micros');
+
+        return is_numeric($own) ? (int) $own : (int) config('ai.default_monthly_budget_micros', 20_000_000);
     }
 
     public function spent(): int

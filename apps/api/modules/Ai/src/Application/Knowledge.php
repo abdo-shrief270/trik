@@ -59,8 +59,8 @@ final class Knowledge
                 $attributes += ['media_id' => $file->id, 'title' => $data['title'] ?? $file->filename];
                 break;
             default: // faq
-                $attributes += ['question' => trim((string) $data['question']), 'answer' => trim((string) $data['answer']),
-                    'title' => $data['title'] ?? mb_substr(trim((string) $data['question']), 0, 255)];
+                $question = trim((string) ($data['question'] ?? ''));
+                $attributes += ['question' => $question, 'answer' => trim((string) ($data['answer'] ?? '')), 'title' => $data['title'] ?? mb_substr($question, 0, 255)];
         }
 
         $source = DB::transaction(function () use ($attributes, $userId): KnowledgeSource {

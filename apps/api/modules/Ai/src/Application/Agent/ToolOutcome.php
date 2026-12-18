@@ -7,7 +7,10 @@ namespace Modules\Ai\Application\Agent;
 /** What a tool returned to the model, and what Trik keeps of it. */
 final readonly class ToolOutcome
 {
-    /** @param array<string, mixed> $data */
+    /**
+     * @param  'ok'|'refused'|'error'  $status
+     * @param  array<string, mixed>  $data
+     */
     public function __construct(
         public string $status,
         public array $data,

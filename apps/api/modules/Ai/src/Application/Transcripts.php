@@ -75,7 +75,7 @@ final class Transcripts
     }
 
     /** @return array{message_id: string, status: string, language: string|null, text: string|null, created_at: string|null} */
-    private static function shape(object $row): array
+    private static function shape(\stdClass $row): array
     {
         return [
             'message_id' => (string) $row->message_id, 'status' => (string) $row->status, 'language' => $row->language === null ? null : (string) $row->language,

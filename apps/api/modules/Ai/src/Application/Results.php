@@ -32,7 +32,7 @@ final class Results
             SQL)->first();
         $reasons = DB::table('ai_answers')->whereBetween('created_at', $range)->where('outcome', 'handed_off')
             ->groupBy('reason')->orderByDesc(DB::raw('count(*)'))->selectRaw('reason, count(*) as n')->get()
-            ->map(fn (object $r): array => ['reason' => (string) $r->reason, 'count' => (int) $r->n])->all();
+            ->map(fn (\stdClass $r): array => ['reason' => (string) $r->reason, 'count' => (int) $r->n])->all();
         $actions = DB::table('ai_actions')->whereBetween('created_at', $range)->where('actor', 'agent')->where('status', 'ok')
             ->whereIn('action', ['create_order', 'confirm_order', 'cancel_order', 'edit_order'])
             ->groupBy('action')->selectRaw('action, count(*) as n')->pluck('n', 'action')->all();

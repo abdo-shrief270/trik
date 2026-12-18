@@ -106,7 +106,7 @@ final class AgentController
             ->orderByDesc('created_at')->orderByDesc('id')
             ->cursorPaginate(CursorPage::perPage($request), cursor: CursorPage::cursor($request, ['created_at' => 'datetime', 'id' => 'uuid']));
 
-        return CursorPage::response($page, fn (object $r): array => [
+        return CursorPage::response($page, fn (\stdClass $r): array => [
             'id' => (string) $r->id, 'answer_id' => $r->answer_id, 'conversation_id' => $r->conversation_id, 'actor' => (string) $r->actor,
             'user_id' => $r->user_id, 'action' => (string) $r->action, 'status' => (string) $r->status, 'code' => $r->code,
             'input' => json_decode((string) $r->input, true), 'result' => json_decode((string) $r->result, true),

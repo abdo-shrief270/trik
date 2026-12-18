@@ -43,14 +43,24 @@ final class Guardrails
                 return 'asked_for_person';
             }
         }
+        $stems = ' '.self::stems(trim($n)).' ';
         foreach ($topics as $topic) {
             $t = is_string($topic) ? TextNormaliser::normalise($topic) : '';
-            if ($t !== '' && str_contains($n, ' '.$t.' ')) {
+            if ($t !== '' && (str_contains($n, ' '.$t.' ') || str_contains($stems, ' '.self::stems($t).' '))) {
                 return 'escalation_topic';
             }
         }
 
         return null;
+    }
+
+    /** Each word without the Arabic prefixes "and", "so", "with", "for", "the" (واسترجاع → استرجاع, بالفلوس → فلوس). */
+    private static function stems(string $normalised): string
+    {
+        return implode(' ', array_map(
+            fn (string $w): string => mb_strlen($w) > 4 ? (string) preg_replace('/^(وال|بال|فال|كال|لل|ال|و|ف|ب)(?=\p{Arabic}{3,})/u', '', $w) : $w,
+            explode(' ', $normalised),
+        ));
     }
 
     public static function injectionSuspected(string $text): bool

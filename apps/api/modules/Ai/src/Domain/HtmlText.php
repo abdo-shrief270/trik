@@ -14,6 +14,7 @@ final class HtmlText
         $html = (string) preg_replace('#<(br|/p|/div|/li|/h[1-6]|/tr|/section|/article)\b[^>]*>#i', "\n\n", $html);
         $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = (string) preg_replace('/[ \t\x{00A0}]+/u', ' ', $text);
+        $text = implode("\n", array_map('trim', explode("\n", $text)));
         $text = (string) preg_replace('/\n\s*\n(\s*\n)+/u', "\n\n", $text);
 
         return trim($text);

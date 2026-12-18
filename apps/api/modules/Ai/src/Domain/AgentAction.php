@@ -23,7 +23,11 @@ enum AgentAction: string
         return array_map(fn (self $a): string => $a->value, self::cases());
     }
 
-    /** What a new agent may do: read only (status, products). Changes are opt-in. */
+    /**
+     * What a new agent may do: read only (status, products). Changes are opt-in.
+     *
+     * @return list<string>
+     */
     public static function defaults(): array
     {
         return [self::OrderStatus->value, self::Products->value];

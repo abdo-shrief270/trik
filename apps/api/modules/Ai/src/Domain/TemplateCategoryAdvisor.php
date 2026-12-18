@@ -44,7 +44,7 @@ final class TemplateCategoryAdvisor
         }
         $utility = self::found($n, self::UTILITY);
         $auth = self::found($n, self::AUTHENTICATION);
-        $variables = preg_match_all('/\{\{\s*[\w.]+\s*\}\}/u', $body);
+        $variables = (int) preg_match_all('/\{\{\s*[\w.]+\s*\}\}/u', $body);
 
         $likely = match (true) {
             $auth !== [] && $marketing === [] && $variables >= 1 && mb_strlen($body) < 300 => 'authentication',
@@ -66,7 +66,7 @@ final class TemplateCategoryAdvisor
         $requested = $requested !== null ? strtolower($requested) : null;
         $risk = match (true) {
             $requested === null => $likely === 'marketing' ? 'medium' : 'low',
-            $requested === $likely && $reasons === [] => 'low',
+            $requested === $likely && ($likely !== 'utility' || $reasons === []) => 'low',
             $requested === 'utility' && $likely === 'marketing' => 'high',
             $requested === $likely => 'medium',
             default => 'high',

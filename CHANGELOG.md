@@ -11,6 +11,18 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **AI assistant and AI agent** (WP22, API: #233, #232, #234, #256–#266; fake model): an `Ai` module with an
+  `LlmProvider` interface (chat with tools, embeddings, transcription), a deterministic fake and an Anthropic Messages API
+  adapter (`claude-sonnet-5-5` by default; tested with HTTP fakes only). A monthly AI budget per workspace with usage
+  metering (tokens to millionths of a USD) and a hard stop (409 `ai-budget-reached`). The assistant: suggested replies,
+  summaries, rewrites in a tone, spelling, translation, voice note transcripts and a template category advisor (#266,
+  rules over the template's own words). Knowledge from pages (SafeUrl), text documents (Media), FAQ entries and reviewed
+  answers, chunked and embedded into Postgres (`real[]`; no pgvector in CI). The agent answers customers only from
+  knowledge and live catalogue/order tools (status, products, confirm, cancel, edit, create: opt-in, the customer's own
+  orders, catalogue prices), with code guardrails (escalation topics, requests for a person, prompt injection, no number
+  the grounding lacks), Arabic dialects and Arabizi, voice notes, hand-off with a summary, a pause the moment a person
+  replies or types, an audit trail of every AI action, a review queue whose corrections become knowledge, and results.
+  Flags `ai_assist` and `ai_agent` (`none` in production); `AI_PROVIDER` defaults to `none` in production.
 - **Transactional outbox** (#29, ADR 0006): `order.confirmed.v1` and `deposit.paid.v1` (gateway payments) are written to
   `events_outbox` in the change's transaction, on the workspace's shard, behind the `outbox` flag (`none` by default).
   `trik:outbox:relay` (every minute) publishes them in order per workspace through a transport: `log` by default

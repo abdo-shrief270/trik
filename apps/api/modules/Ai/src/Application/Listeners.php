@@ -62,7 +62,7 @@ final class Listeners
             return;
         }
         $ws = $event->workspaceId;
-        $messages = array_map(fn (object $r): array => ['channel' => Channels::inbox($ws), 'data' => ['type' => 'ai.paused', 'conversation_id' => (string) $r->conversation_id, 'reason' => 'person_replied']], $paused);
+        $messages = array_values(array_map(fn (\stdClass $r): array => ['channel' => Channels::inbox($ws), 'data' => ['type' => 'ai.paused', 'conversation_id' => (string) $r->conversation_id, 'reason' => 'person_replied']], $paused));
         DB::afterCommit(fn () => $this->realtime->publish($messages));
     }
 }

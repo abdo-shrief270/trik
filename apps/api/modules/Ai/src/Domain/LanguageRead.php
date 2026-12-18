@@ -30,8 +30,8 @@ final readonly class LanguageRead
     public static function of(?string $text): self
     {
         $text ??= '';
-        $arabic = preg_match_all('/\p{Arabic}/u', $text);
-        $latin = preg_match_all('/[A-Za-z]/', $text);
+        $arabic = (int) preg_match_all('/\p{Arabic}/u', $text);
+        $latin = (int) preg_match_all('/[A-Za-z]/', $text);
         $script = match (true) {
             $arabic > 0 && $latin > 0 => 'mixed',
             $arabic > 0 => 'arabic',

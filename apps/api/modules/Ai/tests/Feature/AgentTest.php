@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -293,4 +294,30 @@ it('keeps each workspace\'s agent, answers and knowledge to itself (IDOR)', func
     inboxAs($other['headers'])->postJson("/v1/ai/assist/conversations/{$conversation}/suggestion")->assertNotFound();
     inboxAs($other['headers'])->postJson('/v1/ai/knowledge/search', ['query' => 'shipping Cairo'])->assertOk()->assertJsonCount(0, 'data');
     expect(aiState($a['ws']))->toBe('active');
+});
+
+describe('on a second shard', function (): void {
+    beforeEach(function (): void {
+        $this->shard2 = useSecondShard();
+        config(['shards.placement' => 2]);
+    });
+
+    afterEach(function (): void {
+        app(TenantContext::class)->forget();
+        if (! secondShardIsConfigured()) {
+            DB::connection('shard_2_owner')->statement('truncate workspaces, workspaces_organizations cascade');
+        }
+        leaveSecondShard();
+    });
+
+    it('keeps the agent\'s knowledge, answers and usage on the workspace\'s shard', function (): void {
+        $b = agentWorkspace(name: 'Shard Two AI');
+        expect(shardOf($b['ws'])->getName())->toBe('shard_2');
+        deliver($b['number'], customerWrites(text: 'How much is shipping to Cairo?', id: 'wamid.S2', pnid: $b['number']->external_id));
+
+        expect(inWs($b['ws'], fn () => $this->shard2->table('ai_answers')->value('outcome')))->toBe('replied')
+            ->and(inWs($b['ws'], fn () => $this->shard2->table('ai_knowledge_chunks')->count()))->toBe(1)
+            ->and(inWs($b['ws'], fn () => (int) $this->shard2->table('ai_usage')->sum('calls')))->toBeGreaterThan(0)
+            ->and(DB::connection('owner')->table('ai_answers')->where('workspace_id', $b['ws'])->count())->toBe(0);
+    });
 });
