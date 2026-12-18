@@ -25,7 +25,8 @@ final class GatewayWebhookController
     public function __invoke(Request $request, string $gateway, string $account, PaymentGateways $gateways, AccountRouter $router, TenantContext $tenant, PaymentLinks $links): JsonResponse
     {
         $workspaceId = $router->workspaceOf($account) ?? throw Problem::notFound('unknown-account', 'Unknown payment account.');
-        $impl = $gateways->forWorkspace($workspaceId, $gateway) ?? throw Problem::notFound('unknown-gateway', 'Unknown payment gateway.');
+        // the same answer as an unknown account: a wrong gateway in the path never confirms that an account exists
+        $impl = $gateways->forWorkspace($workspaceId, $gateway) ?? throw Problem::notFound('unknown-account', 'Unknown payment account.');
 
         return $tenant->run($workspaceId, function () use ($request, $impl, $account, $links): JsonResponse {
             $model = Account::query()->whereKey($account)->where('provider', $impl->key())->where('status', 'active')->first()

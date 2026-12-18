@@ -32,7 +32,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:payme
     Route::post('orders/{order}/payment-links', [LinkController::class, 'store'])->whereUuid('order')->middleware(['can:payments.links.create', 'idempotency:required'])->name('payments.links.store');
     Route::post('payment-links/{link}/send', [LinkController::class, 'send'])->whereUuid('link')->middleware('can:payments.links.create')->name('payments.links.send');
     Route::post('payment-links/{link}/cancel', [LinkController::class, 'cancel'])->whereUuid('link')->middleware('can:payments.links.create')->name('payments.links.cancel');
-    Route::post('payment-links/{link}/refund', [LinkController::class, 'refund'])->whereUuid('link')->middleware('can:payments.links.refund')->name('payments.links.refund');
+    Route::post('payment-links/{link}/refund', [LinkController::class, 'refund'])->whereUuid('link')->middleware(['can:payments.links.refund', 'idempotency:required'])->name('payments.links.refund');
 });
 
 // FAKE gateway account's payment page (no sign-in; never in production)

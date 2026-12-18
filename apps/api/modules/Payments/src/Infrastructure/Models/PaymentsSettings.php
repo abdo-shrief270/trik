@@ -56,7 +56,7 @@ final class PaymentsSettings extends Model
         return self::query()->find($ws) ?? (new self)->forceFill(['workspace_id' => $ws]);
     }
 
-    /** The discount on an amount, in minor units (never more than the amount less one pound). */
+    /** The discount on an amount, in minor units: at most half of it, and never more than the amount less one pound. */
     public function discountOn(int $amount): int
     {
         if (! $this->prepaid_enabled || $this->prepaid_discount_value <= 0) {
@@ -66,7 +66,7 @@ final class PaymentsSettings extends Model
             ? intdiv($amount * min(5000, $this->prepaid_discount_value), 10000)
             : $this->prepaid_discount_value;
 
-        return max(0, min($discount, $amount - 100));
+        return max(0, min($discount, intdiv($amount, 2), $amount - 100));
     }
 
     /** @return array<string, mixed> */

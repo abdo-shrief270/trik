@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -105,20 +106,20 @@ it('makes a link for what the order owes, takes the signed payment once, and the
 
     // a refund, in part then the rest, through the gateway (owners and admins only)
     $agent = teammate($this->s['ws'], WorkspaceRole::Agent);
-    inboxAs($agent['headers'])->postJson("/v1/payment-links/{$link['id']}/refund")->assertForbidden();
-    inboxAs($this->h)->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 95001])->assertUnprocessable();
-    inboxAs($this->h)->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 5000])->assertOk()->assertJsonPath('data.refunded_amount', 5000)->assertJsonPath('data.status', 'paid');
+    inboxAs([...$agent['headers'], 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund")->assertForbidden();
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 95001])->assertUnprocessable();
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 5000])->assertOk()->assertJsonPath('data.refunded_amount', 5000)->assertJsonPath('data.status', 'paid');
     // the gateway's own refund webhook for it doesn't count twice
     paySays($account, $secret, ['id' => 'r1', 'link_id' => $link['id'], 'type' => 'refunded', 'amount' => 5000])->assertOk();
-    inboxAs($this->h)->postJson("/v1/payment-links/{$link['id']}/refund")->assertOk()->assertJsonPath('data.refunded_amount', 95000)->assertJsonPath('data.status', 'refunded');
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund")->assertOk()->assertJsonPath('data.refunded_amount', 95000)->assertJsonPath('data.status', 'refunded');
     expect(array_column(FakeGateway::refunds('tx-1'), 0))->toBe([5000, 90000]);
-    inboxAs($this->h)->postJson("/v1/payment-links/{$link['id']}/refund")->assertConflict()->assertJsonPath('code', 'not-refundable');
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund")->assertConflict()->assertJsonPath('code', 'not-refundable');
 
     // another workspace sees none of it, and its account's valid signature can't pay this link
     $other = ownerWithWorkspace('Other Pay');
     $theirs = payConnect($other['headers']);
     inboxAs($other['headers'])->getJson("/v1/orders/{$order->id}/payment-links")->assertNotFound();
-    inboxAs($other['headers'])->postJson("/v1/payment-links/{$link['id']}/refund")->assertNotFound();
+    inboxAs([...$other['headers'], 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund")->assertNotFound();
     inboxAs($other['headers'])->postJson("/v1/payment-links/{$link['id']}/cancel")->assertNotFound();
     $o2 = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('PL-2')));
     $l2 = payLink($this->h, $o2->id)->json('data.id');
@@ -206,7 +207,7 @@ it('creates Paymob links and reads its HMAC-signed callbacks as its docs describ
     $call($forged, PaymobGateway::hmac($obj, 'HMACSECRET'))->assertStatus(401); // the HMAC covers the amount
     $call($obj, PaymobGateway::hmac($obj, 'HMACSECRET'))->assertOk()->assertJsonPath('outcome', 'paid');
     $call($obj, PaymobGateway::hmac($obj, 'HMACSECRET'))->assertOk()->assertJsonPath('outcome', 'duplicate');
-    inboxAs($this->h)->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 1000])->assertOk()->assertJsonPath('data.refunded_amount', 1000);
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$link['id']}/refund", ['amount' => 1000])->assertOk()->assertJsonPath('data.refunded_amount', 1000);
     Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/void_refund/refund') && $r['transaction_id'] === '777' && $r['amount_cents'] === 1000);
 
     // off: its webhooks stop
@@ -231,3 +232,41 @@ it('keeps gateway accounts and their webhooks working on a second shard', functi
         leaveSecondShard();
     }
 })->skip(fn (): bool => ! secondShardIsConfigured(), 'needs the second shard (make replica-up, or CI)');
+
+it('refunds a link once at a time, needs the amount and currency on a payment, and keeps one payable link per order (review of #579)', function (): void {
+    $acct = payConnect($this->h);
+    [$account, $secret] = [$acct->json('data.id'), $acct->json('data.webhook_secret')];
+    inboxAs($this->h)->putJson('/v1/payments/settings', ['prepaid' => ['enabled' => true, 'discount_type' => 'fixed', 'discount_value' => 10_000_000]])->assertOk();
+    $order = inWs($this->s['ws'], fn () => app(RecordOrder::class)->handle(powerupOrder('RV-1')));
+
+    // the whole amount and the prepaid offer are never open together: the customer could pay both
+    $link = payLink($this->h, $order->id)->assertCreated()->json('data');
+    payLink($this->h, $order->id, ['purpose' => 'prepaid'])->assertConflict()->assertJsonPath('code', 'link-open');
+    inboxAs($this->h)->postJson("/v1/payment-links/{$link['id']}/cancel")->assertOk();
+    // a fixed discount is at most half the amount
+    $prepaid = payLink($this->h, $order->id, ['purpose' => 'prepaid'])->assertCreated()->assertJsonPath('data.discount', 47500)->assertJsonPath('data.amount', 47500)->json('data');
+
+    // the customer still pays the cancelled page: not applied, but on the timeline for the team to refund
+    paySays($account, $secret, ['id' => 'c1', 'link_id' => $link['id'], 'type' => 'paid', 'transaction_id' => 'tx-c', 'amount' => 95000, 'currency' => 'EGP'])
+        ->assertOk()->assertJsonPath('outcome', 'ignored');
+    expect(inWs($this->s['ws'], fn () => OrderEvent::query()->where('order_id', $order->id)->pluck('type')->all()))->toContain('payment_on_closed_link');
+
+    // a signed event without the amount or the currency doesn't pay
+    paySays($account, $secret, ['id' => 'n1', 'link_id' => $prepaid['id'], 'type' => 'paid', 'transaction_id' => 'tx-n'])->assertOk()->assertJsonPath('outcome', 'amount_mismatch');
+    paySays($account, $secret, ['id' => 'n2', 'link_id' => $prepaid['id'], 'type' => 'paid', 'transaction_id' => 'tx-n', 'amount' => 47500])->assertOk()->assertJsonPath('outcome', 'amount_mismatch');
+    paySays($account, $secret, ['id' => 'n3', 'link_id' => $prepaid['id'], 'type' => 'paid', 'transaction_id' => 'tx-n', 'amount' => 47500, 'currency' => 'EGP'])->assertOk()->assertJsonPath('outcome', 'paid');
+
+    // a wrong gateway on a real account answers like an unknown account
+    app('auth')->forgetGuards();
+    $this->flushHeaders()->postJson("/webhooks/payments/paymob/{$account}", [])->assertNotFound()->assertJsonPath('code', 'unknown-account');
+
+    // refunds need an Idempotency-Key, and a second refund while one is under way is refused (no double pay-back)
+    inboxAs($this->h)->postJson("/v1/payment-links/{$prepaid['id']}/refund")->assertStatus(400)->assertJsonPath('code', 'idempotency-key-required');
+    $lock = Cache::lock('payments:refund:'.$this->s['ws'].':'.$prepaid['id'], 60);
+    expect($lock->get())->toBeTrue();
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$prepaid['id']}/refund")->assertConflict()->assertJsonPath('code', 'refund-in-progress');
+    $lock->release();
+    expect(FakeGateway::refunds('tx-n'))->toBe([]);
+    inboxAs([...$this->h, 'Idempotency-Key' => 'rf-'.uniqid()])->postJson("/v1/payment-links/{$prepaid['id']}/refund")->assertOk()->assertJsonPath('data.status', 'refunded');
+    expect(array_column(FakeGateway::refunds('tx-n'), 0))->toBe([47500]);
+});

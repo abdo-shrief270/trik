@@ -8,6 +8,7 @@ use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use DateTimeImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -119,6 +120,21 @@ final class PaymentLinks
      * `not-refundable`; 502 `gateway-unavailable`.
      */
     public function refund(string $id, ?int $amount, string $actorId): PaymentLink
+    {
+        // one refund of a link at a time: two at once (a double click, a retry) would both pass the check below and the
+        // gateway would pay back twice. 409 `refund-in-progress` for the second.
+        $lock = Cache::lock('payments:refund:'.$this->tenant->require().':'.$id, 60);
+        if (! $lock->get()) {
+            throw Problem::conflict('refund-in-progress', 'A refund of this link is under way. Try again in a minute.');
+        }
+        try {
+            return $this->refundOnce($id, $amount, $actorId);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function refundOnce(string $id, ?int $amount, string $actorId): PaymentLink
     {
         $link = $this->find($id);
         $left = (int) $link->paid_amount - $link->refunded_amount;
@@ -235,6 +251,13 @@ final class PaymentLinks
         $token = Str::random(40);
         $expires = new DateTimeImmutable('+'.max(1, min(168, $hours)).' hours');
         $link = DB::transaction(function () use ($order, $purpose, $model, $amount, $discount, $depositId, $actorId, $token, $expires): PaymentLink {
+            // one open link for the order's amount at a time (the whole amount or the prepaid offer): with both open the
+            // customer could pay twice
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['payments-link:'.$order->id]);
+            if ($purpose !== 'deposit' && PaymentLink::query()->where('order_id', $order->id)->where('status', 'open')
+                ->whereIn('purpose', ['order', 'prepaid'])->exists()) {
+                throw Problem::conflict('link-open', 'This order already has an open payment link. Cancel it first.');
+            }
             try {
                 return PaymentLink::query()->create([
                     'order_id' => $order->id, 'account_id' => $model->id, 'provider' => $model->provider, 'purpose' => $purpose,
@@ -263,10 +286,19 @@ final class PaymentLinks
     /** @param array{0: string, 1: string, 2: string|null, 3: int|null, 4: string|null}|null $deposit */
     private function paid(PaymentLink $link, GatewayEvent $event, ?array &$deposit): string
     {
-        if (in_array($link->status, ['paid', 'refunded', 'cancelled'], true)) {
-            return 'ignored'; // paid already, or cancelled: a late payment is the seller's to refund from the gateway
+        if (in_array($link->status, ['paid', 'refunded'], true)) {
+            return 'ignored'; // paid already
         }
-        if (($event->amount !== null && $event->amount !== $link->amount) || ($event->currency !== null && strtoupper($event->currency) !== $link->currency)) {
+        if ($link->status === 'cancelled') {
+            // a payment the customer made on a page the seller had cancelled: the money moved, so the team must see it
+            // and refund it from the gateway
+            OrderTimeline::add($link->order_id, 'payment_on_closed_link', null, ['link_id' => $link->id, 'amount' => $event->amount, 'transaction_id' => $event->transactionId]);
+            Log::warning('payment on a cancelled payment link', ['link' => $link->id]);
+
+            return 'ignored';
+        }
+        // a payment counts only with the link's own amount and currency (a gateway event without them never does)
+        if ($event->amount !== $link->amount || $event->currency === null || strtoupper($event->currency) !== $link->currency) {
             OrderTimeline::add($link->order_id, 'payment_mismatch', null, ['link_id' => $link->id, 'amount' => $event->amount, 'currency' => $event->currency]);
             Log::warning('payment link paid with another amount or currency', ['link' => $link->id]);
 

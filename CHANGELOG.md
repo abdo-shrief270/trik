@@ -66,7 +66,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   chat inside the 24-hour window; the prepaid offer with the seller's discount, by hand or on its own after a
   confirmation; deposits as links on the connected account; each gateway event applied once with amount and currency
   checks; a paid link takes the discount off the order and the amount off the cash to collect (fully paid → prepaid);
-  refunds (all or part) through the gateway. The fake gateway does it all; Paymob (`PAYMENTS_PAYMOB_ENABLED`, off) is
+  refunds (all or part) through the gateway, one at a time per link and with an Idempotency-Key; one open payable link
+  per order; a prepaid discount of at most half the amount. The fake gateway does it all; Paymob (`PAYMENTS_PAYMOB_ENABLED`, off) is
   untested against the live API.
 - **Developer platform (API, WP24: #286, #285, #146, #287, #288, #208, #289)**, behind the `developer_api` flag
   (`none` in production). Workspace API keys (`trk_dev_…`, or `trk_test_…` for the sandbox) with read/write scopes per

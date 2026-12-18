@@ -1974,6 +1974,11 @@ check("a payment webhook for an unknown account is a 404", r.status_code == 404,
 r = requests.post(BASE + f"/webhooks/payments/fake/{PY_OUT_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_OUT_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
 st = data_sql(f"select status from payments_links where id = '{PY_LINK}'")
 check("another workspace's gateway account can't pay this workspace's link", r.status_code == 200 and r.json().get("outcome") == "unknown" and st == "open", f"{r.status_code} {st} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+st = data_sql(f"select status from payments_links where id = '{PY_LINK}'")
+check("a correctly signed payment without its amount and currency pays nothing", r.status_code == 200 and r.json().get("outcome") == "amount_mismatch" and st == "open", f"{r.status_code} {st} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/paymob/{PY_ACC}", data="{}", headers={"Content-Type": "application/json"}, timeout=60)
+check("a wrong gateway on a real account answers like an unknown account", r.status_code == 404 and "unknown-account" in r.text, f"{r.status_code} {r.text[:120]}")
 r = requests.post(BASE + "/v1/pay/link/" + "A" * 40, data={"result": "paid"}, timeout=60)
 check("a made-up fake payment page token pays nothing", r.status_code == 404, r.status_code)
 for method, path, body, agent_ok, sup_ok in [

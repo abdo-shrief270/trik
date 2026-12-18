@@ -43,17 +43,21 @@ account; Trik never receives or holds money, it only reads the gateway's signed 
     before a pilot uses it.
 - **Links** (`payments_links`): `POST /v1/orders/{id}/payment-links {purpose: order|prepaid, account_id?, send?}`
   (Idempotency-Key, `payments.links.create`: agents too) for what a not-yet-shipped COD order still owes, or that less
-  the prepaid discount; one open link per order and kind; `GET …/payment-links`; `POST /v1/payment-links/{id}/send`
-  (in chat, inside the 24-hour window), `/cancel`, `/refund {amount?}` (`payments.links.refund`: owners and admins).
+  the prepaid discount; one open link per order (whole amount or prepaid offer, so the customer can't pay twice); `GET …/payment-links`; `POST /v1/payment-links/{id}/send`
+  (in chat, inside the 24-hour window), `/cancel`, `/refund {amount?}` (`payments.links.refund`: owners and admins; Idempotency-Key, and one refund of a link at
+  a time: 409 `refund-in-progress`).
   Links live `link_hours` (24); `payments:tick` expires them.
 - **Webhooks:** `POST /webhooks/payments/{gateway}/{account}`, found with `payments_account_route(uuid)` (ids only,
   active accounts) and checked with that account's secret. Each event is applied once (`payments_events`, unique per
   workspace, gateway and event key); it reaches only that account's links; a payment counts only with the link's amount
-  and currency (else `amount_mismatch` on the timeline). Paid: `ManageOrder::paidOnline` takes the discount off the total
+  and currency, which the event must carry (else `amount_mismatch` on the timeline). A payment on a cancelled link is
+  not applied but shows on the timeline (`payment_on_closed_link`) for the team to refund. An unknown account and an
+  unknown gateway on a known account both answer 404 `unknown-account`. Paid: `ManageOrder::paidOnline` takes the discount off the total
   and the amount off the cash to collect, and an order with nothing left becomes `prepaid` (timeline `paid_online`).
   A refund through Trik and the gateway's own refund webhook never count twice.
 - **Prepaid offer (#189):** `GET/PUT /v1/payments/settings`: `prepaid.enabled`, `prepaid.discount_type` (`percent` in
-  basis points, at most 50%, or `fixed` minor units; never more than the amount less 1 EGP), `prepaid.on_confirm` (the
+  basis points, at most 50%, or `fixed` minor units; either way never more than half the amount, nor more than the
+  amount less 1 EGP), `prepaid.on_confirm` (the
   offer goes out on its own right after a confirmation: `OfferPrepaid`, once per order; skipped on the timeline when
   nothing is owed or no gateway is connected), `link_hours`, `language` (`ar`/`en`).
 - **Deposits through the account (#191):** with `payment_links` on and a gateway account connected, a `link` deposit is a

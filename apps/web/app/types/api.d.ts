@@ -6774,7 +6774,7 @@ export interface paths {
         put?: never;
         /**
          * A payment link for the order (#215, #189)
-         * @description Requires the `payments.links.create` permission in the workspace. On the seller's gateway account (`account_id`, else the default; 409 `no-gateway-account`): `order` for what the order still owes, `prepaid` for that less the seller's prepaid discount (409 `prepaid-off`). Only for a cash-on-delivery order not yet shipped with something left to pay (409 `order-not-payable`, `nothing-to-pay`); one open link per order and kind (409 `link-open`). `send: true` sends it in chat inside the 24-hour window (`sent` says whether it went). Paid (the gateway's signed webhook, amount and currency checked): the discount comes off the order's total, the amount off the cash to collect, and an order with nothing left becomes prepaid (timeline `paid_online`). 502 `gateway-unavailable`, 422 `gateway-refused`. Audited `payments.link_created`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         * @description Requires the `payments.links.create` permission in the workspace. On the seller's gateway account (`account_id`, else the default; 409 `no-gateway-account`): `order` for what the order still owes, `prepaid` for that less the seller's prepaid discount (409 `prepaid-off`). Only for a cash-on-delivery order not yet shipped with something left to pay (409 `order-not-payable`, `nothing-to-pay`); one open link per order, whole amount or prepaid offer (409 `link-open`). `send: true` sends it in chat inside the 24-hour window (`sent` says whether it went). Paid (the gateway's signed webhook; it must carry the link's amount and currency): the discount comes off the order's total, the amount off the cash to collect, and an order with nothing left becomes prepaid (timeline `paid_online`). 502 `gateway-unavailable`, 422 `gateway-refused`. Audited `payments.link_created`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
          */
         post: operations["createPaymentLink"];
         delete?: never;
@@ -6834,7 +6834,7 @@ export interface paths {
         put?: never;
         /**
          * Refund a paid link through the gateway (#205)
-         * @description Requires the `payments.links.refund` permission in the workspace. All of what is left (default) or part (where the gateway can), through the seller's gateway. 409 `not-refundable`, `gateway-unsupported` (refund it from the gateway's dashboard); 422 `refund-refused`; 502 `gateway-unavailable`. The gateway's own refund webhook doesn't count twice. Audited `payments.link_refunded`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+         * @description Requires the `payments.links.refund` permission in the workspace. All of what is left (default) or part (where the gateway can), through the seller's gateway. One refund of a link at a time (409 `refund-in-progress`). 409 `not-refundable`, `gateway-unsupported` (refund it from the gateway's dashboard); 422 `refund-refused`; 502 `gateway-unavailable`. The gateway's own refund webhook doesn't count twice. Audited `payments.link_refunded`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
          */
         post: operations["refundPaymentLink"];
         delete?: never;
@@ -13402,7 +13402,7 @@ export interface components {
                 on_confirm: boolean;
                 /** @enum {string} */
                 discount_type?: "percent" | "fixed";
-                /** @description percent: basis points (500 = 5%, at most 5000); fixed: minor units */
+                /** @description percent: basis points (500 = 5%, at most 5000); fixed: minor units. Either way the discount is at most half the amount and leaves at least 1 EGP to pay. */
                 discount_value?: number;
             };
             /** @default 24 */
@@ -30411,6 +30411,8 @@ export interface operations {
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
             };
             path: {
                 link: string;
