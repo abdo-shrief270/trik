@@ -3272,7 +3272,7 @@ export interface paths {
         };
         /**
          * The plan catalogue
-         * @description Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial's terms and whether VAT is charged. Money in piastres. The catalogue is edited in Trik HQ. #147, #148, #292.
+         * @description Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in `currency` (default EGP), priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial's terms and whether VAT is charged. Money in integer minor units of the currency. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.
          */
         get: operations["billingPlans"];
         put?: never;
@@ -3298,7 +3298,7 @@ export interface paths {
         put?: never;
         /**
          * Choose or change the plan
-         * @description Requires `billing.subscription.manage` (owners only; never in custom roles). #151. During the trial the choice is recorded and the first invoice comes at the trial's end (`start_now: true` pays now instead and ends the trial). After the trial ended or a cancellation: a `start` invoice and a `checkout`; the term starts when it is paid. An upgrade (a dearer plan, same interval) applies at once and charges the difference for the rest of the term: (new − old) × time left ÷ term, rounded down to the piastre, to the saved method (`charging: true`) or at a `checkout`; the new bundle counts for the whole month. A downgrade or a monthly/yearly switch waits for the end of the term (`pending_change`), without refund; choosing the current plan drops it. Choosing also resumes a subscription set to cancel. A `coupon` code (#292) takes a percent or an amount off the plan price. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         * @description Requires `billing.subscription.manage` (owners only; never in custom roles). #151. During the trial the choice is recorded and the first invoice comes at the trial's end (`start_now: true` pays now instead and ends the trial). After the trial ended or a cancellation: a `start` invoice and a `checkout`; the term starts when it is paid. An upgrade (a dearer plan, same interval) applies at once and charges the difference for the rest of the term: (new − old) × time left ÷ term, rounded down to the piastre, to the saved method (`charging: true`) or at a `checkout`; the new bundle counts for the whole month. A downgrade or a monthly/yearly switch waits for the end of the term (`pending_change`), without refund; choosing the current plan drops it. Choosing also resumes a subscription set to cancel. A `coupon` code (#292) takes a percent or an amount off the plan price. Returns 404 where billing is not rolled out yet (feature flag `billing`). The plan must be offered in the workspace's billing currency (`GET /billing/offer`, #147); an upgrade during a paid term is priced in the subscription's currency.
          */
         post: operations["chooseBillingPlan"];
         delete?: never;
@@ -3360,6 +3360,46 @@ export interface paths {
          */
         get: operations["billingUsage"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The plans this workspace can choose
+         * @description Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace's currency (Settings → Localisation) when plans are priced in it (EGP, SAR, AED, USD), else USD; while a paid term runs, the subscription's own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        get: operations["billingOffer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/overage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cap or block orders past the bundle
+         * @description Requires `billing.subscription.manage` (owners). What happens past the plan's bundle (#147): `allow` (the default: each extra order billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation and wait for a person), `block` (no extra orders: new confirmations stop at the bundle). Applies at once, to the current period too; the trial never stops confirmations. Audited `billing.overage_changed`. Returns 404 where billing is not rolled out yet (feature flag `billing`).
+         */
+        put: operations["updateBillingOverage"];
         post?: never;
         delete?: never;
         options?: never;
@@ -13601,16 +13641,20 @@ export interface components {
                 ar: string;
                 en: string;
             };
-            /** @example EGP */
-            currency: string;
-            /** @description Piastres a month (1 EGP = 100). */
+            /**
+             * @description The currency of the prices (#147): EGP, SAR, AED or USD. Amounts are integer minor units of it (1 EGP = 100 piastres, 1 SAR = 100 halalas, 1 AED = 100 fils, 1 USD = 100 cents).
+             * @example EGP
+             * @enum {string}
+             */
+            currency: "EGP" | "SAR" | "AED" | "USD";
+            /** @description Minor units of `currency` a month (piastres for EGP). */
             monthly_price: number;
-            /** @description Piastres for a year paid up front: twelve months less `annual_discount_percent`, rounded down. */
+            /** @description Minor units of `currency` for a year paid up front: twelve months less `annual_discount_percent`, rounded down. */
             annual_price: number;
             annual_discount_percent: number;
             /** @description Processed orders included each month (ADR 0007). */
             included_orders: number;
-            /** @description Piastres for each processed order past the bundle. */
+            /** @description Minor units of `currency` for each processed order past the bundle. */
             overage_price: number;
             /** @description People in the workspace. */
             seats: number;
@@ -13699,6 +13743,18 @@ export interface components {
             interval: "month" | "year";
             /** @description During the trial: a plan was chosen (its first invoice comes at the trial's end). */
             plan_chosen: boolean;
+            /**
+             * @description What the subscription is billed in (#147): the workspace's currency when plans are priced in it, else USD, taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.
+             * @enum {string}
+             */
+            currency: "EGP" | "SAR" | "AED" | "USD";
+            /** @description Orders past the bundle (#147): `allow` (each billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation), `block` (new confirmations stop at the bundle). The trial never stops confirmations. */
+            overage: {
+                /** @enum {string} */
+                mode: "allow" | "cap" | "block";
+                /** @description With `cap` only. */
+                cap: number | null;
+            };
             access: {
                 /**
                  * @description `limited`: show a banner; new campaigns are refused (402 `billing-required`); orders keep being confirmed.
@@ -13753,8 +13809,10 @@ export interface components {
                 value: number;
                 /** @description null: every invoice */
                 invoices_left: number | null;
+                /** @description A fixed code's currency (it only comes off invoices in it); null for a percent code. */
+                currency: string | null;
             } | null;
-            /** @description Piastres of credit left for the next invoices. */
+            /** @description Piastres of credit left for the next invoices. In the subscription's currency. */
             credit_balance: number;
             open_invoice: {
                 /** Format: uuid */
@@ -13788,13 +13846,21 @@ export interface components {
             remaining: number;
             /** @description Orders by the period's end at the pace so far. */
             forecast: number;
+            /** @description Up to the overage setting's cap (0 with block). */
             overage_orders: number;
             /** @description Piastres per order past the bundle. */
             overage_price: number;
-            /** @description Piastres so far. */
+            /** @description Piastres so far. Up to the overage setting's cap (0 with block). */
             overage_amount: number;
-            /** @description Piastres at the forecast. */
+            /** @description Piastres at the forecast. Up to the overage setting's cap (0 with block). */
             forecast_overage_amount: number;
+            overage: {
+                /** @enum {string} */
+                mode: "allow" | "cap" | "block";
+                cap: number | null;
+                /** @description New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline. */
+                confirmations_stopped: boolean;
+            };
             currency: string;
             /** @description The workspace's time zone, which `by_day` uses. */
             timezone: string;
@@ -13882,6 +13948,8 @@ export interface components {
             kind: "percent" | "fixed";
             /** @description Percent (1–100) or piastres. */
             value: number;
+            /** @description A fixed code's currency; null for a percent code. */
+            currency: string | null;
             /** @enum {string} */
             duration: "once" | "repeating" | "forever";
             /** @description Plan invoices it applies to when `repeating`. */
@@ -13932,11 +14000,23 @@ export interface components {
             /** @description How many saved methods (never their tokens). */
             payment_methods: number;
             credit: {
+                /** @description In `currency` (the subscription's). */
                 balance: number;
+                /**
+                 * @description The subscription's currency (null before billing started).
+                 * @enum {string|null}
+                 */
+                currency: "EGP" | "SAR" | "AED" | "USD" | null;
+                /** @description Every currency with credit left (minor units). */
+                balances: {
+                    [key: string]: number;
+                };
                 entries: {
                     /** Format: uuid */
                     id: string;
                     amount: number;
+                    /** @enum {string} */
+                    currency: "EGP" | "SAR" | "AED" | "USD";
                     reason: string;
                     invoice_id: string | null;
                     created_by: string | null;
@@ -14573,6 +14653,14 @@ export interface components {
                 id: string;
                 email: string | null;
             } | null;
+            /** @description Its prices per currency it is sold in (#147). EGP is always there (the plan row's `monthly_price` / `overage_price`); SAR, AED and USD when set. The plan's own `currency` and amounts are the EGP ones. */
+            prices: {
+                [key: string]: {
+                    monthly_price: number;
+                    annual_price: number;
+                    overage_price: number;
+                };
+            };
         };
         /** @description Progress of a campaign sent in parts (one part a day within the daily broadcast limit). The page polls the campaign for it. */
         CampaignParts: {
@@ -26887,7 +26975,10 @@ export interface operations {
     };
     billingPlans: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description EGP (default), SAR, AED or USD; anything else is 422. */
+                currency?: "EGP" | "SAR" | "AED" | "USD";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -26903,7 +26994,13 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["BillingPlan"][];
                         meta: {
-                            currency: string;
+                            /**
+                             * @description The currency asked for.
+                             * @enum {string}
+                             */
+                            currency: "EGP" | "SAR" | "AED" | "USD";
+                            /** @description The currencies plans can be priced in. */
+                            currencies: ("EGP" | "SAR" | "AED" | "USD")[];
                             trial: {
                                 days: number;
                                 plan: string;
@@ -26917,6 +27014,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -27010,7 +27108,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid input (`validation-failed`), or `coupon-invalid` with `reason`: `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`. */
+            /** @description Invalid input (`validation-failed`), or `coupon-invalid` with `reason`: `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`, `wrong_currency` (a fixed code in another currency than the subscription is billed in). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27130,6 +27228,92 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    billingOffer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingPlan"][];
+                        meta: {
+                            /**
+                             * @description The currency these plans are priced in.
+                             * @enum {string}
+                             */
+                            currency: "EGP" | "SAR" | "AED" | "USD";
+                            /**
+                             * @description What the next new term will be billed in.
+                             * @enum {string}
+                             */
+                            workspace_billing_currency: "EGP" | "SAR" | "AED" | "USD";
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateBillingOverage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "allow" | "cap" | "block";
+                    /** @description Required with `cap`: extra orders a period. */
+                    cap?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingSubscription"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `validation-failed`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     billingInvoices: {
@@ -27751,8 +27935,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Piastres. */
+                    /** @description Minor units of `currency`. */
                     amount: number;
+                    /**
+                     * @description Default: the subscription's currency (#147). Credit pays only invoices in its currency.
+                     * @enum {string}
+                     */
+                    currency?: "EGP" | "SAR" | "AED" | "USD";
                     /** @description Kept in the platform audit log. */
                     reason: string;
                 };
@@ -27896,11 +28085,11 @@ export interface operations {
                 "application/json": {
                     name_en?: string;
                     name_ar?: string;
-                    /** @description Piastres a month. */
+                    /** @description Piastres a month: the EGP price (same as `prices.EGP.monthly_price`). */
                     monthly_price?: number;
                     /** @description Processed orders included each month. */
                     included_orders?: number;
-                    /** @description Piastres per order past the bundle. */
+                    /** @description Piastres per order past the bundle: the EGP price (same as `prices.EGP.overage_price`). */
                     overage_price?: number;
                     /** @description People. */
                     seats?: number;
@@ -27914,6 +28103,25 @@ export interface operations {
                     active?: boolean;
                     /** @description Display order. */
                     sort_order?: number;
+                    /** @description Prices per currency (#147), only the currencies sent change: `{monthly_price, overage_price}` in that currency's minor units, or null to stop selling the plan in it (workspaces billed in it no longer see it; subscribers keep their copy). EGP can't be null, and must agree with `monthly_price` / `overage_price` when both are sent. Audited with the prices before and after. */
+                    prices?: {
+                        EGP?: {
+                            monthly_price: number;
+                            overage_price: number;
+                        } | null;
+                        SAR?: {
+                            monthly_price: number;
+                            overage_price: number;
+                        } | null;
+                        AED?: {
+                            monthly_price: number;
+                            overage_price: number;
+                        } | null;
+                        USD?: {
+                            monthly_price: number;
+                            overage_price: number;
+                        } | null;
+                    };
                     /** @description Kept in the platform audit log. */
                     reason: string;
                 };
@@ -28008,7 +28216,13 @@ export interface operations {
                     code: string;
                     /** @enum {string} */
                     kind: "percent" | "fixed";
+                    /** @description Percent (1–100), or minor units of `currency` for a fixed code. */
                     value: number;
+                    /**
+                     * @description A fixed code's currency (#147; EGP when left out): it is only redeemed by subscriptions billed in it. Not allowed on a percent code.
+                     * @enum {string|null}
+                     */
+                    currency?: "EGP" | "SAR" | "AED" | "USD" | null;
                     /** @enum {string} */
                     duration: "once" | "repeating" | "forever";
                     duration_months?: number | null;
