@@ -7,9 +7,11 @@ namespace Modules\Automations;
 use App\Support\Automations\KeywordAnswers;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Automations\Application\AutomationsMergeStep;
+use Modules\Automations\Application\AutomationsPersonalData;
 use Modules\Automations\Application\InboundMatches;
 use Modules\Automations\Application\Listeners;
 use Modules\Automations\Infrastructure\Console\TickCommand;
@@ -40,6 +42,8 @@ final class AutomationsServiceProvider extends ModuleServiceProvider
     {
         // its part of a customer merge (#273)
         app(ContactMergeSteps::class)->register('automations', AutomationsMergeStep::class);
+        app(PersonalDataRegistry::class)->register(AutomationsPersonalData::class); // privacy requests (#293)
+
         if ($this->app->runningInConsole()) {
             $this->commands([TickCommand::class]);
         }

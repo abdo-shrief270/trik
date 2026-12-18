@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\WhatsApp;
 
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\TemplateSendLimit;
+use Modules\WhatsApp\Application\WhatsAppPersonalData;
 use Modules\WhatsApp\Infrastructure\Console\HealthCommand;
 use Modules\WhatsApp\Infrastructure\Console\MaintainCommand;
 use Modules\WhatsApp\Infrastructure\Console\SweepCommand;
@@ -36,6 +38,8 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        app(PersonalDataRegistry::class)->register(WhatsAppPersonalData::class); // privacy requests (#293)
+
         // template sends from people, per workspace (applied by the controllers: see TemplateSendLimit)
         RateLimiter::for(TemplateSendLimit::NAME, fn (Request $request): Limit => TemplateSendLimit::limit($request));
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'whatsapp');

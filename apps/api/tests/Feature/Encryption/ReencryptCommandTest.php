@@ -26,7 +26,7 @@ function rkPlain(): array
         'platform_lab_environments' => ['secrets' => json_encode(['number_id' => 'n', 'number_secret' => 's'])],
         'whatsapp_numbers' => ['credentials' => json_encode(['api_key' => 'k', 'webhook_secret' => 'w'])],
         'commerce_stores' => ['access_token' => 'shpat_123', 'webhook_secret' => null],
-        'compliance_requests' => ['subject' => json_encode(['email' => 'mona@example.com']), 'export' => null],
+        'compliance_requests' => ['subject' => json_encode(['email' => 'mona@example.com']), 'export' => null, 'verification' => null],
     ];
 }
 

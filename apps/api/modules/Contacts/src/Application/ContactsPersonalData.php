@@ -13,11 +13,14 @@ use Modules\Contacts\Infrastructure\Models\Contact;
  * Contacts in privacy requests. Redaction clears the name (learned from store orders), the email, the custom
  * attributes and the team's block and flag reasons (free text about the person); the phone
  * stays, because it is the identity of the seller's own WhatsApp conversation with the person, which
- * a store's request doesn't cover. A direct erasure request (later) removes the contact entirely.
+ * a store's request doesn't cover. A direct erasure request (`erase`, #293) deletes the contact entirely, with its
+ * timeline, consents, conversations, automation runs and touches (foreign keys cascade); its orders were moved to the
+ * workspace's erased-customer placeholder first (Orders), so it runs after the other sources.
  *
  * Merged customers (#273) are one person: a request for any of their phones covers every phone merged with it (the
  * subject grows to all of them), and their merge records lose what they kept (the fields the merge filled, the folded
- * conversation's last message): such a merge can no longer be undone.
+ * conversation's last message): such a merge can no longer be undone. An erasure deletes the merged rows too (their
+ * merge records go with them).
  */
 final class ContactsPersonalData implements PersonalDataSource
 {
@@ -57,6 +60,12 @@ final class ContactsPersonalData implements PersonalDataSource
 
     public function redact(DataSubject $subject): int
     {
+        if ($subject->erase) {
+            $phones = array_values(array_diff($subject->phones, [ContactDirectory::ERASED_PHONE]));
+
+            return $phones === [] ? 0 : (int) Contact::withMerged()->whereIn('phone', $phones)->delete();
+        }
+
         $count = 0;
         foreach (array_chunk($subject->phones, 1000) as $phones) {
             $ids = Contact::withMerged()->whereIn('phone', $phones)->pluck('id')->all();

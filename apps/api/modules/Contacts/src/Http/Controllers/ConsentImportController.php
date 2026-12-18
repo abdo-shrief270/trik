@@ -15,6 +15,7 @@ use Modules\Contacts\Application\ConsentCsv;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Bulk opt-in (#76): a list of phone numbers whose owners opted in, with the seller's attestation that they hold the
@@ -35,7 +36,7 @@ final class ConsentImportController
         $file = $data['file'];
 
         try {
-            $csv = ConsentCsv::read((string) $file->get(), (string) config('whatsapp.default_country_code', '20'));
+            $csv = ConsentCsv::read((string) $file->get(), WorkspaceLocale::localCallingCode());
         } catch (InvalidArgumentException $e) {
             throw Problem::unprocessable('import-too-large', $e->getMessage(), ['max_rows' => ConsentCsv::MAX_ROWS]);
         }

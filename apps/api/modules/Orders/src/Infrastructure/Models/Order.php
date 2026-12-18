@@ -51,6 +51,7 @@ use Modules\Orders\Infrastructure\Factories\OrderFactory;
  * @property Carbon|null $delivered_at
  * @property Carbon|null $returned_at
  * @property string|null $owner_id
+ * @property string|null $branch_id the branch it is routed to (#291)
  * @property Carbon|null $needs_call_at
  * @property string|null $needs_call_reason
  * @property int|null $risk_score

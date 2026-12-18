@@ -87,9 +87,10 @@ final class OrderReports
 
     /**
      * The funnel (#141) for orders placed in [from, to), with the totals and, when `$by` is given, a row per source,
-     * governorate, courier or owner (agent). One query (grouping sets).
+     * governorate, courier, owner (agent), branch (#291) or workspace (the organization report, #372: in a read-only
+     * context across several workspaces). One query (grouping sets).
      *
-     * @param  'source'|'governorate'|'courier'|'agent'|null  $by
+     * @param  'source'|'governorate'|'courier'|'agent'|'branch'|'workspace'|null  $by
      * @return array{stages: array<string, int>, groups: list<array{key: string|null, stages: array<string, int>}>}
      */
     public function funnel(DateTimeInterface $from, DateTimeInterface $to, ?string $by): array
@@ -99,6 +100,8 @@ final class OrderReports
             'governorate' => "address->>'governorate'",
             'courier' => 'courier',
             'agent' => 'owner_id::text',
+            'branch' => 'branch_id::text',
+            'workspace' => 'workspace_id::text',
             default => null,
         };
         $select = <<<'SQL'

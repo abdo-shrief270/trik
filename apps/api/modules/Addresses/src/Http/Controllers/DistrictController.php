@@ -9,15 +9,25 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Addresses\Application\Districts;
+use Modules\Addresses\Application\GulfPlaces;
 use Modules\Addresses\Domain\ArabicText;
+use Modules\Addresses\Domain\Country;
 use Modules\Addresses\Domain\District;
 use Modules\Addresses\Domain\Governorate;
+use Modules\Addresses\Domain\Place;
 
-/** The local address data (#90): a governorate's districts for the picker, or a fuzzy search by name. */
+/**
+ * The local address data (#90): a governorate's districts for the picker, or a fuzzy search by name. With
+ * `country=SA` or `AE` (#296): a Saudi region's or an Emirate's cities and areas (`region=SA-01`), or the search.
+ */
 final class DistrictController
 {
-    public function index(Request $request, Districts $districts): JsonResponse
+    public function index(Request $request, Districts $districts, GulfPlaces $gulf): JsonResponse
     {
+        if (in_array($request->query('country'), ['SA', 'AE'], true)) {
+            return $this->gulf($request, $gulf);
+        }
+
         $data = $request->validate([
             'governorate' => ['required_without:q', 'nullable', 'string', Rule::enum(Governorate::class)],
             'q' => ['required_without:governorate', 'nullable', 'string', 'min:2', 'max:60'],
@@ -44,6 +54,38 @@ final class DistrictController
         return response()->json([
             'data' => array_map(fn (District $d): array => $d->toArray(), $list),
             'meta' => ['country' => Districts::COUNTRY, 'version' => $districts->version()],
+        ]);
+    }
+
+    private function gulf(Request $request, GulfPlaces $gulf): JsonResponse
+    {
+        $country = Country::from((string) $request->query('country'));
+        $codes = array_map(fn ($r): string => $r->code, $gulf->regions($country));
+        $data = $request->validate([
+            'country' => ['required', 'string'],
+            'region' => ['required_without:q', 'nullable', 'string', Rule::in($codes)],
+            'q' => ['required_without:region', 'nullable', 'string', 'min:2', 'max:60'],
+        ]);
+        $region = $data['region'] ?? null;
+        $q = isset($data['q']) ? implode(' ', array_filter(array_map(ArabicText::key(...), preg_split('/\s+/u', ArabicText::display($data['q'])) ?: []))) : '';
+
+        if ($q === '') {
+            $list = $region === null ? [] : $gulf->places($country, $region);
+        } else {
+            $found = Catalog::table('addresses_districts')
+                ->where('country', $country->value)
+                ->when($region !== null, fn ($query) => $query->where('governorate', $region))
+                ->where(fn ($query) => $query->whereRaw('? <% search', [$q])->orWhere('search', 'like', '%'.addcslashes($q, '%_\\').'%'))
+                ->orderByRaw('word_similarity(?, search) desc', [$q])
+                ->orderBy('code')
+                ->limit(20)
+                ->pluck('code');
+            $list = array_values(array_filter(array_map(fn (mixed $c): ?Place => $gulf->place((string) $c), $found->all())));
+        }
+
+        return response()->json([
+            'data' => array_map(fn (Place $p): array => $p->toArray(), $list),
+            'meta' => ['country' => $country->value, 'version' => $gulf->version($country)],
         ]);
     }
 }

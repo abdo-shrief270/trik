@@ -4,6 +4,13 @@ Seller workspaces (tenants), multiple brands, agencies and partner console.
 
 **Phase:** Launch → Scale  ·  **Table prefix:** `workspaces_`
 
+## Several workspaces (#290)
+
+A person can belong to many workspaces and organizations; `GET /v1/auth/me` lists them (with badges) and
+`last_workspace_id`, the one they last opened (saved with `PATCH /v1/auth/me`), offered only while they still belong to
+it. Each request names its workspace (`X-Workspace-Id`), so tabs on different workspaces never mix. Limits: workspaces
+per organization (`trik.limits`, or HQ's override per organization).
+
 ## Organizations (ADR 0012)
 
 Every workspace belongs to one organization (`workspaces_organizations`). Sign-up creates both.
@@ -97,4 +104,39 @@ Pennant isn't used: the existing resolution already gives per-workspace override
 `GET /v1/workspace/settings` (every member) and `PATCH` (`workspace.workspace.update`, audited
 `workspace.settings_changed`): `timezone` (an IANA zone) and `currency` (EGP, SAR, AED, KWD, QAR, BHD, OMR, JOD, USD,
 EUR). Columns on `workspaces` (mirrored to the shard). Used by the address messages in chat and Risk's late-night rule.
+
+Gulf (#296): `country` (EG, SA, AE; default EG) decides how local numbers (0…) are read everywhere a person types one
+(orders, contacts, imports, search, sending): `WorkspaceLocale::localCallingCode()`. `calendar` (`gregorian` or `hijri`)
+is a display setting only: dates in the API stay ISO 8601; a person's own choice (`users.calendar`, `PATCH /v1/auth/me`)
+wins. The answer also carries `calling_code` and `currency_minor_digits`. A country other than EG or the Hijri calendar
+needs the `gulf` flag (403 `feature-disabled`). Money is integer minor units in every currency;
+`WorkspaceLocale::money()` formats with the currency's digits.
+
+## Organization audit, reports and moving a workspace (#372, #373)
+
+- **Audit:** `GET /v1/organization/audit` filters by `actor`, `workspace`, `action` (one, or a group as `workspace.*`),
+  `from`, `to`; `GET /v1/organization/audit/actions` lists every action with Arabic and English labels
+  (`OrganizationAuditActions`; a test checks every action the code writes is listed). It now also records workspaces
+  deleted, workspace billing changes (`billing.plan_chosen`, `billing.cancelled`, `billing.resumed`, through
+  `AuditLog::workspaceOrganization`) and transfers.
+- **Reports:** `GET /v1/organization/reports/brands` (and `.csv`), `organization.reports.view` (owners and admins), see
+  the Analytics README.
+- **Moving a workspace to another organization** (`workspaces_transfers`, catalog, `WorkspaceTransfers`; permission
+  `organization.workspaces.transfer`, owners only): the source's owner asks (`POST
+  /v1/organization/workspaces/{id}/transfer`, `to_organization_id`, `memberships: keep|remove`); the target's owner
+  accepts (`POST /v1/organization/transfers/{id}/accept`) or declines, or the source cancels (`DELETE
+  /v1/organization/transfers/{id}`), within 7 days. One pending transfer per workspace. On acceptance, in one catalog
+  transaction: the workspace's `organization_id` changes (mirrored to its shard); with `keep` its people stay and join the
+  target organization as members; with `remove` they leave, its open invitations are withdrawn and, after the commit
+  (`WorkspaceTransferred`, Developer), its API keys are revoked and its webhooks switched off, so the previous owners
+  keep no way in; the accepting owner becomes the workspace's owner. Both organization logs and the workspace log
+  record it.
+  - **Billing:** a workspace is billed on its own (ADR 0012), so its plan, subscription, usage, invoices and payment
+    methods move with it unchanged; the target organization's billing contact and invoice view cover it from then on.
+    Nothing is prorated or re-invoiced.
+  - **Shards:** an organization's workspaces share a shard (its reports read them together), so a transfer to an
+    organization whose workspaces are on another shard is refused (409 `transfer-cross-shard`; Trik support moves it).
+  - Refused: lab (sandbox) workspaces, suspended ones (409 `workspace-suspended`) and ones with a deletion open in Trik
+    HQ (409 `workspace-deletion-pending`), checked when asking and again when accepting; the target organization's
+    workspace limit (403 `workspace-limit`).
 
