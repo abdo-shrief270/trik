@@ -41,10 +41,10 @@ it('lists every feature for any member, by the server defaults', function (): vo
             'developer_api' => true, 'profit' => true, 'ad_spend' => true,
             // CRM depth and supervision (WP27): on outside production by default (none in production)
             'crm' => true, 'supervision' => true,
-            // more channels (WP26): the same
-            'instagram' => true, 'messenger' => true, 'webchat' => true,
             // the AI assistant and agent (WP22): the same
-            'ai_assist' => true, 'ai_agent' => true]);
+            'ai_assist' => true, 'ai_agent' => true,
+            // more channels (WP26): the same
+            'instagram' => true, 'messenger' => true, 'webchat' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {
