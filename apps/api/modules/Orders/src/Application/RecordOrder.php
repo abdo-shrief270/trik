@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
-use Modules\Addresses\Application\AddressCountries;
 use App\Support\Events\EventPublisher;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Modules\Addresses\Application\AddressCountries;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;

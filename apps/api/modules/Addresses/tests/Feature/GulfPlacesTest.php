@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Modules\Addresses\Domain\Country;
 
 beforeEach(function (): void {
     $this->owner = ownerWithWorkspace('Sara Store');
@@ -20,7 +21,7 @@ it('lists the countries with their phone, currency and time zone (#296)', functi
 
     // every example is a mobile number of its own country, by its own pattern
     foreach ($countries as $code => $c) {
-        expect(\Modules\Addresses\Domain\Country::from($code)->isMobile(ltrim($c['example']['international'], '+')))->toBeTrue();
+        expect(Country::from($code)->isMobile(ltrim($c['example']['international'], '+')))->toBeTrue();
     }
 });
 

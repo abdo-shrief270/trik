@@ -74,7 +74,7 @@ final readonly class Address
     /** The first-level region's code, any country: an Egyptian governorate (`C`) or a Gulf region (`SA-01`). */
     public function regionCode(): ?string
     {
-        return $this->governorate?->value ?? $this->region;
+        return $this->governorate->value ?? $this->region;
     }
 
     public function isEgyptian(): bool

@@ -176,7 +176,7 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             'address2' => $line2 === '' ? null : mb_substr($line2, 0, 255),
             'city' => $address->area,
             // Egypt's governorate code; in the Gulf (#296) Shopify has provinces only for the UAE (the emirate: DU, AZ…)
-            'provinceCode' => $address->governorate?->value ?? ($address->countryCode() === 'AE' && $address->region !== null ? substr($address->region, 3) : null),
+            'provinceCode' => $address->governorate->value ?? ($address->countryCode() === 'AE' && $address->region !== null ? substr($address->region, 3) : null),
             'countryCode' => $address->countryCode(),
         ], fn (mixed $v): bool => $v !== null && $v !== '');
 

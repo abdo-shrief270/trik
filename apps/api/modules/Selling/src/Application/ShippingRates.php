@@ -7,7 +7,6 @@ namespace Modules\Selling\Application;
 use App\Support\Http\Problem;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Modules\Addresses\Application\Districts;
 use Modules\Addresses\Application\GulfPlaces;
 use Modules\Addresses\Application\RegionRule;

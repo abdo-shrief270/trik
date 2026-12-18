@@ -342,56 +342,56 @@ final class AddressNormaliser
             $governorate = null;
             $district = null;
         } else {
-        // Which governorate, which district.
-        $governorate = $given->governorate ?? $govText;
-        $source = $given->governorate !== null ? 'structured' : ($govText !== null ? 'text' : null);
-        $district = null;
-        $fuzzy = false;
-        $conflict = false;
-        $conflictName = null;
-        foreach ($placeKeys as $key) {
-            $candidates = $this->districts->byKey($key);
-            $inGov = $governorate === null ? $candidates : array_values(array_filter($candidates, fn (District $d): bool => $d->governorate === $governorate));
-            if ($inGov !== []) {
-                $district = $inGov[0];
-
-                break;
-            }
-            $conflict = true;
-            $conflictName ??= $candidates[0]->nameAr;
-        }
-
-        // Pass C: a misspelt name ("el ma3adi", "المعادى", "zamalik"), only when nothing matched exactly.
-        if ($district === null || $governorate === null) {
-            for ($i = 0; $i < $n && ($district === null || $governorate === null); $i++) {
-                foreach ([2, 1] as $len) {
-                    if (! $free($i) || ($len === 2 && ! $free($i + 1)) || $isNumber($i)) {
-                        continue;
-                    }
-                    $key = $len === 2 ? $keys[$i].$keys[$i + 1] : $keys[$i];
-                    $match = $this->districts->closest($key, $governorate);
-                    if ($match instanceof Governorate && $governorate === null) {
-                        $governorate = $match;
-                        $source = 'text';
-                    } elseif ($match instanceof District && $district === null && ($governorate === null || $match->governorate === $governorate)) {
-                        $district = $match;
-                        $fuzzy = true;
-                    } else {
-                        continue;
-                    }
-                    for ($k = $i; $k < $i + $len; $k++) {
-                        $used[$k] = true;
-                    }
+            // Which governorate, which district.
+            $governorate = $given->governorate ?? $govText;
+            $source = $given->governorate !== null ? 'structured' : ($govText !== null ? 'text' : null);
+            $district = null;
+            $fuzzy = false;
+            $conflict = false;
+            $conflictName = null;
+            foreach ($placeKeys as $key) {
+                $candidates = $this->districts->byKey($key);
+                $inGov = $governorate === null ? $candidates : array_values(array_filter($candidates, fn (District $d): bool => $d->governorate === $governorate));
+                if ($inGov !== []) {
+                    $district = $inGov[0];
 
                     break;
                 }
+                $conflict = true;
+                $conflictName ??= $candidates[0]->nameAr;
             }
-        }
 
-        if ($governorate === null && $district !== null) {
-            $governorate = $district->governorate;
-            $source = 'district';
-        }
+            // Pass C: a misspelt name ("el ma3adi", "المعادى", "zamalik"), only when nothing matched exactly.
+            if ($district === null || $governorate === null) {
+                for ($i = 0; $i < $n && ($district === null || $governorate === null); $i++) {
+                    foreach ([2, 1] as $len) {
+                        if (! $free($i) || ($len === 2 && ! $free($i + 1)) || $isNumber($i)) {
+                            continue;
+                        }
+                        $key = $len === 2 ? $keys[$i].$keys[$i + 1] : $keys[$i];
+                        $match = $this->districts->closest($key, $governorate);
+                        if ($match instanceof Governorate && $governorate === null) {
+                            $governorate = $match;
+                            $source = 'text';
+                        } elseif ($match instanceof District && $district === null && ($governorate === null || $match->governorate === $governorate)) {
+                            $district = $match;
+                            $fuzzy = true;
+                        } else {
+                            continue;
+                        }
+                        for ($k = $i; $k < $i + $len; $k++) {
+                            $used[$k] = true;
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            if ($governorate === null && $district !== null) {
+                $governorate = $district->governorate;
+                $source = 'district';
+            }
         }
 
         // What is left: the first part with words is the street (a lone number before it, the building).

@@ -8,7 +8,6 @@ use App\Support\Http\CursorPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 use Modules\Addresses\Application\RegionRule;
 use Modules\Selling\Application\Discounts;
 use Modules\Selling\Application\Receipts;

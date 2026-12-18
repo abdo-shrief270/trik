@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
-use Modules\Addresses\Application\CustomerAddressReader;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Addresses\Application\AddressNormaliser;
+use Modules\Addresses\Application\CustomerAddressReader;
 use Modules\Addresses\Domain\Address;
-use Modules\Addresses\Domain\Governorate;
 use Modules\Addresses\Domain\NormalisedAddress;
 use Modules\Confirmation\Domain\AddressRequestStatus;
 use Modules\Confirmation\Infrastructure\Models\AddressRequest;

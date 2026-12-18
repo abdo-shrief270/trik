@@ -7808,7 +7808,7 @@ export interface paths {
         };
         /**
          * A country's governorates or regions (#296)
-         * @description Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…).
+         * @description Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…), Kuwait's 6 governorates (`KW-KU`, `KW-HA`…), Qatar's 8 municipalities (`QA-DA`, `QA-RA`…), Bahrain's 4 governorates (`BH-13`…`BH-17`) and Oman's 11 governorates (`OM-MA`, `OM-ZU`…) (#296).
          */
         get: operations["listRegions"];
         put?: never;
@@ -10952,7 +10952,14 @@ export interface components {
          */
         Address: {
             raw?: string | null;
-            /** @description ISO 3166-2:EG code, see GET /addresses/governorates */
+            /**
+             * @description Optional (#296): the region says its own country; without either, the customer's phone decides (a Gulf number, where `gulf` is on). Must match the region. A Gulf country needs the `gulf` feature (422).
+             * @enum {string|null}
+             */
+            country?: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM" | null;
+            /** @description The same as `governorate` (its country-neutral name, #296): send either; both must agree. */
+            region?: string | null;
+            /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
             governorate?: string | null;
             area?: string | null;
             street?: string | null;
@@ -10967,7 +10974,14 @@ export interface components {
          */
         OrderAddress: {
             raw?: string | null;
-            /** @description ISO 3166-2:EG code, see GET /addresses/governorates */
+            /**
+             * @description Present on a Gulf address (#296); absent means EG.
+             * @enum {string|null}
+             */
+            country?: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM" | null;
+            /** @description The region code, any country (present on a Gulf address; the same as `governorate`). */
+            region?: string | null;
+            /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
             governorate?: string | null;
             area?: string | null;
             street?: string | null;
@@ -12983,7 +12997,14 @@ export interface components {
          */
         OrderAddressFields: {
             raw?: string | null;
-            /** @description ISO 3166-2:EG code, see GET /addresses/governorates */
+            /**
+             * @description Optional (#296): the region says its own country; without either, the customer's phone decides (a Gulf number, where `gulf` is on). Must match the region. A Gulf country needs the `gulf` feature (422).
+             * @enum {string|null}
+             */
+            country?: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM" | null;
+            /** @description The same as `governorate` (its country-neutral name, #296): send either; both must agree. */
+            region?: string | null;
+            /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
             governorate?: string | null;
             area?: string | null;
             street?: string | null;
@@ -13046,10 +13067,10 @@ export interface components {
              */
             currency?: "EGP" | "SAR" | "AED" | "KWD" | "QAR" | "BHD" | "OMR" | "JOD" | "USD" | "EUR";
             /**
-             * @description The workspace's country (#296), default EG: how local phone numbers are read (+20, +966, +971). SA and AE need the `gulf` feature (403 `feature-disabled` otherwise).
+             * @description The workspace's country (#296), default EG: how local phone numbers are read (+20, +966, +971, +965, +974, +973, +968; in Kuwait, Qatar, Bahrain and Oman 8 bare digits are a local number). A Gulf country needs the `gulf` feature (403 `feature-disabled` otherwise).
              * @enum {string}
              */
-            country?: "EG" | "SA" | "AE";
+            country?: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM";
             /**
              * @description How the apps show dates by default (#296): a display setting only (dates in the API stay ISO 8601, Gregorian); a person's own choice (`User.calendar`) wins. `hijri` needs the `gulf` feature.
              * @enum {string}
@@ -16063,7 +16084,7 @@ export interface components {
         /** CourierScorecardRow */
         CourierScorecardRow: {
             provider: string;
-            /** @description ISO 3166-2:EG code without the prefix */
+            /** @description ISO 3166-2:EG code without the prefix, or a Gulf region code (`SA-01`, */
             governorate?: string | null;
             area?: string | null;
             shipments: number;
@@ -16652,7 +16673,7 @@ export interface components {
         /** Country */
         Country: {
             /** @enum {string} */
-            code: "EG" | "SA" | "AE";
+            code: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM";
             name_ar?: string;
             name_en?: string;
             /** @example 966 */
@@ -17049,12 +17070,9 @@ export interface components {
             updated_at?: string;
         };
         ShippingRateInput: {
-            /**
-             * @description Null: the rate for everywhere else.
-             * @enum {string|null}
-             */
-            governorate?: "C" | "GZ" | "ALX" | "KB" | "SHR" | "DK" | "GH" | "MNF" | "BH" | "KFS" | "DT" | "PTS" | "IS" | "SUZ" | "FYM" | "BNS" | "MN" | "AST" | "SHG" | "KN" | "LX" | "ASN" | "BA" | "WAD" | "MT" | "SIN" | "JS" | null;
-            /** @description A district code of the governorate (`GET /addresses/districts`). */
+            /** @description Null: the rate for everywhere else. Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
+            governorate?: string | null;
+            /** @description A district code of the governorate (`GET /addresses/districts`), or a place of the Gulf region (`SA-01.olaya`, #296). */
             district?: string | null;
             name?: string | null;
             /** @description Minor units; covers `included_grams`. */
@@ -17076,12 +17094,9 @@ export interface components {
             active: boolean;
         };
         ShippingRateUpdate: {
-            /**
-             * @description Null: the rate for everywhere else.
-             * @enum {string|null}
-             */
-            governorate?: "C" | "GZ" | "ALX" | "KB" | "SHR" | "DK" | "GH" | "MNF" | "BH" | "KFS" | "DT" | "PTS" | "IS" | "SUZ" | "FYM" | "BNS" | "MN" | "AST" | "SHG" | "KN" | "LX" | "ASN" | "BA" | "WAD" | "MT" | "SIN" | "JS" | null;
-            /** @description A district code of the governorate (`GET /addresses/districts`). */
+            /** @description Null: the rate for everywhere else. Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
+            governorate?: string | null;
+            /** @description A district code of the governorate (`GET /addresses/districts`), or a place of the Gulf region (`SA-01.olaya`, #296). */
             district?: string | null;
             name?: string | null;
             /** @description Minor units; covers `included_grams`. */
@@ -17105,6 +17120,7 @@ export interface components {
         ShippingRate: {
             /** Format: uuid */
             id: string;
+            /** @description An Egyptian governorate or a Gulf region code (#296); null: everywhere else. */
             governorate: string | null;
             district: string | null;
             name?: string | null;
@@ -20736,9 +20752,9 @@ export interface operations {
                 governorate?: string;
                 /** @description Search by Arabic or English name or a common spelling (fuzzy, trigram similarity); best matches first, at most 20. */
                 q?: string;
-                /** @description EG (governorate and district data), or SA / AE (#296: regions and their main cities and districts; then `region` or `q`). */
-                country?: "EG" | "SA" | "AE";
-                /** @description For SA / AE: a region code (`SA-01`, `AE-DU`; GET /addresses/regions). Required unless `q` is given. */
+                /** @description EG (governorate and district data), or a Gulf country: SA, AE, KW, QA, BH, OM (#296: regions and their main cities and areas; then `region` or `q`). */
+                country?: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM";
+                /** @description For a Gulf country: a region code (`SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Required unless `q` is given. */
                 region?: string;
             };
             header?: never;
@@ -20778,8 +20794,13 @@ export interface operations {
                 "application/json": {
                     /** @description The address as written (Arabic, English or Franco; Arabic-Indic digits are fine) */
                     text: string;
-                    /** @description A governorate already known (code), used when the text names none */
+                    /** @description A governorate or region already known (code), used when the text names none. Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
                     governorate?: string | null;
+                    /**
+                     * @description Read the text with this country's regions and places (#296; a Gulf country needs the `gulf` feature). Default: the region's country, else Egypt.
+                     * @enum {string|null}
+                     */
+                    country?: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM" | null;
                 };
             };
         };
@@ -20976,7 +20997,7 @@ export interface operations {
                 stage?: "new" | "awaiting_customer" | "needs_call" | "confirmed" | "cancelled";
                 /** @description `me`, `unassigned` or a user id */
                 owner?: string;
-                /** @description ISO 3166-2:EG code */
+                /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
                 governorate?: string;
                 min_total?: number;
                 max_total?: number;
@@ -34162,6 +34183,7 @@ export interface operations {
             query?: {
                 from?: string;
                 to?: string;
+                /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
                 governorate?: string;
                 group?: "courier" | "governorate" | "area";
                 provider?: string;
@@ -37192,7 +37214,7 @@ export interface operations {
     listRegions: {
         parameters: {
             query: {
-                country: "EG" | "SA" | "AE";
+                country: "EG" | "SA" | "AE" | "KW" | "QA" | "BH" | "OM";
             };
             header?: never;
             path?: never;
@@ -38627,8 +38649,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    governorate: "C" | "GZ" | "ALX" | "KB" | "SHR" | "DK" | "GH" | "MNF" | "BH" | "KFS" | "DT" | "PTS" | "IS" | "SUZ" | "FYM" | "BNS" | "MN" | "AST" | "SHG" | "KN" | "LX" | "ASN" | "BA" | "WAD" | "MT" | "SIN" | "JS";
+                    /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
+                    governorate: string;
+                    /** @description A district or place name or code (a Gulf place: `SA-01.olaya`). */
                     area?: string | null;
                     weight_grams?: number;
                     subtotal?: number;

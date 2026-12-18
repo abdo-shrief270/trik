@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Couriers\Application;
 
-use Modules\Addresses\Application\CustomerAddressReader;
 use App\Support\Cache\Generational;
 use App\Support\Features\Features;
 use App\Support\Http\Problem;
@@ -15,8 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Addresses\Application\AddressNormaliser;
+use Modules\Addresses\Application\CustomerAddressReader;
 use Modules\Addresses\Domain\Address;
-use Modules\Addresses\Domain\Governorate;
 use Modules\Campaigns\Application\CampaignClock;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;

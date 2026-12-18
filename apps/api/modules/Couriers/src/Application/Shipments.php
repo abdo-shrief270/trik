@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Couriers\Application;
 
-use Modules\Addresses\Application\Places;
-use Modules\Addresses\Domain\Currency;
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
@@ -15,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Addresses\Application\Places;
+use Modules\Addresses\Domain\Currency;
 use Modules\Addresses\Domain\Governorate;
 use Modules\Couriers\Application\Contracts\CourierAccount;
 use Modules\Couriers\Application\Contracts\CourierCapability;
