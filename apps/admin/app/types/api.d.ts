@@ -5120,7 +5120,7 @@ export interface paths {
         };
         /**
          * Agent performance
-         * @description Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. 92 days at most. Behind the `reports` feature.
+         * @description Per agent: customers handled, messages, first response (median), conversations resolved, targets missed, orders confirmed and their value (#143). With `analytics.reports.view` every member who did something; without it (agents) only your own row. Confirmed revenue only for `team.commission.view_all`, else your own. 92 days at most. Behind the `reports` feature.
          */
         get: operations["analyticsAgents"];
         put?: never;
@@ -9542,7 +9542,7 @@ export interface paths {
         get?: never;
         /**
          * Set an agent's monthly target
-         * @description Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         * @description Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default). Without `team.commission.view_all` (a custom role with `team.targets.manage`), setting another agent's target answers what was set only: `results`, `progress` and `commission.amount` are null.
          */
         put: operations["setAgentTarget"];
         post?: never;
@@ -9687,7 +9687,7 @@ export interface paths {
         put?: never;
         /**
          * Suggest a reply
-         * @description A draft reply (#233) from the conversation and the agent's approved knowledge, in the customer's language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn't have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         * @description A draft reply (#233) from the conversation and the agent's approved knowledge, in the customer's language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn't have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the assistant reads WhatsApp conversations only for now).
          */
         post: operations["aiAssistSuggestion"];
         delete?: never;
@@ -9707,7 +9707,7 @@ export interface paths {
         put?: never;
         /**
          * Summarise a conversation
-         * @description Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         * @description Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the assistant reads WhatsApp conversations only for now).
          */
         post: operations["aiAssistSummary"];
         delete?: never;
@@ -9953,7 +9953,7 @@ export interface paths {
         };
         /**
          * The agent in a conversation
-         * @description Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`.
+         * @description Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
          */
         get: operations["aiConversation"];
         put?: never;
@@ -9975,7 +9975,7 @@ export interface paths {
         put?: never;
         /**
          * Take the conversation from the agent
-         * @description The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`.
+         * @description The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
          */
         post: operations["aiConversationPause"];
         delete?: never;
@@ -9995,7 +9995,7 @@ export interface paths {
         put?: never;
         /**
          * Give the conversation back to the agent
-         * @description The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`.
+         * @description The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`. A Messenger, Instagram or website chat conversation is 422 `ai-channel-unsupported` (the agent answers WhatsApp conversations only for now).
          */
         post: operations["aiConversationResume"];
         delete?: never;
@@ -10243,7 +10243,7 @@ export interface paths {
         put?: never;
         /**
          * Reply publicly under the comment
-         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
+         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`): the comment is claimed before Meta is asked, so two people answering at once never both post; a refusal or the hourly limit gives the claim back. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
          */
         post: operations["replyToChannelComment"];
         delete?: never;
@@ -15309,7 +15309,8 @@ export interface components {
             targets_missed: number;
             /** @description Orders they moved to confirmed in the period. */
             confirmations: number;
-            confirmed_revenue_minor: number;
+            /** @description Minor units. Everyone's with `team.commission.view_all` (owners, admins, supervisors); otherwise only your own row's, null on the others (owner decision 2026-12-18). The CSV export leaves it empty the same way. */
+            confirmed_revenue_minor: number | null;
             /** @description Not measured yet: always null. */
             satisfaction: number | null;
         };
@@ -17960,27 +17961,29 @@ export interface components {
             name: string | null;
             month: string;
             currency: string;
+            /** @description Null in the answer to setting another agent's target without `team.commission.view_all`. */
             results: {
                 confirmed_orders: number;
                 confirmed_value: number;
                 delivered_orders: number;
                 delivered_value: number;
-            };
+            } | null;
             targets: {
                 confirmed_orders: number | null;
                 delivered_orders: number | null;
                 delivered_value: number | null;
             };
+            /** @description Null like `results`. */
             progress: {
                 confirmed_orders: number | null;
                 delivered_orders: number | null;
                 delivered_value: number | null;
-            };
+            } | null;
             commission: {
                 per_delivered: number;
                 rate_bp: number;
-                /** @description Piastres. */
-                amount: number;
+                /** @description Piastres. Null like `results`. */
+                amount: number | null;
             };
         };
         AgentActivityDay: {
@@ -20138,7 +20141,7 @@ export interface operations {
                 contact_id?: string;
                 /** @description Only the conversations of blocked contacts (#72); by default they are left out */
                 blocked?: boolean;
-                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
                 q?: string;
                 /** @description A team id, or `none` (no team) (#84) */
                 team?: string;
@@ -41742,6 +41745,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
             503: {
@@ -41786,6 +41790,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
             503: {
@@ -42327,6 +42332,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     aiConversationPause: {
@@ -42358,6 +42364,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     aiConversationResume: {
@@ -42389,6 +42396,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     listChannelAccounts: {
