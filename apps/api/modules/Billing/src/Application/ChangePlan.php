@@ -149,6 +149,8 @@ final class ChangePlan
                 'from' => $from, 'plan' => $plan->key, 'interval' => $interval->value, 'start_now' => $startNow,
                 'invoice' => $invoice?->number, 'coupon' => $discount !== null ? $sub->coupon_code : null,
             ]);
+            // and the organization's log (#373): billing changes of its workspaces
+            $this->audit->workspaceOrganization($sub->workspace_id, 'billing.plan_chosen', $actorId, ['from' => $from, 'plan' => $plan->key, 'interval' => $interval->value]);
 
             return [$invoice, $charge];
         });
@@ -164,6 +166,7 @@ final class ChangePlan
             $sub->forceFill(['cancel_at_period_end' => true, 'cancelled_at' => now(), 'pending_plan' => null, 'pending_interval' => null]);
             $this->subscriptions->save($sub);
             $this->audit->workspace($sub->workspace_id, 'billing.cancelled', $actorId, data: ['plan' => $sub->plan, 'ends_at' => $sub->term_ends_at->toIso8601String()]);
+            $this->audit->workspaceOrganization($sub->workspace_id, 'billing.cancelled', $actorId, ['plan' => $sub->plan]);
         });
     }
 
@@ -177,6 +180,7 @@ final class ChangePlan
             $sub->forceFill(['cancel_at_period_end' => false, 'cancelled_at' => null]);
             $this->subscriptions->save($sub);
             $this->audit->workspace($sub->workspace_id, 'billing.resumed', $actorId, data: ['plan' => $sub->plan]);
+            $this->audit->workspaceOrganization($sub->workspace_id, 'billing.resumed', $actorId, ['plan' => $sub->plan]);
         });
     }
 

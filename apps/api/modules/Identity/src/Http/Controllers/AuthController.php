@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Identity\Http\Controllers;
 
+use App\Support\Http\Problem;
 use App\Support\Inbox\WorkspaceBadges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -80,8 +81,12 @@ final class AuthController
         $counts = $badges->forUser($user->id, array_map(fn (WorkspaceData $w): string => $w->id, $workspaces));
         $withBadges = fn (array $w): array => [...$w, 'badges' => $counts[$w['id']] ?? ['unread' => 0, 'assigned_to_me' => 0]];
 
+        $ids = array_map(fn (WorkspaceData $w): string => $w->id, $workspaces);
+
         return response()->json([
             'user' => $this->userPayload($user),
+            // the workspace they last opened (#290), while they still belong to it: for a device that remembers none
+            'last_workspace_id' => in_array($user->last_workspace_id, $ids, true) ? $user->last_workspace_id : null,
             'workspaces' => array_map(fn (WorkspaceData $w): array => $withBadges($w->toArray()), $workspaces),
             'organizations' => array_map(fn (OrganizationData $o): array => [
                 ...$o->toArray(),
@@ -90,25 +95,46 @@ final class AuthController
         ]);
     }
 
-    /** Change your own settings (#89): today the language of the app and of the emails Trik sends you (set: the browser's never replaces it). */
-    public function update(Request $request): JsonResponse
+    /**
+     * Change your own settings: the language of the app and of the emails Trik sends you (#89; set: the browser's never
+     * replaces it), the calendar the apps show dates in (#296: `gregorian`, `hijri`, or null for the workspace's), and the
+     * workspace you opened last (#290: the switcher's fallback on a device that remembers none; one you belong to).
+     */
+    public function update(Request $request, WorkspaceDirectory $directory): JsonResponse
     {
         $data = $request->validate([
-            'locale' => ['required', 'string', Rule::in(User::LOCALES)],
+            'locale' => ['sometimes', 'string', Rule::in(User::LOCALES)],
+            'calendar' => ['sometimes', 'nullable', 'string', Rule::in(User::CALENDARS)],
+            'last_workspace_id' => ['sometimes', 'nullable', 'uuid'],
         ]);
+        if ($data === []) {
+            throw Problem::invalid(['locale' => ['Send locale, calendar or last_workspace_id.']]);
+        }
         $user = $this->user($request);
-        $user->forceFill(['locale' => $data['locale'], 'locale_set_at' => now()])->save();
+        if (isset($data['last_workspace_id']) && $directory->find($data['last_workspace_id'], $user->id) === null) {
+            throw Problem::invalid(['last_workspace_id' => ['Not a workspace you belong to.']]);
+        }
+        $changes = [];
+        if (isset($data['locale'])) {
+            $changes += ['locale' => $data['locale'], 'locale_set_at' => now()];
+        }
+        foreach (['calendar', 'last_workspace_id'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $changes[$key] = $data[$key];
+            }
+        }
+        $user->forceFill($changes)->save();
 
         return response()->json(['user' => $this->userPayload($user)]);
     }
 
-    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string} */
+    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string, calendar: string|null} */
     private function userPayload(User $user): array
     {
         return self::payload($user, $user->two_factor_confirmed_at !== null);
     }
 
-    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string} */
+    /** @return array{id: string, name: string, email: string, email_verified: bool, two_factor: bool, locale: string, calendar: string|null} */
     public static function payload(User $user, bool $twoFactor): array
     {
         return [
@@ -118,6 +144,7 @@ final class AuthController
             'email_verified' => $user->hasVerifiedEmail(),
             'two_factor' => $twoFactor,
             'locale' => $user->preferredLocale(),
+            'calendar' => $user->calendar,
         ];
     }
 

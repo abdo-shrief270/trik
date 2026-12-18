@@ -228,12 +228,18 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/OrganizationWithBadges'
+                  last_workspace_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+                    description: 'The workspace they opened last (#290), while they still belong to it: the switcher''s fallback on a device that remembers none.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
       description: 'Someone whose language was never set (`locale`: everyone from before languages, #89) gets the first of ar/en in their browser''s Accept-Language (else ar) once, on this call or their next sign-in; from then on only they change it (PATCH). Without Accept-Language nothing changes.'
     patch:
       operationId: updateMe
-      summary: 'Change your own settings: your language (#89)'
+      summary: 'Change your own settings: language, calendar, last workspace'
       tags:
       - Auth
       requestBody:
@@ -242,14 +248,28 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - locale
               properties:
                 locale:
                   type: string
                   enum:
                   - ar
                   - en
+                calendar:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - gregorian
+                  - hijri
+                  - null
+                  description: '#296: how the apps show dates to you; null = the workspace''s.'
+                last_workspace_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: '#290: the workspace you opened last (one you belong to; 422 otherwise).'
+              minProperties: 1
       description: The language of the app and of the emails Trik sends you (verification, password reset, account notices, support replies). Once chosen here (or at sign-up) the browser's language never replaces it. 30 changes a minute.
       responses:
         '200':
@@ -1572,8 +1592,39 @@ paths:
       - $ref: '#/components/parameters/OrganizationId'
       - $ref: '#/components/parameters/PerPage'
       - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: actor
+        schema:
+          type: string
+          format: uuid
+        description: Only what this person did (a user id).
+      - in: query
+        name: workspace
+        schema:
+          type: string
+          format: uuid
+        description: Only events about this workspace.
+      - in: query
+        name: action
+        schema:
+          type: string
+          maxLength: 60
+          pattern: ^[a-z_]+(\.[a-z_]+)*(\.\*)?$
+        description: 'One action (workspace.transfer_accepted) or a group (workspace.*). The list with labels: GET /organization/audit/actions.'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date-time
+        description: From this time (inclusive).
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date-time
+        description: Up to this time (inclusive); not before from.
       x-permission: organization.audit.view
-      description: Requires the `organization.audit.view` organization permission.
+      description: Requires the `organization.audit.view` organization permission. Filters (#373) are sent again with the cursor. Holds organization changes, its workspaces created, deleted and moved between organizations, people added to and removed from them, and billing changes (plan chosen, cancelled, resumed, the billing contact).
       responses:
         '200':
           description: Events
@@ -1597,6 +1648,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /organization/workspaces:
     get:
       operationId: organizationWorkspaces
@@ -2404,6 +2457,12 @@ paths:
           type: string
           maxLength: 40
         description: 'A phone number or its start, as typed: local (010…), +20…, 0020…, with Arabic-Indic or Persian digits, spaces or dashes. Normalised to international digits (a leading 0 takes the default country code) and matched against the start of the stored number; a whole number matches itself. At least 4 digits after normalising, else 422. Needs `contacts.pii.view` (#85: people who see phones masked can''t search by number): 403 `pii-required` without it.'
+      - in: query
+        name: branch_id
+        schema:
+          type: string
+          format: uuid
+        description: Only orders of this branch (#291).
       x-permission: orders.orders.view
       description: Requires the `orders.orders.view` permission in the workspace. Returns 404 where orders are not rolled out yet (feature flag).
       responses:
@@ -2965,7 +3024,7 @@ paths:
         name: governorate
         schema:
           type: string
-        description: Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given.
+        description: Governorate code (ISO 3166-2 without the country prefix, e.g. `C`, `GZ`). Required unless `q` is given. Egypt only.
       - in: query
         name: q
         schema:
@@ -2979,8 +3038,15 @@ paths:
           type: string
           enum:
           - EG
+          - SA
+          - AE
           default: EG
-        description: Only Egypt so far; Gulf countries later.
+        description: 'EG (governorate and district data), or SA / AE (#296: regions and their main cities and districts; then `region` or `q`).'
+      - in: query
+        name: region
+        schema:
+          type: string
+        description: 'For SA / AE: a region code (`SA-01`, `AE-DU`; GET /addresses/regions). Required unless `q` is given.'
       description: Built-in reference data, the same for every workspace (no workspace header). Sorted by Arabic name within a governorate. `meta.version` is the dataset version (it changes when areas are added).
       responses:
         '200':
@@ -3780,12 +3846,69 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PrivacyRequest'
+                  meta:
+                    type: object
+                    properties:
+                      overdue:
+                        type: integer
+                        description: Requests past their deadline and not done.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createPrivacyRequest
+      summary: 'Record a customer''s own request: their data, or to be forgotten (#293)'
+      tags:
+      - Compliance
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: compliance.requests.create
+      description: 'Requires `compliance.requests.create` (owners and admins). Behind the `data_requests` feature (404 where off). The requester is verified first (see `verification`). Processed in the background: a `data_request` leaves an encrypted export for 30 days (GET …/export); a `customer_erase` deletes the customer''s contacts, messages, conversations and notes, automation runs and logs, and anonymises their orders (kept for the books, on an erased-customer placeholder). The same open request again returns it (200). Has a deadline (`due_at`). Audited (`compliance.request_received`, then `compliance.data_exported` / `compliance.data_redacted`). 30 a minute.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectPrivacyRequestInput'
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '200':
+          description: The same request, still open
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /compliance/requests/{privacyRequest}/export:
     get:
       operationId: downloadPrivacyExport
@@ -11146,7 +11269,7 @@ paths:
                         type: object
                         additionalProperties:
                           type: boolean
-                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on.
+                        description: Every feature Trik knows (inbox, orders, commerce, risk, campaigns, billing…) and whether it is on. WP28 adds `branches`, `data_requests`, `retention` and `gulf`.
                         example:
                           inbox: true
                           orders: true
@@ -15288,6 +15411,8 @@ paths:
           - governorate
           - courier
           - agent
+          - branch
+        description: '`branch` (#291): by the branch serving the order (null key: none).'
       responses:
         '200':
           description: OK
@@ -22952,6 +23077,561 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /compliance/retention:
+    get:
+      operationId: getRetention
+      summary: How long conversations, media and logs are kept (#294)
+      tags:
+      - Compliance
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: compliance.retention.view
+      description: Requires `compliance.retention.view`. Behind the `retention` feature (404 where off). Everything is kept until a period is set.
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateRetention
+      summary: Change the retention periods
+      tags:
+      - Compliance
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: compliance.retention.manage
+      description: Requires `compliance.retention.manage` (owners and admins). A daily job purges in bounded batches what is older than each period (the next run continues what is left). Audited (`compliance.retention_changed`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionInput'
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/branches:
+    get:
+      operationId: listBranches
+      summary: Branches and the places they serve (#291)
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.branches.view
+      description: Requires `workspace.branches.view` (agents included). Behind the `branches` feature (404 where off).
+      responses:
+        '200':
+          description: Branches
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createBranch
+      summary: Add a branch
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: workspace.branches.manage
+      description: Requires `workspace.branches.manage`. A new order goes to the branch serving its district, else its governorate or region, else the fallback branch; a customer's next conversation goes to their latest order's branch team (before the assignment rules). Codes are checked against the address data; a place is served by one branch (422 `branch-overlap`); up to 100 branches (422 `too-many-branches`). Audited (`branch.created`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/BranchInput'
+              - required:
+                - name
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /team/branches/{branch}:
+    patch:
+      operationId: updateBranch
+      summary: Change a branch
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: branch
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: workspace.branches.manage
+      description: Send only the fields to change. Audited (`branch.updated`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchInput'
+      responses:
+        '200':
+          description: Branch
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Branch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteBranch
+      summary: Delete a branch
+      tags:
+      - Team
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: branch
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: workspace.branches.manage
+      description: Its orders keep no branch. Audited (`branch.deleted`).
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /addresses/countries:
+    get:
+      operationId: listCountries
+      summary: 'Countries Trik knows: phone, currency, time zone (#296)'
+      tags:
+      - Addresses
+      description: 'Any signed-in person. Egypt, Saudi Arabia and the UAE: calling code and mobile format, currency with its minor digits, time zone.'
+      responses:
+        '200':
+          description: Countries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Country'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /addresses/regions:
+    get:
+      operationId: listRegions
+      summary: A country's governorates or regions (#296)
+      tags:
+      - Addresses
+      parameters:
+      - in: query
+        name: country
+        required: true
+        schema:
+          type: string
+          enum:
+          - EG
+          - SA
+          - AE
+      description: Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…).
+      responses:
+        '200':
+          description: Regions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Region'
+                  meta:
+                    type: object
+                    properties:
+                      country:
+                        type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/audit/actions:
+    get:
+      operationId: organizationAuditActions
+      summary: Every action the organization audit log holds, with labels in Arabic and English
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.audit.view
+      description: Requires the `organization.audit.view` organization permission.
+      responses:
+        '200':
+          description: Actions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditAction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /organization/workspaces/{workspace}/transfer:
+    post:
+      operationId: requestWorkspaceTransfer
+      summary: Ask to move a workspace to another organization (#373)
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      x-permission: organization.workspaces.transfer
+      description: 'Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations'' owners: the source''s owner asks (with the target organization''s id, which its owner gives them), the target''s owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out, withdraws its open invitations, revokes its API keys and switches off its webhooks; the accepting owner becomes its owner. Both organization logs record it. 409 `transfer-open` (one waiting already), `sandbox-workspace` (lab workspaces stay), `workspace-suspended`, `workspace-deletion-pending` (being deleted in Trik HQ), `transfer-cross-shard` (the target organization''s workspaces are on another database: Trik support moves it).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - to_organization_id
+              - memberships
+              properties:
+                to_organization_id:
+                  type: string
+                  format: uuid
+                memberships:
+                  type: string
+                  enum:
+                  - keep
+                  - remove
+      responses:
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/transfers:
+    get:
+      operationId: listWorkspaceTransfers
+      summary: The organization's workspace transfers, out and in
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      x-permission: organization.workspaces.transfer
+      description: 'Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations'' owners: the source''s owner asks (with the target organization''s id, which its owner gives them), the target''s owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out; the accepting owner becomes its owner. Both organization logs record it. Newest first, the last 50.'
+      responses:
+        '200':
+          description: Transfers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /organization/transfers/{transfer}/accept:
+    post:
+      operationId: acceptWorkspaceTransfer
+      summary: Accept a workspace into this organization
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: transfer
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: organization.workspaces.transfer
+      description: The target organization's owner. 409 `transfer-closed`, `transfer-expired`, `transfer-stale`, `workspace-suspended`, `workspace-deletion-pending`, `transfer-cross-shard`; 403 `workspace-limit` (the organization's workspace limit).
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /organization/transfers/{transfer}:
+    delete:
+      operationId: closeWorkspaceTransfer
+      summary: Decline (target) or cancel (source) a waiting transfer
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: path
+        name: transfer
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: organization.workspaces.transfer
+      responses:
+        '200':
+          description: Closed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkspaceTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /organization/reports/brands:
+    get:
+      operationId: organizationBrandsReport
+      summary: Brands side by side (#372)
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day. Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: timezone
+        schema:
+          type: string
+        description: IANA time zone of the days (default Africa/Cairo).
+      x-permission: organization.reports.view
+      description: 'Requires the `organization.reports.view` organization permission (owners and admins). The organization''s workspaces the viewer belongs to and may see reports in (`analytics.reports.view` there), side by side: orders by stage, rates and message costs per brand, and the total. Read-only.'
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationBrandsReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /organization/reports/brands.csv:
+    get:
+      operationId: organizationBrandsReportCsv
+      summary: The brands report as CSV
+      tags:
+      - Organization
+      parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'First day. Default: 29 days before `to`.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'Last day, included. Default: today.'
+      - in: query
+        name: timezone
+        schema:
+          type: string
+        description: IANA time zone of the days (default Africa/Cairo).
+      x-permission: organization.reports.view
+      description: 'Requires the `organization.reports.view` organization permission (owners and admins). The organization''s workspaces the viewer belongs to and may see reports in (`analytics.reports.view` there), side by side: orders by stage, rates and message costs per brand, and the total. Read-only. One row per brand and an `all` row. 20 downloads a minute.'
+      responses:
+        '200':
+          description: CSV (UTF-8 with a BOM)
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -23183,6 +23863,15 @@ components:
           - ar
           - en
           description: 'The person''s language (#89): the app''s language and the one of the emails Trik sends them.'
+        calendar:
+          type:
+          - string
+          - 'null'
+          enum:
+          - gregorian
+          - hijri
+          - null
+          description: The calendar the apps show dates in for this person (#296); null = the workspace's (`WorkspaceSettings.calendar`).
     RoleName:
       type: string
       enum:
@@ -23636,6 +24325,12 @@ components:
           - hold
           - null
           description: The risk action this order got (#190)
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The branch serving the order''s address (#291: district, else governorate or region, else the fallback branch), when the `branches` feature is on.'
     WhatsAppMessage:
       title: WhatsAppMessage
       type: object
@@ -24915,10 +25610,13 @@ components:
           - data_request
           - customer_redact
           - shop_redact
+          - customer_erase
+          description: '`customer_erase` (#293): a customer''s own request to be forgotten, recorded by the seller: contacts, messages, conversations and notes, automation runs and logs deleted; orders anonymised and kept for the books.'
         origin:
           type: string
           examples:
           - shopify
+          - direct
         origin_ref:
           type:
           - string
@@ -24950,6 +25648,32 @@ components:
           - string
           - 'null'
           format: date-time
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Who recorded a direct request (#293); null for a store platform request.
+        verification_method:
+          type:
+          - string
+          - 'null'
+          enum:
+          - whatsapp_chat
+          - email
+          - document
+          - in_person
+          - null
+          description: How the requester of a direct request was verified (the details stay encrypted, not returned).
+        due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The deadline to answer a direct request (`COMPLIANCE_SLA_DAYS`, default 30 days).
+        overdue:
+          type: boolean
+          description: Past its deadline and not done.
     RiskReason:
       type: object
       required:
@@ -29499,6 +30223,31 @@ components:
           - USD
           - EUR
           description: Default EGP
+        country:
+          type: string
+          enum:
+          - EG
+          - SA
+          - AE
+          description: 'The workspace''s country (#296), default EG: how local phone numbers are read (+20, +966, +971). SA and AE need the `gulf` feature (403 `feature-disabled` otherwise).'
+        calendar:
+          type: string
+          enum:
+          - gregorian
+          - hijri
+          description: 'How the apps show dates by default (#296): a display setting only (dates in the API stay ISO 8601, Gregorian); a person''s own choice (`User.calendar`) wins. `hijri` needs the `gulf` feature.'
+        calling_code:
+          type: string
+          readOnly: true
+          description: 'The country''s calling code, without +: what a local number (0…) is read with.'
+          examples:
+          - '20'
+          - '966'
+          - '971'
+        currency_minor_digits:
+          type: integer
+          readOnly: true
+          description: 'Minor units in the currency: amounts are integers in them (2 for EGP, SAR, AED; 3 for KWD, BHD, OMR, JOD).'
     AdminOpsAlert:
       type: object
       description: One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL.
@@ -37965,6 +38714,420 @@ components:
           type:
           - string
           - 'null'
+    DirectPrivacyRequestInput:
+      title: DirectPrivacyRequestInput
+      type: object
+      required:
+      - kind
+      - phone
+      - verification
+      properties:
+        kind:
+          type: string
+          enum:
+          - data_request
+          - customer_erase
+        phone:
+          type: string
+          maxLength: 40
+          description: The customer's number, local (read with the workspace's country) or international.
+        verification:
+          type: object
+          required:
+          - method
+          additionalProperties: false
+          properties:
+            method:
+              type: string
+              enum:
+              - whatsapp_chat
+              - email
+              - document
+              - in_person
+              description: '`whatsapp_chat`: the request came from the same number on WhatsApp, which wrote to the workspace in the last 30 days (checked: 422 `requester-not-verified` otherwise). The others need a `reference`.'
+            reference:
+              type:
+              - string
+              - 'null'
+              minLength: 3
+              maxLength: 500
+              description: How the requester was verified (stored encrypted, never returned). Required unless `whatsapp_chat`.
+    RetentionSettings:
+      title: RetentionSettings
+      type: object
+      required:
+      - conversations_days
+      - media_days
+      - logs_days
+      - limits
+      - never_purged
+      properties:
+        conversations_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 30
+          maximum: 3650
+          description: 'Messages and internal notes older than this are deleted (the conversation row stays, its preview cleared). null: kept (the default).'
+        media_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 7
+          maximum: 3650
+          description: 'Images, video, audio, documents and stickers older than this are marked expired (the message stays, the media reference is removed). null: kept.'
+        logs_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 7
+          maximum: 3650
+          description: 'Campaign sends, finished automation runs, store webhook deliveries in and out, and the assignment timeline older than this are deleted. null: kept.'
+        limits:
+          type: object
+          properties:
+            min_days:
+              type: object
+              additionalProperties:
+                type: integer
+            max_days:
+              type: integer
+        never_purged:
+          type: array
+          items:
+            type: string
+          description: 'Kept whatever the settings: what invoices, the books and the law need (orders, invoices, payments, deposits, subscriptions, message costs, contacts, consents, audit logs, privacy requests).'
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_run_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_result:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: integer
+          description: Rows purged per kind by the last daily run.
+    RetentionInput:
+      title: RetentionInput
+      type: object
+      description: Send only the fields to change; null keeps that kind forever.
+      properties:
+        conversations_days:
+          type:
+          - integer
+          - 'null'
+        media_days:
+          type:
+          - integer
+          - 'null'
+        logs_days:
+          type:
+          - integer
+          - 'null'
+    Branch:
+      title: Branch
+      type: object
+      required:
+      - id
+      - name
+      - team_id
+      - regions
+      - districts
+      - fallback
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 80
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The team that handles the branch''s conversations (routing #544).'
+        regions:
+          type: array
+          items:
+            type: string
+          description: 'Governorates (EG: `C`, `GZ`…) or Gulf regions (`SA-01`, `AE-DU`…) the branch serves.'
+        districts:
+          type: array
+          items:
+            type: string
+          description: 'Districts it serves (`GZ.dokki`, `SA-01.olaya`…): a district match wins over a region.'
+        fallback:
+          type: boolean
+          description: Takes orders no other branch serves (one per workspace).
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    BranchInput:
+      title: BranchInput
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        regions:
+          type: array
+          items:
+            type: string
+            maxLength: 8
+          maxItems: 40
+        districts:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+          maxItems: 500
+        fallback:
+          type: boolean
+    Country:
+      title: Country
+      type: object
+      required:
+      - code
+      - calling_code
+      - currency
+      - timezone
+      properties:
+        code:
+          type: string
+          enum:
+          - EG
+          - SA
+          - AE
+        name_ar:
+          type: string
+        name_en:
+          type: string
+        calling_code:
+          type: string
+          examples:
+          - '966'
+        mobile_pattern:
+          type: string
+          description: A regular expression for the national mobile number after the calling code.
+        example:
+          type: object
+          properties:
+            local:
+              type: string
+            international:
+              type: string
+        currency:
+          type: string
+          examples:
+          - SAR
+        currency_minor_digits:
+          type: integer
+        timezone:
+          type: string
+    Region:
+      title: Region
+      type: object
+      required:
+      - code
+      - country
+      - name_ar
+      - name_en
+      properties:
+        code:
+          type: string
+          examples:
+          - SA-01
+          - AE-DU
+          - GZ
+        country:
+          type: string
+        name_ar:
+          type: string
+        name_en:
+          type: string
+    WorkspaceTransfer:
+      title: WorkspaceTransfer
+      type: object
+      required:
+      - id
+      - direction
+      - workspace
+      - from_organization
+      - to_organization
+      - memberships
+      - status
+      - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum:
+          - outgoing
+          - incoming
+        workspace:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+        from_organization:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+        to_organization:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type:
+              - string
+              - 'null'
+        memberships:
+          type: string
+          enum:
+          - keep
+          - remove
+        status:
+          type: string
+          enum:
+          - pending
+          - accepted
+          - declined
+          - cancelled
+          - expired
+        requested_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        decided_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    OrganizationBrandsReport:
+      title: OrganizationBrandsReport
+      type: object
+      required:
+      - brands
+      - totals
+      - hidden
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timezone:
+          type: string
+        brands:
+          type: array
+          items:
+            type: object
+            properties:
+              workspace_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              stages:
+                type: object
+                additionalProperties:
+                  type: integer
+                description: placed, contacted, confirmed, shipped, delivered, refused, cancelled
+              rates:
+                type: object
+                additionalProperties:
+                  type:
+                  - number
+                  - 'null'
+                description: contacted (of placed), confirmed (of confirmed + cancelled), delivered (of shipped), refused (of delivered + refused); null without a base.
+              message_costs:
+                type: object
+                properties:
+                  messages:
+                    type: integer
+                  billable:
+                    type: integer
+                  free:
+                    type: integer
+                  cost_micros:
+                    type: integer
+        totals:
+          type: object
+          properties:
+            stages:
+              type: object
+              additionalProperties:
+                type: integer
+              description: placed, contacted, confirmed, shipped, delivered, refused, cancelled
+            rates:
+              type: object
+              additionalProperties:
+                type:
+                - number
+                - 'null'
+              description: contacted (of placed), confirmed (of confirmed + cancelled), delivered (of shipped), refused (of delivered + refused); null without a base.
+            message_costs:
+              type: object
+              properties:
+                messages:
+                  type: integer
+                billable:
+                  type: integer
+                free:
+                  type: integer
+                cost_micros:
+                  type: integer
+        hidden:
+          type: integer
+          description: The organization's workspaces the viewer belongs to but may not see reports in (left out).
 webhooks:
   storeOrderChanged:
     post:

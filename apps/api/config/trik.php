@@ -289,6 +289,12 @@ return [
         'couriers' => env('FEATURE_COURIERS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // the seller's payment gateway accounts, payment links, the prepaid offer and refunds (WP20: #205, #215, #189)
         'payment_links' => env('FEATURE_PAYMENT_LINKS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // WP28 (#291, #293, #294, #296): branches and their routing, customers' direct data requests, retention
+        // settings and the purge, Gulf countries (country, Hijri calendar) in the workspace settings. Off in production.
+        'branches' => env('FEATURE_BRANCHES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'data_requests' => env('FEATURE_DATA_REQUESTS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'retention' => env('FEATURE_RETENTION', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'gulf' => env('FEATURE_GULF', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // Media (WP5: #94, #65): uploads, inbound media downloaded, scanned and stored, signed links, voice notes, and
         // deposit proofs on the media storage. Off in production until the storage (bucket or shared volume) and ClamAV
         // are set up; on elsewhere. Off: no downloads, the media endpoints answer 404, proofs keep the old path.

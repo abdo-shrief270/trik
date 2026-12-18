@@ -21,6 +21,7 @@ use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * One-time codes (#287): send a login code through an approved AUTHENTICATION template (or by SMS), then verify it.
@@ -50,7 +51,7 @@ final class OneTimeCodes
     public function send(array $data, ApiCaller $caller): array
     {
         try {
-            $phone = PhoneNumber::fromString($data['to'], (string) config('whatsapp.default_country_code', '20'));
+            $phone = PhoneNumber::fromString($data['to'], WorkspaceLocale::localCallingCode());
         } catch (InvalidArgumentException) {
             throw Problem::unprocessable('invalid-phone', 'That is not a valid phone number. Use the international form: +201012345678.');
         }

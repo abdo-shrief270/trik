@@ -122,6 +122,11 @@ answers count:
 - an unclear address or a courier that refuses or is down → `needs_agent`: timeline `delivery_rescue_needs_agent` and
   `delivery_rescue.needs_agent` on `inbox:{workspace}`.
 Unanswered after `COURIERS_RESCUE_ANSWER_HOURS` (12): `expired`. Delivered or returned closes it.
+A failed attempt counts once: the same attempt reported again under another event id (a webhook and a poll, a
+redelivery) neither raises `attempts` nor sends a second rescue; a new attempt follows another status, or comes six hours
+or more after the last failed one. Privacy requests (`CouriersPersonalData`): a rescue's phone and the address the
+customer typed are exported, and erased on redaction (an open rescue is closed). Return photos and notes are not covered
+yet: they move to the Media module's storage (#578) next.
 
 **In-transaction listener (documented exception):** `WhatsApp\MessagesLogged` → `Rescues::routeAddressReplies` runs in
 the webhook batch's transaction, set-based: one Generational flag read per workspace (`couriers.rescue-awaiting`, no

@@ -6,9 +6,11 @@ namespace Modules\Couriers;
 
 use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Domain\StopWords;
+use Modules\Couriers\Application\CouriersPersonalData;
 use Modules\Couriers\Application\CustomerUpdates;
 use Modules\Couriers\Application\Jobs\HandleRescueReply;
 use Modules\Couriers\Application\Jobs\HandleReviewReply;
@@ -47,6 +49,7 @@ final class CouriersServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'couriers');
+        app(PersonalDataRegistry::class)->register(CouriersPersonalData::class);
 
         Event::listen(OrderDeliveryChanged::class, fn (OrderDeliveryChanged $event) => app(CustomerUpdates::class)->deliveryChanged($event));
         // answers to a review request (#114) and to a delivery rescue (#196), handled on the queue

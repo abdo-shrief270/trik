@@ -16,7 +16,7 @@ final class Reports
 {
     public const array NAMES = ['dashboard', 'funnel', 'agents', 'campaigns', 'costs'];
 
-    public const array GROUPS = ['source', 'governorate', 'courier', 'agent'];
+    public const array GROUPS = ['source', 'governorate', 'courier', 'agent', 'branch'];
 
     public function __construct(
         private readonly WorkspaceLocale $locale,
@@ -39,7 +39,7 @@ final class Reports
     }
 
     /**
-     * @param  'source'|'governorate'|'courier'|'agent'|null  $by
+     * @param  'source'|'governorate'|'courier'|'agent'|'branch'|null  $by
      * @return array<string, mixed>
      */
     public function funnel(ReportRange $range, ?string $by): array
@@ -149,11 +149,11 @@ final class Reports
         return ['columns' => array_values(array_map('strval', $columns)), 'rows' => array_values($rows)];
     }
 
-    /** @return 'source'|'governorate'|'courier'|'agent'|null */
+    /** @return 'source'|'governorate'|'courier'|'agent'|'branch'|null */
     public static function group(?string $by): ?string
     {
         return match ($by) {
-            'source', 'governorate', 'courier', 'agent' => $by,
+            'source', 'governorate', 'courier', 'agent', 'branch' => $by,
             default => null,
         };
     }
