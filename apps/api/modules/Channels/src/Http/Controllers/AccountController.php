@@ -44,7 +44,7 @@ final class AccountController
         self::requireMeta($tenant);
         $data = $request->validate(['state' => ['required', 'string', 'size:'.MetaConnect::STATE_LENGTH], 'code' => ['required', 'string', 'max:2000']]);
 
-        return response()->json(['data' => ['pages' => $connect->authorize($session, $data['state'], $data['code'])]]);
+        return response()->json(['data' => ['pages' => $connect->authorize($session, $data['state'], $data['code'], self::userId($request))]]);
     }
 
     public function connect(Request $request, string $session, MetaConnect $connect, TenantContext $tenant): JsonResponse

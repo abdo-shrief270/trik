@@ -2497,6 +2497,9 @@ r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", A["token"],
 check("a forged login state is refused", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", CH_OUT["token"], CH_OUT["ws"], {"state": CS["state"], "code": "probe-code"})
 check("another workspace can't use a connection session, even with its state (IDOR)", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+CH_ADM = member(A["ws"], "admin")
+r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", CH_ADM["token"], A["ws"], {"state": CS["state"], "code": "probe-code"})
+check("another manager of the workspace can't finish someone else's Facebook login, even with its state", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 r = pcall("POST", f"/v1/channels/meta/connect/{CS['id']}/authorize", A["token"], A["ws"], {"state": CS["state"], "code": "probe-code"})
 PAGES = r.json().get("data", {}).get("pages", []) if r.status_code == 200 else []
 check("the granted Pages are listed without their tokens", r.status_code == 200 and PAGES != [] and "token" not in r.text, f"{r.status_code} {r.text[:160]}")

@@ -20,7 +20,8 @@ use Modules\Workspaces\Application\AuditLog;
 /**
  * Connecting a Facebook Page (Messenger) and its Instagram account (#81, #82) through Facebook Login for Business, the
  * same state rules as WhatsApp's signup: a random 48-character state (only its SHA-256 kept) that must come back, an
- * hour to finish, the session is the workspace's (another workspace gets 404 even with the state).
+ * hour to finish, the session is the workspace's and the starting member's (another workspace, or another member of
+ * this one, gets 404 even with the state: a forwarded login can't be finished by someone else).
  *
  *  1. start: the session and what the web app needs to open Meta's login (app id, configuration id, state);
  *  2. authorize: Meta's code for a user token (encrypted at rest), and the Pages it granted (shown without tokens);
@@ -71,9 +72,9 @@ final class MetaConnect
     /**
      * @return list<array{id: string, name: string, instagram: array{id: string, username: string|null}|null}>
      */
-    public function authorize(string $sessionId, string $state, string $code): array
+    public function authorize(string $sessionId, string $state, string $code, ?string $userId): array
     {
-        $session = $this->open($sessionId, $state, ['pending', 'authorized']);
+        $session = $this->open($sessionId, $state, ['pending', 'authorized'], $userId);
         $client = $this->clients->for($this->tenant->require());
 
         try {
@@ -96,7 +97,7 @@ final class MetaConnect
     public function connect(string $sessionId, string $state, string $pageId, array $channels, ?string $userId): array
     {
         $workspaceId = $this->tenant->require();
-        $session = $this->open($sessionId, $state, ['authorized', 'done']);
+        $session = $this->open($sessionId, $state, ['authorized', 'done'], $userId);
         $listed = null;
         foreach ($session->pages as $p) {
             if ($p['id'] === $pageId) {
@@ -169,10 +170,11 @@ final class MetaConnect
     }
 
     /** @param list<string> $statuses */
-    private function open(string $sessionId, string $state, array $statuses): ConnectSession
+    private function open(string $sessionId, string $state, array $statuses, ?string $userId): ConnectSession
     {
         $session = Str::isUuid($sessionId) ? ConnectSession::query()->find($sessionId) : null;
-        if ($session === null) {
+        // bound to the member who started it (like the store consents, #566): another member gets the same 404
+        if ($session === null || $session->created_by === null || $session->created_by !== $userId) {
             throw Problem::notFound();
         }
         if (! hash_equals($session->state_hash, hash('sha256', $state))) {

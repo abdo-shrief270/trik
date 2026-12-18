@@ -142,6 +142,11 @@ final class ChannelReplies
         $token = ChannelAccounts::token($account) ?? throw new Exceptions\MetaRequestFailed('The token can no longer be read.', 'token-invalid');
         $mid = $clients->for($account->workspace_id)->send($account->kind->value, (string) ($account->page_id ?? $account->external_id), $token,
             $identity->external_id, (string) ($message->body['text'] ?? ''), $message->tag);
-        $message->update(['status' => 'sent', 'provider_message_id' => $mid, 'sent_at' => now(), 'error' => null]);
+        DB::transaction(function () use ($message, $mid): void {
+            // Meta's echo of this very message can arrive before its answer: it was written as an outbound message of
+            // its own (no row had the id yet). This row is the message: the echo's copy goes.
+            ChannelMessage::query()->where('account_id', $message->account_id)->where('provider_message_id', $mid)->whereKeyNot($message->id)->delete();
+            $message->update(['status' => 'sent', 'provider_message_id' => $mid, 'sent_at' => now(), 'error' => null]);
+        });
     }
 }

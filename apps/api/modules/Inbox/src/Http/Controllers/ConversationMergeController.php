@@ -26,6 +26,10 @@ final class ConversationMergeController
         if ($from->id === $into->id) {
             throw Problem::invalid(['conversation_id' => ['Pick another conversation.']]);
         }
+        // Messenger, Instagram and website chat people (WP26) have no customer to merge: they are linked to one instead
+        if ($into->contact_id === null || $from->contact_id === null) {
+            throw Problem::invalid(['conversation_id' => ['Only WhatsApp conversations are merged. Link a Messenger, Instagram or website chat person to the customer instead.']]);
+        }
         $id = $request->user()?->getAuthIdentifier();
         $merge = $merges->merge($into->contact_id, $from->contact_id, is_string($id) ? $id : null);
 

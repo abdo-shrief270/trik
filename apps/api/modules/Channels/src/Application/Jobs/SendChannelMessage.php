@@ -59,6 +59,12 @@ final class SendChannelMessage implements ShouldQueue
         try {
             ChannelReplies::deliver($message, $account, $clients);
         } catch (MetaRequestFailed $e) {
+            if ($e->errorCode === 'meta-no-answer') {
+                // the request reached Meta but no answer came back: it may have been delivered, so never sent twice
+                $message->update(['status' => 'failed', 'error' => ['code' => 'send-outcome-unknown', 'message' => 'Meta did not answer; the message may or may not have reached the customer.']]);
+
+                return;
+            }
             if ($e->retryable && $this->attempts() < $this->tries) {
                 $message->update(['error' => null]);
                 $this->release($this->backoff[min($this->attempts() - 1, count($this->backoff) - 1)]);

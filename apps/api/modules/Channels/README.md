@@ -47,7 +47,10 @@ posts and ads (#274) with comment-to-message private replies (#254), and the web
 
 ## Customer merges (#273)
 
-`ChannelsMergeStep` moves clicks, touches and order attributions to the merged customer, and back on undo.
+`ChannelsMergeStep` moves clicks, touches and order attributions to the merged customer, and back on undo; so do the
+Messenger, Instagram and website chat people linked or suggested to the customer and their WhatsApp hand-offs (WP26:
+the people are never merged, only the customer they point at changes). Merging a Messenger, Instagram or website chat
+conversation from the inbox (`POST /inbox/conversations/{id}/merge`) is 422: link its person instead.
 
 ## Public API (Application layer)
 
@@ -128,7 +131,7 @@ any shard is refused before anything is written (409 `account-connected-elsewher
 …/{session}/accounts {state, page_id, channels}`: the Page's token is read again, Trik's app is subscribed to the Page
 (`subscribed_apps`: messages, postbacks, echoes, reads, deliveries, reactions, feed), the accounts are written
 (a disconnected one comes back with its history). Wrong state 403 `connect-state-invalid`, another workspace's session
-404, expired 410, Meta down 503 `meta-unavailable`. `DELETE /channels/accounts/{id}` keeps the history, deletes the
+or one another member started 404 (a session is bound to the member who started it, like the store consents of #566), expired 410, Meta down 503 `meta-unavailable`. `DELETE /channels/accounts/{id}` keeps the history, deletes the
 token and unsubscribes the app when no other account uses the Page. Audited.
 
 ## Meta webhook (`/webhooks/meta/messaging`)
@@ -144,7 +147,7 @@ a workspace whose channel flag is off gets `ignored`. `channels:prune-meta-event
 
 `MetaInbound` (inside the workspace): people are created set-based and their names read once from Meta (best effort);
 messages are inserted once each (`unique (account_id, provider_message_id)`: Meta redelivers, and the echo of a message
-Trik sent finds its row); text, attachments (https URLs only), Instagram **story replies** (`story_reply`) and **story
+Trik sent finds its row; an echo that arrives before Meta's answer to the send is dropped when the answer comes); text, attachments (https URLs only), Instagram **story replies** (`story_reply`) and **story
 mentions** (`story_mention`), shares, postbacks and reactions; read and delivery receipts move outbound statuses.
 Messages and their conversations are written in one transaction.
 
@@ -157,8 +160,9 @@ characters, 1,000 on Instagram) and the same collision guard (`last_seen_message
   with Meta's **human agent tag** (`tag: human_agent`) up to 7 days, only when `META_HUMAN_AGENT_TAG` is on (the app has
   the permission); otherwise 409 `window-closed` with `window`. The conversation's `window` shows `open`, `closes_at`
   and `human_agent_until`. Logged `queued`, sent by `SendChannelMessage` (in its workspace) **at most once**: the attempt
-  is marked before Meta is asked, so a worker that died mid-call leaves `failed` / `send-outcome-unknown`; retryable
-  refusals (rate limits, Meta down) are tried again, others fail with Meta's reason (`token-invalid`,
+  is marked before Meta is asked, so a worker that died mid-call, or a request Meta took without answering (a read
+  timeout: `meta-no-answer`), leaves `failed` / `send-outcome-unknown`; retryable refusals (rate limits, Meta down,
+  a connection that never reached Meta) are tried again, others fail with Meta's reason (`token-invalid`,
   `recipient-unavailable`, `window-closed`).
 - **The website chat**: stored as `sent` and pushed to the visitor's channel (below).
 

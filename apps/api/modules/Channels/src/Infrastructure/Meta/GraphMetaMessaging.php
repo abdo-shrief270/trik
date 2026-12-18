@@ -114,7 +114,10 @@ final class GraphMetaMessaging implements MetaMessagingClient
         try {
             $response = $request(Http::acceptJson()->timeout(15)->connectTimeout(5));
         } catch (ConnectionException $e) {
-            throw new MetaRequestFailed('Meta did not answer.', 'meta-unavailable', true);
+            // never reached Meta (no DNS, refused, the connection timed out): safe to try again. Anything later (a read
+            // timeout, a dropped answer) Meta may have carried out: `meta-no-answer`, which a send never repeats.
+            $connect = preg_match('/cURL error (6|7):|Connection timed out after/i', $e->getMessage()) === 1;
+            throw new MetaRequestFailed('Meta did not answer.', $connect ? 'meta-unavailable' : 'meta-no-answer', true);
         }
         /** @var array<string, mixed> $json */
         $json = is_array($response->json()) ? $response->json() : [];
