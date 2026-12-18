@@ -12,7 +12,7 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
 | Table | |
 |---|---|
 | `selling_settings` | One row per workspace (the defaults until saved): `receipts_enabled`, `language`, `default_weight_grams`, `back_in_stock_template` (+ language), `stock_alert_days`, `checkout_links_enabled`. |
-| `selling_shipping_rates` | The seller's delivery rates: everywhere (no governorate), a governorate, or a district of it (unique per place). Base fee for `included_grams`, `per_kg_fee` per started kilogram above, free from `free_over`, `min_days`–`max_days`. |
+| `selling_shipping_rates` | The seller's delivery rates: everywhere (no governorate), a governorate, or a district of it (unique per place); with `gulf` (#296), a Gulf region (`SA-01`, `KW-HA`…) or one of its places (`SA-01.olaya`) in the same columns. Base fee for `included_grams`, `per_kg_fee` per started kilogram above, free from `free_over`, `min_days`–`max_days`. |
 | `selling_discounts` | Coupons (`code`, stored upper case, unique per workspace among live ones) and automatic discounts (no code): `percent` (capped by `max_discount`), `fixed`, `free_shipping`; `min_subtotal`, `usage_limit` / `used_count`, `per_customer_limit`, `starts_at` / `ends_at`, `active`, `archived_at`. |
 | `selling_discount_redemptions` | One row per order that used a discount (the per-customer limit counts them; a cancelled order's row is removed and its use given back). |
 | `selling_carts` | The cart of a conversation: at most one `open` per conversation (partial unique index). `items` keep the product, variant and quantity only; `address` (null: the customer's last good address), `discount_code`, `payment_method`, `note`; after checkout `order_id`, `stock_taken`, `stock_returned_at`. |
@@ -75,6 +75,14 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
 - **Stock check at confirmation** (#199): `GET /orders/{order}/stock` maps each line the same way and says whether that
   quantity is in stock now.
 
+### Gulf regions (#296, `gulf`)
+
+A rate's `governorate` may be a Gulf region code and its `district` a place of that region (`GET /v1/addresses/districts
+?country=SA&region=SA-01`); a place of another region is 422. The quote (`POST /v1/selling/shipping/quote`, the cart)
+takes a cart or order address in a Gulf region the same way: the place's rate, then the region's, then everywhere's;
+an area is matched by its place code or any spelling of the place, within the region only. Egyptian rates and quotes are
+unchanged. Without `gulf`, Gulf codes are 422.
+
 ## Endpoints (`/v1`, behind `chat_commerce`)
 
 | Method | Path | Permission |
@@ -133,6 +141,4 @@ Every write refuses fields it doesn't take (422, e.g. a forged `workspace_id`, `
 - A PDF receipt (#217 asks for one): the message is sent; a PDF needs a renderer with Arabic shaping.
 - WhatsApp Flows for a fully self-service checkout form (address entry): today a person completes an address the customer
   types in chat.
-- Shipping rates name Egyptian governorates and districts only (the order address has no Gulf region yet): a Gulf
-  workspace uses one rate for everywhere.
 - Stock is taken for built-in products only; a store keeps its own stock (Trik reads what the store syncs).

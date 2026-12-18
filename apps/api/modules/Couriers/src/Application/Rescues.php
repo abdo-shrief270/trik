@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Couriers\Application;
 
+use Modules\Addresses\Application\CustomerAddressReader;
 use App\Support\Cache\Generational;
 use App\Support\Features\Features;
 use App\Support\Http\Problem;
@@ -73,7 +74,7 @@ final class Rescues
         private readonly ConversationReader $conversations,
         private readonly ContactConsents $consents,
         private readonly CampaignClock $clock,
-        private readonly AddressNormaliser $normaliser,
+        private readonly CustomerAddressReader $reader,
         private readonly MessageHistory $messages,
         private readonly Realtime $realtime,
         private readonly TenantContext $tenant,
@@ -297,11 +298,8 @@ final class Rescues
             }
             $said = trim(implode(' ، ', array_filter([$content['text'], $content['location']['name'] ?? null, $content['location']['address'] ?? null])));
             $text = mb_substr($said, 0, 1000);
-            $address = $this->normaliser->normalise(new Address(raw: $text === '' ? null : $text), true, $content['location']);
-            $known = Governorate::tryFrom((string) ($order->address['governorate'] ?? ''));
-            if ($address->address->governorate === null && $known !== null) {
-                $address = $this->normaliser->normalise(new Address(raw: $text === '' ? null : $text, governorate: $known), true, $content['location']);
-            }
+            // Egypt's governorates, or the customer's Gulf country's regions (#296); the store's region as the fallback
+            $address = $this->reader->read($text, $order->address, $order->customerPhone, $content['location']);
             $rescue->fill(['address_text' => $text === '' ? null : $text])->save();
             self::awaitingChanged($rescue->workspace_id);
             if (! $address->isGood(AddressNormaliser::lowBelow())) {

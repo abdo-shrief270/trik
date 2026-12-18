@@ -149,6 +149,12 @@ seller books: booking on another courier is an override, with its reason (`overr
 (`courier_suggestion_overridden`) and in the audit log; `meta.suggestions` on the scorecard gives the override rate.
 `GET /v1/orders/{id}/courier-suggestion`.
 
+**Gulf zones (#296):** a Gulf order address keeps its region code under `governorate` (`KW-HA`, `SA-01`…), so shipments,
+the scorecard (`?governorate=KW-HA`, validated: an Egyptian governorate or, with `gulf`, a Gulf region) and the
+suggestion (area, then region, then overall) route Gulf parcels by region and area like Egyptian ones. Labels print the
+region's name (English on the PDF, Arabic on the page) and the cash to collect with the currency's own decimals (three
+for KWD, BHD, OMR). The delivery rescue reads the customer's new address in their country (`CustomerAddressReader`).
+
 ## Returns and exchanges (#197)
 
 `couriers_returns` (one open per order): `POST /v1/orders/{id}/returns` (`couriers.returns.request`: agents too; a

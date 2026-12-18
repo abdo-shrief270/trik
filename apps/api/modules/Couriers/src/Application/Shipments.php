@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Couriers\Application;
 
+use Modules\Addresses\Application\Places;
+use Modules\Addresses\Domain\Currency;
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
@@ -337,17 +339,17 @@ final class Shipments
      */
     public function labelFields(Shipment $shipment, ?OrderSnapshot $order): array
     {
-        $governorate = Governorate::tryFrom((string) $shipment->governorate);
+        $digits = Currency::minorDigits($order === null ? 'EGP' : $order->currency);
         $pieces = $order === null ? 1 : max(1, array_sum(array_column($this->orders->items($order->id), 'quantity')));
 
         return [
             'courier' => $this->providers->get($shipment->provider)?->name() ?? ucfirst($shipment->provider),
             'tracking_number' => $shipment->tracking_number,
             'order_number' => $order === null ? '' : $order->number,
-            'cod' => sprintf('%s %s', $order === null ? 'EGP' : $order->currency, number_format(((int) $shipment->cod_amount) / 100, 2)),
+            'cod' => sprintf('%s %s', $order === null ? 'EGP' : $order->currency, number_format(((int) $shipment->cod_amount) / 10 ** $digits, $digits)),
             'pieces' => $pieces,
             'phone' => $order === null ? '' : $order->customerPhone,
-            'governorate' => $governorate?->nameEn(),
+            'governorate' => Places::nameOf($shipment->governorate, 'en'), // a governorate or a Gulf region (#296)
             'area' => $shipment->area,
             'street' => $order === null ? null : ($order->address['street'] ?? null),
             'date' => ($shipment->created_at ?? now())->format('Y-m-d'),
@@ -429,8 +431,8 @@ final class Shipments
     private static function addressLine(OrderSnapshot $order): ?string
     {
         $a = $order->address;
-        $governorate = Governorate::tryFrom((string) ($a['governorate'] ?? ''));
-        $parts = array_filter([$a['building'] ?? null, $a['street'] ?? null, $a['area'] ?? null, $governorate?->nameAr(),
+        $region = is_string($a['governorate'] ?? null) ? Places::nameOf($a['governorate']) : null;
+        $parts = array_filter([$a['building'] ?? null, $a['street'] ?? null, $a['area'] ?? null, $region,
             isset($a['floor']) ? 'دور '.$a['floor'] : null, isset($a['apartment']) ? 'شقة '.$a['apartment'] : null, $a['landmark'] ?? null],
             fn (?string $v): bool => $v !== null && $v !== '');
 
