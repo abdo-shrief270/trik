@@ -142,6 +142,26 @@ final class OptOutTombstones
         return false;
     }
 
+    /**
+     * Every hash a tombstone of these numbers may have in the active workspace (one per app key, current and previous),
+     * for a caller that looks them up within its own statement (ContactDirectory::resolve); find() does the rest.
+     *
+     * @param  list<string>  $phones  digits, wa_id format
+     * @return array<string, string> hash => phone
+     */
+    public function hashesOf(array $phones): array
+    {
+        $workspace = $this->tenant->require();
+        $out = [];
+        foreach (self::keys() as $key) {
+            foreach ($phones as $phone) {
+                $out[self::digest($workspace, $phone, $key)] = $phone;
+            }
+        }
+
+        return $out;
+    }
+
     /** The tombstone hash of a number in the active workspace, under the current app key. */
     public function hash(string $digits): string
     {

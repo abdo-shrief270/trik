@@ -19,7 +19,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  */
 final class ContactDirectory
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly ContactConsents $consents) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly ContactConsents $consents, private readonly OptOutTombstones $tombstones) {}
 
     /**
      * The contact of each phone, created when new, in two queries whatever the count.
@@ -44,24 +44,35 @@ final class ContactDirectory
             array_push($bindings, (string) Str::uuid7(), $workspace, (string) $phone, $name === null ? null : Str::limit($name, 250, ''));
         }
 
+        // erased customers' "do not message" tombstones (owner decision 2026-12-18), looked up in the same statement (the
+        // webhook drain's statement count stays the same): keyed hashes of these numbers, computed here
+        $hashes = $this->tombstones->hashesOf(array_map('strval', array_keys($phones)));
+
         // `xmax = 0`: the row was inserted, not updated (the new contacts, announced as contact.created for webhooks)
         $written = DB::select(
-            'insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
+            'with w as (insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
             .' on conflict (workspace_id, phone) do update set name = excluded.name, updated_at = now()'
             .' where contacts_contacts.name is null and excluded.name is not null'
-            .' returning id, phone, name, (xmax = 0) as inserted',
-            $bindings,
+            .' returning id, phone, name, (xmax = 0) as inserted)'
+            .' select id::text as id, phone::text as phone, name::text as name, inserted, null::text as hash from w'
+            .' union all select null, null, null, null, phone_hash::text from contacts_optout_tombstones'
+            .' where workspace_id = ?::uuid and phone_hash in ('.implode(', ', array_fill(0, count($hashes), '?')).')',
+            [...$bindings, $workspace, ...array_keys($hashes)],
         );
         $created = [];
+        $tombstoned = [];
         foreach ($written as $row) {
             $r = (array) $row;
-            if ((bool) ($r['inserted'] ?? false)) {
+            if (is_string($r['hash'] ?? null)) {
+                $tombstoned[$hashes[$r['hash']]] = true;
+            } elseif ((bool) ($r['inserted'] ?? false)) {
                 $created[] = ['id' => (string) $r['id'], 'phone' => (string) $r['phone'], 'name' => is_string($r['name'] ?? null) ? $r['name'] : null];
             }
         }
-        if ($created !== []) {
-            // an erased customer who opted out comes back opted out (owner decision 2026-12-18): one lookup, new contacts only
-            $this->consents->reapplyTombstones(array_column($created, 'phone'));
+        $again = array_values(array_filter(array_column($created, 'phone'), fn (string $phone): bool => isset($tombstoned[$phone])));
+        if ($again !== []) {
+            // an erased customer who opted out comes back opted out (rare: only then another statement)
+            $this->consents->reapplyTombstones($again);
         }
         PublicContact::announceCreated($workspace, $created);
 
