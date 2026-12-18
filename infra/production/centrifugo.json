@@ -10,7 +10,8 @@
       { "name": "inbox", "presence": true, "join_leave": false, "history_size": 100, "history_ttl": "300s", "force_recovery": true },
       { "name": "orders", "history_size": 100, "history_ttl": "300s", "force_recovery": true },
       { "name": "workspace", "history_size": 50, "history_ttl": "300s" },
-      { "name": "user", "history_size": 50, "history_ttl": "300s", "force_recovery": true }
+      { "name": "user", "history_size": 50, "history_ttl": "300s", "force_recovery": true },
+      { "name": "webchat", "history_size": 20, "history_ttl": "300s", "force_recovery": true }
     ]
   }
 }

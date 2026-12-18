@@ -2057,6 +2057,13 @@ paths:
           type: string
           format: uuid
         description: Only the conversations on this WhatsApp number (#267)
+      - in: query
+        name: channel
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+        description: 'Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat.'
       x-permission: inbox.conversations.view
       description: Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
@@ -2229,7 +2236,7 @@ paths:
   /inbox/conversations/{conversation}/messages:
     get:
       operationId: listConversationMessages
-      summary: The customer's messages across the workspace's numbers, newest first
+      summary: The customer's messages (across the workspace's numbers on WhatsApp; the person's on Messenger, Instagram or the website chat), newest first
       tags:
       - Inbox
       parameters:
@@ -2302,8 +2309,13 @@ paths:
                   force:
                     type: boolean
                     default: false
+                  tag:
+                    type: string
+                    enum:
+                    - human_agent
+                    description: 'Messenger and Instagram only: answer after the 24-hour window, up to 7 days (409 `window-closed` without it).'
       x-permission: inbox.conversations.reply
-      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Files (`media.file_id`), reactions and quoted replies (`reply_to_message_id`) need the `media` flag, lists, link buttons and product cards the `interactive_messages` flag (422 `feature-disabled`). A file that can''t be sent is 409 (`media-quarantined`, `media-scan-failed`, `media-deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Files (`media.file_id`), reactions and quoted replies (`reply_to_message_id`) need the `media` flag, lists, link buttons and product cards the `interactive_messages` flag (422 `feature-disabled`). A file that can''t be sent is 409 (`media-quarantined`, `media-scan-failed`, `media-deleted`). Returns 404 where the inbox is not rolled out yet (feature flag). Messenger, Instagram and website chat conversations (WP26) take `type: text` only (up to 2000 characters, 1000 on Instagram): within 24 hours of the customer''s last message, then with `tag: human_agent` up to 7 days when allowed (409 `window-closed` with `window`); 409 `channel-disconnected` when the account was disconnected. Website chat replies are sent at once (`status: sent`) and pushed to the visitor.'
       responses:
         '202':
           description: Queued
@@ -21002,6 +21014,1033 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /channels/accounts:
+    get:
+      operationId: listChannelAccounts
+      summary: Connected Pages, Instagram accounts and website chat widgets
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+          enum:
+          - messenger
+          - instagram
+          - webchat
+      x-permission: channels.accounts.view
+      description: Requires `channels.accounts.view` (owners, admins, supervisors, marketers, read-only). Never a token.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/accounts/{account}:
+    delete:
+      operationId: disconnectChannelAccount
+      summary: Disconnect an account
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage` (owners, admins). Keeps the conversations and messages; deletes the token, stops receiving and sending, and unsubscribes Trik's app from the Page when no other account uses it. Audited (`channels.account_disconnected`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/meta/connect:
+    post:
+      operationId: startMetaConnect
+      summary: Start connecting a Facebook Page or Instagram account
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage`, and the `instagram` or `messenger` feature (404 otherwise). Returns the session, its `state` (48 characters; only its hash is kept) and what the web app needs to open Facebook Login for Business. Expires after an hour.
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MetaConnectSession'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/meta/connect/{session}/authorize:
+    post:
+      operationId: authorizeMetaConnect
+      summary: Hand Meta's login code over and list the granted Pages
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: session
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage`. Exchanges the code for a user token (kept encrypted) and lists the Pages it granted, with their Instagram accounts (no tokens). 403 `connect-state-invalid`, 410 `connect-expired`, 409 `connect-closed`, 422 `connect-token-invalid`, 503 `meta-unavailable` (retry). Another workspace's session is 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                state:
+                  type: string
+                  minLength: 48
+                  maxLength: 48
+                code:
+                  type: string
+                  maxLength: 2000
+              required:
+              - state
+              - code
+      responses:
+        '200':
+          description: The Pages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      pages:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/MetaPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/meta/connect/{session}/accounts:
+    post:
+      operationId: connectMetaAccounts
+      summary: Connect a Page as Messenger and/or its Instagram account
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: session
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage`. The Page must be one the login granted (422); `instagram` needs a linked professional account (422 `no-instagram-account`) and each channel its feature (422). An account connected in another Trik workspace is 409 `account-connected-elsewhere`. Subscribes Trik's app to the Page; a disconnected account comes back with its conversations. Audited (`channels.account_connected`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                state:
+                  type: string
+                  minLength: 48
+                  maxLength: 48
+                page_id:
+                  type: string
+                  pattern: ^\d{1,40}$
+                channels:
+                  type: array
+                  minItems: 1
+                  maxItems: 2
+                  items:
+                    type: string
+                    enum:
+                    - messenger
+                    - instagram
+              required:
+              - state
+              - page_id
+              - channels
+      responses:
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/web-widgets:
+    post:
+      operationId: createWebchatWidget
+      summary: Set up a website chat widget
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.accounts.manage
+      description: Requires `channels.accounts.manage` and the `webchat` feature (404 otherwise). Up to `WEBCHAT_MAX_WIDGETS` (10) per workspace (409 `webchat-widget-limit`). The public API the site uses is under `/webchat/{key}` (outside /v1, see the Channels README). Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                allowed_origins:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: 'The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser''s Origin.'
+                chat_link_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'A chat link of this workspace: "continue on WhatsApp" opens its number.'
+                greeting:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                enabled:
+                  type: boolean
+              required:
+              - name
+              - allowed_origins
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/web-widgets/{account}:
+    patch:
+      operationId: updateWebchatWidget
+      summary: Change a website chat widget
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.accounts.manage
+      description: 'Requires `channels.accounts.manage` and the `webchat` feature. Turning it off (`enabled: false`) makes the public API answer 404 at once. Audited.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                allowed_origins:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                  description: 'The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser''s Origin.'
+                chat_link_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: 'A chat link of this workspace: "continue on WhatsApp" opens its number.'
+                greeting:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/identities/{identity}:
+    get:
+      operationId: getChannelIdentity
+      summary: A Messenger, Instagram or website chat person
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: identity
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: Requires `inbox.conversations.view`.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/identities/{identity}/contact:
+    put:
+      operationId: linkChannelIdentity
+      summary: Link the person to a customer
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: identity
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.identities.link
+      description: 'Requires `channels.identities.link` (agents, supervisors, owners, admins). Never automatic: the conversation then shows that customer (panel, orders); the conversations stay apart. A customer of another workspace is 422. Audited (`channels.identity_linked`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                contact_id:
+                  type: string
+                  format: uuid
+              required:
+              - contact_id
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: unlinkChannelIdentity
+      summary: Unlink the person from their customer
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: identity
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.identities.link
+      description: Requires `channels.identities.link`. Audited (`channels.identity_unlinked`).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /channels/comments:
+    get:
+      operationId: listChannelComments
+      summary: Comments on posts and ads, newest first
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - done
+          - all
+          default: open
+      - in: query
+        name: account_id
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: post_id
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+      - in: query
+        name: channel
+        required: false
+        schema:
+          type: string
+          enum:
+          - facebook
+          - instagram
+      x-permission: channels.comments.view
+      description: Requires `channels.comments.view` (agents, supervisors, marketers, read-only, owners, admins). The business's own comments never appear. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '200':
+          description: A page of comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelComment'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comments/{comment}:
+    get:
+      operationId: getChannelComment
+      summary: A comment
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.view
+      description: Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateChannelComment
+      summary: Mark a comment done or open
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - open
+                  - done
+              required:
+              - status
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comments/{comment}/reply:
+    post:
+      operationId: replyToChannelComment
+      summary: Reply publicly under the comment
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: 'Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account''s hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta''s refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+              required:
+              - text
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /channels/comments/{comment}/private-reply:
+    post:
+      operationId: privateReplyToChannelComment
+      summary: Send the comment's author one private message
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: Requires `channels.comments.reply`. Meta allows one private reply per comment (409 `private-reply-sent`, whoever or whatever sent it) within 7 days of the comment (409 `private-reply-window-closed`). Their answer arrives in the inbox as a Messenger or Instagram conversation. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PRIVATE_REPLIES_PER_HOUR`); a refusal gives the reply back (it can be sent again). 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+              required:
+              - text
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /channels/comments/{comment}/hide:
+    post:
+      operationId: hideChannelComment
+      summary: Hide or show a comment on Facebook or Instagram
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: comment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.reply
+      description: Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                hidden:
+                  type: boolean
+              required:
+              - hidden
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelComment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comment-rules:
+    get:
+      operationId: listCommentRules
+      summary: Comment rules, in the order they are tried
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.comments.view
+      description: Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CommentRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createCommentRule
+      summary: Answer matching comments by themselves (comment-to-message)
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: channels.comments.rules
+      description: Requires `channels.comments.rules` (marketers, owners, admins). A rule sends a private message, a public reply, or both (422 otherwise); its account must be a Page or Instagram account of this workspace (422). Up to 50 (409 `comment-rule-limit`). Never answers the business's own comments or replies inside a thread; one automatic private message per person and post in `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` (24). Audited. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                keywords:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 60
+                post_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    pattern: ^[0-9_]{1,100}$
+                private_reply:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                public_replies:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 1000
+                active:
+                  type: boolean
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+              required:
+              - name
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /channels/comment-rules/{rule}:
+    patch:
+      operationId: updateCommentRule
+      summary: Change a comment rule
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: rule
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.rules
+      description: Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                keywords:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 60
+                post_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    pattern: ^[0-9_]{1,100}$
+                private_reply:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                public_replies:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 1000
+                active:
+                  type: boolean
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CommentRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteCommentRule
+      summary: Delete a comment rule
+      tags:
+      - Channels
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: rule
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: channels.comments.rules
+      description: Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -21692,8 +22731,23 @@ components:
       properties:
         id:
           type: string
-        number_id:
+        channel:
           type: string
+          enum:
+          - whatsapp
+          - messenger
+          - instagram
+          - webchat
+          description: WP26. Messenger, Instagram and website chat messages have no `number_id` or `contact_phone` (null), and `account_id` instead.
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        number_id:
+          type:
+          - string
+          - 'null'
         direction:
           type: string
           enum:
@@ -21704,7 +22758,9 @@ components:
           - string
           - 'null'
         contact_phone:
-          type: string
+          type:
+          - string
+          - 'null'
           description: Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85).
         type:
           type: string
@@ -21763,6 +22819,14 @@ components:
           - $ref: '#/components/schemas/QuotedMessage'
           - type: 'null'
           description: The message this one quotes (a reply) or reacts to.
+        tag:
+          type:
+          - string
+          - 'null'
+          enum:
+          - human_agent
+          - null
+          description: 'Messenger and Instagram: sent with Meta''s human agent tag.'
     OrganizationRole:
       type:
       - string
@@ -22148,6 +23212,12 @@ components:
           - integer
           - 'null'
           description: Free service messages the conversation's number has left this month.
+        human_agent_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'Messenger and Instagram: after the 24 hours, a person may still answer with `tag: human_agent` until then (only when Trik''s Meta app has the Human Agent permission). Null on WhatsApp.'
     Contact:
       title: Contact
       type: object
@@ -22180,13 +23250,28 @@ components:
         id:
           type: string
           format: uuid
+        channel:
+          type: string
+          enum:
+          - whatsapp
+          - messenger
+          - instagram
+          - webchat
+          description: 'Where it happens (WP26). WhatsApp: one conversation per customer; the others: one per person on an account.'
         status:
           type: string
           enum:
           - open
           - closed
         contact:
-          $ref: '#/components/schemas/Contact'
+          allOf:
+          - $ref: '#/components/schemas/Contact'
+          description: 'The customer. On another channel than WhatsApp: the customer the person is linked to, or (not linked yet) only their `name`, with no `id` and no `phone`.'
+        identity:
+          oneOf:
+          - $ref: '#/components/schemas/ChannelIdentity'
+          - type: 'null'
+          description: The Messenger, Instagram or website chat person (null on WhatsApp).
         assignee_id:
           type:
           - string
@@ -35206,6 +36291,344 @@ components:
           - string
           - 'null'
           format: date-time
+    ChannelAccount:
+      title: ChannelAccount
+      type: object
+      description: A Facebook Page (`messenger`), an Instagram professional account (`instagram`) or a website chat widget (`webchat`) of the workspace (WP26). Never a token.
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - messenger
+          - instagram
+          - webchat
+        external_id:
+          type: string
+          description: The Page id, the Instagram account id, or the widget's public key.
+        page_id:
+          type:
+          - string
+          - 'null'
+          description: The Page an Instagram account sends through.
+        name:
+          type: string
+        username:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - active
+          - disconnected
+        connected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disconnected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        webchat:
+          oneOf:
+          - type: object
+            properties:
+              key:
+                type: string
+                description: The public key the website uses (`/webchat/{key}/…`).
+              enabled:
+                type: boolean
+              allowed_origins:
+                type: array
+                items:
+                  type: string
+              chat_link_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+                description: The chat link "continue on WhatsApp" opens.
+              greeting:
+                type: object
+                properties:
+                  ar:
+                    type:
+                    - string
+                    - 'null'
+                  en:
+                    type:
+                    - string
+                    - 'null'
+          - type: 'null'
+    ChannelIdentity:
+      title: ChannelIdentity
+      type: object
+      description: A person on Messenger, Instagram or the website chat (WP26). Linked to a customer only by a person on the team; a WhatsApp hand-off only suggests one.
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+          - messenger
+          - instagram
+          - webchat
+        account_id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+        username:
+          type:
+          - string
+          - 'null'
+        contact_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The customer they are linked to.
+        linked_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        linked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        suggested_contact_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The WhatsApp customer who sent this website visitor's hand-off code (#275).
+        last_inbound_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ChannelComment:
+      title: ChannelComment
+      type: object
+      description: A comment on a Facebook or Instagram post or ad (#274), with its answers.
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+          - facebook
+          - instagram
+        comment_id:
+          type: string
+        post_id:
+          type:
+          - string
+          - 'null'
+        parent_id:
+          type:
+          - string
+          - 'null'
+        author:
+          type: object
+          properties:
+            id:
+              type:
+              - string
+              - 'null'
+            name:
+              type:
+              - string
+              - 'null'
+        text:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - open
+          - done
+        hidden:
+          type: boolean
+        rule_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        rule_outcome:
+          type:
+          - string
+          - 'null'
+          description: 'What the rules did: `no-match`, `matched`, or a list of `private-sent`, `public-sent`, `private-repeat` (the same person on the same post within the hours set), `private-<code>` / `public-<code>` when Meta or a limit refused.'
+        private_reply:
+          oneOf:
+          - type: object
+            properties:
+              at:
+                type: string
+                format: date-time
+              by:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              text:
+                type:
+                - string
+                - 'null'
+              automatic:
+                type: boolean
+          - type: 'null'
+        public_reply:
+          oneOf:
+          - type: object
+            properties:
+              at:
+                type: string
+                format: date-time
+              by:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              text:
+                type:
+                - string
+                - 'null'
+              automatic:
+                type: boolean
+          - type: 'null'
+        commented_at:
+          type: string
+          format: date-time
+    CommentRule:
+      title: CommentRule
+      type: object
+      description: 'Answers new comments by itself (#254): the first active rule by position whose account, posts and keywords match.'
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'Null: every Page and Instagram account.'
+        name:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+          description: 'Whole words or phrases (Arabic forms, case and digits folded). Empty: every comment.'
+        post_ids:
+          type: array
+          items:
+            type: string
+          description: 'Only these posts. Empty: every post.'
+        private_reply:
+          type:
+          - string
+          - 'null'
+          description: The one private message to the comment's author.
+        public_replies:
+          type: array
+          items:
+            type: string
+          description: One of these is posted under the comment (chosen by the comment, so replies vary).
+        active:
+          type: boolean
+        position:
+          type: integer
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    MetaPage:
+      title: MetaPage
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        instagram:
+          oneOf:
+          - type: object
+            properties:
+              id:
+                type: string
+              username:
+                type:
+                - string
+                - 'null'
+          - type: 'null'
+    MetaConnectSession:
+      title: MetaConnectSession
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          minLength: 48
+          maxLength: 48
+          description: Send it to Meta and back with each next step (only its hash is kept).
+        status:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        launch:
+          type: object
+          description: What the web app needs to open Facebook Login for Business.
+          properties:
+            type:
+              type: string
+              enum:
+              - facebook_login_for_business
+            app_id:
+              type:
+              - string
+              - 'null'
+            config_id:
+              type:
+              - string
+              - 'null'
+            redirect_uri:
+              type:
+              - string
+              - 'null'
+            state:
+              type: string
 webhooks:
   storeOrderChanged:
     post:

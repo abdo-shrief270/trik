@@ -723,14 +723,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The customer's messages across the workspace's numbers, newest first
+         * The customer's messages (across the workspace's numbers on WhatsApp; the person's on Messenger, Instagram or the website chat), newest first
          * @description Requires the `inbox.conversations.view` permission in the workspace. Each page also carries the internal notes of its time span (`notes`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listConversationMessages"];
         put?: never;
         /**
          * Reply from the number the customer last wrote to
-         * @description Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace's `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Files (`media.file_id`), reactions and quoted replies (`reply_to_message_id`) need the `media` flag, lists, link buttons and product cards the `interactive_messages` flag (422 `feature-disabled`). A file that can't be sent is 409 (`media-quarantined`, `media-scan-failed`, `media-deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace's `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Files (`media.file_id`), reactions and quoted replies (`reply_to_message_id`) need the `media` flag, lists, link buttons and product cards the `interactive_messages` flag (422 `feature-disabled`). A file that can't be sent is 409 (`media-quarantined`, `media-scan-failed`, `media-deleted`). Returns 404 where the inbox is not rolled out yet (feature flag). Messenger, Instagram and website chat conversations (WP26) take `type: text` only (up to 2000 characters, 1000 on Instagram): within 24 hours of the customer's last message, then with `tag: human_agent` up to 7 days when allowed (409 `window-closed` with `window`); 409 `channel-disconnected` when the account was disconnected. Website chat replies are sent at once (`status: sent`) and pushed to the visitor.
          */
         post: operations["replyToConversation"];
         delete?: never;
@@ -7047,6 +7047,342 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connected Pages, Instagram accounts and website chat widgets
+         * @description Requires `channels.accounts.view` (owners, admins, supervisors, marketers, read-only). Never a token.
+         */
+        get: operations["listChannelAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/accounts/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect an account
+         * @description Requires `channels.accounts.manage` (owners, admins). Keeps the conversations and messages; deletes the token, stops receiving and sending, and unsubscribes Trik's app from the Page when no other account uses it. Audited (`channels.account_disconnected`).
+         */
+        delete: operations["disconnectChannelAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/meta/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting a Facebook Page or Instagram account
+         * @description Requires `channels.accounts.manage`, and the `instagram` or `messenger` feature (404 otherwise). Returns the session, its `state` (48 characters; only its hash is kept) and what the web app needs to open Facebook Login for Business. Expires after an hour.
+         */
+        post: operations["startMetaConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/meta/connect/{session}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand Meta's login code over and list the granted Pages
+         * @description Requires `channels.accounts.manage`. Exchanges the code for a user token (kept encrypted) and lists the Pages it granted, with their Instagram accounts (no tokens). 403 `connect-state-invalid`, 410 `connect-expired`, 409 `connect-closed`, 422 `connect-token-invalid`, 503 `meta-unavailable` (retry). Another workspace's session is 404.
+         */
+        post: operations["authorizeMetaConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/meta/connect/{session}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect a Page as Messenger and/or its Instagram account
+         * @description Requires `channels.accounts.manage`. The Page must be one the login granted (422); `instagram` needs a linked professional account (422 `no-instagram-account`) and each channel its feature (422). An account connected in another Trik workspace is 409 `account-connected-elsewhere`. Subscribes Trik's app to the Page; a disconnected account comes back with its conversations. Audited (`channels.account_connected`).
+         */
+        post: operations["connectMetaAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/web-widgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set up a website chat widget
+         * @description Requires `channels.accounts.manage` and the `webchat` feature (404 otherwise). Up to `WEBCHAT_MAX_WIDGETS` (10) per workspace (409 `webchat-widget-limit`). The public API the site uses is under `/webchat/{key}` (outside /v1, see the Channels README). Audited.
+         */
+        post: operations["createWebchatWidget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/web-widgets/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a website chat widget
+         * @description Requires `channels.accounts.manage` and the `webchat` feature. Turning it off (`enabled: false`) makes the public API answer 404 at once. Audited.
+         */
+        patch: operations["updateWebchatWidget"];
+        trace?: never;
+    };
+    "/channels/identities/{identity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A Messenger, Instagram or website chat person
+         * @description Requires `inbox.conversations.view`.
+         */
+        get: operations["getChannelIdentity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/identities/{identity}/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link the person to a customer
+         * @description Requires `channels.identities.link` (agents, supervisors, owners, admins). Never automatic: the conversation then shows that customer (panel, orders); the conversations stay apart. A customer of another workspace is 422. Audited (`channels.identity_linked`).
+         */
+        put: operations["linkChannelIdentity"];
+        post?: never;
+        /**
+         * Unlink the person from their customer
+         * @description Requires `channels.identities.link`. Audited (`channels.identity_unlinked`).
+         */
+        delete: operations["unlinkChannelIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Comments on posts and ads, newest first
+         * @description Requires `channels.comments.view` (agents, supervisors, marketers, read-only, owners, admins). The business's own comments never appear. 404 where both `instagram` and `messenger` are off.
+         */
+        get: operations["listChannelComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/comments/{comment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A comment
+         * @description Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+         */
+        get: operations["getChannelComment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark a comment done or open
+         * @description Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+         */
+        patch: operations["updateChannelComment"];
+        trace?: never;
+    };
+    "/channels/comments/{comment}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply publicly under the comment
+         * @description Requires `channels.comments.reply`. One public reply per comment (409 `comment-replied`). Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`). Meta's refusals: 409 `channel-token-invalid`, 422 `meta-refused`, 503 `meta-unavailable`. 404 where both `instagram` and `messenger` are off.
+         */
+        post: operations["replyToChannelComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/comments/{comment}/private-reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the comment's author one private message
+         * @description Requires `channels.comments.reply`. Meta allows one private reply per comment (409 `private-reply-sent`, whoever or whatever sent it) within 7 days of the comment (409 `private-reply-window-closed`). Their answer arrives in the inbox as a Messenger or Instagram conversation. Counts against the account's hourly limit (429 `reply-rate-limited`, `CHANNELS_PRIVATE_REPLIES_PER_HOUR`); a refusal gives the reply back (it can be sent again). 404 where both `instagram` and `messenger` are off.
+         */
+        post: operations["privateReplyToChannelComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/comments/{comment}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide or show a comment on Facebook or Instagram
+         * @description Requires `channels.comments.reply`. 404 where both `instagram` and `messenger` are off.
+         */
+        post: operations["hideChannelComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/comment-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Comment rules, in the order they are tried
+         * @description Requires `channels.comments.view`. 404 where both `instagram` and `messenger` are off.
+         */
+        get: operations["listCommentRules"];
+        put?: never;
+        /**
+         * Answer matching comments by themselves (comment-to-message)
+         * @description Requires `channels.comments.rules` (marketers, owners, admins). A rule sends a private message, a public reply, or both (422 otherwise); its account must be a Page or Instagram account of this workspace (422). Up to 50 (409 `comment-rule-limit`). Never answers the business's own comments or replies inside a thread; one automatic private message per person and post in `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` (24). Audited. 404 where both `instagram` and `messenger` are off.
+         */
+        post: operations["createCommentRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/comment-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment rule
+         * @description Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+         */
+        delete: operations["deleteCommentRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a comment rule
+         * @description Requires `channels.comments.rules`. Audited. 404 where both `instagram` and `messenger` are off.
+         */
+        patch: operations["updateCommentRule"];
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -7338,12 +7674,19 @@ export interface components {
         /** WhatsAppMessage */
         WhatsAppMessage: {
             id?: string;
-            number_id?: string;
+            /**
+             * @description WP26. Messenger, Instagram and website chat messages have no `number_id` or `contact_phone` (null), and `account_id` instead.
+             * @enum {string}
+             */
+            channel?: "whatsapp" | "messenger" | "instagram" | "webchat";
+            /** Format: uuid */
+            account_id?: string | null;
+            number_id?: string | null;
             /** @enum {string} */
             direction?: "in" | "out";
             provider_message_id?: string | null;
             /** @description Masked (`+2010••••5678`) for people without `contacts.pii.view` (#85). */
-            contact_phone?: string;
+            contact_phone?: string | null;
             type?: string;
             /** @enum {string} */
             status?: "queued" | "sent" | "delivered" | "read" | "failed" | "received";
@@ -7368,6 +7711,11 @@ export interface components {
             attachment?: components["schemas"]["MediaFile"] | null;
             /** @description The message this one quotes (a reply) or reacts to. */
             quoted?: components["schemas"]["QuotedMessage"] | null;
+            /**
+             * @description Messenger and Instagram: sent with Meta's human agent tag.
+             * @enum {string|null}
+             */
+            tag?: "human_agent" | null;
         };
         /**
          * @description Manages the organization; never gives access to a workspace's data (ADR 0012).
@@ -7540,6 +7888,11 @@ export interface components {
             free_reason: "entry_point" | "free_tier" | null;
             /** @description Free service messages the conversation's number has left this month. */
             free_tier_remaining: number | null;
+            /**
+             * Format: date-time
+             * @description Messenger and Instagram: after the 24 hours, a person may still answer with `tag: human_agent` until then (only when Trik's Meta app has the Human Agent permission). Null on WhatsApp.
+             */
+            human_agent_until?: string | null;
         };
         /** Contact */
         Contact: {
@@ -7560,9 +7913,17 @@ export interface components {
         Conversation: {
             /** Format: uuid */
             id?: string;
+            /**
+             * @description Where it happens (WP26). WhatsApp: one conversation per customer; the others: one per person on an account.
+             * @enum {string}
+             */
+            channel?: "whatsapp" | "messenger" | "instagram" | "webchat";
             /** @enum {string} */
             status?: "open" | "closed";
+            /** @description The customer. On another channel than WhatsApp: the customer the person is linked to, or (not linked yet) only their `name`, with no `id` and no `phone`. */
             contact?: components["schemas"]["Contact"];
+            /** @description The Messenger, Instagram or website chat person (null on WhatsApp). */
+            identity?: components["schemas"]["ChannelIdentity"] | null;
             /** Format: uuid */
             assignee_id?: string | null;
             /**
@@ -12883,6 +13244,176 @@ export interface components {
             /** Format: date-time */
             created_at?: string | null;
         };
+        /**
+         * ChannelAccount
+         * @description A Facebook Page (`messenger`), an Instagram professional account (`instagram`) or a website chat widget (`webchat`) of the workspace (WP26). Never a token.
+         */
+        ChannelAccount: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            kind?: "messenger" | "instagram" | "webchat";
+            /** @description The Page id, the Instagram account id, or the widget's public key. */
+            external_id?: string;
+            /** @description The Page an Instagram account sends through. */
+            page_id?: string | null;
+            name?: string;
+            username?: string | null;
+            /** @enum {string} */
+            status?: "active" | "disconnected";
+            /** Format: date-time */
+            connected_at?: string | null;
+            /** Format: date-time */
+            disconnected_at?: string | null;
+            webchat?: {
+                /** @description The public key the website uses (`/webchat/{key}/…`). */
+                key?: string;
+                enabled?: boolean;
+                allowed_origins?: string[];
+                /**
+                 * Format: uuid
+                 * @description The chat link "continue on WhatsApp" opens.
+                 */
+                chat_link_id?: string | null;
+                greeting?: {
+                    ar?: string | null;
+                    en?: string | null;
+                };
+            } | null;
+        };
+        /**
+         * ChannelIdentity
+         * @description A person on Messenger, Instagram or the website chat (WP26). Linked to a customer only by a person on the team; a WhatsApp hand-off only suggests one.
+         */
+        ChannelIdentity: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            channel?: "messenger" | "instagram" | "webchat";
+            /** Format: uuid */
+            account_id?: string;
+            name?: string | null;
+            username?: string | null;
+            /**
+             * Format: uuid
+             * @description The customer they are linked to.
+             */
+            contact_id?: string | null;
+            /** Format: uuid */
+            linked_by?: string | null;
+            /** Format: date-time */
+            linked_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The WhatsApp customer who sent this website visitor's hand-off code (#275).
+             */
+            suggested_contact_id?: string | null;
+            /** Format: date-time */
+            last_inbound_at?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        /**
+         * ChannelComment
+         * @description A comment on a Facebook or Instagram post or ad (#274), with its answers.
+         */
+        ChannelComment: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            account_id?: string;
+            /** @enum {string} */
+            channel?: "facebook" | "instagram";
+            comment_id?: string;
+            post_id?: string | null;
+            parent_id?: string | null;
+            author?: {
+                id?: string | null;
+                name?: string | null;
+            };
+            text?: string | null;
+            /** @enum {string} */
+            status?: "open" | "done";
+            hidden?: boolean;
+            /** Format: uuid */
+            rule_id?: string | null;
+            /** @description What the rules did: `no-match`, `matched`, or a list of `private-sent`, `public-sent`, `private-repeat` (the same person on the same post within the hours set), `private-<code>` / `public-<code>` when Meta or a limit refused. */
+            rule_outcome?: string | null;
+            private_reply?: {
+                /** Format: date-time */
+                at?: string;
+                /** Format: uuid */
+                by?: string | null;
+                text?: string | null;
+                automatic?: boolean;
+            } | null;
+            public_reply?: {
+                /** Format: date-time */
+                at?: string;
+                /** Format: uuid */
+                by?: string | null;
+                text?: string | null;
+                automatic?: boolean;
+            } | null;
+            /** Format: date-time */
+            commented_at?: string;
+        };
+        /**
+         * CommentRule
+         * @description Answers new comments by itself (#254): the first active rule by position whose account, posts and keywords match.
+         */
+        CommentRule: {
+            /** Format: uuid */
+            id?: string;
+            /**
+             * Format: uuid
+             * @description Null: every Page and Instagram account.
+             */
+            account_id?: string | null;
+            name?: string;
+            /** @description Whole words or phrases (Arabic forms, case and digits folded). Empty: every comment. */
+            keywords?: string[];
+            /** @description Only these posts. Empty: every post. */
+            post_ids?: string[];
+            /** @description The one private message to the comment's author. */
+            private_reply?: string | null;
+            /** @description One of these is posted under the comment (chosen by the comment, so replies vary). */
+            public_replies?: string[];
+            active?: boolean;
+            position?: number;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /** MetaPage */
+        MetaPage: {
+            id?: string;
+            name?: string;
+            instagram?: {
+                id?: string;
+                username?: string | null;
+            } | null;
+        };
+        /** MetaConnectSession */
+        MetaConnectSession: {
+            /** Format: uuid */
+            id?: string;
+            /** @description Send it to Meta and back with each next step (only its hash is kept). */
+            state?: string;
+            status?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description What the web app needs to open Facebook Login for Business. */
+            launch?: {
+                /** @enum {string} */
+                type?: "facebook_login_for_business";
+                app_id?: string | null;
+                config_id?: string | null;
+                redirect_uri?: string | null;
+                state?: string;
+            };
+        };
     };
     responses: {
         /** @description Bad request */
@@ -14644,6 +15175,8 @@ export interface operations {
                 overdue?: boolean;
                 /** @description Only the conversations on this WhatsApp number (#267) */
                 number?: string;
+                /** @description Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat. */
+                channel?: string;
             };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
@@ -14843,6 +15376,11 @@ export interface operations {
                     last_seen_message_id?: string;
                     /** @default false */
                     force?: boolean;
+                    /**
+                     * @description Messenger and Instagram only: answer after the 24-hour window, up to 7 days (409 `window-closed` without it).
+                     * @enum {string}
+                     */
+                    tag?: "human_agent";
                 };
             };
         };
@@ -30040,6 +30578,739 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listChannelAccounts: {
+        parameters: {
+            query?: {
+                kind?: "messenger" | "instagram" | "webchat";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelAccount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    disconnectChannelAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startMetaConnect: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MetaConnectSession"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    authorizeMetaConnect: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The Pages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            pages?: components["schemas"]["MetaPage"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    connectMetaAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                    page_id: string;
+                    channels: ("messenger" | "instagram")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelAccount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createWebchatWidget: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser's Origin. */
+                    allowed_origins: string[];
+                    /**
+                     * Format: uuid
+                     * @description A chat link of this workspace: "continue on WhatsApp" opens its number.
+                     */
+                    chat_link_id?: string | null;
+                    greeting?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    updateWebchatWidget: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @description The websites that may use the widget: `https://host[:port]` (http only for localhost), matched exactly against the browser's Origin. */
+                    allowed_origins?: string[];
+                    /**
+                     * Format: uuid
+                     * @description A chat link of this workspace: "continue on WhatsApp" opens its number.
+                     */
+                    chat_link_id?: string | null;
+                    greeting?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    enabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getChannelIdentity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelIdentity"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    linkChannelIdentity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    contact_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelIdentity"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    unlinkChannelIdentity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelIdentity"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listChannelComments: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                status?: "open" | "done" | "all";
+                account_id?: string;
+                post_id?: string;
+                channel?: "facebook" | "instagram";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of comments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelComment"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getChannelComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                comment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelComment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateChannelComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                comment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "open" | "done";
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelComment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    replyToChannelComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                comment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelComment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    privateReplyToChannelComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                comment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelComment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    hideChannelComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                comment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hidden: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ChannelComment"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCommentRules: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommentRule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCommentRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    account_id?: string | null;
+                    keywords?: string[];
+                    post_ids?: string[];
+                    private_reply?: string | null;
+                    public_replies?: string[];
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommentRule"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteCommentRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCommentRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** Format: uuid */
+                    account_id?: string | null;
+                    keywords?: string[];
+                    post_ids?: string[];
+                    private_reply?: string | null;
+                    public_replies?: string[];
+                    active?: boolean;
+                    position?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommentRule"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     storeOrderChanged: {
