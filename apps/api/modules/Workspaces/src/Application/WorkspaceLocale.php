@@ -14,7 +14,7 @@ use Modules\Workspaces\Infrastructure\Models\Workspace;
 
 /**
  * Local formats of a workspace (#92): time zone (default Africa/Cairo) and currency (default EGP), and since #296 its
- * country (EG, SA, AE: the calling code a typed local number gets, the address data) and calendar (gregorian or hijri:
+ * country (EG, or a Gulf country: SA, AE, KW, QA, BH, OM: the calling code a typed local number gets, the address data) and calendar (gregorian or hijri:
  * how the apps show dates; the API always speaks ISO 8601 Gregorian). Read by the risk score (the hour an order was
  * placed), the messages Trik sends customers (amounts) and the phone parsing of what people type.
  */

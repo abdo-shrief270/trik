@@ -36,6 +36,24 @@ final class Places
         return $this->districts->byCode($code) !== null || $this->gulf->place($code) !== null;
     }
 
+    /** A region's name (Arabic, or English), any country; null for an unknown or missing code. */
+    public static function nameOf(?string $code, string $language = 'ar'): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+        $g = Governorate::tryFrom($code);
+        $r = $g === null ? (new GulfPlaces)->region($code) : null;
+
+        return $language === 'ar' ? ($g?->nameAr() ?? $r?->nameAr) : ($g?->nameEn() ?? $r?->nameEn);
+    }
+
+    /** The country of a known region code (an Egyptian governorate or a Gulf region), null for an unknown one. */
+    public function countryOf(string $code): ?Country
+    {
+        return $this->isRegion($code) ? Country::ofRegion($code) : null;
+    }
+
     /** The region a district belongs to, null for an unknown code. */
     public function regionOf(string $districtCode): ?string
     {

@@ -7,6 +7,7 @@ namespace Modules\Orders\Application;
 use App\Support\Events\EventPublisher;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Modules\Addresses\Application\AddressCountries;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
@@ -33,13 +34,16 @@ final class RecordOrder
         private readonly EventPublisher $events,
         private readonly OrderNotifier $notifier,
         private readonly AddressScore $score,
+        private readonly AddressCountries $countries,
     ) {}
 
     public function handle(OrderInput $input, ?string $actorId = null): Order
     {
         $phone = PhoneNumber::fromString($input->customerPhone, WorkspaceLocale::localCallingCode())->digits;
+        // a Gulf customer's address that names no country is read with their country's regions (#296)
+        $address = $this->countries->localise($input->address, $phone);
 
-        [$order, $change, $from, $delivery] = DB::transaction(function () use ($input, $phone, $actorId): array {
+        [$order, $change, $from, $delivery] = DB::transaction(function () use ($input, $phone, $address, $actorId): array {
             $contactId = $this->contacts->resolve([$phone => $input->customerName])[$phone];
             $externalId = $input->externalId ?? $this->nextChatNumber();
 
@@ -56,8 +60,8 @@ final class RecordOrder
                     'status' => $input->status ?? OrderStatus::New,
                     'customer_phone' => $phone,
                     'customer_name' => $input->customerName,
-                    'address' => $input->address->toArray(),
-                    ...$this->score->columns($input->address),
+                    'address' => $address->toArray(),
+                    ...$this->score->columns($address),
                     'placed_at' => $input->placedAt,
                     'note' => $input->note,
                     'conversation_id' => $input->conversationId,
@@ -83,9 +87,9 @@ final class RecordOrder
                 $existing->cod_amount = max(0, $existing->total - (int) $existing->deposit_paid); // a paid deposit stays deducted (#191)
             }
             // compared as values: jsonb hands keys back in its own order, which is not a change
-            if ($existing->address_fixed_at === null && $existing->deliveryAddress()->toArray() != $input->address->toArray()) {
-                $existing->address = $input->address->toArray();
-                $existing->fill($this->score->columns($input->address));
+            if ($existing->address_fixed_at === null && $existing->deliveryAddress()->toArray() != $address->toArray()) {
+                $existing->address = $address->toArray();
+                $existing->fill($this->score->columns($address));
             }
             if ($input->status !== null && $existing->status->canMoveTo($input->status)) {
                 $existing->status = $input->status;

@@ -3064,13 +3064,17 @@ paths:
           - EG
           - SA
           - AE
+          - KW
+          - QA
+          - BH
+          - OM
           default: EG
-        description: 'EG (governorate and district data), or SA / AE (#296: regions and their main cities and districts; then `region` or `q`).'
+        description: 'EG (governorate and district data), or a Gulf country: SA, AE, KW, QA, BH, OM (#296: regions and their main cities and areas; then `region` or `q`).'
       - in: query
         name: region
         schema:
           type: string
-        description: 'For SA / AE: a region code (`SA-01`, `AE-DU`; GET /addresses/regions). Required unless `q` is given.'
+        description: 'For a Gulf country: a region code (`SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Required unless `q` is given.'
       description: Built-in reference data, the same for every workspace (no workspace header). Sorted by Arabic name within a governorate. `meta.version` is the dataset version (it changes when areas are added).
       responses:
         '200':
@@ -3123,7 +3127,21 @@ paths:
                   type:
                   - string
                   - 'null'
-                  description: A governorate already known (code), used when the text names none
+                  description: 'A governorate or region already known (code), used when the text names none. Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+                country:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - EG
+                  - SA
+                  - AE
+                  - KW
+                  - QA
+                  - BH
+                  - OM
+                  - null
+                  description: 'Read the text with this country''s regions and places (#296; a Gulf country needs the `gulf` feature). Default: the region''s country, else Egypt.'
       description: 'Stateless: nothing is stored. For the address form (paste a customer''s address, get the structured fields and the confidence). At most 120 a minute per user.'
       responses:
         '200':
@@ -3359,7 +3377,8 @@ paths:
         name: governorate
         schema:
           type: string
-        description: ISO 3166-2:EG code
+          maxLength: 8
+        description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
       - in: query
         name: min_total
         schema:
@@ -19415,6 +19434,8 @@ paths:
         name: governorate
         schema:
           type: string
+          maxLength: 8
+        description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
       - in: query
         name: group
         schema:
@@ -23595,7 +23616,11 @@ paths:
           - EG
           - SA
           - AE
-      description: Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…).
+          - KW
+          - QA
+          - BH
+          - OM
+      description: Egypt's governorates, Saudi Arabia's 13 regions (`SA-01`…), the UAE's 7 emirates (`AE-AZ`, `AE-DU`…), Kuwait's 6 governorates (`KW-KU`, `KW-HA`…), Qatar's 8 municipalities (`QA-DA`, `QA-RA`…), Bahrain's 4 governorates (`BH-13`…`BH-17`) and Oman's 11 governorates (`OM-MA`, `OM-ZU`…) (#296).
       responses:
         '200':
           description: Regions
@@ -25400,39 +25425,14 @@ paths:
               properties:
                 governorate:
                   type: string
-                  enum:
-                  - C
-                  - GZ
-                  - ALX
-                  - KB
-                  - SHR
-                  - DK
-                  - GH
-                  - MNF
-                  - BH
-                  - KFS
-                  - DT
-                  - PTS
-                  - IS
-                  - SUZ
-                  - FYM
-                  - BNS
-                  - MN
-                  - AST
-                  - SHG
-                  - KN
-                  - LX
-                  - ASN
-                  - BA
-                  - WAD
-                  - MT
-                  - SIN
-                  - JS
+                  maxLength: 8
+                  description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
                 area:
                   type:
                   - string
                   - 'null'
                   maxLength: 120
+                  description: 'A district or place name or code (a Gulf place: `SA-01.olaya`).'
                 weight_grams:
                   type: integer
                   minimum: 0
@@ -32692,11 +32692,31 @@ components:
           - string
           - 'null'
           maxLength: 500
+        country:
+          type:
+          - string
+          - 'null'
+          enum:
+          - EG
+          - SA
+          - AE
+          - KW
+          - QA
+          - BH
+          - OM
+          - null
+          description: 'Optional (#296): the region says its own country; without either, the customer''s phone decides (a Gulf number, where `gulf` is on). Must match the region. A Gulf country needs the `gulf` feature (422).'
+        region:
+          type:
+          - string
+          - 'null'
+          maxLength: 8
+          description: 'The same as `governorate` (its country-neutral name, #296): send either; both must agree.'
         governorate:
           type:
           - string
           - 'null'
-          description: ISO 3166-2:EG code, see GET /addresses/governorates
+          description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
         area:
           type:
           - string
@@ -32737,11 +32757,31 @@ components:
           - string
           - 'null'
           maxLength: 500
+        country:
+          type:
+          - string
+          - 'null'
+          enum:
+          - EG
+          - SA
+          - AE
+          - KW
+          - QA
+          - BH
+          - OM
+          - null
+          description: Present on a Gulf address (#296); absent means EG.
+        region:
+          type:
+          - string
+          - 'null'
+          maxLength: 8
+          description: The region code, any country (present on a Gulf address; the same as `governorate`).
         governorate:
           type:
           - string
           - 'null'
-          description: ISO 3166-2:EG code, see GET /addresses/governorates
+          description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
         area:
           type:
           - string
@@ -37791,11 +37831,31 @@ components:
           - string
           - 'null'
           maxLength: 500
+        country:
+          type:
+          - string
+          - 'null'
+          enum:
+          - EG
+          - SA
+          - AE
+          - KW
+          - QA
+          - BH
+          - OM
+          - null
+          description: 'Optional (#296): the region says its own country; without either, the customer''s phone decides (a Gulf number, where `gulf` is on). Must match the region. A Gulf country needs the `gulf` feature (422).'
+        region:
+          type:
+          - string
+          - 'null'
+          maxLength: 8
+          description: 'The same as `governorate` (its country-neutral name, #296): send either; both must agree.'
         governorate:
           type:
           - string
           - 'null'
-          description: ISO 3166-2:EG code, see GET /addresses/governorates
+          description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
         area:
           type:
           - string
@@ -37925,7 +37985,11 @@ components:
           - EG
           - SA
           - AE
-          description: 'The workspace''s country (#296), default EG: how local phone numbers are read (+20, +966, +971). SA and AE need the `gulf` feature (403 `feature-disabled` otherwise).'
+          - KW
+          - QA
+          - BH
+          - OM
+          description: 'The workspace''s country (#296), default EG: how local phone numbers are read (+20, +966, +971, +965, +974, +973, +968; in Kuwait, Qatar, Bahrain and Oman 8 bare digits are a local number). A Gulf country needs the `gulf` feature (403 `feature-disabled` otherwise).'
         calendar:
           type: string
           enum:
@@ -45314,7 +45378,7 @@ components:
           type:
           - string
           - 'null'
-          description: ISO 3166-2:EG code without the prefix
+          description: ISO 3166-2:EG code without the prefix, or a Gulf region code (`SA-01`,
         area:
           type:
           - string
@@ -46748,6 +46812,10 @@ components:
           - EG
           - SA
           - AE
+          - KW
+          - QA
+          - BH
+          - OM
         name_ar:
           type: string
         name_en:
@@ -47810,42 +47878,14 @@ components:
           type:
           - string
           - 'null'
-          enum:
-          - C
-          - GZ
-          - ALX
-          - KB
-          - SHR
-          - DK
-          - GH
-          - MNF
-          - BH
-          - KFS
-          - DT
-          - PTS
-          - IS
-          - SUZ
-          - FYM
-          - BNS
-          - MN
-          - AST
-          - SHG
-          - KN
-          - LX
-          - ASN
-          - BA
-          - WAD
-          - MT
-          - SIN
-          - JS
-          - null
-          description: 'Null: the rate for everywhere else.'
+          description: 'Null: the rate for everywhere else. Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+          maxLength: 8
         district:
           type:
           - string
           - 'null'
           maxLength: 32
-          description: A district code of the governorate (`GET /addresses/districts`).
+          description: 'A district code of the governorate (`GET /addresses/districts`), or a place of the Gulf region (`SA-01.olaya`, #296).'
         name:
           type:
           - string
@@ -47895,42 +47935,14 @@ components:
           type:
           - string
           - 'null'
-          enum:
-          - C
-          - GZ
-          - ALX
-          - KB
-          - SHR
-          - DK
-          - GH
-          - MNF
-          - BH
-          - KFS
-          - DT
-          - PTS
-          - IS
-          - SUZ
-          - FYM
-          - BNS
-          - MN
-          - AST
-          - SHG
-          - KN
-          - LX
-          - ASN
-          - BA
-          - WAD
-          - MT
-          - SIN
-          - JS
-          - null
-          description: 'Null: the rate for everywhere else.'
+          description: 'Null: the rate for everywhere else. Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+          maxLength: 8
         district:
           type:
           - string
           - 'null'
           maxLength: 32
-          description: A district code of the governorate (`GET /addresses/districts`).
+          description: 'A district code of the governorate (`GET /addresses/districts`), or a place of the Gulf region (`SA-01.olaya`, #296).'
         name:
           type:
           - string
@@ -47993,6 +48005,7 @@ components:
           type:
           - string
           - 'null'
+          description: 'An Egyptian governorate or a Gulf region code (#296); null: everywhere else.'
         district:
           type:
           - string

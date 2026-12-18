@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use Modules\Addresses\Application\Places;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderItem;
@@ -128,7 +129,7 @@ final class OrderReader
             $o->address_confidence, $o->nextAction()?->value,
             $o->courier, $o->tracking_number, $o->tracking_url, $o->delivery_status,
             $o->risk_score, $o->held_at !== null, $o->deposit_status, $o->cod_amount, array_values($o->checks ?? []), $o->risk_action,
-            $o->owner_id, $o->deliveryAddress()->governorate?->value, $o->delivered_at,
+            $o->owner_id, $o->deliveryAddress()->regionCode(), $o->delivered_at,
         );
     }
 
@@ -202,7 +203,7 @@ final class OrderReader
             return [
                 'id' => $o->id, 'created_at' => (string) $o->created_at?->format('Y-m-d H:i:s.uP'), 'number' => $o->number,
                 'placed_at' => $o->placed_at->toIso8601String(), 'customer_name' => $o->customer_name, 'customer_phone' => $o->customer_phone,
-                'address' => $address->line(), 'governorate' => $address->governorate?->nameAr(),
+                'address' => $address->line(), 'governorate' => $address->governorate?->nameAr() ?? Places::nameOf($address->region),
                 'items' => implode('، ', $items[$o->id] ?? []), 'total' => $o->total, 'currency' => $o->currency,
                 'payment_method' => $o->payment_method, 'status' => $o->status, 'tracking_number' => $o->tracking_number,
             ];

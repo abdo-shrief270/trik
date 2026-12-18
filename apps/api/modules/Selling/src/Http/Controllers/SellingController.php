@@ -8,8 +8,7 @@ use App\Support\Http\CursorPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
-use Modules\Addresses\Domain\Governorate;
+use Modules\Addresses\Application\RegionRule;
 use Modules\Selling\Application\Discounts;
 use Modules\Selling\Application\Receipts;
 use Modules\Selling\Application\Reorder;
@@ -111,12 +110,12 @@ final class SellingController
     public function quote(Request $request, ShippingRates $rates): JsonResponse
     {
         $data = Strict::validate($request, [
-            'governorate' => ['required', 'string', Rule::enum(Governorate::class)],
+            'governorate' => ['required', 'string', 'max:8', new RegionRule('')],
             'area' => ['sometimes', 'nullable', 'string', 'max:120'],
             'weight_grams' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             'subtotal' => ['sometimes', 'integer', 'min:0', 'max:100000000'],
         ]);
-        $governorate = Governorate::from((string) $data['governorate']);
+        $governorate = (string) $data['governorate']; // an Egyptian governorate or a Gulf region (#296)
         $area = is_string($data['area'] ?? null) ? $data['area'] : null;
         $quote = $rates->quote($governorate, $area, (int) ($data['weight_grams'] ?? SellingSettings::current()->default_weight_grams), (int) ($data['subtotal'] ?? 0));
 

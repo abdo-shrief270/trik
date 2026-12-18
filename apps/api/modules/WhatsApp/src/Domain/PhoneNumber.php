@@ -8,7 +8,8 @@ use InvalidArgumentException;
 
 /**
  * A phone number in international form, stored as digits only (WhatsApp's wa_id format).
- * Local numbers starting with 0 get the default country code: 01012345678 → 201012345678.
+ * Local numbers starting with 0 get the default country code: 01012345678 → 201012345678; with a Kuwaiti, Qatari,
+ * Bahraini or Omani default, 8 bare digits get it too: 50012345 → 96550012345.
  * Arabic-Indic (٠١٢) and Persian (۰۱۲) digits are read as the same Western digits (#91), also mixed in one number.
  */
 final readonly class PhoneNumber
@@ -18,6 +19,9 @@ final readonly class PhoneNumber
         '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
         '＋' => '+', // the full-width plus some keyboards type
     ];
+
+    /** Calling codes whose local numbers are 8 digits without a trunk 0: Kuwait, Qatar, Bahrain, Oman (#296). */
+    private const array EIGHT_DIGIT_LOCAL = ['965', '974', '973', '968'];
 
     private function __construct(public string $digits) {}
 
@@ -75,6 +79,10 @@ final readonly class PhoneNumber
         }
         if (str_starts_with($digits, '0')) {
             return $defaultCountryCode.substr($digits, 1);
+        }
+        // Kuwait, Qatar, Bahrain and Oman write local numbers as 8 digits without a trunk 0 (#296)
+        if (strlen($digits) === 8 && in_array($defaultCountryCode, self::EIGHT_DIGIT_LOCAL, true)) {
+            return $defaultCountryCode.$digits;
         }
 
         return $digits;

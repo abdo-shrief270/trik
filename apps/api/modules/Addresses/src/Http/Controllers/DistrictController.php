@@ -18,13 +18,13 @@ use Modules\Addresses\Domain\Place;
 
 /**
  * The local address data (#90): a governorate's districts for the picker, or a fuzzy search by name. With
- * `country=SA` or `AE` (#296): a Saudi region's or an Emirate's cities and areas (`region=SA-01`), or the search.
+ * a Gulf `country` (SA, AE, KW, QA, BH, OM; #296): a region's cities and areas (`region=SA-01`), or the search.
  */
 final class DistrictController
 {
     public function index(Request $request, Districts $districts, GulfPlaces $gulf): JsonResponse
     {
-        if (in_array($request->query('country'), ['SA', 'AE'], true)) {
+        if (in_array($request->query('country'), array_map(fn (Country $c): string => $c->value, GulfPlaces::COUNTRIES), true)) {
             return $this->gulf($request, $gulf);
         }
 
