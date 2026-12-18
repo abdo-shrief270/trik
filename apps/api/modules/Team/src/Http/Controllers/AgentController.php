@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Modules\Team\Application\Activity;
 use Modules\Team\Application\AgentPresence;
 use Modules\Team\Application\AgentRoster;
 use Modules\Team\Domain\AgentStatus;
@@ -38,9 +39,10 @@ final class AgentController
         return response()->json(['data' => $roster->one($this->actor($request))]);
     }
 
-    public function heartbeat(Request $request, AgentPresence $presence): JsonResponse
+    public function heartbeat(Request $request, AgentPresence $presence, Activity $activity): JsonResponse
     {
         $agent = $presence->heartbeat($this->actor($request));
+        $activity->touch($this->actor($request)); // active time (#280), only where supervision is on
 
         return response()->json(['data' => ['status' => $agent->status->value, 'status_source' => $agent->status_source]]);
     }

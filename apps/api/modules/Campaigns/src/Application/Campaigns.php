@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Campaigns\Application;
 
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Campaigns\Domain\CampaignStatus;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Channels\Application\TrackedLinks;
+use Modules\Contacts\Application\Segments;
 use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Template;
@@ -22,10 +25,11 @@ final class Campaigns
         private readonly CampaignLifecycle $lifecycle,
         private readonly NumberDirectory $numbers,
         private readonly TrackedLinks $links,
+        private readonly Segments $segments,
     ) {}
 
     /**
-     * @param  array{name: string, number_id: string, template: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>}  $data
+     * @param  array{name: string, number_id: string, segment_id?: string|null, template: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>}  $data
      *
      * @throws Problem
      */
@@ -39,8 +43,10 @@ final class Campaigns
             $this->links->validate($links, $this->templates->withComponents($data['number_id'], new TemplateMessage($data['template']['name'], $data['template']['language'], $components), $template), $components);
         }
 
+        $segmentId = $this->segment($data['segment_id'] ?? null);
         $campaign = new Campaign;
         $campaign->forceFill([
+            'segment_id' => $segmentId,
             'id' => (string) Str::uuid7(),
             'name' => $data['name'],
             'number_id' => $data['number_id'],
@@ -65,7 +71,7 @@ final class Campaigns
     /**
      * Drafts only (409 campaign-state otherwise).
      *
-     * @param  array{name?: string, number_id?: string, template?: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>}  $data
+     * @param  array{name?: string, number_id?: string, segment_id?: string|null, template?: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>}  $data
      *
      * @throws Problem
      */
@@ -79,6 +85,9 @@ final class Campaigns
         $changes = [];
         if (isset($data['name'])) {
             $changes['name'] = $data['name'];
+        }
+        if (array_key_exists('segment_id', $data) && $data['segment_id'] !== $current->segment_id) {
+            $changes['segment_id'] = $this->segment($data['segment_id']);
         }
         $links = $data['tracked_links'] ?? null;
         if (isset($data['number_id']) || isset($data['template']) || $links !== null) {
@@ -119,6 +128,24 @@ final class Campaigns
 
             return $campaign;
         });
+    }
+
+    /**
+     * The audience's segment (#124): one of this workspace's segments (422 on the field otherwise, never another
+     * workspace's), and only where segments are rolled out (the `crm` feature).
+     *
+     * @throws Problem
+     */
+    private function segment(?string $segmentId): ?string
+    {
+        if ($segmentId === null) {
+            return null;
+        }
+        if (! Features::enabled('crm', app(TenantContext::class)->require()) || ! $this->segments->exists($segmentId)) {
+            throw Problem::invalid(['segment_id' => ['Pick one of this workspace\'s segments.']]);
+        }
+
+        return $segmentId;
     }
 
     /** @throws Problem */

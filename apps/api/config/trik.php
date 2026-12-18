@@ -313,5 +313,13 @@ return [
         // Ad spend (WP25: #222, #224): ad accounts, spend imports (API or CSV) and results per ad. Off in production; on
         // elsewhere. Off: the endpoints answer 404 and no account is synced.
         'ad_spend' => env('FEATURE_AD_SPEND', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // CRM depth (WP27: #75, #124, #270–#273, #236): dynamic segments (also as campaign audiences and an automation
+        // condition), the sales pipeline and lost reasons, tasks and follow-ups, duplicate detection and merge. Off in
+        // production until Abdo turns it on for a pilot; on elsewhere.
+        'crm' => env('FEATURE_CRM', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Team supervision (WP27: #277–#280): the supervisor's live view, coaching notes, take-over, quality scorecards,
+        // targets and the commission report, and the agents' activity (sign-in and active time). Off in production; on
+        // elsewhere. Off: no activity is recorded.
+        'supervision' => env('FEATURE_SUPERVISION', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

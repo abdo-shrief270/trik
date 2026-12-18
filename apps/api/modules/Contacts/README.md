@@ -129,6 +129,78 @@ logs the messages: no query for a batch without a stop word, one statement per p
 number of them
 (contacts created when new). Lab workspaces behave the same.
 
+## CRM depth (WP27, feature flag `crm`, `none` in production)
+
+All under `/v1/crm/…` (and `/v1/contacts/{contact}/duplicates|merge`), behind `feature:crm`. Permissions:
+`contacts.segments.view|manage`, `contacts.deals.view|manage`, `contacts.pipeline.manage`,
+`contacts.tasks.view|manage|assign`, `contacts.contacts.merge`. Agents see and work their own deals and tasks;
+supervisors also give tasks to others and merge duplicates; marketers build segments; read-only roles view.
+
+### Dynamic segments (#75, #124)
+
+A saved filter (`contacts_segments.definition`): a group `{match: all|any, rules: [...]}` of conditions
+`{field, op, value}` or nested groups (3 levels, 30 conditions). `Domain\SegmentDefinition` checks the shape against a
+fixed list of fields and operators (attributes, custom fields typed by the workspace schema, tags, value tier and risk
+flags, consent per purpose, order count and value, last order, products bought or not, governorate, abandoned cart,
+last message). `Application\SegmentCompiler` builds one SQL condition on `contacts_contacts c` from fixed fragments:
+every value is a bound parameter, the only identifiers are the allow-listed fields. Order, inbox and cart conditions come
+from their modules' Application classes (`Orders\CustomerSegmentConditions`, `Inbox\ConversationSegmentConditions`,
+`Commerce\AbandonedCarts::segmentCondition`).
+
+Two compile forms: the **set** form (whole-workspace counts and member pages: each order or inbox condition is an
+uncorrelated `in (…)` computed once, a hashed subplan) and the **per-row** form (a chunk of ids or one contact: correlated
+lookups on the contact indexes). Campaign audience pages and automation checks use the per-row form
+(`Segments::among`, `Segments::contains`), so a 1,000-recipient page never aggregates the whole workspace again.
+Counts and pages, a campaign's audience counts over a segment included, run with a `statement_timeout`
+(`CONTACTS_SEGMENTS_TIMEOUT_MS`, 15 s; 503 `segment-timeout`) and `work_mem` = `CONTACTS_SEGMENTS_WORK_MEM_MB` (64,
+so their id sets stay hashed lookups at 1M contacts); counting (a preview, saving a segment or its new definition) is
+limited to 30 a minute per person. At most `CONTACTS_SEGMENTS_MAX` (100) segments per workspace.
+
+Audiences: a campaign may name a segment (`segment_id`; only its opted-in customers get the campaign, frozen at start);
+an automation condition `contact.segment` (member / not_member). A deleted segment matches nobody.
+
+### Pipeline and lost reasons (#270, #271)
+
+Stages per workspace (`contacts_pipeline_stages`: open, won or lost; at most 20); the default six (new lead, contacted,
+interested, customer, repeat customer, lost) and five lost reasons are created on first use. Deals
+(`contacts_deals`) belong to a customer and may link a conversation and an order (the same customer's), an owner, a
+value in piastres and an expected close day. Moving to a lost stage needs a reason while the workspace keeps any. The
+report counts won and lost deals closed in a period, and lost ones by reason with their share. Deals and moves are on
+the customer's timeline and audited.
+
+### Tasks and follow-ups (#272)
+
+`contacts_tasks`: a title, notes, a due time, a reminder time (default: the due time), an owner, and optional links to a
+customer, a conversation (fills in its customer) and a deal. The list puts open tasks oldest due first, so overdue ones
+are on top. `contacts:tick` (every minute, one server) finds due reminders on each shard's owner connection (ids only)
+and queues `SendTaskReminders` inside the workspace; the job claims each task once (`reminded_at`) and pushes
+`task.reminder` to `user:{owner}` after commit. Changing the due or reminder time reminds again.
+
+### Duplicates and merge (#273, #236)
+
+`Duplicates::scan()` (queued `ScanDuplicates`, one per workspace at a time, at most every 10 minutes) groups contacts by
+national number (`Domain\PhoneKey`: `+20`, `0020`, `0` and bare forms of the workspace's default country code), by email
+(case aside) and by folded name (two words or more, shared by at most 5 contacts), and writes pairs with a score (60,
+50, 30, summed, at most 100) to `contacts_duplicates`. Dismissed pairs are never suggested again.
+`Duplicates::forContact()` finds one customer's candidates live.
+
+`ContactMerges::merge(target, source)` runs in one transaction on the workspace's shard:
+- the target keeps its phone and what the team typed, and fills blanks (name, email, language, custom fields, block,
+  manual flag) from the source;
+- opt-outs carry over as new ledger entries (grants don't: the opt-in was for the other number);
+- the conversations fold into one (`Inbox\ConversationMerge`: notes, mentions and tags move; the summary columns
+  combine; the source row is kept as a snapshot), then every module moves its own rows through
+  `App\Support\Contacts\ContactMergeStep` (Orders: orders; Contacts: deals, tasks, pairs; Automations: runs, a duplicate
+  live run ends as `merged`; Channels: clicks, touches, attributions; Team: auto-message cooldowns, the assignment
+  timeline and missed targets of the folded conversation; Couriers: return and exchange requests).
+
+The source stays as a hidden row (`merged_into_id`; the `Contact` model's `unmerged` global scope hides it,
+`Contact::withMerged()` reads it). Its phone resolves to the target from then on (`ContactDirectory`, the block list,
+stop words), the conversation reads both numbers' messages and replies go to the number the customer last wrote from.
+`contacts_merges` records what moved: `undo()` puts it back within `CONTACTS_MERGE_UNDO_HOURS` (24) unless the target
+was merged again since. Ledgers are append-only: an opt-out the merge wrote stays after an undo. A privacy request for
+any phone of a merged customer covers all of them, and clears what the merge records kept (which ends the undo window).
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
@@ -147,6 +219,10 @@ number of them
 | `ContactConsents::revokePhones(phones, purpose, source)` | bulk revoke (stop words), contacts created: one statement per 1,000 phones |
 | `ContactConsents::audience(purpose, chunk = 1000)` | generator of chunks `list<array{contact_id, phone}>` allowed by `ConsentRules`: one query per chunk, flat memory (tested with 100,000 contacts); iterate it inside the workspace |
 | `ContactConsents::audienceCount(purpose)` | its size, one query |
+| `Segments::check(definition)` / `count(definition)` / `page(definition, after, limit)` | validate, count and page a segment definition (set form) |
+| `Segments::among(segmentId, ids)` / `contains(segmentId, contactId)` / `condition(segmentId)` | segment membership for audiences (per-row form) and its set condition for counts |
+| `ContactDirectory::phonesOf(contactId)` | the customer's phone first, then those of contacts merged into them |
+| `ContactMerges::merge(target, source, actor)` / `undo(mergeId, actor)` | merge two customers and undo it |
 
 ## Data masking (#85)
 

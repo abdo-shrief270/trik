@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Modules\Inbox\Application\ConversationRouting;
+use Modules\Team\Application\Activity;
 use Modules\Team\Application\AgentPresence;
 use Modules\Team\Application\Assigner;
 use Modules\Team\Application\ResponseTargets;
@@ -22,7 +23,7 @@ use Throwable;
  * overdue and the inbox hears about it (#231); conversations waiting unassigned go to agents who have room now (the
  * backlog sweep, #544: Assigner::sweep). Reads across workspaces on each shard's owner connection (ids only,
  * through partial indexes), then acts inside each workspace. `--prune` (daily) drops automatic-message records older
- * than 30 days (the cooldown is at most 7 days).
+ * than 30 days (the cooldown is at most 7 days) and activity days older than `team.activity_retention_days` (180, #280).
  */
 final class TickCommand extends Command
 {
@@ -40,7 +41,12 @@ final class TickCommand extends Command
             foreach ($shards->shardOwners() as $connection) {
                 $pruned += DB::connection($connection)->delete("delete from team_auto_messages where created_at < now() - interval '30 days'");
             }
-            $this->info("Pruned {$pruned} automatic-message record(s).");
+            $days = (int) config('team.activity_retention_days', 180);
+            $activity = 0;
+            foreach ($shards->shardOwners() as $connection) {
+                $activity += Activity::prune(DB::connection($connection), $days);
+            }
+            $this->info("Pruned {$pruned} automatic-message record(s), {$activity} activity day(s).");
 
             return self::SUCCESS;
         }

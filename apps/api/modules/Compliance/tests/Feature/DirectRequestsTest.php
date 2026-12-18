@@ -133,3 +133,17 @@ it("stays in its workspace: another seller's chat neither verifies nor is erased
         ->and(inWs($third, fn () => DB::table('whatsapp_messages')->where('contact_phone', '201012345678')->count()))->toBe(1)
         ->and(inWs($other['workspace'], fn () => PrivacyRequest::query()->count()))->toBe(0);
 });
+
+it('erases every number of a merged customer, the merged rows and the merge record included', function (): void {
+    [$mona, $other] = inWs($this->ws, fn () => [Contact::query()->where('phone', '201012345678')->value('id'), Contact::query()->where('phone', '201098765432')->value('id')]);
+    inboxAs([...$this->headers, 'Idempotency-Key' => (string) Str::uuid()])->postJson("/v1/contacts/{$mona}/merge", ['source_id' => $other])->assertCreated();
+
+    directRequest($this->headers, ['kind' => 'customer_erase', 'phone' => '01012345678', 'verification' => ['method' => 'email', 'reference' => 'Email from mona@, both numbers are hers']])
+        ->assertCreated();
+
+    inWs($this->ws, function (): void {
+        expect(Contact::withMerged()->whereIn('phone', ['201012345678', '201098765432'])->exists())->toBeFalse()
+            ->and(DB::table('contacts_merges')->count())->toBe(0)
+            ->and(DB::table('whatsapp_messages')->whereIn('contact_phone', ['201012345678', '201098765432'])->count())->toBe(0);
+    });
+});

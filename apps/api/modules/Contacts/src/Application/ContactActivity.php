@@ -49,10 +49,12 @@ final class ContactActivity
     public function forContact(string $contactId, ?array $before, int $limit): array
     {
         $rows = DB::select(
-            'select id, type, actor_id, data, created_at from contacts_events where workspace_id = ?::uuid and contact_id = ?::uuid'
+            // a merged customer's timeline includes the contacts merged into them (#273)
+            'select id, type, actor_id, data, created_at from contacts_events where workspace_id = ?::uuid'
+            .' and contact_id in (select c.id from contacts_contacts c where c.id = ?::uuid or c.merged_into_id = ?::uuid)'
             .($before !== null ? ' and (created_at, id) < (?::timestamptz, ?::uuid)' : '')
             .' order by created_at desc, id desc limit ?',
-            [$this->tenant->require(), $contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
+            [$this->tenant->require(), $contactId, $contactId, ...($before !== null ? [$before[0]->format('Y-m-d H:i:s.uP'), $before[1]] : []), $limit],
         );
 
         return array_values(array_map(function (object $row): array {

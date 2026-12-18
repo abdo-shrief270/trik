@@ -57,7 +57,7 @@ final class SendCampaign
 
         $category = $this->templates->check($campaign->number_id, CampaignTemplates::message($campaign));
         $purpose = CampaignTemplates::purpose($category);
-        $count = $this->consents->audienceCount($purpose);
+        $count = $this->consents->audienceCount($purpose, segmentId: $campaign->segment_id);
 
         if ($count === 0) {
             throw self::emptyAudience($purpose->value);
@@ -71,7 +71,7 @@ final class SendCampaign
         }
         // the message budget's hard stop (#136): only priced when the workspace turned it on
         if ($purpose === ConsentPurpose::Marketing && $this->budget->hardStop($campaign->workspace_id)) {
-            $this->budget->assertMarketingAllowed($campaign->workspace_id, (int) $this->cost->estimate($campaign->workspace_id, $purpose)['cost_micros']);
+            $this->budget->assertMarketingAllowed($campaign->workspace_id, (int) $this->cost->estimate($campaign->workspace_id, $purpose, $campaign->segment_id)['cost_micros']);
         }
 
         $campaign = DB::transaction(function () use ($campaignId, $at, $deferred, $category, $count, $actorId, $limit): Campaign {

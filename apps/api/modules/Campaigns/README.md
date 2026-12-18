@@ -110,6 +110,13 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 | Who | owners and admins (`campaigns.campaigns.*`), not agents | `WorkspaceRole` |
 | Message budget (#136) | with the seller's hard stop on, a marketing send whose estimate passes the budget or the marketing cap is refused (403 `message-budget-reached`), a scheduled start fails and the remaining parts stop with that code; the preview's `cost_estimate` shows the cost by market and the budget impact (#125) | `MessageCosts\Application\BudgetGate`, `CampaignCost` |
 
+### Dynamic segment audiences (#75, #124)
+
+A campaign may name a segment (`segment_id`, the `crm` feature; another workspace's or a deleted one answers 422). The
+audience is then the opted-in customers (as before) who are in the segment: the preview count, the cost estimate and
+the frozen audience all filter through Contacts' `Segments` (per page of 1,000 ids, the per-row form). A segment
+deleted later matches nobody.
+
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id`, feature flag `campaigns`)
 
 | Method | Path | Permission | |

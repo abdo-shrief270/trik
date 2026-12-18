@@ -18,11 +18,15 @@ final class MessageHistory
     /** Cursor columns and their types, for CursorPage::cursor(). */
     public const CURSOR = ['created_at' => 'datetime', 'id' => 'uuid'];
 
-    /** @return CursorPaginator<int, array<string, mixed>> */
-    public function forContact(string $contactPhone, int $perPage, ?Cursor $cursor = null): CursorPaginator
+    /**
+     * @param  string|list<string>  $contactPhone  one phone, or every phone of a merged customer (#236)
+     * @return CursorPaginator<int, array<string, mixed>>
+     */
+    public function forContact(string|array $contactPhone, int $perPage, ?Cursor $cursor = null): CursorPaginator
     {
+        $phones = array_values(array_unique((array) $contactPhone));
         $page = Message::query()
-            ->where('contact_phone', $contactPhone)
+            ->when(count($phones) === 1, fn ($q) => $q->where('contact_phone', $phones[0]), fn ($q) => $q->whereIn('contact_phone', $phones))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate($perPage, cursor: $cursor);
@@ -80,19 +84,21 @@ final class MessageHistory
      * The collision guard (#63): the newest message to this customer sent after the one the agent last saw, by anyone
      * but them (a teammate, an automation). Null when there is none.
      *
+     * @param  string|list<string>  $contactPhone  one phone, or every phone of a merged customer (#236)
      * @return array<string, mixed>|null
      *
      * @throws InvalidArgumentException when $lastSeenId is not a message of this customer
      */
-    public function newerReplyByOthers(string $contactPhone, string $lastSeenId, ?string $userId): ?array
+    public function newerReplyByOthers(string|array $contactPhone, string $lastSeenId, ?string $userId): ?array
     {
-        $seen = Message::query()->where('contact_phone', $contactPhone)->where('id', $lastSeenId)->first(['id', 'created_at']);
+        $phones = array_values(array_unique((array) $contactPhone));
+        $seen = Message::query()->whereIn('contact_phone', $phones)->where('id', $lastSeenId)->first(['id', 'created_at']);
         if ($seen === null || $seen->created_at === null) {
             throw new InvalidArgumentException('That message is not part of this conversation.');
         }
 
         $newer = Message::query()
-            ->where('contact_phone', $contactPhone)
+            ->whereIn('contact_phone', $phones)
             ->where('direction', Direction::Outbound->value)
             ->where(fn ($q) => $q->where('created_at', '>', $seen->created_at)
                 ->orWhere(fn ($q) => $q->where('created_at', $seen->created_at)->where('id', '>', $seen->id)))
@@ -144,6 +150,26 @@ final class MessageHistory
         $code = $error['code'] ?? ($error['provider_errors'][0]['code'] ?? null);
 
         return is_scalar($code) && (string) $code !== '' ? (string) $code : null;
+    }
+
+    /**
+     * Of a merged customer's phones (#236), the one they last wrote from (replies go there: its 24-hour window is the
+     * open one); null when none of them wrote. One indexed lookup per phone.
+     *
+     * @param  list<string>  $phones
+     */
+    public function lastInboundPhone(array $phones): ?string
+    {
+        $latest = null;
+        $phone = null;
+        foreach (array_values(array_unique($phones)) as $p) {
+            $at = Message::query()->where('contact_phone', $p)->where('direction', Direction::Inbound->value)->max('created_at');
+            if ($at !== null && ($latest === null || (string) $at > $latest)) {
+                [$latest, $phone] = [(string) $at, $p];
+            }
+        }
+
+        return $phone;
     }
 
     /**
