@@ -16,6 +16,7 @@ use Modules\Automations\Infrastructure\Console\TickCommand;
 use Modules\Inbox\Application\Events\ConversationTagged;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Orders\Application\Events\OrderDeliveryChanged;
 
 /**
  * Automations (WP21: #245, #131, #130, #240): rules, flows and journeys; keyword and FAQ answers; the recipe library.
@@ -51,6 +52,7 @@ final class AutomationsServiceProvider extends ModuleServiceProvider
 
         Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);
+        Event::listen(OrderDeliveryChanged::class, [Listeners::class, 'deliveryChanged']);
         Event::listen(ConversationTagged::class, [Listeners::class, 'conversationTagged']);
     }
 }

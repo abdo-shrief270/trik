@@ -80,6 +80,22 @@ return [
             'secret' => env('COURIERS_FAKE_SECRET'),
         ],
         'max_order_age_days' => (int) env('COURIERS_MAX_ORDER_AGE_DAYS', 30),
+        // Bosta on the seller's own account (#202). UNTESTED AGAINST THE LIVE API: off until a pilot seller's sandbox check.
+        'bosta' => [
+            'enabled' => (bool) env('COURIERS_BOSTA_ENABLED', false),
+            'base_url' => env('COURIERS_BOSTA_BASE_URL', 'https://app.bosta.co/api/v2'),
+        ],
+        // The polling fallback (#202): shipments on their way are read from the courier when no webhook came for this long.
+        'poll_minutes' => (int) env('COURIERS_POLL_MINUTES', 120),
+        'poll_limit' => (int) env('COURIERS_POLL_LIMIT', 2000),
+        // Delivery rescue (#196): how long the customer has to answer after a failed attempt.
+        'rescue_answer_hours' => (int) env('COURIERS_RESCUE_ANSWER_HOURS', 12),
+        // Courier suggestion (#204): the shipments a courier needs in an area (then the governorate) before it is compared.
+        'suggest_min_shipments' => (int) env('COURIERS_SUGGEST_MIN_SHIPMENTS', 20),
+        'suggest_window_days' => (int) env('COURIERS_SUGGEST_WINDOW_DAYS', 180),
+        // Return photos and Trik's own labels: the private local disk until media storage (#94).
+        'disk' => env('COURIERS_DISK', 'local'),
+        'return_photo_max_kb' => (int) env('COURIERS_RETURN_PHOTO_MAX_KB', 5120),
     ],
 
     // Template sends from people (the inbox, the messages API), per workspace per minute: the `template-sends` limiter.
@@ -267,6 +283,10 @@ return [
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.
         'automations' => env('FEATURE_AUTOMATIONS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Couriers (WP20: #202, #195, #196, #203, #204, #197): courier accounts, bulk handoff and labels, the polling
+        // fallback, settlements, delivery rescue, scorecards, suggestions, returns and exchanges. Off in production until
+        // a real courier is checked with a pilot seller; on elsewhere (the fake courier).
+        'couriers' => env('FEATURE_COURIERS', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // WP28 (#291, #293, #294, #296): branches and their routing, customers' direct data requests, retention
         // settings and the purge, Gulf countries (country, Hijri calendar) in the workspace settings. Off in production.
         'branches' => env('FEATURE_BRANCHES', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),

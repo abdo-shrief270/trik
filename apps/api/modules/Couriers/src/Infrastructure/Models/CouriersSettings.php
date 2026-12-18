@@ -18,6 +18,9 @@ use Modules\Orders\Domain\DeliveryStatus;
  * @property int $review_delay_hours
  * @property string|null $review_template_name
  * @property string|null $review_link
+ * @property bool $rescue_enabled
+ * @property string|null $rescue_template_name
+ * @property int $rescue_days
  */
 final class CouriersSettings extends Model
 {
@@ -44,12 +47,15 @@ final class CouriersSettings extends Model
         'language' => 'ar',
         'review_enabled' => false,
         'review_delay_hours' => 24,
+        'rescue_enabled' => false,
+        'rescue_days' => 3,
     ];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['updates' => 'array', 'templates' => 'array', 'review_enabled' => 'boolean', 'review_delay_hours' => 'integer'];
+        return ['updates' => 'array', 'templates' => 'array', 'review_enabled' => 'boolean', 'review_delay_hours' => 'integer',
+            'rescue_enabled' => 'boolean', 'rescue_days' => 'integer'];
     }
 
     /** The workspace's settings, or the defaults (not saved) when none were set. */
@@ -93,6 +99,11 @@ final class CouriersSettings extends Model
                 'delay_hours' => $this->review_delay_hours,
                 'template_name' => $this->review_template_name,
                 'link' => $this->review_link,
+            ],
+            'rescue' => [
+                'enabled' => $this->rescue_enabled,
+                'template_name' => $this->rescue_template_name,
+                'days' => $this->rescue_days,
             ],
         ];
     }

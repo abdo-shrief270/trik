@@ -33,6 +33,10 @@ final class SettingsController
             'review.delay_hours' => ['sometimes', 'integer', 'between:1,168'],
             'review.template_name' => ['sometimes', ...$template],
             'review.link' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
+            'rescue' => ['sometimes', 'array:enabled,template_name,days'],
+            'rescue.enabled' => ['sometimes', 'boolean'],
+            'rescue.template_name' => ['sometimes', ...$template],
+            'rescue.days' => ['sometimes', 'integer', 'between:1,3'],
         ];
         foreach (DeliveryStatus::values() as $status) {
             $rules["updates.{$status}"] = ['sometimes', 'array:enabled,template_name'];
@@ -74,6 +78,13 @@ final class SettingsController
             }
         }
 
+        /** @var array<string, mixed> $rescue */
+        $rescue = $data['rescue'] ?? [];
+        foreach (['enabled' => 'rescue_enabled', 'template_name' => 'rescue_template_name', 'days' => 'rescue_days'] as $key => $column) {
+            if (array_key_exists($key, $rescue)) {
+                $settings->{$column} = $rescue[$key];
+            }
+        }
         $settings->workspace_id = $tenant->require();
         $settings->save();
 
