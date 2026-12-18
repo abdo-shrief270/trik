@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Channels\Domain\Channel;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Domain\Priority;
 use Modules\Inbox\Infrastructure\Models\Conversation;
@@ -22,7 +23,7 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
  */
 final class ConversationFilters
 {
-    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number'];
+    public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number', 'channel'];
 
     public function __construct(private readonly ConversationSearch $search, private readonly ContactDirectory $contacts) {}
 
@@ -48,6 +49,12 @@ final class ConversationFilters
             $prefix.'overdue' => $flag,
             // the WhatsApp number the conversation is on (#267)
             $prefix.'number' => ['sometimes', 'uuid'],
+            // the channels (WP26), comma-separated: whatsapp, messenger, instagram, webchat
+            $prefix.'channel' => ['sometimes', 'string', 'max:60', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) || array_diff(explode(',', $value), Channel::values()) !== []) {
+                    $fail('Use channels from: '.implode(', ', Channel::values()).' (comma-separated).');
+                }
+            }],
             // the list only (not saved views): one contact's conversation, and blocked contacts (#72)
             $prefix.'contact_id' => ['sometimes', 'uuid'],
             $prefix.'blocked' => $flag,
@@ -103,7 +110,8 @@ final class ConversationFilters
             ->when($team === 'none', fn ($q) => $q->whereNull('team_id'))
             ->when(Str::isUuid($team), fn ($q) => $q->where('team_id', $team))
             ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()))
-            ->when(is_string($filters['number'] ?? null) && Str::isUuid($filters['number']), fn ($q) => $q->where('number_id', $filters['number']));
+            ->when(is_string($filters['number'] ?? null) && Str::isUuid($filters['number']), fn ($q) => $q->where('number_id', $filters['number']))
+            ->when(is_string($filters['channel'] ?? null) && $filters['channel'] !== '', fn ($q) => $q->whereIn('channel', array_values(array_intersect(explode(',', (string) $filters['channel']), Channel::values()))));
 
         if ($text !== '') {
             $query->whereIn('contact_id', $this->search->contactIds($text));
@@ -117,7 +125,8 @@ final class ConversationFilters
         if (self::flag($filters['blocked'] ?? null)) {
             $query->whereIn('contact_id', $this->contacts->blockedIds());
         } elseif ($contact === null) {
-            $query->whereNotIn('contact_id', $this->contacts->blockedIds());
+            // conversations of other channels have no contact (WP26): they stay in the list
+            $query->where(fn ($q) => $q->whereNull('contact_id')->orWhereNotIn('contact_id', $this->contacts->blockedIds()));
         }
 
         return $query;

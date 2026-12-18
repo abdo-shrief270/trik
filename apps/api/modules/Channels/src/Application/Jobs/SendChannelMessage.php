@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Channels\Application\Jobs;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Str;
+use Modules\Channels\Application\ChannelReplies;
+use Modules\Channels\Application\Exceptions\MetaRequestFailed;
+use Modules\Channels\Application\MetaClients;
+use Modules\Channels\Infrastructure\Models\Account;
+use Modules\Channels\Infrastructure\Models\ChannelMessage;
+use Throwable;
+
+/**
+ * Sends one queued Messenger or Instagram message, in its workspace (queued with it). At most once: the attempt is
+ * marked before Meta is asked, so a worker that died mid-call leaves `send-outcome-unknown` (failed) instead of a
+ * second copy. A retryable refusal (Meta busy, rate limited) is tried again later; any other fails the message with
+ * Meta's reason.
+ */
+final class SendChannelMessage implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60, 300, 900];
+
+    public function __construct(public readonly string $messageId) {}
+
+    public function handle(MetaClients $clients): void
+    {
+        $message = ChannelMessage::query()->where('status', 'queued')->find($this->messageId);
+        if ($message === null) {
+            return;
+        }
+        if (($message->error['code'] ?? null) === 'sending') {
+            $message->update(['status' => 'failed', 'error' => ['code' => 'send-outcome-unknown', 'message' => 'The send was interrupted; it may or may not have reached the customer.']]);
+
+            return;
+        }
+        $account = Account::query()->find($message->account_id);
+        if ($account === null || $account->status !== 'active') {
+            $message->update(['status' => 'failed', 'error' => ['code' => 'channel-disconnected', 'message' => 'The account was disconnected.']]);
+
+            return;
+        }
+
+        $message->update(['error' => ['code' => 'sending']]);
+        try {
+            ChannelReplies::deliver($message, $account, $clients);
+        } catch (MetaRequestFailed $e) {
+            if ($e->retryable && $this->attempts() < $this->tries) {
+                $message->update(['error' => null]);
+                $this->release($this->backoff[min($this->attempts() - 1, count($this->backoff) - 1)]);
+
+                return;
+            }
+            $message->update(['status' => 'failed', 'error' => ['code' => $e->errorCode, 'message' => Str::limit($e->getMessage(), 300)]]);
+        }
+    }
+
+    public function failed(Throwable $e): void
+    {
+        ChannelMessage::query()->whereKey($this->messageId)->where('status', 'queued')
+            ->update(['status' => 'failed', 'error' => json_encode(['code' => 'send-failed', 'message' => class_basename($e)], JSON_THROW_ON_ERROR)]);
+    }
+}

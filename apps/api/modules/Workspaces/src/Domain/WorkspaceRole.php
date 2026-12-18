@@ -48,6 +48,10 @@ enum WorkspaceRole: string
         'workspace.teams.view',
         // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
         'analytics.performance.view',
+        // comments on posts and ads (#274) and linking an Instagram, Messenger or website chat person to a customer (WP26)
+        'channels.comments.view',
+        'channels.comments.reply',
+        'channels.identities.link',
     ];
 
     /**
@@ -61,6 +65,8 @@ enum WorkspaceRole: string
         'automations.automations.view',
         'billing.subscription.view',
         'campaigns.campaigns.view',
+        'channels.accounts.view',
+        'channels.comments.view',
         'channels.links.view',
         'commerce.stores.view',
         'compliance.requests.view',
@@ -96,6 +102,7 @@ enum WorkspaceRole: string
                 // automations (WP21): to see what runs and why; managing them is the marketer's and the admins'
                 'automations.automations.view',
                 'channels.links.view',
+                'channels.accounts.view',
                 'commerce.stores.view',
                 'risk.settings.view',
                 // runs the confirmation team: its settings (ladder, risk actions, deposits, checks, upsell, calls), holds, waivers
@@ -138,6 +145,11 @@ enum WorkspaceRole: string
                 // chat links, QR codes and the website button (#139)
                 'channels.links.view',
                 'channels.links.manage',
+                // comments on posts and ads and the rules that answer them (#274, #254); the connected accounts to look at
+                'channels.accounts.view',
+                'channels.comments.view',
+                'channels.comments.reply',
+                'channels.comments.rules',
                 'contacts.contacts.view',
                 'contacts.consent.view',
                 'contacts.consent.manage',

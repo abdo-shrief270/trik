@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
+use Modules\Channels\Application\ChannelMessages;
+use Modules\Channels\Application\ChannelReplies;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Note;
@@ -31,12 +33,14 @@ final class ConversationMessageController
      * page's time span: newer than the page's oldest message (unless it is the last page) and not newer than where
      * the page starts (the cursor), so each note shows on exactly one page.
      */
-    public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history): JsonResponse
+    public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history, ChannelMessages $channelMessages): JsonResponse
     {
         $model = Conversation::query()->findOrFail($conversation);
-        $phone = $this->phone($model, $contacts);
         $cursor = CursorPage::cursor($request, MessageHistory::CURSOR);
-        $page = $history->forContact($phone, CursorPage::perPage($request), $cursor);
+        // Messenger, Instagram and the website chat (WP26) keep their messages in the Channels module
+        $page = $model->identity_id !== null
+            ? $channelMessages->forIdentity($model->identity_id, CursorPage::perPage($request), $cursor)
+            : $history->forContact($this->phone($model, $contacts), CursorPage::perPage($request), $cursor);
 
         $response = CursorPage::response($page, fn (array $m): array => $m);
         $items = $page->items();
@@ -72,7 +76,17 @@ final class ConversationMessageController
         TemplateSendLimit $limit,
         MessageHistory $history,
         MessageComposer $composer,
+        ChannelReplies $channelReplies,
     ): JsonResponse {
+        $model = Conversation::query()->findOrFail($conversation);
+        if ($model->identity_id !== null) {
+            // Messenger, Instagram and the website chat (WP26): text, their own window rules, the same collision guard
+            $data = $request->validate(ChannelReplies::rules());
+            $userId = is_string($id = $request->user()?->getAuthIdentifier()) ? $id : null;
+            $lock = fn (string $id): mixed => Conversation::query()->whereKey($id)->lockForUpdate()->value('id');
+
+            return response()->json(['data' => $channelReplies->send($model->id, $model->identity_id, $data, $userId, $lock)], 202);
+        }
         $data = $request->validate([
             ...OutgoingMessages::rules(),
             'last_seen_message_id' => ['sometimes', 'nullable', 'uuid'],
@@ -81,7 +95,6 @@ final class ConversationMessageController
         if ($data['type'] === 'template') {
             Gate::authorize('whatsapp.templates.view');
         }
-        $model = Conversation::query()->findOrFail($conversation);
 
         if ($data['type'] !== 'template' && ! $model->window()->allowsFreeForm()) {
             throw Problem::conflict('window-closed', 'The customer last wrote more than 24 hours ago. Only a template can be sent until they write again.');
@@ -157,7 +170,8 @@ final class ConversationMessageController
 
     private function phone(Conversation $conversation, ContactDirectory $contacts): string
     {
-        return $contacts->find([$conversation->contact_id])[$conversation->contact_id]['phone']
-            ?? throw Problem::notFound();
+        $contactId = $conversation->contact_id ?? throw Problem::notFound();
+
+        return $contacts->find([$contactId])[$contactId]['phone'] ?? throw Problem::notFound();
     }
 }

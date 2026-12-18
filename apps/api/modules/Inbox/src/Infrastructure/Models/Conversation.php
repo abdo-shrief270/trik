@@ -17,7 +17,9 @@ use Modules\Inbox\Infrastructure\Factories\ConversationFactory;
 /**
  * @property string $id
  * @property string $workspace_id
- * @property string $contact_id
+ * @property string|null $contact_id the customer (WhatsApp); null for Messenger, Instagram and website chat people
+ * @property string $channel whatsapp | messenger | instagram | webchat (WP26)
+ * @property string|null $identity_id the person on that channel (Channels module), for the others than WhatsApp
  * @property ConversationStatus $status
  * @property string|null $assignee_id
  * @property string|null $number_id

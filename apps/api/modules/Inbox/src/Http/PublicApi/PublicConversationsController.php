@@ -30,7 +30,8 @@ final class PublicConversationsController
             'updated_since' => PublicInput::sinceRule(),
         ]);
         $since = PublicInput::since($in['updated_since'] ?? null);
-        $page = Conversation::query()
+        // the public API covers WhatsApp conversations (WP26's channels are not in its contract yet)
+        $page = Conversation::query()->where('channel', 'whatsapp')
             ->when(isset($in['status']), fn ($q) => $q->where('status', $in['status']))
             ->when(isset($in['contact_id']), fn ($q) => $q->where('contact_id', $in['contact_id']))
             ->when(isset($in['assignee_id']), fn ($q) => $q->where('assignee_id', $in['assignee_id']))
@@ -51,7 +52,8 @@ final class PublicConversationsController
     {
         PublicInput::query($request, []);
         $model = self::find($conversation);
-        $phone = $contacts->find([$model->contact_id])[$model->contact_id]['phone'] ?? throw Problem::notFound();
+        $contactId = $model->contact_id ?? throw Problem::notFound();
+        $phone = $contacts->find([$contactId])[$contactId]['phone'] ?? throw Problem::notFound();
         $page = $history->forContact((string) $phone, CursorPage::perPage($request), CursorPage::cursor($request, MessageHistory::CURSOR));
 
         return CursorPage::response($page, fn (array $m): array => $m);
@@ -93,6 +95,6 @@ final class PublicConversationsController
 
     private static function find(string $id): Conversation
     {
-        return Conversation::query()->whereKey($id)->first() ?? throw Problem::notFound();
+        return Conversation::query()->where('channel', 'whatsapp')->whereKey($id)->first() ?? throw Problem::notFound();
     }
 }

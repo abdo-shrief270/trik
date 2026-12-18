@@ -278,5 +278,12 @@ return [
         // /v1/public, webhooks, the messaging and one-time code APIs, Zapier/Make/n8n hooks and the order tracking page.
         // Off in production until Abdo turns it on for a pilot; on elsewhere. Off: keys answer 404 and nothing is sent.
         'developer_api' => env('FEATURE_DEVELOPER_API', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // More channels (WP26): Instagram messages, story replies and mentions (#81) and Messenger (#82) in the inbox, with
+        // their comments and private replies (#274, #254), through Trik's Meta app (Tech Provider); the website chat with
+        // its WhatsApp hand-off (#275). Off in production until Abdo turns them on for a pilot (the Meta app needs
+        // its messaging permissions approved first); on elsewhere, where only the fake Meta client runs.
+        'instagram' => env('FEATURE_INSTAGRAM', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'messenger' => env('FEATURE_MESSENGER', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        'webchat' => env('FEATURE_WEBCHAT', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
     ],
 ];

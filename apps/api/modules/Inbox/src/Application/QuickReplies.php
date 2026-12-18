@@ -21,7 +21,10 @@ final class QuickReplies
     /** @return array{text: string, language: string, variables: array<string, string|null>, missing: list<string>} */
     public function render(QuickReply $reply, Conversation $conversation, string $language): array
     {
-        if (! $conversation->window()->allowsFreeForm()) {
+        // Messenger and Instagram (WP26): their own window, the human agent tag included; the website chat is always open
+        $window = $conversation->channel === 'whatsapp' ? null : ConversationPresenter::channelWindow($conversation);
+        $open = $window === null ? $conversation->window()->allowsFreeForm() : ($window['open'] === true || $window['human_agent_until'] !== null);
+        if (! $open) {
             throw Problem::conflict('window-closed', 'The customer last wrote more than 24 hours ago. Only a template can be sent until they write again.');
         }
 
@@ -51,13 +54,14 @@ final class QuickReplies
     {
         $values = array_fill_keys(QuickReplyText::VARIABLES, null);
 
+        $contactId = app(ConversationCustomer::class)->of($conversation);
         if (in_array('customer_name', $used, true)) {
-            $name = $this->contacts->find([$conversation->contact_id])[$conversation->contact_id]['name'] ?? null;
+            $name = $contactId === null ? null : ($this->contacts->find([$contactId])[$contactId]['name'] ?? null);
             $values['customer_name'] = $name === null || trim($name) === '' ? null : trim($name);
         }
 
         if (array_intersect(['order_number', 'order_total', 'tracking_link'], $used) !== []) {
-            $order = $this->orders->latestForContact($conversation->contact_id);
+            $order = $contactId === null ? null : $this->orders->latestForContact($contactId);
             if ($order !== null) {
                 $values['order_number'] = $order->number;
                 $values['order_total'] = WorkspaceLocale::money($order->total, $order->currency, $language);

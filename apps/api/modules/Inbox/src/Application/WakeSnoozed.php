@@ -41,7 +41,7 @@ final class WakeSnoozed
             $events = [];
             $rows = Conversation::query()->whereIn('id', $ids)->whereNotNull('snoozed_until')->where('snoozed_until', '<=', now())->lockForUpdate()->get();
             // the customer's name for the toast (#548)
-            $names = $rows->isEmpty() ? [] : $this->contacts->find(array_values(array_unique($rows->pluck('contact_id')->map(fn (mixed $id): string => (string) $id)->all())));
+            $names = $rows->isEmpty() ? [] : $this->contacts->find(array_values(array_unique($rows->pluck('contact_id')->filter()->map(fn (mixed $id): string => (string) $id)->values()->all())));
             foreach ($rows as $c) {
                 $by = $c->snoozed_by;
                 $c->fill(['snoozed_until' => null, 'snoozed_by' => null])->save();
@@ -51,7 +51,7 @@ final class WakeSnoozed
                         'type' => 'conversation.snooze_ended',
                         'workspace_id' => $c->workspace_id,
                         'conversation_id' => $c->id,
-                        'customer_name' => $names[$c->contact_id]['name'] ?? null,
+                        'customer_name' => $c->contact_id === null ? null : ($names[$c->contact_id]['name'] ?? null),
                     ]];
                 }
             }

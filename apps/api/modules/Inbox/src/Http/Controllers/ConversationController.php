@@ -72,11 +72,11 @@ final class ConversationController
      */
     private function withMatches(array $rows, array $items, string $q, ContactDirectory $contacts, MessageHistory $messages): array
     {
-        $people = $contacts->find(array_values(array_unique(array_map(fn (Conversation $c): string => $c->contact_id, $items))));
+        $people = $contacts->find(array_values(array_unique(array_filter(array_map(fn (Conversation $c): ?string => $c->contact_id, $items)))));
         $phones = array_values(array_unique(array_map(fn (array $p): string => $p['phone'], $people)));
         $found = $messages->latestMatches($q, $phones, ConversationSearch::MESSAGE_DAYS);
         foreach ($items as $c) {
-            $hit = $found[$people[$c->contact_id]['phone'] ?? ''] ?? null;
+            $hit = $c->contact_id === null ? null : ($found[$people[$c->contact_id]['phone'] ?? ''] ?? null);
             $rows[$c->id]['match'] = $hit === null ? ['in' => 'contact'] : [
                 'in' => 'message',
                 'message_id' => $hit['message_id'],
