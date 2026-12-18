@@ -298,7 +298,7 @@ export function attributePatch(defs: readonly AttributeDefinition[], before: Rea
 
 // ---- the timeline (#77) -----------------------------------------------------------------------------------------------
 
-export type TimelineKind = 'conversation' | 'order' | 'consent' | 'campaign' | 'note' | 'profile'
+export type TimelineKind = 'conversation' | 'order' | 'consent' | 'campaign' | 'note' | 'profile' | 'crm'
 export interface TimelineLook { kind: TimelineKind; icon: IconName; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }
 
 const LOOK: Record<TimelineEvent['type'], TimelineLook> = {
@@ -320,6 +320,16 @@ const LOOK: Record<TimelineEvent['type'], TimelineLook> = {
   contact_unflagged: { kind: 'profile', icon: 'flag', tone: 'neutral' },
   contact_imported: { kind: 'profile', icon: 'upload', tone: 'neutral' },
   note: { kind: 'note', icon: 'note', tone: 'warning' },
+  // CRM depth (WP27): deals, tasks and merges
+  contact_deal_created: { kind: 'crm', icon: 'star', tone: 'info' },
+  contact_deal_moved: { kind: 'crm', icon: 'star', tone: 'neutral' },
+  contact_deal_won: { kind: 'crm', icon: 'star', tone: 'success' },
+  contact_deal_lost: { kind: 'crm', icon: 'star', tone: 'danger' },
+  contact_task_created: { kind: 'crm', icon: 'clock', tone: 'info' },
+  contact_task_done: { kind: 'crm', icon: 'check', tone: 'success' },
+  contact_merged: { kind: 'profile', icon: 'user', tone: 'info' },
+  contact_merged_into: { kind: 'profile', icon: 'user', tone: 'neutral' },
+  contact_merge_undone: { kind: 'profile', icon: 'refresh', tone: 'neutral' },
 }
 /** The icon and colour of a timeline entry; an entry of a type this build doesn't know yet still shows. */
 export function timelineLook(type: string): TimelineLook {

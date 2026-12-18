@@ -171,4 +171,33 @@ final class OrderReports
 
         return $out;
     }
+
+    /**
+     * Orders delivered between two instants, credited to the person who confirmed them (the latest confirmation by a
+     * person; automatic confirmations credit nobody): actor id => delivered orders and their total in the workspace's
+     * currency (Team's targets and commission, #279).
+     *
+     * @return array<string, array{delivered: int, delivered_minor: int}>
+     */
+    public function deliveriesByConfirmer(DateTimeInterface $from, DateTimeInterface $to, string $currency): array
+    {
+        $rows = DB::select(<<<'SQL'
+            select c.actor_id, count(*) as n, coalesce(sum(o.total) filter (where o.currency = ?), 0) as value
+            from orders_orders o
+            join lateral (
+                select e.actor_id from orders_events e
+                where e.order_id = o.id and e.type = 'status_changed' and e.data->>'to' = 'confirmed'
+                order by e.created_at desc, e.id desc limit 1
+            ) c on c.actor_id is not null
+            where o.status = 'delivered' and o.delivered_at >= ?::timestamptz and o.delivered_at < ?::timestamptz
+            group by c.actor_id
+            SQL, [$currency, $from->format(DATE_ATOM), $to->format(DATE_ATOM)]);
+
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(string) $r->actor_id] = ['delivered' => (int) $r->n, 'delivered_minor' => (int) $r->value];
+        }
+
+        return $out;
+    }
 }

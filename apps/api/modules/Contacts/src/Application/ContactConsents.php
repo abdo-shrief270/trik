@@ -164,7 +164,7 @@ final class ContactConsents
     /**
      * The contacts that may receive a message for this purpose (ConsentRules), streamed in chunks: one query per
      * chunk, memory flat whatever the audience size. Iterate it inside the workspace (each chunk is read when asked
-     * for). Revoked and blocked (#72) contacts are never in it. Order: unspecified (stable for one run).
+     * for). Revoked, blocked (#72) and merged (#273) contacts are never in it; with a segment (#124) only its members are. Order: unspecified (stable for one run).
      *
      * Each query works on one page (materialized, at most $chunk rows) and reaches the other table through an array
      * of ids, so a chunk costs at most one pass over each table even when the planner's statistics are stale (a big
@@ -173,11 +173,11 @@ final class ContactConsents
      *
      * @return Generator<int, list<array{contact_id: string, phone: string}>>
      */
-    public function audience(ConsentPurpose $purpose, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp): Generator
+    public function audience(ConsentPurpose $purpose, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp, ?string $segmentId = null): Generator
     {
         $after = null;
         do {
-            ['members' => $members, 'next' => $after] = $this->audiencePage($purpose, $after, $chunk, $channel);
+            ['members' => $members, 'next' => $after] = $this->audiencePage($purpose, $after, $chunk, $channel, $segmentId);
             if ($members !== []) {
                 yield $members;
             }
@@ -191,7 +191,7 @@ final class ContactConsents
      *
      * @return array{members: list<array{contact_id: string, phone: string}>, next: string|null}
      */
-    public function audiencePage(ConsentPurpose $purpose, ?string $after, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp): array
+    public function audiencePage(ConsentPurpose $purpose, ?string $after, int $chunk = self::AUDIENCE_CHUNK, ConsentChannel $channel = ConsentChannel::WhatsApp, ?string $segmentId = null): array
     {
         $chunk = max(1, min(10_000, $chunk));
         $workspace = $this->tenant->require();
@@ -203,13 +203,13 @@ final class ContactConsents
                 .'select distinct on (contact_id) contact_id, status from contacts_consents'
                 .' where workspace_id = ?::uuid and channel = ? and purpose = ? and contact_id > ?::uuid order by contact_id, id desc'
                 .") s where status = 'granted' order by contact_id limit ?)"
-                .' select c.id, c.phone, c.blocked_at is not null as blocked, null as m, null as u from contacts_contacts c'
+                .' select c.id, c.phone, (c.blocked_at is not null or c.merged_into_id is not null) as blocked, null as m, null as u from contacts_contacts c'
                 .' where c.workspace_id = ?::uuid and c.id = any(array(select contact_id from page)) order by c.id',
                 [$workspace, $channel->value, ConsentPurpose::Marketing->value, $after, $chunk, $workspace],
             );
         } else {
             $rows = DB::select(
-                'with page as materialized (select id, phone, blocked_at is not null as blocked from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
+                'with page as materialized (select id, phone, (blocked_at is not null or merged_into_id is not null) as blocked from contacts_contacts where workspace_id = ?::uuid and phone > ? order by phone limit ?),'
                 .' latest as materialized (select contact_id, '.$this->pivot().' from ('
                 .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
                 .' where workspace_id = ?::uuid and channel = ? and contact_id = any(array(select id from page)) order by contact_id, purpose, id desc'
@@ -227,6 +227,11 @@ final class ContactConsents
             if ($purpose === ConsentPurpose::Marketing || ConsentRules::mayReceive($purpose, self::status($row->m), self::status($row->u))) {
                 $members[] = ['contact_id' => (string) $row->id, 'phone' => (string) $row->phone];
             }
+        }
+        if ($segmentId !== null && $members !== []) {
+            // a campaign's segment (#124): the page's members checked per row (one statement), so the page keeps its cursor
+            $in = array_flip(app(Segments::class)->among($segmentId, array_column($members, 'contact_id')));
+            $members = array_values(array_filter($members, fn (array $m): bool => isset($in[$m['contact_id']])));
         }
         $last = $rows === [] ? null : $rows[count($rows) - 1];
         $next = $last === null ? null : (string) ($purpose === ConsentPurpose::Marketing ? $last->id : $last->phone);
@@ -258,7 +263,7 @@ final class ContactConsents
             .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
             .' where workspace_id = ?::uuid and channel = ? and contact_id = any(?::uuid[]) order by contact_id, purpose, id desc'
             .') l group by contact_id) latest on latest.contact_id = c.id'
-            .' where c.workspace_id = ?::uuid and c.id = any(?::uuid[]) and c.blocked_at is null',
+            .' where c.workspace_id = ?::uuid and c.id = any(?::uuid[]) and c.blocked_at is null and c.merged_into_id is null',
             [$workspace, $channel->value, $array, $workspace, $array],
         );
 
@@ -273,26 +278,31 @@ final class ContactConsents
     }
 
     /** How many contacts audience() would stream (one query, no join: robust to stale statistics like audience()). */
-    public function audienceCount(ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::WhatsApp): int
+    public function audienceCount(ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::WhatsApp, ?string $segmentId = null): int
     {
         $workspace = $this->tenant->require();
-        $row = $purpose === ConsentPurpose::Marketing
+        $segment = $this->segment($segmentId);
+        $member = fn (string $column): string => $segment === null ? '' : " and {$column} in (select c.id from contacts_contacts c where c.workspace_id = ?::uuid and c.merged_into_id is null and {$segment[0]})";
+        $segmentBindings = $segment === null ? [] : [$workspace, ...$segment[1]];
+        $row = $this->bounded($segment, fn (): mixed => $purpose === ConsentPurpose::Marketing
             ? DB::selectOne(
                 'select count(*) as n from (select distinct on (contact_id) contact_id, status from contacts_consents'
                 ." where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s where status = 'granted'"
-                .' and s.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and blocked_at is not null))',
-                [$workspace, $channel->value, ConsentPurpose::Marketing->value, $workspace],
+                .' and s.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and (blocked_at is not null or merged_into_id is not null)))'
+                .$member('s.contact_id'),
+                [$workspace, $channel->value, ConsentPurpose::Marketing->value, $workspace, ...$segmentBindings],
             )
             // everyone, less the opt-outs (ConsentRules: utility revoked, or nothing for utility and marketing revoked)
             : DB::selectOne(
-                'select (select count(*) from contacts_contacts where workspace_id = ?::uuid and blocked_at is null)'
+                'select (select count(*) from contacts_contacts c where c.workspace_id = ?::uuid and c.blocked_at is null and c.merged_into_id is null'.($segment !== null ? ' and '.$segment[0] : '').')'
                 .' - (select count(*) from (select contact_id, '.$this->pivot().' from ('
                 .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
                 .' where workspace_id = ?::uuid and channel = ? order by contact_id, purpose, id desc'
                 .") l group by contact_id) st where (st.u = 'revoked' or (st.u is null and st.m = 'revoked'))"
-                .' and st.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and blocked_at is not null))) as n',
-                [$workspace, $workspace, $channel->value, $workspace],
-            );
+                .' and st.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and (blocked_at is not null or merged_into_id is not null)))'
+                .$member('st.contact_id').') as n',
+                [$workspace, ...($segment[1] ?? []), $workspace, $channel->value, $workspace, ...$segmentBindings],
+            ));
 
         return (int) ($row->n ?? 0);
     }
@@ -304,9 +314,11 @@ final class ContactConsents
      * @param  list<string>  $codes  country calling codes (digits)
      * @return array<string, int> code ('' for the rest) => contacts
      */
-    public function audienceByCountryCode(ConsentPurpose $purpose, array $codes, ConsentChannel $channel = ConsentChannel::WhatsApp): array
+    public function audienceByCountryCode(ConsentPurpose $purpose, array $codes, ConsentChannel $channel = ConsentChannel::WhatsApp, ?string $segmentId = null): array
     {
         $workspace = $this->tenant->require();
+        $segment = $this->segment($segmentId);
+        $segmentWhere = $segment === null ? '' : ' and '.$segment[0];
         $codes = array_values(array_filter(array_unique($codes), static fn (string $c): bool => preg_match('/^\d{1,4}$/', $c) === 1));
         usort($codes, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
         $case = 'case '.implode(' ', array_map(static fn (): string => "when c.phone like ? || '%' then ?", $codes)).($codes === [] ? "when false then '' " : ' ')."else '' end";
@@ -315,21 +327,21 @@ final class ContactConsents
             array_push($caseBindings, $code, $code);
         }
 
-        $rows = $purpose === ConsentPurpose::Marketing
+        $rows = $this->bounded($segment, fn (): array => $purpose === ConsentPurpose::Marketing
             ? DB::select(
                 "select {$case} as code, count(*) as n from (select distinct on (contact_id) contact_id, status from contacts_consents"
                 .' where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s'
-                ." join contacts_contacts c on c.id = s.contact_id where s.status = 'granted' and c.blocked_at is null group by 1",
-                [...$caseBindings, $workspace, $channel->value, ConsentPurpose::Marketing->value],
+                ." join contacts_contacts c on c.id = s.contact_id where s.status = 'granted' and c.blocked_at is null and c.merged_into_id is null".$segmentWhere.' group by 1',
+                [...$caseBindings, $workspace, $channel->value, ConsentPurpose::Marketing->value, ...($segment[1] ?? [])],
             )
             : DB::select(
-                "select {$case} as code, count(*) as n from contacts_contacts c where c.workspace_id = ?::uuid and c.blocked_at is null"
+                "select {$case} as code, count(*) as n from contacts_contacts c where c.workspace_id = ?::uuid and c.blocked_at is null and c.merged_into_id is null".$segmentWhere
                 .' and c.id not in (select contact_id from (select contact_id, '.$this->pivot().' from ('
                 .'select distinct on (contact_id, purpose) contact_id, purpose, status from contacts_consents'
                 .' where workspace_id = ?::uuid and channel = ? order by contact_id, purpose, id desc'
                 .") l group by contact_id) st where st.u = 'revoked' or (st.u is null and st.m = 'revoked')) group by 1",
-                [...$caseBindings, $workspace, $workspace, $channel->value],
-            );
+                [...$caseBindings, $workspace, ...($segment[1] ?? []), $workspace, $channel->value],
+            ));
 
         $out = [];
         foreach ($rows as $row) {
@@ -337,6 +349,31 @@ final class ContactConsents
         }
 
         return $out;
+    }
+
+    /**
+     * A count over a segment runs under the segments' statement timeout (Segments::bounded(): 503 `segment-timeout`),
+     * like the segment's own count: a heavy definition can't hold a worker through a campaign's preview or send.
+     *
+     * @template T
+     *
+     * @param  array{0: string, 1: list<mixed>}|null  $segment
+     * @param  callable(): T  $query
+     * @return T
+     */
+    private function bounded(?array $segment, callable $query): mixed
+    {
+        return $segment === null ? $query() : app(Segments::class)->bounded($query);
+    }
+
+    /**
+     * A segment's set condition on `contacts_contacts c` (null: no segment; an unknown one matches nobody).
+     *
+     * @return array{0: string, 1: list<mixed>}|null
+     */
+    private function segment(?string $segmentId): ?array
+    {
+        return $segmentId === null ? null : (app(Segments::class)->condition($segmentId) ?? ['false', []]);
     }
 
     /** The newest marketing (m) and utility (u) status per contact, over rows already reduced to one per purpose. */
@@ -413,8 +450,12 @@ final class ContactConsents
         }
 
         return [
-            'with t as (insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at) values '.implode(', ', $values)
-            .' on conflict (workspace_id, phone) do update set updated_at = contacts_contacts.updated_at returning id, workspace_id)',
+            // a merged contact's phone (#273) stands for the contact it was merged into: a STOP from either number opts
+            // the customer out
+            'with t0 as (insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at) values '.implode(', ', $values)
+            .' on conflict (workspace_id, phone) do update set updated_at = contacts_contacts.updated_at'
+            .' returning coalesce(contacts_contacts.merged_into_id, contacts_contacts.id) as id, contacts_contacts.workspace_id),'
+            .' t as (select distinct id, workspace_id from t0)',
             $bindings,
         ];
     }

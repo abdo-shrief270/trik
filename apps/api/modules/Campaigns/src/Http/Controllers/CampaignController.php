@@ -42,10 +42,11 @@ final class CampaignController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'number_id' => ['required', 'uuid'],
+            'segment_id' => ['sometimes', 'nullable', 'uuid'],
             ...self::templateRules('required'),
             ...self::trackedLinkRules(),
         ]);
-        /** @var array{name: string, number_id: string, template: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>} $data */
+        /** @var array{name: string, number_id: string, segment_id?: string|null, template: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>} $data */
         $campaign = $campaigns->create($data, self::userId($request));
 
         return response()->json(['data' => $presenter->one($campaign)], 201);
@@ -62,10 +63,11 @@ final class CampaignController
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:120'],
             'number_id' => ['sometimes', 'uuid'],
+            'segment_id' => ['sometimes', 'nullable', 'uuid'],
             ...self::templateRules('sometimes'),
             ...self::trackedLinkRules(),
         ]);
-        /** @var array{name?: string, number_id?: string, template?: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>} $data */
+        /** @var array{name?: string, number_id?: string, segment_id?: string|null, template?: array{name: string, language: string, components?: list<array<string, mixed>>}, tracked_links?: list<array{url: string, place: string, position: int}>} $data */
         $updated = $campaigns->update($campaign, $data, self::userId($request));
 
         return response()->json(['data' => $presenter->one($updated)]);

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Inbox\Http\Controllers\BulkController;
 use Modules\Inbox\Http\Controllers\ConversationController;
 use Modules\Inbox\Http\Controllers\ConversationCustomerController;
+use Modules\Inbox\Http\Controllers\ConversationMergeController;
 use Modules\Inbox\Http\Controllers\ConversationMessageController;
 use Modules\Inbox\Http\Controllers\ConversationOrderController;
 use Modules\Inbox\Http\Controllers\MentionController;
@@ -32,6 +33,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
         Route::get('customer', ConversationCustomerController::class)->middleware('can:inbox.conversations.view')->name('customer');
         Route::get('order-draft', [ConversationOrderController::class, 'draft'])->middleware(['can:orders.orders.create', 'feature:orders'])->name('orders.draft');
         Route::post('orders', [ConversationOrderController::class, 'store'])->middleware(['can:orders.orders.create', 'feature:orders', 'idempotency:required'])->name('orders.store');
+        // merging two conversations of one customer across numbers (#236, the `crm` feature)
+        Route::post('merge', ConversationMergeController::class)->middleware(['can:contacts.contacts.merge', 'feature:crm', 'idempotency:required'])->name('merge');
         Route::post('messages', [ConversationMessageController::class, 'store'])->middleware(['can:inbox.conversations.reply', 'idempotency:required'])->name('messages.store');
         // internal notes (#62), presence (#63), quick replies (#64), snooze (#67)
         Route::get('notes', [NoteController::class, 'index'])->middleware('can:inbox.conversations.view')->name('notes.index');

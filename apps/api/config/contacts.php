@@ -39,4 +39,30 @@ return [
     'attributes' => [
         'max' => 50,
     ],
+
+    // Dynamic segments (#75, #124): at most `max` per workspace; a count or a page of members runs under this statement
+    // timeout (a heavier definition answers 503 segment-timeout); previews per person per minute.
+    'segments' => [
+        'max' => (int) env('CONTACTS_SEGMENTS_MAX', 100),
+        'timeout_ms' => (int) env('CONTACTS_SEGMENTS_TIMEOUT_MS', 15_000),
+        // work_mem (MB) for those statements: an order-history condition is a set of contact ids looked up by hash,
+        // which Postgres only plans while the set fits in work_mem × hash_mem_multiplier; past that it scans the set
+        // for every contact (minutes at 1M contacts with production's 16MB). 64MB keeps a set of ~2M ids hashed.
+        'work_mem_mb' => (int) env('CONTACTS_SEGMENTS_WORK_MEM_MB', 64),
+        'previews_per_minute' => 30,
+    ],
+
+    // The sales pipeline (#270): stages per workspace; deals per workspace.
+    'pipeline' => [
+        'max_stages' => 20,
+        'max_lost_reasons' => 50,
+    ],
+
+    // Duplicate merge (#273, #236): a merge can be undone for `undo_hours`; the scan keeps at most `max_pairs` open
+    // suggestions and puts a name-only match in only when that name is shared by at most `name_group_max` contacts.
+    'merge' => [
+        'undo_hours' => (int) env('CONTACTS_MERGE_UNDO_HOURS', 24),
+        'max_pairs' => 5_000,
+        'name_group_max' => 5,
+    ],
 ];

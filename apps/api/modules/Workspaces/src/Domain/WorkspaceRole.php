@@ -48,6 +48,11 @@ enum WorkspaceRole: string
         'contacts.contacts.block',
         'contacts.consent.view',
         'contacts.pii.view',
+        // the sales pipeline and follow-up tasks (WP27): their own deals and tasks; giving tasks to others is the supervisor's
+        'contacts.deals.view',
+        'contacts.deals.manage',
+        'contacts.tasks.view',
+        'contacts.tasks.manage',
         // the teams and the inbox's rules (hours, assignment), to read only (#553): who to move a conversation to
         'workspace.teams.view',
         // the branches and the places they serve (#291), to read only
@@ -78,6 +83,9 @@ enum WorkspaceRole: string
         'confirmation.settings.view',
         'contacts.consent.view',
         'contacts.contacts.view',
+        'contacts.deals.view',
+        'contacts.segments.view',
+        'contacts.tasks.view',
         'couriers.accounts.view',
         'couriers.scorecard.view',
         'couriers.settings.view',
@@ -87,6 +95,9 @@ enum WorkspaceRole: string
         'payments.accounts.view',
         'risk.settings.view',
         'selling.settings.view',
+        'team.quality.view',
+        'team.supervision.view',
+        'team.targets.view',
         'whatsapp.messages.view',
         'whatsapp.numbers.view',
         'whatsapp.templates.view',
@@ -119,6 +130,17 @@ enum WorkspaceRole: string
                 'confirmation.settings.manage',
                 'confirmation.holds.release',
                 'payments.deposits.waive',
+                // CRM depth (WP27): segments to look at, the team's tasks, duplicate customers
+                'contacts.segments.view',
+                'contacts.tasks.assign',
+                'contacts.contacts.merge',
+                // supervision (WP27): the live view, take-over, coaching, quality reviews; targets to look at
+                'team.supervision.view',
+                'team.supervision.manage',
+                'team.quality.view',
+                'team.quality.review',
+                'team.quality.manage',
+                'team.targets.view',
                 // couriers (WP20): which couriers deliver best where, and the returns queue's decisions
                 'couriers.accounts.view',
                 'couriers.scorecard.view',
@@ -144,6 +166,9 @@ enum WorkspaceRole: string
                 'payments.links.create',
                 'contacts.contacts.view',
                 'contacts.pii.view',
+                // follow-ups on the orders they confirm (#272)
+                'contacts.tasks.view',
+                'contacts.tasks.manage',
                 'workspace.teams.view',
                 'workspace.branches.view',
                 'analytics.performance.view',
@@ -168,6 +193,10 @@ enum WorkspaceRole: string
                 'contacts.consent.view',
                 'contacts.consent.manage',
                 'contacts.contacts.import',
+                // dynamic segments (#75, #124): the audiences of campaigns and automations; the pipeline to look at
+                'contacts.segments.view',
+                'contacts.segments.manage',
+                'contacts.deals.view',
                 'orders.orders.view',
                 'analytics.reports.view',
             ],

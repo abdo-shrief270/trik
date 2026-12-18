@@ -4656,7 +4656,16 @@
         "contact_unflagged": "العلامة اتشالت",
         "contact_imported": "اتحدّث من ملف مرفوع",
         "contact_imported_new": "اتضاف من ملف مرفوع",
-        "note": "ملاحظة داخلية"
+        "note": "ملاحظة داخلية",
+        "contact_deal_created": "صفقة اتعملت",
+        "contact_deal_moved": "الصفقة اتنقلت",
+        "contact_deal_won": "الصفقة اتكسبت",
+        "contact_deal_lost": "الصفقة راحت",
+        "contact_task_created": "متابعة اتحددت",
+        "contact_task_done": "المتابعة خلصت",
+        "contact_merged": "اتدمج مع عميل تاني",
+        "contact_merged_into": "اتدمج في عميل تاني",
+        "contact_merge_undone": "الدمج اتلغى"
       },
       "field": {
         "name": "الاسم",

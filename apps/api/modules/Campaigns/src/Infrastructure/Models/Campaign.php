@@ -24,6 +24,7 @@ use Modules\Campaigns\Domain\CampaignStatus;
  * @property Carbon|null $schedule_at
  * @property bool $deferred_for_quiet_hours
  * @property int|null $audience_count
+ * @property string|null $segment_id the audience's dynamic segment (#124), null: every contact the consent rules allow
  * @property int $part parts queued so far (0 before the start)
  * @property int|null $parts_estimated
  * @property int $remaining_count recipients frozen at the start, not queued yet (the next parts)

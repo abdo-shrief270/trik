@@ -53,6 +53,7 @@ final class CampaignPresenter
             'audience' => [
                 'purpose' => CampaignTemplates::purpose($c->template_category)->value,
                 'count' => $c->audience_count,
+                'segment_id' => $c->segment_id,
             ],
             'schedule_at' => $at($c->schedule_at),
             'deferred_for_quiet_hours' => $c->deferred_for_quiet_hours,
