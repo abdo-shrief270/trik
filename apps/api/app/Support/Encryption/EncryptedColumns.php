@@ -28,6 +28,7 @@ final class EncryptedColumns
         'compliance_requests' => ['subject' => 'encrypted:array', 'export' => 'encrypted:array', 'verification' => 'encrypted:array'],
         'billing_payment_methods' => ['token' => 'encrypted'],
         'couriers_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
+        'payments_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
     ];
 
     /** @return array<string, array<string, string>> table => [column => cast] */

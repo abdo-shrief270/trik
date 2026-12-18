@@ -1952,6 +1952,63 @@ check("the scorecard holds only your own workspace's shipments", r.status_code =
 r = patient("GET", "/v1/returns", CP_OUT["token"], CP_OUT["ws"])
 check("the returns queue holds only your own workspace's returns", r.status_code == 200 and CP_RET not in r.text, f"{r.status_code} {r.text[:120]}")
 
+# ---------------- payments (WP20: #205, #215, #189, #191): gateway accounts, payment links, refunds
+PY_OUT = signup("payments-outsider")
+PY_AG, PY_SUP = member(A["ws"], "agent"), member(A["ws"], "supervisor")
+r = call("POST", "/v1/payments/accounts", A["token"], A["ws"], {"provider": "fake", "credentials": {"api_key": "probe-pay-key"}, "workspace_id": B["ws"], "status": "disconnected"}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_ACC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+PY_SECRET = r.json()["data"].get("webhook_secret", "") if r.status_code == 201 else ""
+row = data_sql(f"select workspace_id || '/' || status || '/' || (credentials like '%probe-pay-key%')::text from payments_accounts where id = '{PY_ACC}'")
+check("connecting a gateway ignores forged workspace and status, and stores the credentials encrypted", r.status_code == 201 and row == f"{A['ws']}/active/false" and PY_SECRET != "", f"{r.status_code} {row} {r.text[:160]}")
+r = call("POST", "/v1/payments/accounts", PY_OUT["token"], PY_OUT["ws"], {"provider": "fake", "credentials": {"api_key": "outsider-pay-1"}}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_OUT_ACC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+PY_OUT_SECRET = r.json()["data"].get("webhook_secret", "") if r.status_code == 201 else ""
+r = call("POST", "/v1/orders", A["token"], A["ws"], {"customer_phone": "01055500031", "items": [{"title": "pay", "quantity": 1, "unit_price": 40000}], "address": {"raw": "12 street, Dokki, Giza"}}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_ORDER = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", f"/v1/orders/{PY_ORDER}/payment-links", A["token"], A["ws"], {"purpose": "order", "account_id": PY_OUT_ACC}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a link on another workspace's gateway account is refused", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/orders/{PY_ORDER}/payment-links", PY_AG["token"], A["ws"], {"purpose": "order", "amount": 1, "discount": 39999, "status": "paid"}, {"Idempotency-Key": str(uuid.uuid4())})
+PY_LINK = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("an agent makes a link; forged amount, discount and status are ignored", r.status_code == 201 and r.json()["data"]["status"] == "open" and r.json()["data"]["discount"] == 0 and r.json()["data"]["amount"] > 1, f"{r.status_code} {r.text[:160]}")
+body = json.dumps({"id": "py1", "link_id": PY_LINK, "type": "paid", "transaction_id": "tx-probe"})
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": "0" * 64}, timeout=60)
+check("a payment webhook with a forged signature is refused", r.status_code == 401, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/fake/{uuid.uuid4()}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+check("a payment webhook for an unknown account is a 404", r.status_code == 404, r.status_code)
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_OUT_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_OUT_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+st = data_sql(f"select status from payments_links where id = '{PY_LINK}'")
+check("another workspace's gateway account can't pay this workspace's link", r.status_code == 200 and r.json().get("outcome") == "unknown" and st == "open", f"{r.status_code} {st} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/fake/{PY_ACC}", data=body, headers={"Content-Type": "application/json", "X-Fake-Signature": hmac.new((PY_SECRET or "x").encode(), body.encode(), hashlib.sha256).hexdigest()}, timeout=60)
+st = data_sql(f"select status from payments_links where id = '{PY_LINK}'")
+check("a correctly signed payment without its amount and currency pays nothing", r.status_code == 200 and r.json().get("outcome") == "amount_mismatch" and st == "open", f"{r.status_code} {st} {r.text[:120]}")
+r = requests.post(BASE + f"/webhooks/payments/paymob/{PY_ACC}", data="{}", headers={"Content-Type": "application/json"}, timeout=60)
+check("a wrong gateway on a real account answers like an unknown account", r.status_code == 404 and "unknown-account" in r.text, f"{r.status_code} {r.text[:120]}")
+r = requests.post(BASE + "/v1/pay/link/" + "A" * 40, data={"result": "paid"}, timeout=60)
+check("a made-up fake payment page token pays nothing", r.status_code == 404, r.status_code)
+for method, path, body, agent_ok, sup_ok in [
+    ("GET", "/v1/payments/accounts", None, False, True),
+    ("POST", "/v1/payments/accounts", {"provider": "fake", "credentials": {"api_key": "escalate-1"}}, False, False),
+    ("PATCH", f"/v1/payments/accounts/{PY_ACC}", {"label": "x", "rotate_webhook_secret": True}, False, False),
+    ("DELETE", f"/v1/payments/accounts/{PY_ACC}", None, False, False),
+    ("GET", "/v1/payments/settings", None, False, True),
+    ("PUT", "/v1/payments/settings", {"prepaid": {"enabled": True, "discount_type": "fixed", "discount_value": 100}}, False, False),
+    ("GET", f"/v1/orders/{PY_ORDER}/payment-links", None, True, True),
+    ("POST", f"/v1/orders/{PY_ORDER}/payment-links", {"purpose": "order"}, True, True),
+    ("POST", f"/v1/payment-links/{PY_LINK}/send", None, True, True),
+    ("POST", f"/v1/payment-links/{PY_LINK}/refund", {"amount": 1}, False, False),
+    ("POST", f"/v1/payment-links/{PY_LINK}/cancel", None, True, True),
+]:
+    shown = path.replace(PY_ACC, "{account}").replace(PY_ORDER, "{order}").replace(PY_LINK, "{link}")
+    hdr = {"Idempotency-Key": str(uuid.uuid4())} if method == "POST" else None
+    if not agent_ok:
+        r = call(method, path, PY_AG["token"], A["ws"], body, hdr)
+        check(f"an agent cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if not sup_ok and method != "GET":
+        r = call(method, path, PY_SUP["token"], A["ws"], body, hdr)
+        check(f"a supervisor cannot {method} {shown}", r.status_code == 403, r.status_code)
+    if any(x in path for x in (PY_ACC, PY_ORDER, PY_LINK)):
+        r = call(method, path, PY_OUT["token"], PY_OUT["ws"], body, hdr) if hdr else patient(method, path, PY_OUT["token"], PY_OUT["ws"], body)
+        check(f"IDOR {method} {shown} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
 # ---------------- organisations, privacy and localisation (WP28: #290 #291 #293 #294 #296 #372 #373)
 def ocall(method, path, token, org, body=None, headers=None):
     h = {"Accept": "application/json", "Authorization": f"Bearer {token}", "X-Organization-Id": org}

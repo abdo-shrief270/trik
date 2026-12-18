@@ -17583,7 +17583,7 @@ paths:
           format: uuid
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
       x-permission: payments.deposits.record
-      description: 'Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can''t be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag).'
+      description: 'Requires the `payments.deposits.record` permission in the workspace. The order moves to `awaiting_deposit` and can''t be confirmed until the deposit is paid or waived. The amount follows the settings unless `mode` and `value` are given. The customer is told in chat inside the 24-hour window (`message: sent`); otherwise share the link or instructions yourself. 409 `deposit-open`, `order-not-pending`, `not-cod`, `links-unavailable` (no gateway for links). Returns 404 where `deposits` is off (feature flag). With `payment_links` on and a gateway account connected, a `link` deposit is a payment link on that account (its webhook pays the deposit).'
       requestBody:
         required: true
         content:
@@ -19943,6 +19943,560 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /payments/accounts:
+    get:
+      operationId: listPaymentAccounts
+      summary: The seller's payment gateway accounts (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: payments.accounts.view
+      description: Requires the `payments.accounts.view` permission in the workspace. Active accounts, the default first; never the credentials. `meta.gateways` lists the gateways this installation offers (the fake one outside production; Paymob when `PAYMENTS_PAYMOB_ENABLED`, untested against the live API). Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentAccount'
+                  meta:
+                    type: object
+                    properties:
+                      gateways:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              type: string
+                            capabilities:
+                              type: array
+                              items:
+                                type: string
+                            credentials:
+                              type: array
+                              items:
+                                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: connectPaymentAccount
+      summary: Connect the seller's payment gateway account (#205, ADR 0005)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider:
+                  type: string
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: 'fake: api_key; paymob: secret_key, public_key, integration_id, hmac_secret'
+                is_default:
+                  type: boolean
+              required:
+              - provider
+              - credentials
+      x-permission: payments.accounts.manage
+      description: Requires the `payments.accounts.manage` permission in the workspace. Payments go to the seller's own account; Trik never holds money. The credentials are checked with the gateway first (422 `invalid-credentials`, 502 `gateway-unavailable`) and kept encrypted. One active account per gateway (409 `account-exists`); the first is the default. The answer carries `webhook_url` and `webhook_secret` (shown once). System Lab workspaces only get the fake gateway. Audited `payments.account_connected`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '201':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /payments/accounts/{account}:
+    patch:
+      operationId: updatePaymentAccount
+      summary: Change a payment gateway account (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  maxLength: 80
+                credentials:
+                  type: object
+                  additionalProperties:
+                    type: string
+                is_default:
+                  type: boolean
+                rotate_webhook_secret:
+                  type: boolean
+      x-permission: payments.accounts.manage
+      description: Requires the `payments.accounts.manage` permission in the workspace. Label, default, credentials (checked again), or a new webhook secret (`rotate_webhook_secret`, returned once). Audited `payments.account_updated`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentAccount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: disconnectPaymentAccount
+      summary: Disconnect a payment gateway account (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: account
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.accounts.manage
+      description: Requires the `payments.accounts.manage` permission in the workspace. The credentials and secret are wiped; open links on it are cancelled; paid ones keep their history; the webhook URL stops answering. Audited `payments.account_disconnected`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /payments/settings:
+    get:
+      operationId: getPaymentsSettings
+      summary: 'Payment link settings (#189, #215)'
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: payments.accounts.view
+      description: Requires the `payments.accounts.view` permission in the workspace. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentsSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updatePaymentsSettings
+      summary: 'Change the payment link settings (#189, #215)'
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prepaid:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    on_confirm:
+                      type: boolean
+                    discount_type:
+                      type: string
+                      enum:
+                      - percent
+                      - fixed
+                    discount_value:
+                      type: integer
+                      minimum: 0
+                link_hours:
+                  type: integer
+                  minimum: 1
+                  maximum: 168
+                language:
+                  type: string
+                  enum:
+                  - ar
+                  - en
+      x-permission: payments.accounts.manage
+      description: 'Requires the `payments.accounts.manage` permission in the workspace. Partial updates: the prepaid offer (on, offered on its own after a confirmation, discount), how long links live, the language of the messages. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).'
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentsSettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /orders/{order}/payment-links:
+    get:
+      operationId: listOrderPaymentLinks
+      summary: The order's payment links (#215)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Newest first (up to 50). Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: Links
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createPaymentLink
+      summary: 'A payment link for the order (#215, #189)'
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: order
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                purpose:
+                  type: string
+                  enum:
+                  - order
+                  - prepaid
+                account_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                send:
+                  type: boolean
+              required:
+              - purpose
+      x-permission: payments.links.create
+      description: 'Requires the `payments.links.create` permission in the workspace. On the seller''s gateway account (`account_id`, else the default; 409 `no-gateway-account`): `order` for what the order still owes, `prepaid` for that less the seller''s prepaid discount (409 `prepaid-off`). Only for a cash-on-delivery order not yet shipped with something left to pay (409 `order-not-payable`, `nothing-to-pay`); one open link per order, whole amount or prepaid offer (409 `link-open`). `send: true` sends it in chat inside the 24-hour window (`sent` says whether it went). Paid (the gateway''s signed webhook; it must carry the link''s amount and currency): the discount comes off the order''s total, the amount off the cash to collect, and an order with nothing left becomes prepaid (timeline `paid_online`). 502 `gateway-unavailable`, 422 `gateway-refused`. Audited `payments.link_created`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /payment-links/{link}/send:
+    post:
+      operationId: sendPaymentLink
+      summary: Send an open link to the customer in chat (#215)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.links.create
+      description: Requires the `payments.links.create` permission in the workspace. 409 `window-closed` outside the 24-hour window, `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /payment-links/{link}/cancel:
+    post:
+      operationId: cancelPaymentLink
+      summary: Cancel an open link (#215)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: payments.links.create
+      description: Requires the `payments.links.create` permission in the workspace. An order or prepaid link (a deposit link follows its deposit). 409 `link-not-open`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /payment-links/{link}/refund:
+    post:
+      operationId: refundPaymentLink
+      summary: Refund a paid link through the gateway (#205)
+      tags:
+      - Payments
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      - in: path
+        name: link
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+      x-permission: payments.links.refund
+      description: Requires the `payments.links.refund` permission in the workspace. All of what is left (default) or part (where the gateway can), through the seller's gateway. One refund of a link at a time (409 `refund-in-progress`). 409 `not-refundable`, `gateway-unsupported` (refund it from the gateway's dashboard); 422 `refund-refused`; 502 `gateway-unavailable`. The gateway's own refund webhook doesn't count twice. Audited `payments.link_refunded`. Returns 404 where payment links are not rolled out yet (feature flag `payment_links`).
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentLink'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /pay/link/{token}:
+    get:
+      operationId: fakeLinkCheckout
+      summary: The fake gateway account's payment page (not in production)
+      tags:
+      - Payments
+      security: []
+      description: '**Fake gateway, for local work, tests and demos only** (the fake gateway isn''t offered in production). A payment link on a `fake` gateway account opens this page: Pay or Fail, reported as the gateway''s webhook would. 404 for an unknown, closed or expired link.'
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: A small HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: fakeLinkComplete
+      summary: Pay or fail on the fake gateway account (not in production)
+      tags:
+      - Payments
+      security: []
+      description: Form post from the fake page (`result=paid|failed`). 10 a minute per address.
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - result
+              properties:
+                result:
+                  type: string
+                  enum:
+                  - paid
+                  - failed
+      responses:
+        '200':
+          description: A small HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /developer/catalog:
     get:
       operationId: developerCatalog
@@ -37204,6 +37758,187 @@ components:
           - string
           - 'null'
           format: date-time
+    PaymentAccount:
+      title: PaymentAccount
+      type: object
+      required:
+      - id
+      - provider
+      - label
+      - status
+      - is_default
+      - webhook_url
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          example: paymob
+        name:
+          type:
+          - string
+          - 'null'
+        label:
+          type: string
+        status:
+          type: string
+          enum:
+          - active
+          - disconnected
+        is_default:
+          type: boolean
+        last_error:
+          type:
+          - string
+          - 'null'
+        webhook_url:
+          type: string
+          format: uri
+          description: 'Paste into the gateway''s dashboard (Paymob: the transaction processed callback): payment webhooks for this account, checked with its secret'
+        webhook_secret:
+          type: string
+          description: 'Only when connecting or rotating: shown once, never again'
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum:
+            - refunds
+            - partial_refunds
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PaymentLink:
+      title: PaymentLink
+      type: object
+      required:
+      - id
+      - order_id
+      - provider
+      - purpose
+      - amount
+      - currency
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        account_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        provider:
+          type: string
+        purpose:
+          type: string
+          enum:
+          - order
+          - prepaid
+          - deposit
+        deposit_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        amount:
+          type: integer
+          description: To pay, in minor units (after the discount)
+        discount:
+          type: integer
+          description: The prepaid discount, minor units
+        currency:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+          - failed
+          - expired
+          - cancelled
+          - refunded
+        url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: The payment page (only while open)
+        transaction_id:
+          type:
+          - string
+          - 'null'
+        paid_amount:
+          type:
+          - integer
+          - 'null'
+        refunded_amount:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sent:
+          type: boolean
+          description: Sent to the customer in chat
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    PaymentsSettings:
+      title: PaymentsSettings
+      type: object
+      required:
+      - prepaid
+      - link_hours
+      - language
+      properties:
+        prepaid:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            on_confirm:
+              type: boolean
+              default: false
+              description: Offer it on its own right after a confirmation
+            discount_type:
+              type: string
+              enum:
+              - percent
+              - fixed
+            discount_value:
+              type: integer
+              description: 'percent: basis points (500 = 5%, at most 5000); fixed: minor units. Either way the discount is at most half the amount and leaves at least 1 EGP to pay.'
+        link_hours:
+          type: integer
+          minimum: 1
+          maximum: 168
+          default: 24
+        language:
+          type: string
+          enum:
+          - ar
+          - en
+          default: ar
     DeveloperApiKey:
       title: DeveloperApiKey
       type: object

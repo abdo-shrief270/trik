@@ -38,6 +38,8 @@ enum WorkspaceRole: string
         // the call queue (#193) and deposits' proofs (#192)
         'confirmation.calls.work',
         'payments.deposits.record',
+        // payment links and the prepaid offer from the chat (#215, #189); refunds are the owners' and admins'
+        'payments.links.create',
         'couriers.settings.view',
         // a customer's return or exchange, recorded from the chat (#197); a supervisor decides
         'couriers.returns.request',
@@ -78,6 +80,7 @@ enum WorkspaceRole: string
         'couriers.settlements.view',
         'inbox.conversations.view',
         'orders.orders.view',
+        'payments.accounts.view',
         'risk.settings.view',
         'whatsapp.messages.view',
         'whatsapp.numbers.view',
@@ -115,6 +118,7 @@ enum WorkspaceRole: string
                 'couriers.accounts.view',
                 'couriers.scorecard.view',
                 'couriers.returns.manage',
+                'payments.accounts.view',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders
@@ -130,6 +134,7 @@ enum WorkspaceRole: string
                 'orders.orders.confirm',
                 'confirmation.calls.work',
                 'payments.deposits.record',
+                'payments.links.create',
                 'contacts.contacts.view',
                 'contacts.pii.view',
                 'workspace.teams.view',
