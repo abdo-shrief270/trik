@@ -68,6 +68,7 @@ final class ProviderFixture
                 'waba-v2.360dialog.io/v1/configs/webhook' => Http::response(['url' => 'set']),
                 'waba-v2.360dialog.io/whatsapp_business/attachments/*' => Http::response('jpeg-bytes', 200, ['Content-Type' => 'image/jpeg']),
                 'waba-v2.360dialog.io/media-1' => Http::response($media),
+                'waba-v2.360dialog.io/media' => Http::response(['id' => 'media-up-1']),
             ]),
             Provider::MetaCloud => Http::fake([
                 'graph.facebook.com/v24.0/PNID-1/messages' => Http::response($message),
@@ -78,6 +79,7 @@ final class ProviderFixture
                 },
                 'graph.facebook.com/v24.0/media-1' => Http::response($media),
                 'graph.facebook.com/v24.0/1234567' => Http::response(['success' => true]), // a template edit (#52)
+                'graph.facebook.com/v24.0/PNID-1/media' => Http::response(['id' => 'media-up-1']),
                 'graph.facebook.com/v24.0/PNID-1*' => Http::response(['display_phone_number' => '+20 100 000 0000', 'verified_name' => 'Trik Test Store', 'quality_rating' => 'GREEN', 'messaging_limit_tier' => 'TIER_1K', 'id' => 'PNID-1']),
                 'lookaside.fbsbx.com/*' => Http::response('jpeg-bytes', 200, ['Content-Type' => 'image/jpeg']),
             ]),

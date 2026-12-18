@@ -6,10 +6,9 @@ namespace Modules\WhatsApp\Infrastructure\Providers;
 
 use DateTimeInterface;
 use Illuminate\Http\Client\PendingRequest;
-use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Illuminate\Http\Client\Response;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
-use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\Provider;
 
@@ -94,30 +93,6 @@ final class Dialog360Provider extends CloudApiProvider
         $this->request('delete', '/v1/configs/templates/'.rawurlencode($name));
     }
 
-    public function downloadMedia(string $mediaId): MediaFile
-    {
-        $this->guard(Capability::Media);
-        $meta = $this->request('get', '/'.rawurlencode($mediaId));
-        $url = $meta['url'] ?? null;
-
-        if (! is_string($url) || $url === '') {
-            throw new ProviderRequestFailed("No download URL for media {$mediaId}.", retryable: false);
-        }
-
-        // 360dialog proxies Meta's media host: same path and query, on the 360dialog host, with the API key.
-        $parts = parse_url($url);
-        $proxied = rtrim($this->baseUrl(), '/').($parts['path'] ?? '').(isset($parts['query']) ? '?'.$parts['query'] : '');
-        $response = $this->http->withHeaders($this->authHeaders())->timeout(60)->get($proxied);
-
-        if ($response->failed()) {
-            throw $this->failure($response);
-        }
-
-        $mime = $meta['mime_type'] ?? $response->header('Content-Type');
-
-        return new MediaFile(is_string($mime) && $mime !== '' ? $mime : 'application/octet-stream', $response->body());
-    }
-
     public function numberInfo(): NumberInfo
     {
         throw UnsupportedCapability::for($this->provider(), Capability::NumberInfo);
@@ -137,6 +112,21 @@ final class Dialog360Provider extends CloudApiProvider
     protected function messagesPath(): string
     {
         return '/messages';
+    }
+
+    protected function mediaPath(): string
+    {
+        return '/media';
+    }
+
+    /** 360dialog proxies Meta's media host: the same path and query, on the 360dialog host, with the API key. */
+    /** @param array<string, mixed> $options */
+    protected function mediaDownload(string $url, array $options): Response
+    {
+        $parts = parse_url($url);
+        $proxied = rtrim($this->baseUrl(), '/').($parts['path'] ?? '').(isset($parts['query']) ? '?'.$parts['query'] : '');
+
+        return $this->http->withHeaders($this->authHeaders())->withOptions($options)->timeout(60)->connectTimeout(5)->get($proxied);
     }
 
     /** @return array<string, string> */

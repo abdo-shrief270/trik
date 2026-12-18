@@ -42,6 +42,9 @@ otel_exporter_otlp_endpoint: ""
 otel_exporter_otlp_headers: ""
 # Bot protection (#364): Cloudflare Turnstile's secret key (the widget's site key is public and goes to the web app).
 turnstile_secret_key: ""
+# Media storage (#94) in an S3-compatible bucket (only with media_disk: media_s3): an access key for that bucket alone.
+media_s3_key: ""
+media_s3_secret: ""
 
 # Laravel
 app_key: ""                     # php artisan key:generate --show (one key per environment, never shared)
