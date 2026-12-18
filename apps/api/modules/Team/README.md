@@ -222,3 +222,24 @@ inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 
 - Routing new conversations to a team by number or keyword (today a person moves them; reopened ones keep theirs).
 - Skills-based routing; a resolution-time target; warnings before a target is missed (only the breach is sent).
 - Placeholders in welcome and away texts (`{name}`).
+
+## Branches (#291, flag `branches`)
+
+A workspace's branches (`team_branches`): a name, the team that handles them (optional), the governorates or Gulf
+regions (`GZ`, `SA-01`, `AE-DU`) and districts (`GZ.dokki`, `SA-01.olaya`) they serve, and at most one **fallback**.
+A place is served by one branch (422 `branch-overlap`); codes are checked against the Addresses data; up to 100.
+
+- **Orders:** when an order's address is captured (new order, or an address fixed), `AddressScore::withBranch` asks
+  `Branches::forAddress` (the `App\Support\Routing\BranchRouter` contract): a district match first, then the
+  governorate or region (the store's, else the one the address parser suggests), then the fallback. The order keeps
+  `branch_id`; a new address that matches no branch keeps the old one. Egyptian governorates only for now on orders
+  (the order address's governorate is Egypt's list); Gulf codes work in the data and the API.
+- **Conversations:** `RouteConversations` first sends a new or reopened, unrouted conversation to the team of the
+  branch of the customer's latest order (`ConversationRouting::routeToTeam`, reason `branch`), then the usual rules
+  assign an agent in that team.
+- **Reports:** `GET /v1/analytics/funnel?by=branch`; `GET /v1/orders?branch_id=`.
+
+| | |
+|---|---|
+| `GET /v1/team/branches` | `workspace.branches.view` (agents, supervisors, read-only included) |
+| `POST /v1/team/branches`, `PATCH`/`DELETE /v1/team/branches/{id}` | `workspace.branches.manage` (owners, admins); audited `branch.created` / `updated` / `deleted` |

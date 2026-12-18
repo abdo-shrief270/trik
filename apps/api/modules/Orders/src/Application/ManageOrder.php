@@ -301,7 +301,7 @@ final class ManageOrder
             'address' => $address->toArray(),
             'address_needs_fix' => false,
             'address_fixed_at' => now(),
-            ...AddressScore::of($read),
+            ...$this->score->withBranch(AddressScore::of($read), $address),
         ], 'address_fixed', null, ['channel' => 'whatsapp', 'confidence' => $read->confidence->score], 'address_captured');
     }
 

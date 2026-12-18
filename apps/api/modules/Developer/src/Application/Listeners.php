@@ -8,6 +8,8 @@ use App\Support\Events\IntegrationEvent;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Developer\Infrastructure\Models\ApiKey;
+use Modules\Developer\Infrastructure\Models\WebhookSubscription;
 use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\Orders\Application\Events\OrderChanged;
@@ -16,6 +18,7 @@ use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\PublicOrder;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Domain\Direction;
+use Modules\Workspaces\Application\Events\WorkspaceTransferred;
 
 /**
  * Turns what happens in Trik into webhook events (#285, #208). Every one is queued after the change commits (never for
@@ -33,7 +36,28 @@ final class Listeners
         private readonly OrderReader $orders,
         private readonly ContactDirectory $contacts,
         private readonly TenantContext $tenant,
+        private readonly ApiKeys $keys,
     ) {}
+
+    /**
+     * A workspace moved to another organization without its people (#373, `memberships: remove`): the keys and webhooks
+     * the previous owners set up would keep reading and receiving its data, so the keys are revoked (their hooks go with
+     * them) and the remaining webhooks are switched off. The new owner creates their own.
+     */
+    public function workspaceTransferred(WorkspaceTransferred $e): void
+    {
+        if ($e->memberships !== 'remove') {
+            return;
+        }
+        $this->tenant->run($e->workspaceId, function () use ($e): void {
+            foreach (ApiKey::query()->whereNull('revoked_at')->get() as $key) {
+                $this->keys->revoke($key, $e->actorId);
+            }
+            foreach (WebhookSubscription::query()->where('active', true)->get() as $sub) {
+                $this->webhooks->disable($sub, 'workspace_transferred');
+            }
+        });
+    }
 
     public function orderChanged(OrderChanged $e): void
     {

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Contacts\Infrastructure\Models\Contact;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /** Finds or creates the workspace's contacts, for other modules. */
 final class ContactDirectory
@@ -90,6 +91,24 @@ final class ContactDirectory
         return array_values(array_map('strval', $rows));
     }
 
+    /** The placeholder's phone: no real number (it never parses), so nothing is ever sent to it. */
+    public const string ERASED_PHONE = '0';
+
+    /**
+     * The workspace's "erased customer" (#293): orders of people who asked to be forgotten move to it (the seller's books
+     * keep the order, no longer anyone's), so the real contact can be deleted. Blocked, nameless; created once.
+     */
+    public function erasedPlaceholder(): string
+    {
+        DB::statement(
+            'insert into contacts_contacts (id, workspace_id, phone, name, blocked_at, created_at, updated_at) values (?::uuid, ?::uuid, ?, null, now(), now(), now())'
+            .' on conflict (workspace_id, phone) do nothing',
+            [(string) Str::uuid7(), $this->tenant->require(), self::ERASED_PHONE],
+        );
+
+        return (string) Contact::query()->where('phone', self::ERASED_PHONE)->value('id');
+    }
+
     /** The contact with these phone digits in the active workspace, if any (never creates one). */
     public function idForPhone(string $digits): ?string
     {
@@ -108,7 +127,7 @@ final class ContactDirectory
         $ids = [];
         // people who see phones masked search names only (#85: a prefix search would unmask a number digit by digit)
         $prefix = preg_match('/^[\s\d٠-٩۰-۹+()\-]+$/u', $text) === 1 && PersonalDataMask::reveals()
-            ? PhoneNumber::searchPrefix($text, (string) config('whatsapp.default_country_code', '20'))
+            ? PhoneNumber::searchPrefix($text, WorkspaceLocale::localCallingCode())
             : null;
 
         if ($prefix !== null) {

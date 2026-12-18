@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Application\Districts;
+use Modules\Addresses\Application\GulfPlaces;
 
 beforeEach(function (): void {
     $this->owner = ownerWithWorkspace('Mona Store');
@@ -47,8 +48,14 @@ it('narrows a search to a governorate, and validates the query', function (): vo
 
 it('keeps the table in step with the data file, read-only for the app', function (): void {
     $districts = app(Districts::class);
-    expect(Catalog::table('addresses_districts')->count())->toBe(count($districts->all()))
-        ->and(Catalog::table('addresses_districts')->distinct()->pluck('data_version')->all())->toBe([$districts->version()]);
+    expect(Catalog::table('addresses_districts')->where('country', 'EG')->count())->toBe(count($districts->all()))
+        ->and(Catalog::table('addresses_districts')->where('country', 'EG')->distinct()->pluck('data_version')->all())->toBe([$districts->version()]);
+    // the Gulf places (#296) sit beside them, each country at its own dataset version
+    $gulf = app(GulfPlaces::class);
+    foreach (GulfPlaces::COUNTRIES as $country) {
+        expect(Catalog::table('addresses_districts')->where('country', $country->value)->count())->toBe(count($gulf->places($country)))
+            ->and(Catalog::table('addresses_districts')->where('country', $country->value)->distinct()->pluck('data_version')->all())->toBe([$gulf->version($country)]);
+    }
 
     // only migrations write reference data
     expect(fn () => DB::transaction(fn () => Catalog::table('addresses_districts')->where('code', 'C.maadi')->update(['name_ar' => 'x'])))

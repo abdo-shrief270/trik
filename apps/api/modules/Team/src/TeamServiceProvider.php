@@ -7,10 +7,12 @@ namespace Modules\Team;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Inbox\TeamDirectory as TeamDirectoryContract;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Routing\BranchRouter;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\Events\ConversationAssigned;
 use Modules\Inbox\Application\Events\CustomersWrote;
+use Modules\Team\Application\Branches;
 use Modules\Team\Application\Listeners;
 use Modules\Team\Application\TeamDirectory;
 use Modules\Team\Application\TeamMergeStep;
@@ -18,7 +20,7 @@ use Modules\Team\Infrastructure\Console\TickCommand;
 
 /**
  * Team management: teams (#84), agent status and capacity (#86), working hours (#59), smart assignment (#58), welcome
- * and away messages (#132), response-time targets (#231).
+ * and away messages (#132), response-time targets (#231), branches (#291).
  */
 final class TeamServiceProvider extends ModuleServiceProvider
 {
@@ -35,12 +37,15 @@ final class TeamServiceProvider extends ModuleServiceProvider
             'team.quality.manage' => 'Manage quality checklists',
             'team.targets.view' => 'See agents\' targets, results and commission',
             'team.targets.manage' => 'Set agents\' monthly targets and commission',
+            'workspace.branches.view' => 'See the branches and the places each one serves',
+            'workspace.branches.manage' => 'Create, change and delete branches (the places they serve and their team)',
         ];
     }
 
     protected function registerModule(): void
     {
         $this->app->bind(TeamDirectoryContract::class, TeamDirectory::class);
+        $this->app->bind(BranchRouter::class, Branches::class);
     }
 
     protected function bootModule(): void
