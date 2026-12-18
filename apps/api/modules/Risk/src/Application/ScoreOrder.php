@@ -59,7 +59,7 @@ final class ScoreOrder
             prepaid: ! $order->isCod(),
             usualCodAmount: $usual['median'],
             usualSample: $usual['sample'],
-            governorateKnown: $address->governorate !== null,
+            governorateKnown: $address->regionCode() !== null,
             addressDeliverable: $address->isDeliverable(),
             addressFlagged: $order->addressNeedsFix,
             hour: (int) Carbon::instance($order->placedAt ?? now())->setTimezone($this->locale->timezone($this->tenant->require()))->format('G'),

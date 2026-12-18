@@ -39,8 +39,10 @@ final class AdminBillingController
     public function credit(Request $request, string $workspace, WorkspaceDirectory $directory, AdminBilling $billing): JsonResponse
     {
         self::requireWorkspace($workspace, $directory);
-        $data = $request->validate(['amount' => ['required', 'integer:strict', 'min:1', 'max:10000000'], 'reason' => ['required', 'string', 'min:3', 'max:500']]);
-        $billing->grantCredit($workspace, (int) $data['amount'], (string) $data['reason']);
+        $data = $request->validate(['amount' => ['required', 'integer:strict', 'min:1', 'max:10000000'], 'reason' => ['required', 'string', 'min:3', 'max:500'],
+            // minor units of this currency; default the subscription's (#147)
+            'currency' => ['sometimes', 'string', Rule::in(Plans::CURRENCIES)]]);
+        $billing->grantCredit($workspace, (int) $data['amount'], isset($data['currency']) ? (string) $data['currency'] : null, (string) $data['reason']);
 
         return response()->json(['data' => $billing->show($workspace)]);
     }
@@ -68,7 +70,9 @@ final class AdminBillingController
     {
         $rules = ['reason' => ['required', 'string', 'min:3', 'max:500'],
             'name_en' => ['sometimes', 'string', 'min:1', 'max:60'], 'name_ar' => ['sometimes', 'string', 'min:1', 'max:60'],
-            'active' => ['sometimes', 'boolean']];
+            'active' => ['sometimes', 'boolean'],
+            // per currency: {monthly_price, overage_price} in its minor units, or null to stop selling in it (#147)
+            'prices' => ['sometimes', 'array:'.implode(',', Plans::CURRENCIES)]];
         foreach (PlanEditor::LIMITS as $field => [$min, $max]) {
             // strict: "12" and 12.0 are not numbers of anything
             $rules[$field] = ['sometimes', 'integer:strict', "min:{$min}", "max:{$max}"];
@@ -81,8 +85,9 @@ final class AdminBillingController
         if (array_key_exists('active', $data) && ! is_bool($request->json('active'))) {
             throw Problem::invalid(['active' => ['Must be true or false.']]);
         }
+        $prices = self::prices($request);
         $reason = (string) $data['reason'];
-        unset($data['reason']);
+        unset($data['reason'], $data['prices']);
         foreach (['name_en', 'name_ar'] as $name) {
             if (isset($data[$name])) {
                 $data[$name] = trim((string) $data[$name]);
@@ -92,10 +97,47 @@ final class AdminBillingController
             }
         }
         /** @var array{name_en?: string, name_ar?: string, monthly_price?: int, included_orders?: int, overage_price?: int, seats?: int, numbers?: int, daily_broadcast_limit?: int, annual_discount_percent?: int, active?: bool, sort_order?: int} $data */
-        $editor->update($plan, $data, $reason);
+        $editor->update($plan, $data, $reason, $prices);
         $updated = array_values(array_filter($editor->list(), fn (array $p): bool => $p['key'] === $plan));
 
         return response()->json(['data' => $updated[0] ?? throw Problem::notFound()]);
+    }
+
+    /**
+     * `prices` of a plan change, checked strictly: currencies of Plans::CURRENCIES only, each null or exactly
+     * {monthly_price, overage_price} as integers within PlanEditor::LIMITS.
+     *
+     * @return array<string, array{monthly_price: int, overage_price: int}|null>
+     */
+    private static function prices(Request $request): array
+    {
+        $raw = $request->json('prices');
+        if ($raw === null) {
+            return [];
+        }
+        if (! is_array($raw)) {
+            throw Problem::invalid(['prices' => ['Must be an object of currencies.']]);
+        }
+        $out = [];
+        foreach ($raw as $currency => $price) {
+            if ($price === null) {
+                $out[(string) $currency] = null;
+
+                continue;
+            }
+            if (! is_array($price) || array_diff(array_keys($price), ['monthly_price', 'overage_price']) !== [] || ! array_key_exists('monthly_price', $price) || ! array_key_exists('overage_price', $price)) {
+                throw Problem::invalid(["prices.{$currency}" => ['Needs monthly_price and overage_price, nothing else (or null).']]);
+            }
+            foreach (['monthly_price', 'overage_price'] as $field) {
+                [$min, $max] = PlanEditor::LIMITS[$field];
+                if (! is_int($price[$field]) || $price[$field] < $min || $price[$field] > $max) {
+                    throw Problem::invalid(["prices.{$currency}.{$field}" => ["An integer from {$min} to {$max}."]]);
+                }
+            }
+            $out[(string) $currency] = ['monthly_price' => $price['monthly_price'], 'overage_price' => $price['overage_price']];
+        }
+
+        return $out;
     }
 
     public function coupons(Coupons $coupons): JsonResponse
@@ -105,11 +147,13 @@ final class AdminBillingController
 
     public function createCoupon(Request $request, Coupons $coupons, Plans $plans, PlatformAudit $audit, StaffContext $staff): JsonResponse
     {
-        /** @var array{code: string, kind: string, value: int, duration: string, duration_months?: int|null, plans?: list<string>|null, partner?: string|null, expires_at?: string|null, max_uses?: int|null, reason: string} $data */
+        /** @var array{code: string, kind: string, value: int, currency?: string|null, duration: string, duration_months?: int|null, plans?: list<string>|null, partner?: string|null, expires_at?: string|null, max_uses?: int|null, reason: string} $data */
         $data = $request->validate([
             'code' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/'],
             'kind' => ['required', Rule::in(['percent', 'fixed'])],
             'value' => ['required', 'integer:strict', 'min:1', $request->input('kind') === 'percent' ? 'max:100' : 'max:100000000'],
+            // a fixed amount's currency (#147; EGP when left out, as before); a percent code has none
+            'currency' => ['sometimes', 'nullable', 'string', Rule::in(Plans::CURRENCIES), Rule::prohibitedIf($request->input('kind') === 'percent')],
             'duration' => ['required', Rule::in(['once', 'repeating', 'forever'])],
             'duration_months' => ['required_if:duration,repeating', 'nullable', 'integer:strict', 'min:1', 'max:36'],
             'plans' => ['sometimes', 'nullable', 'array', 'max:10'],
@@ -121,7 +165,7 @@ final class AdminBillingController
         ]);
         $coupon = $coupons->create($data, $staff->userId());
         $audit->record('billing.coupon_created', (string) $staff->email(), ['coupon', (string) $coupon['id']], null, null, $data['reason'],
-            ['code' => $coupon['code'], 'kind' => $coupon['kind'], 'value' => $coupon['value'], 'duration' => $coupon['duration'], 'max_uses' => $coupon['max_uses']]);
+            ['code' => $coupon['code'], 'kind' => $coupon['kind'], 'value' => $coupon['value'], 'currency' => $coupon['currency'], 'duration' => $coupon['duration'], 'max_uses' => $coupon['max_uses']]);
 
         return response()->json(['data' => $coupon], 201);
     }

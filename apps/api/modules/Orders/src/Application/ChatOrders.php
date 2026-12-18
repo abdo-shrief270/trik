@@ -90,7 +90,7 @@ final class ChatOrders
         }
         $address = Address::fromArray(isset($data['address']) && is_array($data['address']) ? $data['address'] : null);
         if (! isset($data['address']) && $draft['address'] !== null) {
-            $address = Address::fromArray(array_intersect_key($draft['address'], array_flip(['raw', 'governorate', 'area', 'street', 'building', 'floor', 'apartment', 'landmark'])));
+            $address = Address::fromArray(array_intersect_key($draft['address'], array_flip(['raw', 'country', 'region', 'governorate', 'area', 'street', 'building', 'floor', 'apartment', 'landmark'])));
             $prefilled[] = 'address';
         }
 

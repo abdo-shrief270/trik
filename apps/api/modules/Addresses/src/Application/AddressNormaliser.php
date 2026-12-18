@@ -7,9 +7,12 @@ namespace Modules\Addresses\Application;
 use Modules\Addresses\Domain\Address;
 use Modules\Addresses\Domain\AddressConfidence;
 use Modules\Addresses\Domain\ArabicText;
+use Modules\Addresses\Domain\Country;
 use Modules\Addresses\Domain\District;
 use Modules\Addresses\Domain\Governorate;
 use Modules\Addresses\Domain\NormalisedAddress;
+use Modules\Addresses\Domain\Place;
+use Modules\Addresses\Domain\Region;
 
 /**
  * Reads a free-text Egyptian address (#109): Arabic, English or Franco, Arabic-Indic digits, the usual abbreviations
@@ -20,6 +23,10 @@ use Modules\Addresses\Domain\NormalisedAddress;
  * How: the text is split into tokens; markers ("شارع", "عمارة", "الدور", "شقة", "بجوار"…) take the words that follow;
  * the remaining words are matched, longest first, against governorate and district names and their spellings; what is
  * still left becomes the street (or the building number, when it is a lone number before it).
+ *
+ * A Gulf address (#296: the address's country, or the country passed to parse(), is SA, AE, KW, QA, BH or OM) is read
+ * the same way against that country's regions and places (GulfPlaces) instead of Egypt's governorates and districts;
+ * the country names and Gulf address words (block, zone, avenue) are not taken for a street.
  */
 final class AddressNormaliser
 {
@@ -38,6 +45,10 @@ final class AddressNormaliser
     /** Words that say nothing about where: the country, "محافظة", "رقم" after a marker. */
     private const NOISE = ['مصر', 'egypt', 'eg', 'جمع', 'محافظه', 'governorate', 'gov', 'mohafza', 'mohafzet', 'العنوان', 'عنوان', 'address', 'تابع', 'التابع'];
 
+    /** Gulf words that say nothing about where (the country names, "region", "emirate"), as keys (#296). */
+    private const GULF_NOISE = ['السعوديه', 'المملكه', 'saudi', 'ksa', 'الامارات', 'امارات', 'uae', 'emirates', 'الكويت', 'kuwait', 'قطر', 'qatar',
+        'البحرين', 'bahrain', 'عمان', 'oman', 'sultanate', 'سلطنه', 'emirate', 'اماره', 'region', 'municipality', 'بلديه', 'ولايه', 'wilayat'];
+
     /** Prefixes of place names that may be left out ("مدينة نصر" / "نصر" is not, but "مركز طوخ" / "طوخ" is). */
     private const PLACE_PREFIX = ['مدينه', 'حي', 'مركز', 'قسم', 'منطقه', 'قريه', 'عزبه', 'markaz', 'hay', 'city', 'madinet', 'madinat', 'district', 'qism', 'kism', 'منطقة'];
 
@@ -50,7 +61,7 @@ final class AddressNormaliser
 
     private const SEPARATORS = [',', ';', '(', ')', '[', ']', '|'];
 
-    public function __construct(private readonly Districts $districts) {}
+    public function __construct(private readonly Districts $districts, private readonly GulfPlaces $gulf = new GulfPlaces) {}
 
     /** The confidence below which an address needs a fix (config trik.addresses.low_confidence, default 60). */
     public static function lowBelow(): int
@@ -70,17 +81,27 @@ final class AddressNormaliser
         return $this->read($text, $input, $hasPhone, $location);
     }
 
-    /** Free text as typed (a customer's reply, a pasted address), with a governorate already known if any. */
-    public function parse(string $text, ?Governorate $governorate = null, bool $hasPhone = false): NormalisedAddress
+    /**
+     * Free text as typed (a customer's reply, a pasted address), with a governorate already known if any. With a Gulf
+     * $country (#296: the customer's phone country), the text is read against that country's regions and places, and
+     * $region (a code of that country) is the region already known.
+     */
+    public function parse(string $text, ?Governorate $governorate = null, bool $hasPhone = false, ?Country $country = null, ?string $region = null): NormalisedAddress
     {
         $text = mb_substr(trim($text), 0, 500);
+        $given = GulfPlaces::isGulf($country) && $country !== null
+            ? new Address(raw: $text === '' ? null : $text, country: $country->value, region: $region !== null && Country::ofRegion($region) === $country ? $region : null)
+            : new Address(raw: $text === '' ? null : $text, governorate: $governorate);
 
-        return $this->read($text, new Address(raw: $text === '' ? null : $text, governorate: $governorate), $hasPhone, null);
+        return $this->read($text, $given, $hasPhone, null);
     }
 
     /** @param array{latitude: float, longitude: float, name: string|null, address: string|null}|null $location */
     private function read(string $text, Address $given, bool $hasPhone, ?array $location): NormalisedAddress
     {
+        $country = Country::tryFrom($given->countryCode());
+        $gulf = GulfPlaces::isGulf($country) && $country !== null ? $country : null;
+        $gulfNoise = $gulf === null ? [] : array_map(ArabicText::key(...), self::GULF_NOISE);
         $tokens = ArabicText::tokens($text);
         $keys = array_map(ArabicText::key(...), $tokens);
         $n = count($tokens);
@@ -113,7 +134,7 @@ final class AddressNormaliser
             if (in_array($keys[$i], ['b', 'ب'], true) && ! $isNumber($i + 1)) {
                 $marker = null;
             }
-            if ($marker === null || $this->startsPlace($keys, $i, $sep)) {
+            if ($marker === null || $this->startsPlace($keys, $i, $sep, $gulf)) {
                 continue; // "برج العرب" is a city, not a tower
             }
             $j = $i + 1;
@@ -163,7 +184,7 @@ final class AddressNormaliser
                 $used[$i] = true;
                 $words = [];
                 for (; $free($j) && (! $isMarker($j) || ($words === [] && $this->markerOf($keys[$j]) === 'street')); $j++) {
-                    if ($words !== [] && $this->startsPlace($keys, $j, $sep)) {
+                    if ($words !== [] && $this->startsPlace($keys, $j, $sep, $gulf)) {
                         break; // "ش 9 المقطم": the district is not part of the street
                     }
                     if ($words !== [] && $isNumber($j) && ! $isNumber($j - 1)) {
@@ -214,14 +235,15 @@ final class AddressNormaliser
             }
         }
 
-        // Pass B: governorates and districts, longest name first.
+        // Pass B: governorates and districts (a Gulf country's regions and places), longest name first.
         $govText = null;
+        $regText = null;
         $placeKeys = [];
         for ($i = 0; $i < $n; $i++) {
             if (! $free($i)) {
                 continue;
             }
-            if (in_array($keys[$i], self::NOISE, true) && ! $this->startsPlace($keys, $i, $sep)) {
+            if ((in_array($keys[$i], self::NOISE, true) || in_array($keys[$i], $gulfNoise, true)) && ! $this->startsPlace($keys, $i, $sep, $gulf)) {
                 $used[$i] = true;
 
                 continue;
@@ -233,6 +255,24 @@ final class AddressNormaliser
                 }
                 $key = self::join($keys, $window);
                 $short = $len > 1 && in_array($keys[$i], self::PLACE_PREFIX, true) ? self::join($keys, array_slice($window, 1)) : null;
+                if ($gulf !== null) {
+                    $reg = $this->gulf->regionByKey($gulf, $key) ?? ($short === null ? null : $this->gulf->regionByKey($gulf, $short));
+                    $hit = $reg !== null || $this->gulf->placesByKey($gulf, $key) !== [] || ($short !== null && $this->gulf->placesByKey($gulf, $short) !== []);
+                    if (! $hit || ($len === 1 && mb_strlen($key) < 3 && $reg === null && ! str_starts_with($tokens[$i], 'ال'))) {
+                        continue;
+                    }
+                    foreach ($window as $k) {
+                        $used[$k] = true;
+                    }
+                    if ($reg !== null) {
+                        $regText ??= $reg;
+                    } else {
+                        $placeKeys[] = $this->gulf->placesByKey($gulf, $key) !== [] ? $key : (string) $short;
+                    }
+                    $i += $len - 1;
+
+                    break;
+                }
                 $gov = $this->districts->governorateByKey($key) ?? ($short === null ? null : $this->districts->governorateByKey($short));
                 $hit = $gov !== null || $this->districts->byKey($key) !== [] || ($short !== null && $this->districts->byKey($short) !== []);
                 // a two-letter name only as written with its article ("الصف"), never a bare word
@@ -253,39 +293,37 @@ final class AddressNormaliser
             }
         }
 
-        // Which governorate, which district.
-        $governorate = $given->governorate ?? $govText;
-        $source = $given->governorate !== null ? 'structured' : ($govText !== null ? 'text' : null);
-        $district = null;
-        $fuzzy = false;
-        $conflict = false;
-        $conflictName = null;
-        foreach ($placeKeys as $key) {
-            $candidates = $this->districts->byKey($key);
-            $inGov = $governorate === null ? $candidates : array_values(array_filter($candidates, fn (District $d): bool => $d->governorate === $governorate));
-            if ($inGov !== []) {
-                $district = $inGov[0];
+        $place = null;
+        $regionCode = null;
+        if ($gulf !== null) {
+            // Which region, which place (#296), then a misspelt name: the Egyptian rules below, on the Gulf data.
+            $regionCode = $given->region ?? $regText?->code;
+            $source = $given->region !== null ? 'structured' : ($regText !== null ? 'text' : null);
+            $fuzzy = $conflict = false;
+            $conflictName = null;
+            foreach ($placeKeys as $key) {
+                $candidates = $this->gulf->placesByKey($gulf, $key);
+                $inRegion = $regionCode === null ? $candidates : array_values(array_filter($candidates, fn (Place $p): bool => $p->region === $regionCode));
+                if ($inRegion !== []) {
+                    $place = $inRegion[0];
 
-                break;
+                    break;
+                }
+                $conflict = true;
+                $conflictName ??= $candidates[0]->nameAr;
             }
-            $conflict = true;
-            $conflictName ??= $candidates[0]->nameAr;
-        }
-
-        // Pass C: a misspelt name ("el ma3adi", "المعادى", "zamalik"), only when nothing matched exactly.
-        if ($district === null || $governorate === null) {
-            for ($i = 0; $i < $n && ($district === null || $governorate === null); $i++) {
+            for ($i = 0; $i < $n && ($place === null || $regionCode === null); $i++) {
                 foreach ([2, 1] as $len) {
                     if (! $free($i) || ($len === 2 && ! $free($i + 1)) || $isNumber($i)) {
                         continue;
                     }
                     $key = $len === 2 ? $keys[$i].$keys[$i + 1] : $keys[$i];
-                    $match = $this->districts->closest($key, $governorate);
-                    if ($match instanceof Governorate && $governorate === null) {
-                        $governorate = $match;
+                    $match = $this->gulf->closest($gulf, $key, $regionCode);
+                    if ($match instanceof Region && $regionCode === null) {
+                        $regionCode = $match->code;
                         $source = 'text';
-                    } elseif ($match instanceof District && $district === null && ($governorate === null || $match->governorate === $governorate)) {
-                        $district = $match;
+                    } elseif ($match instanceof Place && $place === null && ($regionCode === null || $match->region === $regionCode)) {
+                        $place = $match;
                         $fuzzy = true;
                     } else {
                         continue;
@@ -297,11 +335,63 @@ final class AddressNormaliser
                     break;
                 }
             }
-        }
+            if ($regionCode === null && $place !== null) {
+                $regionCode = $place->region;
+                $source = 'district';
+            }
+            $governorate = null;
+            $district = null;
+        } else {
+            // Which governorate, which district.
+            $governorate = $given->governorate ?? $govText;
+            $source = $given->governorate !== null ? 'structured' : ($govText !== null ? 'text' : null);
+            $district = null;
+            $fuzzy = false;
+            $conflict = false;
+            $conflictName = null;
+            foreach ($placeKeys as $key) {
+                $candidates = $this->districts->byKey($key);
+                $inGov = $governorate === null ? $candidates : array_values(array_filter($candidates, fn (District $d): bool => $d->governorate === $governorate));
+                if ($inGov !== []) {
+                    $district = $inGov[0];
 
-        if ($governorate === null && $district !== null) {
-            $governorate = $district->governorate;
-            $source = 'district';
+                    break;
+                }
+                $conflict = true;
+                $conflictName ??= $candidates[0]->nameAr;
+            }
+
+            // Pass C: a misspelt name ("el ma3adi", "المعادى", "zamalik"), only when nothing matched exactly.
+            if ($district === null || $governorate === null) {
+                for ($i = 0; $i < $n && ($district === null || $governorate === null); $i++) {
+                    foreach ([2, 1] as $len) {
+                        if (! $free($i) || ($len === 2 && ! $free($i + 1)) || $isNumber($i)) {
+                            continue;
+                        }
+                        $key = $len === 2 ? $keys[$i].$keys[$i + 1] : $keys[$i];
+                        $match = $this->districts->closest($key, $governorate);
+                        if ($match instanceof Governorate && $governorate === null) {
+                            $governorate = $match;
+                            $source = 'text';
+                        } elseif ($match instanceof District && $district === null && ($governorate === null || $match->governorate === $governorate)) {
+                            $district = $match;
+                            $fuzzy = true;
+                        } else {
+                            continue;
+                        }
+                        for ($k = $i; $k < $i + $len; $k++) {
+                            $used[$k] = true;
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            if ($governorate === null && $district !== null) {
+                $governorate = $district->governorate;
+                $source = 'district';
+            }
         }
 
         // What is left: the first part with words is the street (a lone number before it, the building).
@@ -335,10 +425,12 @@ final class AddressNormaliser
             }
         }
 
-        $area = $given->area ?? $district->nameAr ?? $conflictName;
+        $area = $given->area ?? $district->nameAr ?? $place->nameAr ?? $conflictName;
         $address = new Address(
             raw: $given->raw ?? ($text === '' ? null : mb_substr($text, 0, 500)),
             governorate: $governorate,
+            country: $gulf?->value,
+            region: $gulf === null ? null : $regionCode,
             area: self::cut($area, 120),
             street: self::cut($given->street ?? $street, 200),
             building: self::cut($given->building ?? $building, 40),
@@ -356,7 +448,7 @@ final class AddressNormaliser
         if ($conflict && $district === null) {
             $codes[] = 'governorate_conflict';
         }
-        if ($district !== null) {
+        if ($district !== null || $place !== null) {
             $codes[] = $fuzzy ? 'district_fuzzy' : 'district_matched';
         } elseif ($address->area !== null) {
             $codes[] = 'area_unknown';
@@ -376,7 +468,9 @@ final class AddressNormaliser
             $codes[] = 'location_pin';
         }
 
-        return new NormalisedAddress($address, $district, $source, AddressConfidence::of($codes), self::VERSION.'/'.$this->districts->version(), $location);
+        $version = self::VERSION.'/'.($gulf === null ? $this->districts->version() : $gulf->value.'-'.$this->gulf->version($gulf));
+
+        return new NormalisedAddress($address, $district, $source, AddressConfidence::of($codes), $version, $location, $place);
     }
 
     /** @return 'street'|'building'|'floor'|'apartment'|'landmark'|null */
@@ -396,12 +490,12 @@ final class AddressNormaliser
      * @param  list<string>  $keys
      * @param  list<bool>  $sep
      */
-    private function startsPlace(array $keys, int $i, array $sep): bool
+    private function startsPlace(array $keys, int $i, array $sep, ?Country $gulf = null): bool
     {
         $key = '';
         for ($k = $i; $k < min(count($keys), $i + 4) && ! $sep[$k]; $k++) {
             $key .= $keys[$k];
-            if (mb_strlen($key) >= 3 && $this->districts->isPlaceKey($key)) {
+            if (mb_strlen($key) >= 3 && ($gulf === null ? $this->districts->isPlaceKey($key) : $this->gulf->isPlaceKey($gulf, $key))) {
                 return true;
             }
         }

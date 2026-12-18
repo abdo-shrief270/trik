@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Orders\Application;
 
 use App\Support\Routing\BranchRouter;
+use Modules\Addresses\Application\AddressCountries;
 use Modules\Addresses\Application\AddressNormaliser;
 use Modules\Addresses\Domain\Address;
 use Modules\Addresses\Domain\NormalisedAddress;
@@ -15,12 +16,25 @@ use Modules\Addresses\Domain\NormalisedAddress;
  */
 final class AddressScore
 {
-    public function __construct(private readonly AddressNormaliser $normaliser, private readonly BranchRouter $branches) {}
+    public function __construct(private readonly AddressNormaliser $normaliser, private readonly BranchRouter $branches, private readonly AddressCountries $countries) {}
 
-    /** @return array<string, mixed> */
-    public function columns(Address $address, bool $hasPhone = true): array
+    /**
+     * The columns for an address; a customer's Gulf phone reads an address that names no country with that country's
+     * regions (#296, AddressCountries).
+     *
+     * @return array<string, mixed>
+     */
+    public function columns(Address $address, bool $hasPhone = true, ?string $phone = null): array
     {
+        $address = $this->countries->localise($address, $phone);
+
         return $this->withBranch(self::of($this->normaliser->normalise($address, $hasPhone)), $address);
+    }
+
+    /** The address in the customer's country when it names none and their phone is a Gulf one (#296). */
+    public function localise(Address $address, ?string $phone): Address
+    {
+        return $this->countries->localise($address, $phone);
     }
 
     /**
@@ -35,7 +49,7 @@ final class AddressScore
         $check = $columns['address_check'];
         $district = is_array($check['district'] ?? null) && is_string($check['district']['code'] ?? null) ? $check['district']['code'] : null;
         $suggested = is_array($check['suggestion'] ?? null) && is_string($check['suggestion']['governorate'] ?? null) ? $check['suggestion']['governorate'] : null;
-        $branch = $this->branches->forAddress($address->governorate->value ?? $suggested, $district);
+        $branch = $this->branches->forAddress($address->regionCode() ?? $suggested, $district);
 
         return $branch === null ? $columns : [...$columns, 'branch_id' => $branch];
     }

@@ -79,17 +79,59 @@ second on one core.
 
 ## Gulf countries (#296, flag `gulf` for workspaces)
 
-`data/sa.php` (Saudi Arabia: 13 regions `SA-01`…`SA-14`, ISO 3166-2 with the prefix) and `data/ae.php` (the UAE's 7
-emirates, `AE-AZ`, `AE-DU`…) with each region's main cities and best-known districts (`<region>.<slug>`). `GulfPlaces`
-reads them in memory; `GulfSeed` copies them into `addresses_districts` (country `SA`/`AE`, `governorate` = the region
-code) for the search, by the migration that ships a version. `Places` answers for Egypt and the Gulf (is it a region,
-a district, which region). Coverage is the main places, not every district (see the file headers).
+Six Gulf countries, each in `data/<country>.php` (ISO 3166-2 codes written with the country prefix, Arabic and English
+names, spellings, and each region's main cities and best-known areas, `<region>.<slug>`):
 
-`Country` (EG, SA, AE): calling code (20, 966, 971), the national mobile pattern and an example, currency (EGP, SAR, AED),
-time zone. `Currency::minorDigits`: amounts are integers in minor units; 2 digits, 3 for KWD, BHD, OMR, JOD, TND, LYD, IQD.
+| Country | File | First-level regions | Places (2026.12.1) |
+|---|---|---|---|
+| Saudi Arabia | `sa.php` | 13 regions `SA-01`…`SA-12`, `SA-14` | 40 |
+| United Arab Emirates | `ae.php` | 7 emirates `AE-AZ`, `AE-DU`, `AE-SH`, `AE-AJ`, `AE-UQ`, `AE-RK`, `AE-FU` | 28 |
+| Kuwait | `kw.php` | 6 governorates `KW-KU`, `KW-HA`, `KW-FA`, `KW-AH`, `KW-JA`, `KW-MU` | 32 |
+| Qatar | `qa.php` | 8 municipalities `QA-DA`, `QA-RA`, `QA-WA`, `QA-KH`, `QA-MS`, `QA-US`, `QA-ZA`, `QA-SH` | 29 |
+| Bahrain | `bh.php` | 4 governorates `BH-13`, `BH-14`, `BH-15`, `BH-17` | 25 |
+| Oman | `om.php` | 11 governorates `OM-MA`, `OM-ZU`, `OM-MU`, `OM-BU`, `OM-DA`, `OM-BS`, `OM-BJ`, `OM-SS`, `OM-SJ`, `OM-ZA`, `OM-WU` | 33 |
+
+`GulfPlaces` reads them in memory (regions, places, the spelling keys and a typo index); `GulfSeed` copies them into
+`addresses_districts` (country code, `governorate` = the region code) for the search, by the migration that ships a
+version (`2026_12_28_000400` SA and AE, `2026_12_31_000210` KW, QA, BH, OM). `Places` answers for every country (is it a
+region, a district, which region, `nameOf()`). Coverage is the main places, not every district (see the file headers).
+Egyptian codes have no prefix, so Egypt's Beheira (`BH`) and Bahrain's governorates (`BH-13`) never mix
+(`Country::ofRegion`).
+
+`Country` (EG, SA, AE, KW, QA, BH, OM): calling code (20, 966, 971, 965, 974, 973, 968), the national mobile pattern and
+an example, currency (EGP, SAR, AED, KWD, QAR, BHD, OMR), time zone, `ofPhone()` (a number's country) and `ofRegion()`.
+Kuwait, Qatar, Bahrain and Oman write local numbers as 8 digits without a trunk 0: in a workspace of one of them,
+`PhoneNumber` reads 8 bare digits as a local number. `Currency::minorDigits`: amounts are integers in minor units;
+2 digits, 3 for KWD, BHD, OMR, JOD, TND, LYD, IQD.
+
+### Addresses in a Gulf country
+
+`Domain\Address` carries `country` and `region` (the region code, any country). An Egyptian address is stored exactly as
+before (no `country` key: absent means EG; `governorate` the enum). A Gulf address is stored with `country`, `region` and
+the same code under `governorate`, so every filter, index and report on `address->>'governorate'` (the board, customer
+segments, reports, Selling's and Couriers' `governorate` columns) takes Gulf regions without a migration, and the
+previous release reads a Gulf address as "no governorate". `AddressRules` (every endpoint that takes an address):
+`governorate` or `region` (the same field, two names; both must agree) is an Egyptian governorate or, with `gulf`, a
+Gulf region (`RegionRule`); `country` is optional and must match the region; a Gulf country without `gulf` is 422.
+
+**Which country an address is read in** (`AddressCountries`): the address's own country or region; otherwise the
+customer's phone: a Saudi, Emirati, Kuwaiti, Qatari, Bahraini or Omani number picks that country where the workspace has
+`gulf`; anything else is Egypt (as before). Orders do this when an order is recorded and when an address is fixed, so a
+store order from a Kuwaiti number is stored with `country: KW` and scored against Kuwait's places.
+
+**Reading a Gulf address** (`AddressNormaliser`): the same passes as Egypt's (markers, longest names first, then a
+misspelling within Levenshtein 1, or 2 for long names), against the country's regions and places; the country names
+("السعودية", "Kuwait") and "region", "emirate", "wilayat" are not taken for a street. The place it matched is
+`NormalisedAddress::$place` (shown as `check.district` like an Egyptian district), the reasons and points are Egypt's.
+`CustomerAddressReader` is what the chat capture (Confirmation) and the delivery rescue (Couriers) use: the order's
+country, else the phone's, and the store's region when the reply names none.
 
 | | |
 |---|---|
-| `GET /v1/addresses/countries` | the three countries with those details |
+| `GET /v1/addresses/countries` | the seven countries with those details |
 | `GET /v1/addresses/regions?country=` | Egypt's governorates or a Gulf country's regions |
-| `GET /v1/addresses/districts?country=SA\|AE&region=` or `&q=` | a region's places, or a search (trigram, at most 20) |
+| `GET /v1/addresses/districts?country=SA\|AE\|KW\|QA\|BH\|OM&region=` or `&q=` | a region's places, or a search (trigram, at most 20) |
+| `POST /v1/addresses/parse {text, country?, governorate?}` | a Gulf `country` reads the text with its data (`gulf`) |
+
+Not yet: national address / PACI / zone-street-building number formats as structured fields (they stay in the street
+text), villages, and courier-specific zone codes.

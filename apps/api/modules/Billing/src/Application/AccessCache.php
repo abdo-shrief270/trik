@@ -26,9 +26,11 @@ use Throwable;
  */
 final class AccessCache implements BillingGate
 {
-    // v3: the entry carries the plan, its daily broadcast limit and its numbers (a new name: entries cached by the previous
-    // release aren't read)
-    private const string NAME = 'billing-access-v3';
+    // v4: the entry also carries the bundle, the current period and the overage setting (#147; a new name: entries cached
+    // by the previous release aren't read). Every write to the subscription bumps both names.
+    private const string NAME = 'billing-access-v4';
+
+    private const string PREVIOUS_NAME = 'billing-access-v3';
 
     private const int TTL = 60;
 
@@ -80,14 +82,33 @@ final class AccessCache implements BillingGate
         return ['plan' => $state['plan'], 'limit' => $state['numbers']];
     }
 
-    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null} */
+    public function confirmationBlocked(string $workspaceId, string $orderId): bool
+    {
+        if (! Features::enabled('billing', $workspaceId)) {
+            return false;
+        }
+        $state = $this->state($workspaceId);
+        $running = $state['status'] !== null && in_array(SubscriptionStatus::from($state['status']), [SubscriptionStatus::Active, SubscriptionStatus::PastDue], true);
+        if (! $running || $state['overage_mode'] === 'allow' || $state['period_start'] === null || $state['period_end'] === null) {
+            return false;
+        }
+        $cap = $state['overage_mode'] === 'cap' ? max(0, (int) $state['overage_cap']) : 0;
+        $used = app(TenantContext::class)->run($workspaceId, fn (): int => DB::table('billing_usage')->where('workspace_id', $workspaceId)
+            ->where('counted_at', '>=', $state['period_start'])->where('counted_at', '<', $state['period_end'])
+            ->where('order_id', '<>', $orderId)->count());
+
+        // past what the setting lets through, counting what a change during the period already let through (#147)
+        return Invoices::overageReached($used, (int) $state['included_orders'], $cap, $state['overage_carry'] ?? null);
+    }
+
+    /** @return array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null, overage_carry?: array{used: int, billed: int}|null} */
     public function state(string $workspaceId): array
     {
-        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null} */
+        /** @var array{status: string|null, trial_ends_at: string|null, past_due_since: string|null, plan: string|null, daily_broadcast_limit: int|null, numbers: int|null, included_orders: int|null, period_start: string|null, period_end: string|null, overage_mode: string, overage_cap: int|null, overage_carry?: array{used: int, billed: int}|null} */
         return Generational::remember(self::NAME, $workspaceId, self::TTL, function () use ($workspaceId): array {
             // inside the workspace whatever the caller's context: its shard, and the row-level security that shows its row
             $row = app(TenantContext::class)->run($workspaceId, fn (): ?object => DB::table('billing_subscriptions')
-                ->where('workspace_id', $workspaceId)->first(['status', 'trial_ends_at', 'past_due_since', 'plan', 'terms']));
+                ->where('workspace_id', $workspaceId)->first(['status', 'trial_ends_at', 'past_due_since', 'plan', 'terms', 'period_start', 'period_end', 'overage_mode', 'overage_cap', 'overage_carry']));
             // the plan's terms as the subscription took them (a price or limit change in HQ waits for its renewal)
             $plan = $row !== null ? app(Plans::class)->fromRow((string) $row->plan, $row->terms) : null;
 
@@ -95,6 +116,12 @@ final class AccessCache implements BillingGate
                 'plan' => $plan?->key,
                 'daily_broadcast_limit' => $plan?->dailyBroadcastLimit,
                 'numbers' => $plan?->numbers,
+                'included_orders' => $plan?->includedOrders,
+                'period_start' => $row?->period_start !== null ? CarbonImmutable::parse((string) $row->period_start)->toIso8601String() : null,
+                'period_end' => $row?->period_end !== null ? CarbonImmutable::parse((string) $row->period_end)->toIso8601String() : null,
+                'overage_mode' => $row !== null && is_string($row->overage_mode) ? $row->overage_mode : 'allow',
+                'overage_cap' => $row?->overage_cap !== null ? (int) $row->overage_cap : null,
+                'overage_carry' => $row !== null ? Subscriptions::carryOf($row->overage_carry, $row->period_start !== null ? CarbonImmutable::parse((string) $row->period_start) : null) : null,
                 'status' => $row !== null ? (string) $row->status : null,
                 'trial_ends_at' => $row?->trial_ends_at !== null ? CarbonImmutable::parse((string) $row->trial_ends_at)->toIso8601String() : null,
                 'past_due_since' => $row?->past_due_since !== null ? CarbonImmutable::parse((string) $row->past_due_since)->toIso8601String() : null,
@@ -109,9 +136,11 @@ final class AccessCache implements BillingGate
     public static function invalidate(string $workspaceId): void
     {
         Generational::bump(self::NAME, $workspaceId);
+        Generational::bump(self::PREVIOUS_NAME, $workspaceId);
         DB::afterCommit(static function () use ($workspaceId): void {
             try {
                 Generational::bump(self::NAME, $workspaceId);
+                Generational::bump(self::PREVIOUS_NAME, $workspaceId);
             } catch (Throwable $e) {
                 report($e);
             }

@@ -44,7 +44,11 @@ final class OrganizationBilling
                 ->leftJoin('billing_usage as u', fn ($j) => $j->on('u.workspace_id', '=', 's.workspace_id')->on('u.counted_at', '>=', 's.period_start')->on('u.counted_at', '<', 's.period_end'))
                 ->groupBy('s.id')
                 ->get(['s.*', DB::raw('count(u.order_id) as used')])->keyBy('workspace_id');
-            $due = DB::table('billing_invoices')->where('status', 'open')->groupBy('workspace_id')->selectRaw('workspace_id, sum(amount_due) as due')->pluck('due', 'workspace_id');
+            // per currency: an open invoice in another currency (a renewal changed it) is never added to the subscription's (#147)
+            $due = [];
+            foreach (DB::table('billing_invoices')->where('status', 'open')->groupBy('workspace_id', 'currency')->selectRaw('workspace_id, currency, sum(amount_due) as due')->get() as $row) {
+                $due[(string) $row->workspace_id][trim((string) $row->currency)] = (int) $row->due;
+            }
 
             $out = [];
             foreach ($names as $id => $name) {
@@ -54,6 +58,7 @@ final class OrganizationBilling
                     $s->trial_ends_at !== null ? CarbonImmutable::parse((string) $s->trial_ends_at) : null,
                     $s->past_due_since !== null ? CarbonImmutable::parse((string) $s->past_due_since) : null, $grace, $now);
                 $plan = $s !== null ? $this->plans->fromRow((string) $s->plan, $s->terms ?? null) : null;
+                $currency = $s !== null && is_string($s->currency ?? null) ? trim($s->currency) : 'EGP';
                 $out[] = [
                     'workspace' => ['id' => $id, 'name' => $name],
                     'status' => $status?->value,
@@ -62,8 +67,9 @@ final class OrganizationBilling
                     'access' => $restriction === null ? 'full' : 'limited',
                     'period' => $s !== null ? ['start' => CarbonImmutable::parse((string) $s->period_start)->toIso8601String(), 'end' => CarbonImmutable::parse((string) $s->period_end)->toIso8601String()] : null,
                     'usage' => $s !== null ? ['used' => (int) $s->used, 'included' => $status === SubscriptionStatus::Trialing ? (int) $s->trial_included_orders : (int) $plan?->includedOrders] : null,
-                    'amount_due' => (int) ($due[$id] ?? 0),
-                    'currency' => $this->plans->currency(),
+                    'amount_due' => $due[$id][$currency] ?? 0,
+                    'currency' => $currency,
+                    'amounts_due' => (object) ($due[$id] ?? []),
                 ];
             }
 

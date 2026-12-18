@@ -40,8 +40,8 @@ return [
         'addresses_districts', 'message_costs_rates',
         // billing across workspaces: partner codes, the organization's billing contact (#292, #371)
         'billing_coupons', 'billing_coupon_redemptions', 'billing_contacts',
-        // the plan catalogue, edited in Trik HQ (each subscription keeps a copy of its plan's terms)
-        'billing_plans',
+        // the plan catalogue, edited in Trik HQ (each subscription keeps a copy of its plan's terms), its prices per currency
+        'billing_plans', 'billing_plan_prices',
     ],
 
     'shard_tables' => [

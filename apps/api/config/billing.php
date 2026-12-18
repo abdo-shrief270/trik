@@ -3,13 +3,20 @@
 declare(strict_types=1);
 
 /*
- * Billing (#147–#153, #292, #371). Money is in integer piastres (1 EGP = 100), never floats.
+ * Billing (#147–#153, #292, #371). Money is in integer minor units of its currency (1 EGP = 100 piastres, 1 SAR = 100
+ * halalas), never floats.
  *
- * Plan prices live in the database (`billing_plans`, Trik HQ → Plans). The policies below are Abdo's decisions.
+ * Plan prices live in the database (`billing_plans`, and per currency `billing_plan_prices`: EGP, SAR, AED, USD; Trik
+ * HQ → Plans). A workspace is billed in its workspace currency when plans can be priced in it, else in
+ * `fallback_currency` (#147). The policies below are Abdo's decisions.
  * A processed order is an order that enters Trik (ADR 0007), counted once by its id.
  */
 return [
+    // the currency of the launch prices (the EGP row of every plan)
     'currency' => 'EGP',
+
+    // workspaces whose currency plans can't be priced in (KWD, QAR, BHD, OMR, JOD, EUR) are billed in this one
+    'fallback_currency' => env('BILLING_FALLBACK_CURRENCY', 'USD'),
 
     // The plans (prices, bundles, overage, seats, numbers, the daily broadcast limit, the annual discount) are in the
     // catalog table `billing_plans`, edited in Trik HQ by owner staff (Billing\Application\Plans, PlanEditor).

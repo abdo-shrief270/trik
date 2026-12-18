@@ -41,6 +41,11 @@ use Modules\Billing\Domain\SubscriptionStatus;
  * @property string|null $coupon_kind
  * @property int|null $coupon_value
  * @property int|null $coupon_cycles_left
+ * @property string $currency the currency it is billed in (#147): its terms, invoices, credit and fixed codes
+ * @property string|null $coupon_currency a fixed code's currency
+ * @property string $overage_mode allow | cap | block (orders past the bundle)
+ * @property int|null $overage_cap with cap: the most extra orders a period
+ * @property array{period_start: int, used: int, billed: int}|null $overage_carry the setting's last change in a period
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -78,6 +83,8 @@ final class Subscription extends Model
             'retries' => 'integer',
             'coupon_value' => 'integer',
             'coupon_cycles_left' => 'integer',
+            'overage_cap' => 'integer',
+            'overage_carry' => 'array',
         ];
     }
 }

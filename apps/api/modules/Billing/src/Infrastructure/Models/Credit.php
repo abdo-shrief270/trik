@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $workspace_id
  * @property int $amount
  * @property string $reason
+ * @property string $currency credit is spent only on invoices in its currency (#147)
  * @property string|null $invoice_id
  * @property string|null $created_by
  * @property Carbon|null $created_at

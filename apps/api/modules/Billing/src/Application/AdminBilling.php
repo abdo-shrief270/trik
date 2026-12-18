@@ -60,7 +60,8 @@ final class AdminBilling
                     'completed_at' => $p->completed_at?->toIso8601String(),
                 ])->values()->all(),
                 'payment_methods' => PaymentMethod::query()->count(),
-                'credit' => ['balance' => $this->credits->balance(), 'entries' => $this->credits->history()],
+                'credit' => ['balance' => $sub !== null ? $this->credits->balance(Plans::subscriptionCurrency($sub)) : 0, 'currency' => $sub !== null ? Plans::subscriptionCurrency($sub) : null,
+                    'balances' => (object) $this->credits->balances(), 'entries' => $this->credits->history()],
             ];
         });
     }
@@ -88,20 +89,24 @@ final class AdminBilling
         });
     }
 
-    /** Credit in piastres: pays open invoices (oldest first), the rest waits for the next ones. */
-    public function grantCredit(string $workspaceId, int $amount, string $reason): void
+    /**
+     * Credit in minor units of $currency (default: the subscription's currency): pays open invoices in that currency
+     * (oldest first), the rest waits for the next ones.
+     */
+    public function grantCredit(string $workspaceId, int $amount, ?string $currency, string $reason): void
     {
-        $this->tenant->run($workspaceId, function () use ($workspaceId, $amount, $reason): void {
-            DB::transaction(function () use ($workspaceId, $amount, $reason): void {
-                $this->subscriptions->lock();
-                $this->credits->grant($amount, $reason, $this->staff->userId());
+        $this->tenant->run($workspaceId, function () use ($workspaceId, $amount, $currency, $reason): void {
+            DB::transaction(function () use ($workspaceId, $amount, $currency, $reason): void {
+                $sub = $this->subscriptions->lock();
+                $currency ??= Plans::subscriptionCurrency($sub);
+                $this->credits->grant($amount, $currency, $reason, $this->staff->userId());
                 $paid = [];
                 foreach ($this->invoices->applyCreditToOpen() as $invoice) {
                     $this->subscriptions->invoicePaid($invoice);
                     $paid[] = $invoice->number;
                 }
                 $this->audit->record('billing.credit_granted', (string) $this->staff->email(), ['workspace', $workspaceId], $workspaceId, null, $reason,
-                    ['amount' => $amount, 'invoices_paid' => $paid]);
+                    ['amount' => $amount, 'currency' => $currency, 'invoices_paid' => $paid]);
             });
         });
     }
@@ -109,8 +114,9 @@ final class AdminBilling
     public function applyCoupon(string $workspaceId, string $code, string $reason): void
     {
         $this->tenant->run($workspaceId, function () use ($workspaceId, $code, $reason): void {
-            $plan = $this->subscriptions->ensure()->plan;
-            $discount = $this->coupons->redeem($code, $plan, $workspaceId);
+            $sub = $this->subscriptions->ensure();
+            $currency = ChangePlan::paidTermRunning($sub) ? Plans::subscriptionCurrency($sub) : $this->plans->billingCurrency($workspaceId);
+            $discount = $this->coupons->redeem($code, $sub->plan, $workspaceId, $currency);
             try {
                 $this->takeCoupon($workspaceId, $code, $reason, $discount);
             } catch (Throwable $e) {
