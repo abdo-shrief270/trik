@@ -48,6 +48,17 @@ final class OrderReader
     }
 
     /**
+     * The customer's recent orders, newest first (the AI agent answers only about the customer's own orders, WP22).
+     *
+     * @return list<OrderSnapshot>
+     */
+    public function recentForContact(string $contactId, int $limit = 5): array
+    {
+        return array_values(Order::query()->where('contact_id', $contactId)->orderByDesc('placed_at')->orderByDesc('id')
+            ->limit(max(1, min($limit, 20)))->get()->map(fn (Order $o): OrderSnapshot => self::snapshotOf($o))->all());
+    }
+
+    /**
      * The order's lines, for a summary to the customer.
      *
      * @return list<array{title: string, variant: string|null, quantity: int, sku: string|null}>

@@ -321,6 +321,13 @@ return [
         // targets and the commission report, and the agents' activity (sign-in and active time). Off in production; on
         // elsewhere. Off: no activity is recorded.
         'supervision' => env('FEATURE_SUPERVISION', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The AI assistant in the inbox (WP22: #233, #234, #232, #266): suggested replies, summaries, rewrites, spelling,
+        // translation, voice note transcripts and the template category advisor. Off in production until a model is set
+        // up (config/ai.php) and Abdo turns it on for a pilot; on elsewhere. Off: the endpoints answer 404.
+        'ai_assist' => env('FEATURE_AI_ASSIST', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // The AI agent (WP22: #256–#265): knowledge, replies to customers, order actions, guardrails, hand-off, review and
+        // results. Off in production; on elsewhere. Off: it never answers a customer and its endpoints answer 404.
+        'ai_agent' => env('FEATURE_AI_AGENT', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // More channels (WP26): Instagram messages, story replies and mentions (#81) and Messenger (#82) in the inbox, with
         // their comments and private replies (#274, #254), through Trik's Meta app (Tech Provider); the website chat with
         // its WhatsApp hand-off (#275). Off in production until Abdo turns them on for a pilot (the Meta app needs

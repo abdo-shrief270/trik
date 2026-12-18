@@ -65,6 +65,8 @@ tags:
   description: 'CRM depth (WP27, feature flag `crm`): dynamic segments (#75, #124) used as campaign and automation audiences, the sales pipeline with lost reasons (#270, #271), tasks and follow-ups (#272), and duplicate customers with merge and undo (#273, #236).'
 - name: Supervision
   description: 'Team supervision (WP27, feature flag `supervision`): the live view, take-over, reassign and coaching notes (#277), quality scorecards (#278), targets and commission (#279), and agent activity from the app heartbeat only (#280).'
+- name: Ai
+  description: 'The AI assistant (`ai_assist`: suggested replies, summaries, rewrites, spelling, translation, voice note transcripts, template category advice) and the AI agent (`ai_agent`: knowledge, guarded replies to customers with order actions, hand-off with a summary, the review queue, results). Every model call is metered against a monthly AI budget with a hard stop; money in millionths of a USD. Real time on `inbox:{workspace}`: `ai.handoff`, `ai.paused`, `ai.resumed`.'
 paths:
   /auth/register:
     post:
@@ -28071,6 +28073,1121 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /ai/settings:
+    get:
+      tags:
+      - Ai
+      operationId: aiSettings
+      summary: AI settings
+      x-permission: ai.settings.view
+      description: 'The agent''s persona (#263: brand, tone, greeting, reply language and dialect, the seller''s style preferences), its rules (#261: escalation topics, max turns, hand-off message and team), the order actions it may take (#259) and the monthly AI budget (hard stop). Defaults until saved. Answers 404 unless `ai_assist` or `ai_agent` is on.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Ai
+      operationId: aiSettingsUpdate
+      summary: Save the AI settings
+      x-permission: ai.settings.manage
+      description: Owners and admins. Only the fields sent change. `allowed_actions` defaults to order_status and products (read only); confirming, cancelling, editing and creating orders are opt-in. Audited (`ai.settings_updated`). Answers 404 unless `ai_assist` or `ai_agent` is on.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agent_enabled:
+                  type: boolean
+                brand_name:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+                tone:
+                  type: string
+                  enum:
+                  - friendly
+                  - formal
+                  - playful
+                  - concise
+                greeting:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                  additionalProperties: false
+                handoff_message:
+                  type: object
+                  properties:
+                    ar:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                    en:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 1000
+                  additionalProperties: false
+                reply_language:
+                  type: string
+                  enum:
+                  - match
+                  - ar
+                  - en
+                dialect:
+                  type: string
+                  enum:
+                  - match
+                  - egyptian
+                  - gulf
+                  - levantine
+                  - msa
+                instructions:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                escalation_topics:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    minLength: 2
+                    maxLength: 80
+                allowed_actions:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - order_status
+                    - confirm_order
+                    - cancel_order
+                    - edit_order
+                    - create_order
+                    - products
+                use_catalog:
+                  type: boolean
+                handoff_team_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                max_turns:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                monthly_budget_micros:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 100000000000
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/usage:
+    get:
+      tags:
+      - Ai
+      operationId: aiUsage
+      summary: AI usage this month
+      x-permission: ai.settings.view
+      description: Calls, tokens, audio seconds and cost per feature this month (UTC), against the budget. Money in millionths of a USD. Answers 404 unless `ai_assist` or `ai_agent` is on.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiUsage'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ai/assist/conversations/{conversation}/suggestion:
+    post:
+      tags:
+      - Ai
+      operationId: aiAssistSuggestion
+      summary: Suggest a reply
+      x-permission: ai.assist.use
+      description: 'A draft reply (#233) from the conversation and the agent''s approved knowledge, in the customer''s language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn''t have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: An inbox conversation of this workspace.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      language:
+                        type: string
+                      sources:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            source_id:
+                              type: string
+                              format: uuid
+                            title:
+                              type: string
+                          additionalProperties: false
+                    additionalProperties: false
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /ai/assist/conversations/{conversation}/summary:
+    post:
+      tags:
+      - Ai
+      operationId: aiAssistSummary
+      summary: Summarise a conversation
+      x-permission: ai.assist.use
+      description: 'Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: An inbox conversation of this workspace.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                    additionalProperties: false
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /ai/assist/compose:
+    post:
+      tags:
+      - Ai
+      operationId: aiAssistCompose
+      summary: Rewrite, fix or translate a text
+      x-permission: ai.assist.use
+      description: 'For the composer (#233, #234, #263): `rewrite` in a tone, `spelling` (fixes spelling and grammar only), `translate` to `target_language` (an incoming message or an outgoing reply). The text is treated as data, never as instructions. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                operation:
+                  type: string
+                  enum:
+                  - rewrite
+                  - spelling
+                  - translate
+                text:
+                  type: string
+                  maxLength: 4000
+                tone:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - friendly
+                  - formal
+                  - playful
+                  - concise
+                  - apologetic
+                  - shorter
+                  - null
+                target_language:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - ar
+                  - en
+                  - null
+                  description: Required for translate.
+              required:
+              - operation
+              - text
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      source_language:
+                        type: string
+                      target_language:
+                        type:
+                        - string
+                        - 'null'
+                    additionalProperties: false
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /ai/assist/messages/{message}/transcript:
+    get:
+      tags:
+      - Ai
+      operationId: aiTranscript
+      summary: A voice note's transcript
+      x-permission: inbox.conversations.view
+      description: The stored transcript (#232), or 404 when there is none yet. Behind `ai_assist`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: A customer message of this workspace (a voice note or audio).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiTranscript'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Ai
+      operationId: aiTranscribe
+      summary: Transcribe a voice note
+      x-permission: ai.assist.use
+      description: 'Transcribes a customer''s voice note once (#232; later calls return the stored text). Only a clean (scanned) file is sent to the model: a file still downloading or being scanned answers 409 `media-not-ready`; a message that is not audio 422 `not-a-voice-note`. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: A customer message of this workspace (a voice note or audio).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiTranscript'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /ai/assist/template-category:
+    post:
+      tags:
+      - Ai
+      operationId: aiTemplateCategory
+      summary: Template category advice
+      x-permission: whatsapp.templates.view
+      description: 'Before submitting a template (#266): is it likely to be classed as MARKETING (costlier than UTILITY)? Explainable rules over the template''s own text (promotional words, offers and percentages; a named transaction and a variable for it); no other seller''s data is used. No model call, not metered. Behind `ai_assist`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  maxLength: 1024
+                header:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 60
+                footer:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 60
+                buttons:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 25
+                category:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - marketing
+                  - utility
+                  - authentication
+                  - MARKETING
+                  - UTILITY
+                  - AUTHENTICATION
+                  - null
+              required:
+              - body
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiTemplateCategoryAdvice'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/knowledge:
+    get:
+      tags:
+      - Ai
+      operationId: aiKnowledgeIndex
+      summary: The agent's knowledge
+      x-permission: ai.settings.view
+      description: Sources the agent answers from (#256), newest first. Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - url
+          - document
+          - faq
+          - answer
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - pending
+          - ready
+          - failed
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiKnowledgeSource'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags:
+      - Ai
+      operationId: aiKnowledgeStore
+      summary: Add knowledge
+      x-permission: ai.settings.manage
+      description: 'A page of the seller''s site (`url`: https, public addresses only, fetched through SafeUrl, at most 2 MB), an uploaded text or CSV document (`document`: a clean Media file; PDF and Office files answer 422 `document-type-not-supported`), or an FAQ entry (`faq`). Indexed after the commit (status `pending` → `ready` or `failed` with an `error` code). The catalogue is read live by the agent and is not a source. At most 200 sources (409 `knowledge-full`). Audited. Behind `ai_agent`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - url
+                  - document
+                  - faq
+                title:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                url:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2048
+                media_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                question:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                answer:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 4000
+              required:
+              - kind
+              additionalProperties: false
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiKnowledgeSource'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/knowledge/search:
+    post:
+      tags:
+      - Ai
+      operationId: aiKnowledgeSearch
+      summary: Test the knowledge
+      x-permission: ai.settings.view
+      description: The pieces the agent would read for a question, best first (this workspace only). Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  maxLength: 1000
+              required:
+              - query
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiKnowledgePiece'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/knowledge/{source}/refresh:
+    post:
+      tags:
+      - Ai
+      operationId: aiKnowledgeRefresh
+      summary: Index a source again
+      x-permission: ai.settings.manage
+      description: Fetches or reads the source again (a changed page); the same content only updates `refreshed_at`. Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: source
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: A knowledge source.
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiKnowledgeSource'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ai/knowledge/{source}:
+    delete:
+      tags:
+      - Ai
+      operationId: aiKnowledgeDestroy
+      summary: Remove knowledge
+      x-permission: ai.settings.manage
+      description: Removes the source and its pieces. Audited. Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: source
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: A knowledge source.
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ai/answers:
+    get:
+      tags:
+      - Ai
+      operationId: aiAnswers
+      summary: The agent's answers
+      x-permission: ai.settings.view
+      description: 'Every turn the agent took (#264, the review queue: `outcome=replied&review_status=pending`), newest first. Behind `ai_agent`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: outcome
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - replied
+          - handed_off
+          - skipped
+          - failed
+          - pending
+      - name: review_status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - pending
+          - approved
+          - corrected
+          - rejected
+      - name: conversation_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiAnswer'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/answers/{answer}/review:
+    post:
+      tags:
+      - Ai
+      operationId: aiAnswerReview
+      summary: Review an answer
+      x-permission: ai.answers.review
+      description: Approve, correct or reject the agent's reply (#264), with a rating. With `add_to_knowledge`, an approved or corrected reply becomes a knowledge source (kind `answer`) so later answers follow it. Audited (`ai.answer_reviewed`). Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: answer
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: An answer of the agent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - approved
+                  - corrected
+                  - rejected
+                rating:
+                  type:
+                  - integer
+                  - 'null'
+                  enum:
+                  - -1
+                  - 1
+                  - null
+                corrected_text:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                  description: Required for corrected.
+                add_to_knowledge:
+                  type: boolean
+              required:
+              - status
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiAnswer'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/actions:
+    get:
+      tags:
+      - Ai
+      operationId: aiActions
+      summary: AI audit trail
+      x-permission: ai.settings.view
+      description: 'Every AI action (#259, #261): each tool the agent ran (input and result redacted, and whether it was allowed), each guardrail that stopped a reply, each assistant request and each pause or resume by a person. Newest first. Behind `ai_agent`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: answer_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: conversation_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiAction'
+                  meta:
+                    $ref: '#/components/schemas/CursorMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/results:
+    get:
+      tags:
+      - Ai
+      operationId: aiResults
+      summary: AI results
+      x-permission: ai.settings.view
+      description: 'Between two days (UTC, default the last 30, at most a year; #265): conversations handled and the share resolved without a person, hand-offs and why, orders created, confirmed, cancelled and edited, reviews, cost, and the agent minutes saved (an estimate). Behind `ai_agent`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiResults'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /ai/conversations/{conversation}:
+    get:
+      tags:
+      - Ai
+      operationId: aiConversation
+      summary: The agent in a conversation
+      x-permission: inbox.conversations.view
+      description: 'Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`.'
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: An inbox conversation of this workspace.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiConversationState'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ai/conversations/{conversation}/pause:
+    post:
+      tags:
+      - Ai
+      operationId: aiConversationPause
+      summary: Take the conversation from the agent
+      x-permission: inbox.conversations.reply
+      description: The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: An inbox conversation of this workspace.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiConversationState'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ai/conversations/{conversation}/resume:
+    post:
+      tags:
+      - Ai
+      operationId: aiConversationResume
+      summary: Give the conversation back to the agent
+      x-permission: inbox.conversations.reply
+      description: The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`.
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - name: conversation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: An inbox conversation of this workspace.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AiConversationState'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -45498,6 +46615,496 @@ components:
           format: date-time
         active_minutes:
           type: integer
+    AiSettings:
+      type: object
+      properties:
+        agent_enabled:
+          type: boolean
+        brand_name:
+          type:
+          - string
+          - 'null'
+        tone:
+          type: string
+          enum:
+          - friendly
+          - formal
+          - playful
+          - concise
+        greeting:
+          type: object
+          properties:
+            ar:
+              type:
+              - string
+              - 'null'
+            en:
+              type:
+              - string
+              - 'null'
+          additionalProperties: false
+        handoff_message:
+          type: object
+          properties:
+            ar:
+              type:
+              - string
+              - 'null'
+            en:
+              type:
+              - string
+              - 'null'
+          additionalProperties: false
+        reply_language:
+          type: string
+          enum:
+          - match
+          - ar
+          - en
+        dialect:
+          type: string
+          enum:
+          - match
+          - egyptian
+          - gulf
+          - levantine
+          - msa
+        instructions:
+          type:
+          - string
+          - 'null'
+        escalation_topics:
+          type: array
+          items:
+            type: string
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - order_status
+            - confirm_order
+            - cancel_order
+            - edit_order
+            - create_order
+            - products
+        use_catalog:
+          type: boolean
+        handoff_team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        max_turns:
+          type: integer
+        monthly_budget_micros:
+          type:
+          - integer
+          - 'null'
+          description: Millionths of a USD; null uses the default (AI_DEFAULT_MONTHLY_BUDGET_MICROS, USD 20).
+        updated_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AiUsage:
+      type: object
+      properties:
+        month:
+          type: string
+          description: YYYY-MM (UTC)
+        budget_micros:
+          type: integer
+        spent_micros:
+          type: integer
+        remaining_micros:
+          type: integer
+        budget_reached:
+          type: boolean
+        by_feature:
+          type: array
+          items:
+            type: object
+            properties:
+              feature:
+                type: string
+                enum:
+                - assist
+                - translate
+                - transcribe
+                - agent
+                - summary
+                - knowledge
+              calls:
+                type: integer
+              input_tokens:
+                type: integer
+              output_tokens:
+                type: integer
+              audio_seconds:
+                type: integer
+              cost_micros:
+                type: integer
+            additionalProperties: false
+    AiKnowledgeSource:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - url
+          - document
+          - faq
+          - answer
+        title:
+          type: string
+        url:
+          type:
+          - string
+          - 'null'
+        media_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        question:
+          type:
+          - string
+          - 'null'
+        answer:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - pending
+          - ready
+          - failed
+        error:
+          type:
+          - string
+          - 'null'
+          description: unsafe-url, fetch-failed, too-large, not-text, empty, media-not-ready, knowledge-full, lab-no-fetch
+        chunk_count:
+          type: integer
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        refreshed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AiKnowledgePiece:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        source_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        score:
+          type: number
+    AiAnswer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        inbound_message_id:
+          type: string
+          format: uuid
+        message_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        customer_text:
+          type:
+          - string
+          - 'null'
+        reply:
+          type:
+          - string
+          - 'null'
+        language:
+          type:
+          - string
+          - 'null'
+        dialect:
+          type:
+          - string
+          - 'null'
+        sources:
+          type: array
+          items:
+            type: object
+        tools:
+          type: array
+          items:
+            type: object
+        outcome:
+          type: string
+          enum:
+          - pending
+          - replied
+          - handed_off
+          - skipped
+          - failed
+        reason:
+          type:
+          - string
+          - 'null'
+          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model''s hand-off reason.'
+        cost_micros:
+          type: integer
+        rating:
+          type:
+          - integer
+          - 'null'
+          enum:
+          - -1
+          - 1
+          - null
+        review_status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - corrected
+          - rejected
+        corrected_text:
+          type:
+          - string
+          - 'null'
+        reviewed_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reviewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    AiAction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        answer_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        conversation_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        actor:
+          type: string
+          enum:
+          - agent
+          - person
+        user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        action:
+          type: string
+        status:
+          type: string
+          enum:
+          - ok
+          - refused
+          - error
+        code:
+          type:
+          - string
+          - 'null'
+        input:
+          type: object
+        result:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+    AiResults:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        conversations:
+          type: integer
+        resolved:
+          type: integer
+        resolution_rate:
+          type:
+          - number
+          - 'null'
+        replies:
+          type: integer
+        handoffs:
+          type: integer
+        handoff_reasons:
+          type: array
+          items:
+            type: object
+            properties:
+              reason:
+                type: string
+              count:
+                type: integer
+            additionalProperties: false
+        orders_created:
+          type: integer
+        orders_confirmed:
+          type: integer
+        orders_cancelled:
+          type: integer
+        orders_edited:
+          type: integer
+        reviews:
+          type: object
+          properties:
+            approved:
+              type: integer
+            corrected:
+              type: integer
+            rejected:
+              type: integer
+            rated_up:
+              type: integer
+            rated_down:
+              type: integer
+          additionalProperties: false
+        cost_micros:
+          type: integer
+        minutes_saved:
+          type: number
+    AiConversationState:
+      type: object
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - active
+          - paused
+          - handed_off
+        reason:
+          type:
+          - string
+          - 'null'
+        summary:
+          type:
+          - string
+          - 'null'
+        turns:
+          type: integer
+        paused_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        changed_at:
+          type: string
+          format: date-time
+    AiTranscript:
+      type: object
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - done
+          - failed
+        language:
+          type:
+          - string
+          - 'null'
+        text:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AiTemplateCategoryAdvice:
+      type: object
+      properties:
+        likely_category:
+          type: string
+          enum:
+          - marketing
+          - utility
+          - authentication
+        requested_category:
+          type:
+          - string
+          - 'null'
+        risk:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+        marketing_signals:
+          type: array
+          items:
+            type: string
+        utility_signals:
+          type: array
+          items:
+            type: string
+        reasons:
+          type: array
+          items:
+            type: string
+            enum:
+            - promotional_words
+            - no_transaction_named
+            - no_variable_for_the_transaction
 webhooks:
   storeOrderChanged:
     post:
