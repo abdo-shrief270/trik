@@ -26,7 +26,7 @@ use Modules\WhatsApp\Domain\PhoneNumber;
 
 /**
  * Passes a chat to the team (#262): the agent stops answering this conversation, the team gets a short summary (an
- * internal note in the name of whoever last configured the agent, and on `ai.handoff` in real time), the conversation
+ * internal note written as the AI agent, `author_kind: ai_agent`, and on `ai.handoff` in real time), the conversation
  * moves to the hand-off team when one is set, and the customer is told a person will reply (the seller's hand-off
  * message, in the customer's language). Resuming is a person's choice (POST …/ai/resume).
  */
@@ -62,9 +62,8 @@ final class Handoff
         $summary = $this->summary($conversation, $reason, $summary);
         $conversation->fill(['state' => 'handed_off', 'reason' => mb_substr($reason, 0, 48), 'summary' => $summary, 'changed_at' => now()])->save();
 
-        if ($settings->updated_by !== null) {
-            $this->actions->note($conversation->contact_id, $settings->updated_by, "AI agent → team ({$reason}):\n".$summary);
-        }
+        // written as the AI agent, never in the name of whoever last saved the settings (who may have left)
+        $this->actions->agentNote($conversation->contact_id, "AI agent → team ({$reason}):\n".$summary);
         if ($settings->handoff_team_id !== null) {
             $this->actions->assign($conversation->contact_id, null, $settings->handoff_team_id);
         }
