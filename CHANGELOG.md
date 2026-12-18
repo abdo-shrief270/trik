@@ -219,6 +219,16 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   Centrifugo channel, and "continue on WhatsApp" through a chat link with a one-off ref that suggests the WhatsApp
   customer and counts as the link's entry. Meta is behind `MetaMessagingClient`: a fake (tests, local, the System Lab)
   and a Graph API adapter tested with HTTP fakes only (untested against the live API).
+- **Gulf-ready money (Billing, part of #147, owner decisions 2026-12-18; behind `billing`).** Plans are priced per
+  currency (EGP, SAR, AED, USD, integer minor units): owner staff set SAR, AED and USD prices in HQ (`prices` on
+  `PATCH /v1/admin/billing/plans/{plan}`, audited; EGP stays the plan row's price). A workspace is billed in its
+  workspace currency when plans are priced in it, else USD (`BILLING_FALLBACK_CURRENCY`); a plan without a price in that
+  currency is not offered (`GET /v1/billing/offer`; `GET /v1/billing/plans?currency=`). The subscription keeps its
+  currency with its terms: invoices, proration, dunning, credit (per currency) and fixed codes (with a currency;
+  `coupon-invalid` `wrong_currency`) use it; a renewal after a currency change bills the month that ended on its own
+  invoice. Owners choose what happens past the bundle (`PUT /v1/billing/overage`: allow, cap at N extra orders, or
+  block new confirmations; default allow): capped or blocked orders are not billed and are not sent for confirmation
+  (`confirmation_skipped`, `plan_limit`). VAT is unchanged (EGP 14% when on); Gulf VAT is a later owner decision.
 ### Changed
 - **Owner decisions of 2026-12-18.**
   - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now
