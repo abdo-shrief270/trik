@@ -100,7 +100,7 @@ final class AutomationPresenter
                 'version_id' => $r->version_id,
                 'contact' => $c === null ? null : ['id' => $c['id'], 'name' => $c['name'], 'phone' => PersonalDataMask::phone($c['phone'])],
                 'trigger' => $r->trigger_type,
-                'context' => array_intersect_key($r->context, array_flip(['order_id', 'cart_id', 'keyword', 'campaign_id', 'tag_id', 'conversation_id'])),
+                'context' => array_intersect_key($r->context, array_flip(['order_id', 'cart_id', 'keyword', 'campaign_id', 'tag_id', 'conversation_id', 'reply_id'])),
                 'status' => $r->status->value,
                 'current_step' => $r->current_step,
                 'next_at' => $r->next_at?->toIso8601String(),

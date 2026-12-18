@@ -265,6 +265,14 @@ final readonly class Definition
                     $add('trigger.match', 'exact, word or contains.');
                 }
                 break;
+            case TriggerType::ButtonReply:
+                $allowed = ['type', 'reply_ids'];
+                $ids = $trigger['reply_ids'] ?? null;
+                if ($ids !== null && (! is_array($ids) || ! array_is_list($ids) || count($ids) > self::MAX_KEYWORDS
+                    || array_filter($ids, fn (mixed $id): bool => ! is_string($id) || $id === '' || mb_strlen($id) > 256) !== [])) {
+                    $add('trigger.reply_ids', 'Up to '.self::MAX_KEYWORDS.' button or row ids (1 to 256 characters each); none for any reply.');
+                }
+                break;
             case TriggerType::MessageReceived:
                 $allowed = ['type', 'new_conversation_only'];
                 if (isset($trigger['new_conversation_only']) && ! is_bool($trigger['new_conversation_only'])) {

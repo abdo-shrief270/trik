@@ -35,13 +35,15 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 
 | Contract | Purpose |
 |---|---|
-| `Contracts\WhatsAppProvider` | send (text, template, buttons, media), mark read, templates, media download, number info, webhook setup |
+| `Contracts\WhatsAppProvider` | send (text, template, buttons, lists, link buttons, product cards, media, reactions), mark read, templates, media download (`downloadMedia(id, maxBytes)`: a fresh lookup, the size checked before and after) and upload (`uploadMedia`), number info, webhook setup |
 | `Contracts\WebhookAdapter` | verify a delivery, normalise it to `InboundMessage` / `StatusUpdate` |
 | `ProviderRegistry` | the adapter for a connected number |
 | `CampaignRecipients::recent(phones, since)` | the last campaign message sent, delivered or read to each phone since a time (Automations' "campaign reply" trigger) |
 | `ConnectNumber` | connect a number with provider credentials (pilot onboarding) |
 | `SendMessage` | log as queued and send on the queue with retries (records `sent_by`; `automatic: true` for messages Trik sends on its own, carried on `LoggedMessage` and stored on the message: `automatic` in the API, #553) |
 | `OutgoingMessages` | request rules and builder for outgoing messages, shared by every endpoint that sends |
+| `MessageComposer` | builds what an agent sends (#65, #66): feature flags, stored files (`media.file_id`), reactions and quoted replies by Trik's message id, product cards from Commerce's catalogue |
+| `MessagePresenter` | messages in the API shape with their files and the messages they quote, for a whole page in two queries |
 | `MessageHistory` | a customer's messages across the workspace's numbers (the inbox); `latestMatches()` the newest message matching a search per phone (`whatsapp_search_message_matches`, a definer function on the active workspace, for the inbox snippet, #548) |
 | `SendBroadcast` / `CancelBroadcast` / `BroadcastStats` | queue (streamed), stop, and count a broadcast (Campaigns) |
 
@@ -113,7 +115,7 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 | PATCH / DELETE | `/whatsapp/numbers/{id}` | numbers.manage | label, colour, default team (#267) / disconnect |
 | GET / POST | `/whatsapp/numbers/{id}/health` | numbers.view / manage | health panel / refresh now (once a minute) (#54) |
 | POST | `/whatsapp/numbers/{id}/test-message` | numbers.manage | send a test text; the delivery back verifies the webhook (#48) |
-| GET / POST | `/whatsapp/numbers/{id}/messages` | numbers.view / messages.send | message log / send (`type`: text, template, buttons, media) |
+| GET / POST | `/whatsapp/numbers/{id}/messages` | numbers.view / messages.send | message log / send (`type`: text, template, buttons, media, list, cta_url, product, products, reaction) |
 | GET / POST / DELETE | `/whatsapp/numbers/{id}/templates[/{name}]` | templates.view / manage | the provider's templates (raw) |
 | POST, GET | `/whatsapp/onboarding`, `/whatsapp/onboarding/{id}` | numbers.manage | start the signup / read it (feature `whatsapp_onboarding`) |
 | POST | `/whatsapp/onboarding/{id}/complete` | numbers.manage | finish it: `state` + the provider's ids |
@@ -226,10 +228,41 @@ Values Trik fills in itself (the confirmation's customer name, order number and 
 people are refused with 422 instead. The Lab provider (`LabProvider::APPROVED`) has the confirmation templates with
 their bodies and buttons, and refuses any other name like Meta does (132001).
 
+## Media, reactions and interactive messages (#65, #66)
+
+Behind the flags `media` (files, reactions, quoted replies) and `interactive_messages` (lists, link buttons, product
+cards); reply buttons and media links work as before. Everything but a template is a session message (the 24-hour
+window applies, 409 `window-closed`).
+
+- **Inbound files.** The webhook batch never downloads: it stores the message with `attachment_status: downloading` and
+  queues one `FetchInboundMedia` per 10 files after its commit (still a fixed number of queries per batch). The job
+  asks the provider for a fresh download URL (they last 5 minutes), checks the size before and after (the kind's
+  limit), stores the file through Media (scanned there) and sets `attachment_id`. Provider media ids expire (Meta: 30
+  days): an unknown id is `expired`; over the limit `too_large`; an outage retries (5 tries, 30 s to 30 min) and ends
+  `failed`. It publishes `message.attachment` on `inbox:{workspace}`. With `media` off, files stay `not_downloaded`.
+- **The message API.** Every message has `attachment` (the stored file, or why there is none) and `quoted` (the message
+  a reply quotes or a reaction is on). Inbound `content` adds `location`, `contacts` (phones and emails masked without
+  `contacts.pii.view`), `reaction` and `reply` (`{id, title, description}` of a reply button, list row or template quick
+  reply: the id Automations' `button_reply` trigger and `message.reply_id` condition use).
+- **Outbound files.** `media.file_id` names an upload (`POST /v1/media`); the send waits on the queue while it is being
+  scanned (up to 15 minutes, then fails `media-scan-failed`), fails `media-quarantined` / `media-scan-failed` /
+  `media-deleted`, uploads it to the provider once per number (`uploadMedia`, the id reused for 25 days) and sends it
+  by id. A WebM recording ffmpeg could not convert goes as a document.
+- **Reactions and quoted replies** name the customer's message by Trik's id (`reaction.message_id`,
+  `reply_to_message_id`): only that customer's messages (422 otherwise).
+- **Interactive** (`Domain\Messages`, WhatsApp's limits checked before anything is queued): `buttons` (1-3, title 20,
+  id 256, text or image header), `list` (1-10 sections, 10 rows in all, row id 200, title 24, description 72, button 20,
+  body 4,096), `cta_url` (https only, button 20), `product` (a Meta catalogue card when the number has a `catalog_id`
+  (`PATCH /whatsapp/numbers/{id}`), the product's SKU as retailer id; otherwise a link button to its page with its
+  picture, name and price), `products` (a catalogue list, up to 30, needs `catalog_id`).
+
 ## Not yet
 
 - The web app's screens for onboarding, the template manager, the library and the health panel (this is the API part).
 - Media header samples are passed through as given (an upload handle or URL): Trik doesn't upload them to Meta's
   resumable upload API yet.
 - Cost import (#330).
+- Location and contact cards sent by agents, and stickers from the web app (the API sends any stored WebP as a sticker).
+- Product cards from Meta catalogues need the catalogue linked to the WABA in Meta Commerce Manager (an owner step) and
+  the SKUs in Trik's catalogue to match the catalogue's retailer ids.
 - Endpoint paths for 360dialog's Partner API, templates, media and webhook config follow its v2 docs; check them against a sandbox key once the partner agreement (#328) is signed.

@@ -57,6 +57,8 @@ tags:
   description: 'Settings → Developers (WP24): API keys with scopes, limits and an IP allow-list (#286), usage, webhook subscriptions with their delivery log, replay and a test ping (#285). Owners and admins (`developer.api.manage`). Behind the feature flag `developer_api`.'
 - name: Public API
   description: 'The public REST API (#284) under `/v1/public`, with a developer key (`developerApiKey`): contacts, conversations, messages, orders, templates, campaigns, reports, sending messages (#146) and one-time codes (#287), REST hooks for Zapier, Make and n8n (#208). Cursor pagination (`per_page`, `cursor`), problem+json errors with a stable `code`, `Idempotency-Key` on writes that send or create (24 hours, per workspace and key mode). Phones and emails are masked unless the key has `contacts.pii`. The filtered OpenAPI document is at `GET /v1/public/openapi.json`; the guide is docs/guides/en/developer-api.md.'
+- name: Media
+  description: 'Private files for conversations: uploads, signed links, virus scanning (#94, #65).'
 paths:
   /auth/register:
     post:
@@ -1353,7 +1355,7 @@ paths:
                     filename:
                       type: string
       x-permission: whatsapp.messages.send
-      description: Requires the `whatsapp.messages.send` permission in the workspace. A template must be approved on the number in that language (422 `template-not-approved`; any category here) and counts against the workspace's `template-sends` limit (429 `rate-limited`).
+      description: 'Requires the `whatsapp.messages.send` permission in the workspace. A template must be approved on the number in that language (422 `template-not-approved`; any category here) and counts against the workspace''s `template-sends` limit (429 `rate-limited`). Every message type of the inbox (#65, #66) with the same flags and limits; `reply_to_message_id` and `reaction.message_id` name a message of that `to` customer.'
       responses:
         '202':
           description: Queued
@@ -2301,7 +2303,7 @@ paths:
                     type: boolean
                     default: false
       x-permission: inbox.conversations.reply
-      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.reply` permission in the workspace, and `whatsapp.templates.view` for a template (403 `missing-permission`). Free-form messages need the 24-hour window to be open (409 `window-closed`: send a template); 409 `no-number` when that number is no longer connected. A template must be approved on the number in that language (422 `template-not-approved`) and in a category the inbox sends, marketing or utility (422 `template-category-not-allowed` for authentication); template sends count against the workspace''s `template-sends` limit (429 `rate-limited`). Collision guard: with `last_seen_message_id`, a newer reply from someone else answers 409 `conversation-changed` (send again with `force: true` to reply anyway); an id that is not a message of this conversation is 422. Files (`media.file_id`), reactions and quoted replies (`reply_to_message_id`) need the `media` flag, lists, link buttons and product cards the `interactive_messages` flag (422 `feature-disabled`). A file that can''t be sent is 409 (`media-quarantined`, `media-scan-failed`, `media-deleted`). Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '202':
           description: Queued
@@ -2317,7 +2319,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
-          description: Invalid input (`validation-failed`), or a template the number can't send from here (`template-not-approved`, `template-category-not-allowed`).
+          description: Invalid input (`validation-failed`), a template the number can't send from here (`template-not-approved`, `template-category-not-allowed`), a flag that is off (`feature-disabled`), a product without a page (`product-has-no-link`) or a product list without a Meta catalogue (`catalog-not-connected`).
           content:
             application/problem+json:
               schema:
@@ -5402,8 +5404,14 @@ paths:
                   - string
                   - 'null'
                   format: uuid
+                catalog_id:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^\d{1,64}$
+                  description: The Meta catalogue id (digits), or null.
       x-permission: whatsapp.numbers.manage
-      description: Only the fields sent change (#267). `default_team_id` must be a team of this workspace (422 otherwise); new conversations on the number start with it. Audited (`whatsapp.number_updated`). Requires the `whatsapp.numbers.manage` permission in the workspace.
+      description: 'Only the fields sent change (#267). `default_team_id` must be a team of this workspace (422 otherwise); new conversations on the number start with it. `catalog_id`: the Meta commerce catalogue product cards are sent from (#66). Audited (`whatsapp.number_updated`). Requires the `whatsapp.numbers.manage` permission in the workspace.'
       responses:
         '200':
           description: Number
@@ -17573,7 +17581,7 @@ paths:
           type: string
           format: uuid
       x-permission: orders.orders.view
-      description: Requires the `orders.orders.view` permission in the workspace. Served as an attachment with its own content type. 404 when there is none. Returns 404 where `deposits` is off (feature flag).
+      description: 'Requires the `orders.orders.view` permission in the workspace. Served as an attachment with its own content type. 404 when there is none. A proof recorded with the `media` flag on is scanned first: 409 `media-not-ready` while it runs, `media-quarantined` or `media-scan-failed` after. Returns 404 where `deposits` is off (feature flag).'
       responses:
         '200':
           description: The image
@@ -17588,6 +17596,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /orders/{order}/deposit/waive:
     post:
       operationId: waiveDeposit
@@ -22755,6 +22765,193 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /media:
+    post:
+      operationId: uploadMedia
+      summary: Upload a file to send in a conversation
+      tags:
+      - Media
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                kind:
+                  type: string
+                  enum:
+                  - image
+                  - video
+                  - audio
+                  - document
+                  - sticker
+                  description: 'How to send it. Default: the kind its type belongs to. `document` takes any type WhatsApp accepts; `audio` also takes a browser''s WebM voice recording (converted to an Ogg/Opus voice note when ffmpeg is installed, else sent as a document).'
+      x-permission: inbox.conversations.reply
+      description: Requires the `inbox.conversations.reply` permission in the workspace. The type is read from the bytes; WhatsApp's types and limits apply (images JPEG/PNG 5 MB, video MP4/3GPP 16 MB, audio AAC/AMR/MP3/M4A/Ogg 16 MB, documents PDF/Office/text 100 MB, stickers WebP 500 KB; lower limits can be configured). The file is private and is scanned for viruses on the queue (`status` pending, then clean or infected). Send it with `media.file_id` within a day, or it is deleted. The same file uploaded again by the same person before it is sent returns the first copy. 415 `media-type-not-allowed`, 413 `media-too-large` (`max_bytes`), 422 `media-empty`, 409 `media-quota-reached`, 429 `rate-limited` (120 uploads a minute per workspace). Returns 404 where the `media` flag is off.
+      responses:
+        '201':
+          description: Stored (pending its scan)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaFile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: Over the limit for its kind (`media-too-large`, with `max_bytes`), or the request is too large (`payload-too-large`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: WhatsApp takes this type as nothing, or not as the kind asked for (`media-type-not-allowed`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /media/{media}:
+    get:
+      operationId: getMedia
+      summary: A stored file's details
+      tags:
+      - Media
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: media
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: Requires the `inbox.conversations.view` permission in the workspace. Message files only (deposit proofs are read through their deposit); an upload not sent yet is visible only to whoever uploaded it (404 otherwise). Returns 404 where the `media` flag is off.
+      responses:
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaFile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /media/{media}/url:
+    get:
+      operationId: getMediaUrl
+      summary: A short-lived link to a file's bytes
+      tags:
+      - Media
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: media
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: inbox.conversations.view
+      description: 'Requires the `inbox.conversations.view` permission in the workspace (the same visibility as GET /media/{media}). Only for a clean file: 409 `media-not-ready` while it is scanned (retry), `media-quarantined` (a virus), `media-scan-failed`; 410 `media-deleted` after its retention. Images, video and audio are served inline; everything else as a download. Returns 404 where the `media` flag is off.'
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaUrl'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: Removed by retention (`media-deleted`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /media/content/{workspace}/{media}:
+    get:
+      operationId: getMediaContent
+      summary: A file's bytes, through a signed link
+      tags:
+      - Media
+      security: []
+      parameters:
+      - in: path
+        name: workspace
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: media
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: expires
+        required: true
+        schema:
+          type: integer
+      - in: query
+        name: signature
+        required: true
+        schema:
+          type: string
+      description: 'The target of GET /media/{media}/url on the local disk: no session, the signature (workspace, file and expiry) is the permission. 403 for a bad or expired signature; 404 when the file is no longer clean, not a message file, or the workspace is suspended or has `media` off. `X-Content-Type-Options: nosniff`, a sandboxing Content-Security-Policy, and anything a browser could run is served as `application/octet-stream` with `Content-Disposition: attachment`.'
+      responses:
+        '200':
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -23148,6 +23345,11 @@ components:
         recent_alerts:
           type: integer
           description: Health alerts of the last 7 days (list only)
+        catalog_id:
+          type:
+          - string
+          - 'null'
+          description: 'The Meta commerce catalogue linked to the number''s WABA: product cards are sent from it (#66).'
     Template:
       type: object
       properties:
@@ -23497,10 +23699,20 @@ components:
           description: Team member who sent it (outbound, from the API or the inbox)
         content:
           type: object
-          description: 'What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name). Outbound: the Cloud API content object (text, template, interactive or media).'
+          description: 'What the message says. Inbound: parsed fields (text, media_id, mime_type, reply_id, context_message_id, contact_name, attachment_id) and, by type: `location` {latitude, longitude, name, address, url}; `contacts` [{name, phones [{phone, type}], emails, organization}] (phones and emails masked without `contacts.pii.view`); `reaction` {emoji, message_id}; `reply` {id, title, description} for a reply button, list row or template quick reply. Outbound: the Cloud API content object (text, template, interactive, reaction or media).'
         automatic:
           type: boolean
           description: 'Sent by Trik on its own (a welcome or away message, #132), not typed by a person (#553).'
+        attachment:
+          oneOf:
+          - $ref: '#/components/schemas/MediaFile'
+          - type: 'null'
+          description: The file it carries (images, video, audio and voice notes, documents, stickers). Get its bytes with GET /media/{id}/url once `status` is clean.
+        quoted:
+          oneOf:
+          - $ref: '#/components/schemas/QuotedMessage'
+          - type: 'null'
+          description: The message this one quotes (a reply) or reacts to.
     OrganizationRole:
       type:
       - string
@@ -23607,8 +23819,14 @@ components:
           - template
           - buttons
           - media
+          - list
+          - cta_url
+          - product
+          - products
+          - reaction
         reply_to:
           type: string
+          description: Quote a message by the provider's id (wamid).
         text:
           type: string
           maxLength: 4096
@@ -23659,12 +23877,15 @@ components:
           description: An approved template. Required once the 24-hour window has closed.
         body:
           type: string
+          maxLength: 4096
+          description: 'buttons and cta_url: up to 1,024 characters; list: 4,096; products: 1,024 (required); product: optional (replaces the card''s text).'
         buttons:
           type: object
           additionalProperties:
             type: string
             maxLength: 20
           maxProperties: 3
+          description: 'Reply buttons: 1 to 3, id (up to 256 characters) => title (up to 20, unique).'
         media:
           type: object
           properties:
@@ -23676,15 +23897,159 @@ components:
               - audio
               - document
               - sticker
+              description: 'Required with a link or id. With file_id: taken from the file unless `document` (send any file as a document).'
             link:
               type: string
+              maxLength: 2000
             id:
               type: string
             caption:
               type: string
+              maxLength: 1024
             filename:
               type: string
+            file_id:
+              type: string
+              format: uuid
+              description: A file uploaded with POST /media. Queued at once; sent when its virus scan says clean (up to 15 minutes); 409 `media-quarantined`, `media-scan-failed` or `media-deleted` when it can't be.
+        reply_to_message_id:
+          type: string
+          format: uuid
+          description: Quote one of this customer's messages by Trik's id (#65).
+        header:
+          type:
+          - string
+          - 'null'
+          maxLength: 60
+          description: A text header (buttons, list, cta_url; the products list's header).
+        header_image:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          description: An https image link as the header (buttons, cta_url).
+        footer:
+          type:
+          - string
+          - 'null'
+          maxLength: 60
+        list:
+          type: object
+          description: 'A list (#66): 1 to 10 sections, at most 10 rows in all.'
+          required:
+          - button
+          - sections
+          properties:
+            button:
+              type: string
+              maxLength: 20
+            sections:
+              type: array
+              minItems: 1
+              maxItems: 10
+              items:
+                type: object
+                required:
+                - rows
+                properties:
+                  title:
+                    type:
+                    - string
+                    - 'null'
+                    maxLength: 24
+                    description: Required when there is more than one section.
+                  rows:
+                    type: array
+                    minItems: 1
+                    maxItems: 10
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - title
+                      properties:
+                        id:
+                          type: string
+                          maxLength: 200
+                          description: Unique; comes back as the reply's `reply_id`.
+                        title:
+                          type: string
+                          maxLength: 24
+                        description:
+                          type:
+                          - string
+                          - 'null'
+                          maxLength: 72
+        cta:
+          type: object
+          description: A link button without a template (#66).
+          required:
+          - text
+          - url
+          properties:
+            text:
+              type: string
+              maxLength: 20
+            url:
+              type: string
+              maxLength: 2000
+              description: https only.
+        product:
+          type: object
+          description: 'A product card from the Commerce catalogue (#66): a catalogue card when the number has a Meta `catalog_id` (the SKU is the retailer id), else a link button to the product''s page with its picture, name and price (422 `product-has-no-link` without an https page).'
+          required:
+          - product_id
+          properties:
+            product_id:
+              type: string
+              format: uuid
+            button:
+              type:
+              - string
+              - 'null'
+              maxLength: 20
+              description: The link button's text (default "عرض المنتج" / "View product").
+        products:
+          type: object
+          description: 'Several products as a catalogue list (#66): needs a Meta `catalog_id` on the number (422 `catalog-not-connected`).'
+          required:
+          - product_ids
+          properties:
+            product_ids:
+              type: array
+              minItems: 1
+              maxItems: 30
+              items:
+                type: string
+                format: uuid
+            section_title:
+              type:
+              - string
+              - 'null'
+              maxLength: 24
+        reaction:
+          type: object
+          description: An emoji on one of the customer's messages; an empty emoji removes it (#65).
+          required:
+          - message_id
+          - emoji
+          properties:
+            message_id:
+              type: string
+              format: uuid
+            emoji:
+              type: string
+        language:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ar
+          - en
+          - null
+          description: The words Trik adds to a product card (Arabic by default).
       title: OutgoingMessage
+      description: 'One message. `buttons` (reply buttons) and `media` work everywhere; `list`, `cta_url`, `product` and `products` need the `interactive_messages` flag; a stored file (`media.file_id`), `reaction` and `reply_to_message_id` need the `media` flag (422 `feature-disabled`). Everything but a template is a session message: inside the 24-hour window only. WhatsApp''s limits are checked before anything is queued (422 `validation-failed`).'
     MessagingWindow:
       title: MessagingWindow
       type: object
@@ -35504,6 +35869,7 @@ components:
       - cart_abandoned
       - contact_tagged
       - customer_inactive
+      - button_reply
     AutomationRunStatus:
       type: string
       enum:
@@ -35520,7 +35886,7 @@ components:
       properties:
         field:
           type: string
-          description: contact.language, contact.tag, contact.tier, contact.orders, contact.marketing_consent, contact.attribute.<key>, order.status, order.total (piastres), order.payment, conversation.window_open, time.business_hours.
+          description: 'contact.language, contact.tag, contact.tier, contact.orders, contact.marketing_consent, contact.attribute.<key>, order.status, order.total (piastres), order.payment, conversation.window_open, time.business_hours, message.reply_id (eq, neq, in: the button or list row that started the run, #66).'
         op:
           type: string
           enum:
@@ -35637,7 +36003,7 @@ components:
           type: object
           required:
           - type
-          description: 'keyword: `keywords` (1 to 30; Arabic folded: diacritics, tatweel, alef and yaa forms, Arabic-Indic digits) and `match` exact|word|contains (default word); message_received: `new_conversation_only`; campaign_reply: `within_hours` (1 to 168, default 72); cart_abandoned: `after_minutes` (15 to 10,080, default 60); contact_tagged: `tag_id`; customer_inactive: `days` (7 to 365) since the last order.'
+          description: 'keyword: `keywords` (1 to 30; Arabic folded: diacritics, tatweel, alef and yaa forms, Arabic-Indic digits) and `match` exact|word|contains (default word); message_received: `new_conversation_only`; campaign_reply: `within_hours` (1 to 168, default 72); button_reply: `reply_ids` (up to 30 button or list row ids; none for any reply; it answers ahead of keyword rules, #66); cart_abandoned: `after_minutes` (15 to 10,080, default 60); contact_tagged: `tag_id`; customer_inactive: `days` (7 to 365) since the last order.'
           properties:
             type:
               $ref: '#/components/schemas/AutomationTrigger'
@@ -35664,6 +36030,12 @@ components:
               format: uuid
             days:
               type: integer
+            reply_ids:
+              type: array
+              maxItems: 30
+              items:
+                type: string
+                maxLength: 256
         conditions:
           type: array
           maxItems: 10
@@ -37473,6 +37845,126 @@ components:
           - string
           - 'null'
           format: date-time
+    MediaFile:
+      type: object
+      description: 'A stored file (#94): private, typed by its bytes, scanned for viruses before it is served or sent.'
+      required:
+      - id
+      - kind
+      - status
+      - mime_type
+      - size
+      - filename
+      - source
+      - voice
+      - sent_as
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null while an inbound file is not stored (see status).
+        kind:
+          type: string
+          enum:
+          - image
+          - video
+          - audio
+          - document
+          - sticker
+        status:
+          type: string
+          enum:
+          - pending
+          - clean
+          - infected
+          - failed
+          - deleted
+          - downloading
+          - expired
+          - too_large
+          - quota_reached
+          - not_downloaded
+          description: 'pending: being scanned; clean: shown and sent; infected: quarantined, never shown; failed: the scan (or the download) failed for good; deleted: removed by retention. Inbound files not stored: downloading (queued), expired (the provider no longer has it: its media ids expire after 30 days), too_large (over the limit for its kind), quota_reached (the workspace''s storage is full), not_downloaded (the `media` flag was off).'
+        mime_type:
+          type:
+          - string
+          - 'null'
+          description: From the bytes (never the sender's word).
+        size:
+          type:
+          - integer
+          - 'null'
+          description: Bytes
+        filename:
+          type:
+          - string
+          - 'null'
+          description: 'Sanitised: no path, control or direction characters; the extension of what the bytes are.'
+        source:
+          type: string
+          enum:
+          - upload
+          - inbound
+        voice:
+          type: boolean
+          description: An Ogg/Opus voice note (a browser recording converted, or a customer's voice message).
+        sent_as:
+          type: string
+          enum:
+          - image
+          - video
+          - audio
+          - document
+          - sticker
+          description: 'How WhatsApp gets it: a WebM recording that ffmpeg could not convert goes as a document.'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    MediaUrl:
+      type: object
+      required:
+      - url
+      - expires_at
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Works without a session until expires_at (default 5 minutes). On S3 a presigned bucket URL; else Trik's signed /v1/media/content link.
+        expires_at:
+          type: string
+          format: date-time
+    QuotedMessage:
+      type: object
+      description: The message a reply quotes or a reaction is on (#65).
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null when Trik does not have it (older than its history).
+        provider_message_id:
+          type: string
+        direction:
+          type:
+          - string
+          - 'null'
+          enum:
+          - in
+          - out
+          - null
+        type:
+          type:
+          - string
+          - 'null'
+        preview:
+          type:
+          - string
+          - 'null'
 webhooks:
   storeOrderChanged:
     post:

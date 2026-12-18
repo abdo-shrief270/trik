@@ -16,5 +16,7 @@ final readonly class CustomerWrote
         public ?string $text,
         /** `new` (first message), `reopened` (it was closed) or null (it was already open). */
         public ?string $opened,
+        /** The button or list row the newest message chose (#66), for Automations' `button_reply` trigger. */
+        public ?string $replyId = null,
     ) {}
 }

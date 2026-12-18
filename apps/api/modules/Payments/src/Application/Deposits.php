@@ -7,6 +7,7 @@ namespace Modules\Payments\Application;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Events\EventPublisher;
 use App\Support\Events\Outbox\Outbox;
+use App\Support\Features\Features;
 use App\Support\Http\Problem;
 use App\Support\Sharding\ShardRouter;
 use App\Support\Tenancy\TenantContext;
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Media\Application\MediaLibrary;
+use Modules\Media\Domain\MediaKind;
+use Modules\Media\Domain\MediaStatus;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
@@ -49,6 +53,7 @@ final class Deposits
         private readonly AuditLog $audit,
         private readonly ShardRouter $router,
         private readonly Outbox $outbox,
+        private readonly MediaLibrary $media,
     ) {}
 
     /**
@@ -158,16 +163,25 @@ final class Deposits
         };
 
         try {
-            $deposit = DB::transaction(function () use ($orderId, $via, $amount, $proof, $note, $actorId, $disk, $mime, $ext, &$stored): Deposit {
+            $deposit = DB::transaction(function () use ($orderId, $via, $amount, $proof, $note, $actorId, &$disk, $mime, $ext, &$stored): Deposit {
                 $deposit = $this->openForUpdate($orderId);
-                $path = "deposits/{$deposit->workspace_id}/{$deposit->id}.{$ext}";
-                $stream = fopen((string) $proof->getRealPath(), 'r');
-                Storage::disk($disk)->put($path, $stream === false ? '' : $stream);
+                $mediaId = null;
+                if (Features::enabled('media', $deposit->workspace_id)) {
+                    // on the media storage (#94): private, scanned before anyone sees it, counted in the workspace's usage
+                    $file = $this->media->storeUpload($proof, MediaLibrary::PURPOSE_DEPOSIT_PROOF, $actorId, MediaKind::Image,
+                        ['image/jpeg', 'image/png', 'image/webp'], (int) config('payments.proof_max_kb', 5120) * 1024);
+                    ['disk' => $disk, 'path' => $path] = $this->media->location($file->id);
+                    $mediaId = $file->id;
+                } else {
+                    $path = "deposits/{$deposit->workspace_id}/{$deposit->id}.{$ext}";
+                    $stream = fopen((string) $proof->getRealPath(), 'r');
+                    Storage::disk($disk)->put($path, $stream === false ? '' : $stream);
+                }
                 $stored = $path;
                 $paid = $amount ?? $deposit->amount;
                 $deposit->fill([
                     'status' => DepositStatus::Paid, 'paid_at' => now(), 'received_via' => $via, 'received_amount' => $paid, 'received_by' => $actorId,
-                    'proof_disk' => $disk, 'proof_path' => $path, 'proof_mime' => $mime, 'note' => $note,
+                    'proof_disk' => $disk, 'proof_path' => $path, 'proof_mime' => $mime, 'proof_media_id' => $mediaId, 'note' => $note,
                 ])->save();
 
                 return $deposit;
@@ -317,12 +331,34 @@ final class Deposits
         }
     }
 
-    /** @return array{disk: string, path: string, mime: string}|null the latest deposit's proof */
+    /**
+     * The latest deposit's proof. One on the media storage (#94) is shown only once its virus scan says clean (409
+     * `media-not-ready` while it runs; `media-quarantined` or `media-scan-failed` after); older proofs are read from
+     * where they were kept.
+     *
+     * @return array{disk: string, path: string, mime: string}|null
+     */
     public function proof(string $orderId): ?array
     {
         $deposit = Deposit::query()->where('order_id', $orderId)->whereNotNull('proof_path')->orderByDesc('created_at')->first();
+        if ($deposit === null) {
+            return null;
+        }
+        if ($deposit->proof_media_id !== null) {
+            $file = $this->media->find($deposit->proof_media_id);
+            match ($file?->status) {
+                MediaStatus::Clean => null,
+                MediaStatus::Pending => throw Problem::conflict('media-not-ready', 'The proof is still being checked for viruses. Try again in a few seconds.'),
+                MediaStatus::Infected => throw Problem::conflict('media-quarantined', 'A virus was found in this proof: it is kept apart and never shown.'),
+                MediaStatus::Failed => throw Problem::conflict('media-scan-failed', 'The proof could not be checked for viruses, so it is not shown.'),
+                default => throw Problem::notFound(),
+            };
+            $where = $this->media->location($deposit->proof_media_id);
 
-        return $deposit === null ? null : ['disk' => (string) $deposit->proof_disk, 'path' => (string) $deposit->proof_path, 'mime' => (string) $deposit->proof_mime];
+            return ['disk' => $where['disk'], 'path' => $where['path'], 'mime' => (string) $deposit->proof_mime];
+        }
+
+        return ['disk' => (string) $deposit->proof_disk, 'path' => (string) $deposit->proof_path, 'mime' => (string) $deposit->proof_mime];
     }
 
     private function openForUpdate(string $orderId): Deposit

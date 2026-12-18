@@ -38,6 +38,7 @@ use Modules\Payments\Domain\DepositStatus;
  * @property string|null $proof_disk
  * @property string|null $proof_path
  * @property string|null $proof_mime
+ * @property string|null $proof_media_id the proof on the media storage (#94); null for proofs kept before it
  * @property string|null $note
  * @property string|null $waived_by
  * @property string|null $waive_reason

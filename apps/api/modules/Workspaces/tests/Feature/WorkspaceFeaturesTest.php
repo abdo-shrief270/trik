@@ -33,7 +33,7 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // the confirmation power-ups: on outside production by default (none in production)
             'confirmation_ladder' => true, 'call_queue' => true, 'risk_actions' => true, 'deposits' => true, 'deposit_links' => true, 'order_checks' => true, 'upsell' => true, 'outbox' => false,
             // automations (WP21): on outside production by default (none in production)
-            'automations' => true, 'couriers' => true, 'payment_links' => true,
+            'automations' => true, 'couriers' => true, 'payment_links' => true, 'media' => true, 'interactive_messages' => true,
             // the developer platform (WP24): the same
             'developer_api' => true]);
 });

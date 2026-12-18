@@ -10,6 +10,8 @@ use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
@@ -98,7 +100,7 @@ final class Idempotency
         $request->attributes->set('idempotency.handled', true);
         $store = $this->store();
         $slot = 'idempotency:'.hash('sha256', implode('|', [$this->caller($request), $request->header('X-Workspace-Id', '-'), $request->method(), $request->path(), $key]));
-        $fingerprint = hash('sha256', $request->getContent());
+        $fingerprint = hash('sha256', self::fingerprintSource($request));
 
         if (($saved = $this->saved($store, $slot)) !== null) {
             return $this->replay($saved, $fingerprint);
@@ -274,6 +276,29 @@ final class Idempotency
             'Content-Type' => (string) $saved['content_type'],
             self::REPLAYED_HEADER => 'true',
         ]);
+    }
+
+    /**
+     * What makes two requests "the same body". A multipart upload (#94) is compared by its fields and its files' names,
+     * sizes and SHA-256, not its raw bytes: the boundary is random on every try, and PHP may not keep the raw body at all.
+     */
+    private static function fingerprintSource(Request $request): string
+    {
+        if ($request->files->count() === 0 && ! str_starts_with(strtolower((string) $request->headers->get('Content-Type', '')), 'multipart/form-data')) {
+            return $request->getContent();
+        }
+        $files = [];
+        foreach (Arr::dot($request->allFiles()) as $field => $file) {
+            if ($file instanceof UploadedFile) {
+                $path = $file->getRealPath();
+                $files[$field] = [$file->getClientOriginalName(), $file->getSize(), is_string($path) && $path !== '' ? hash_file('sha256', $path) : null];
+            }
+        }
+        ksort($files);
+        $fields = $request->request->all();
+        ksort($fields);
+
+        return 'multipart:'.json_encode(['fields' => $fields, 'files' => $files], JSON_THROW_ON_ERROR);
     }
 
     /**

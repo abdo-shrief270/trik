@@ -9,7 +9,9 @@ RUN install-php-extensions pdo_pgsql redis intl bcmath pcntl opcache zip
 # Don't announce the PHP version on every response (X-Powered-By: PHP/8.5.x). Keep function arguments out of stack
 # traces (logs, failed_jobs): without a php.ini they are printed, so the first 15 characters of a token, a decrypted
 # secret or a key passed to a failing call would land there (php.ini-production's default, #362).
-RUN printf 'expose_php = Off\nzend.exception_ignore_args = On\n' > "$PHP_INI_DIR/conf.d/zz-trik.ini"
+# Uploads: PHP's own caps sit just above the app's largest (a 100 MB WhatsApp document, POST /v1/media, #94); every other
+# route is held to 2 MB by LimitRequestSize and 4 MB at the edge.
+RUN printf 'expose_php = Off\nzend.exception_ignore_args = On\nupload_max_filesize = 101M\npost_max_size = 102M\n' > "$PHP_INI_DIR/conf.d/zz-trik.ini"
 
 FROM base AS vendor
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
