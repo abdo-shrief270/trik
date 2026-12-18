@@ -232,8 +232,9 @@ final class Segments
     }
 
     /**
-     * Runs a segment query with a statement timeout (inside its own transaction or savepoint): a heavy definition on a
-     * big workspace answers 503 `segment-timeout` instead of holding a worker.
+     * Runs a segment query with a statement timeout and enough work_mem for its id sets to stay hashed (inside its own
+     * transaction or savepoint): a heavy definition on a big workspace answers 503 `segment-timeout` instead of holding
+     * a worker.
      *
      * @template T
      *
@@ -244,11 +245,13 @@ final class Segments
     {
         try {
             return DB::transaction(function () use ($query): mixed {
-                // inside a caller's transaction `set local` would outlive this savepoint: put the previous value back
-                $previous = (string) (DB::selectOne("select current_setting('statement_timeout') as t")->t ?? '0');
+                // inside a caller's transaction `set local` would outlive this savepoint: put the previous values back
+                $previous = DB::selectOne("select current_setting('statement_timeout') as t, current_setting('work_mem') as m");
                 DB::statement(sprintf("set local statement_timeout = '%dms'", max(100, (int) config('contacts.segments.timeout_ms', 15_000))));
+                // the order-history sets stay hashed lookups at 1M contacts (config contacts.segments.work_mem_mb)
+                DB::statement(sprintf("set local work_mem = '%dMB'", max(4, min(1024, (int) config('contacts.segments.work_mem_mb', 64)))));
                 $result = $query();
-                DB::statement('select set_config(\'statement_timeout\', ?, true)', [$previous]);
+                DB::statement('select set_config(\'statement_timeout\', ?, true), set_config(\'work_mem\', ?, true)', [(string) ($previous->t ?? '0'), (string) ($previous->m ?? '4MB')]);
 
                 return $result;
             });
