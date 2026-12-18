@@ -193,3 +193,18 @@ it('does nothing when the seller left it off or the flag is off, and closes when
     inWs($this->ws, fn () => app(Rescues::class)->start($shipment->id, 1));
     expect(inWs($this->ws, fn () => Rescue::query()->where('order_id', $o2->id)->count()))->toBe(0);
 });
+
+it('counts one failed attempt once when the courier reports it again under another event id (review of #577)', function (): void {
+    $at = now()->toIso8601String();
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED', 'hook-1', $at)])->assertOk();
+    // the same attempt again (a poll's or a redelivery's own id): no second attempt, no second message to the customer
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED', 'poll-1', $at)])->assertOk();
+    expect(inWs($this->ws, fn () => Rescue::query()->count()))->toBe(1)
+        ->and(inWs($this->ws, fn () => Shipment::query()->where('tracking_number', $this->tracking)->sole()->attempts))->toBe(1);
+
+    // the next day's attempt fails without an "out for delivery" in between: a new attempt
+    $this->travel(20)->hours();
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED', 'hook-2')])->assertOk();
+    expect(inWs($this->ws, fn () => Shipment::query()->where('tracking_number', $this->tracking)->sole()->attempts))->toBe(2)
+        ->and(inWs($this->ws, fn () => Rescue::query()->where('attempt', 2)->count()))->toBe(1);
+});
