@@ -79,10 +79,11 @@ final class BillingCurrencies
     {
         $valid = static fn (mixed $c): ?string => is_string($c) && in_array(strtoupper(trim($c)), Plans::CURRENCIES, true) ? strtoupper(trim($c)) : null;
         $countryCurrency = self::ofCountry($country);
-        $override = $valid($row->billing_currency_override ?? null);
-        $pinned = $valid($row->billing_currency ?? null);
-        $lockedAt = self::iso($row->billing_currency_locked_at ?? null);
-        $pinnedCountry = $row->billing_currency_country ?? null;
+        $r = $row === null ? [] : get_object_vars($row);
+        $override = $valid($r['billing_currency_override'] ?? null);
+        $pinned = $valid($r['billing_currency'] ?? null);
+        $lockedAt = self::iso($r['billing_currency_locked_at'] ?? null);
+        $pinnedCountry = $r['billing_currency_country'] ?? null;
         $pinnedFor = is_string($pinnedCountry) ? strtoupper(trim($pinnedCountry)) : null;
 
         [$currency, $source] = match (true) {
@@ -98,7 +99,7 @@ final class BillingCurrencies
             'country' => strtoupper(trim($country)),
             'country_currency' => $countryCurrency,
             'override' => $override,
-            'override_at' => self::iso($row->billing_currency_override_at ?? null),
+            'override_at' => self::iso($r['billing_currency_override_at'] ?? null),
             'locked_at' => $lockedAt,
         ];
     }
