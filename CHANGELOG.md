@@ -153,7 +153,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   blended over the day. Daily rollups behind `GET /v1/analytics/profit` (by day, product, campaign, courier,
   governorate, source, agent) and `GET /v1/analytics/ads` (conversations, orders, delivered orders, revenue, spend and
   ROAS per ad). Finance permissions `profit.finance.read`, `profit.costs.manage`, `profit.ad_spend.manage`: owners and
-  admins only by default. Courier fees are read through `App\Support\Profit\CourierFees` (none until #202 lands).
+  admins only by default. The courier's settled fee (Couriers' settlement imports, through `App\Support\Profit\CourierFees`)
+  replaces the shipping setting once an order's shipment is settled.
 
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible

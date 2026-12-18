@@ -141,16 +141,17 @@ delivered revenue ÷ spend, cost per delivered order. Ads with spend but no conv
 | `ProductCosts`, `FxRates`, `ProfitSettings`, `AdSpend`, `AdAccounts` | the inputs |
 | `Contracts\AdSpendSource` | a platform's daily spend (Meta, TikTok, Google, Snapchat, Fake) |
 
-**Courier fees:** read through `App\Support\Profit\CourierFees` (order id → fee). Bound to `NoCourierFees` (none
-known) until the couriers' settlements land (#202, PR #577 adds `couriers_shipments.fees`): **integration point:** the
-Couriers module binds an implementation that reads the settled fee by order (converted from the order's currency like
-the other amounts). Until then shipping uses the `shipping_cost` setting.
+**Courier fees:** read through `App\Support\Profit\CourierFees` (order id → fee and currency). The Couriers module
+binds `SettledCourierFees`: the fee of the order's shipment from an imported settlement (#202), in the settlement's
+currency. After an import, Couriers publishes `SettlementImported` and the matched orders' days are recomputed. Until an
+order's shipment is settled, its shipping is the `shipping_cost` setting plus the COD fee. `NoCourierFees` is only the
+fallback binding.
 
 ## Events
 
 | Emits | Listens to |
 |---|---|
-| (none) | `Orders\OrderChanged` (recompute the order's day) |
+| (none) | `Orders\OrderChanged` (recompute the order's day), `Couriers\SettlementImported` (recompute its orders' days) |
 
 Logs: `profit.day_computed` (workspace, day, orders, unallocated, ms), `profit.ad_synced`, `profit.ad_sync_failed`
 (platform and code, never the token).
@@ -177,5 +178,5 @@ rollups). Channels gains two partial indexes for the ad reports.
 
 - The web screens (`apps/web/layers/analytics`).
 - OAuth consent flows and token refresh for the ad platforms; the live adapters need a check against each real API.
-- Courier fees (waits for #202 / PR #577), payment gateway fees from real gateways (#149).
+- Payment fees read from the gateways' own reports (the `payment_fee_bps` setting is used meanwhile).
 - CSV exports of the profit reports.
