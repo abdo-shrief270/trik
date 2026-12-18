@@ -306,6 +306,13 @@ return [
         // /v1/public, webhooks, the messaging and one-time code APIs, Zapier/Make/n8n hooks and the order tracking page.
         // Off in production until Abdo turns it on for a pilot; on elsewhere. Off: keys answer 404 and nothing is sent.
         'developer_api' => env('FEATURE_DEVELOPER_API', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // True profit (WP25: #220, #221, #223): product costs, each order's profit and the profit reports. Off in
+        // production until the screens ship and Abdo turns it on for a pilot; on elsewhere. Off: the endpoints answer 404
+        // and no profit is computed.
+        'profit' => env('FEATURE_PROFIT', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
+        // Ad spend (WP25: #222, #224): ad accounts, spend imports (API or CSV) and results per ad. Off in production; on
+        // elsewhere. Off: the endpoints answer 404 and no account is synced.
+        'ad_spend' => env('FEATURE_AD_SPEND', env('APP_ENV', 'production') === 'production' ? 'none' : 'all'),
         // CRM depth (WP27: #75, #124, #270–#273, #236): dynamic segments (also as campaign audiences and an automation
         // condition), the sales pipeline and lost reasons, tasks and follow-ups, duplicate detection and merge. Off in
         // production until Abdo turns it on for a pilot; on elsewhere.

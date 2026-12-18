@@ -2407,6 +2407,73 @@ r = requests.get(BASE + "/v1/public/openapi.json", headers={"Origin": "https://e
 check("the public OpenAPI document is readable from any site, without credentials",
       r.status_code == 200 and r.headers.get("Access-Control-Allow-Origin") == "*" and r.headers.get("Access-Control-Allow-Credentials") is None, dict(r.headers))
 
+# ---------------- true profit and ad spend (#220-#224): finance data for owners and admins only, isolation, forged fields
+def profit_upload(user, ws, path, content, data=None, key=True):
+    h = {"Accept": "application/json", "Authorization": f"Bearer {user['token']}", "X-Workspace-Id": ws}
+    if key:
+        h["Idempotency-Key"] = str(uuid.uuid4())
+    for _ in range(3):
+        r = requests.post(BASE + path, headers=h, data=data or {}, files={"file": ("data.csv", content, "text/csv")}, timeout=60)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
+    return r
+
+
+r = call("POST", "/v1/profit/product-costs", A["token"], A["ws"], {"sku": "PROBE-1", "cost": 1000, "workspace_id": B["ws"], "id": str(uuid.uuid4()),
+                                                                     "source": "csv", "created_by": B["id"]}, headers=IDEM())
+check("an owner enters a product cost", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+P_COST = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("a product cost ignores forged workspace, id, source and author",
+      data_sql(f"select workspace_id || '/' || source || '/' || coalesce(created_by::text, '') from profit_product_costs where id = '{P_COST}'") == f"{A['ws']}/manual/{A['id']}",
+      data_sql(f"select workspace_id || '/' || source from profit_product_costs where sku = 'PROBE-1'"))
+r = call("POST", "/v1/profit/ad-accounts", A["token"], A["ws"], {"platform": "meta", "external_id": "act_99887766", "name": "Probe ads", "currency": "USD",
+                                                                  "access_token": "EAAB-probe-secret-token", "workspace_id": B["ws"], "status": "error",
+                                                                  "last_synced_at": "2020-01-01T00:00:00Z", "created_by": B["id"]}, headers=IDEM())
+check("an owner connects an ad account", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+P_ACCOUNT = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("connecting an ad account never echoes its token", "EAAB-probe-secret-token" not in r.text and "access_token" not in r.text, r.text[:200])
+check("an ad account ignores forged workspace, status and author",
+      data_sql(f"select workspace_id || '/' || created_by from profit_ad_accounts where id = '{P_ACCOUNT}'") == f"{A['ws']}/{A['id']}", "forged fields stored")
+check("an ad account's token is encrypted at rest", data_sql("select count(*) from profit_ad_accounts where access_token like '%EAAB-probe%'") == "0", "plain token in the database")
+r = patient("GET", "/v1/profit/ad-accounts", A["token"], A["ws"])
+check("listing ad accounts never returns a token", r.status_code == 200 and "EAAB-probe" not in r.text and "access_token" not in r.text, r.text[:200])
+r = profit_upload(A, A["ws"], "/v1/profit/ad-spend/import", "date,campaign,ad id,spend\n2026-12-01,Probe,120200000,10\n", {"platform": "meta", "workspace_id": B["ws"]})
+check("an owner imports ad spend into their own workspace only", r.status_code == 200
+      and data_sql("select count(*) from profit_ad_spend where ad_id = '120200000' and campaign_id = 'Probe' and workspace_id <> " + f"'{A['ws']}'") == "0", f"{r.status_code} {r.text[:160]}")
+r = profit_upload(A, A["ws"], "/v1/profit/ad-spend/import", "date,spend\n2026-12-01,10\n", {"platform": "meta"}, key=False)
+check("an ad spend import needs an idempotency key", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = profit_upload(A, A["ws"], "/v1/profit/product-costs/import", "<?php echo 1; ?>", None)
+check("a product cost import saves nothing from a file that isn't a costs sheet", (r.status_code == 422 or (r.status_code == 200 and r.json()["data"]["saved"] == 0))
+      and data_sql("select count(*) from profit_product_costs where sku like '<?%'") == "0", f"{r.status_code} {r.text[:120]}")
+
+for m, path, body in [("DELETE", f"/v1/profit/product-costs/{P_COST}", None), ("DELETE", f"/v1/profit/ad-accounts/{P_ACCOUNT}", None),
+                      ("POST", f"/v1/profit/ad-accounts/{P_ACCOUNT}/sync", {}), ("GET", f"/v1/profit/orders/{A_ORDER}", None)]:
+    r = patient(m, path, B["token"], B["ws"], body)
+    check(f"IDOR {m} {path.rsplit('/', 1)[0]}/{{A}} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+for path in ["/v1/profit/product-costs", "/v1/profit/ad-spend", "/v1/profit/ad-accounts", "/v1/analytics/profit", "/v1/analytics/ads", "/v1/profit/settings"]:
+    r = patient("GET", path, B["token"], A["ws"])
+    check(f"cannot read another workspace's {path} with its header", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/profit/product-costs", B["token"], B["ws"])
+check("another workspace's product costs list is empty", r.status_code == 200 and P_COST not in r.text, f"{r.status_code} {r.text[:120]}")
+
+for who, label in [(SUP, "supervisor"), (AGENT, "agent"), (PW_MKT, "marketer"), (MEDIA_RO, "read-only"), (PW_A1, "confirmation agent")]:
+    for m, path, body in [("GET", "/v1/analytics/profit", None), ("GET", "/v1/analytics/ads", None), ("GET", "/v1/profit/settings", None),
+                          ("PUT", "/v1/profit/settings", {"shipping_cost": 1}), ("GET", f"/v1/profit/orders/{A_ORDER}", None),
+                          ("DELETE", f"/v1/profit/product-costs/{P_COST}", None), ("POST", f"/v1/profit/ad-accounts/{P_ACCOUNT}/sync", {})]:
+        r = patient(m, path, who["token"], A["ws"], body)
+        check(f"a {label} cannot {m} {path.split('/v1/')[1].split('/')[0]}/{path.split('/')[3] if len(path.split('/')) > 3 else ''} (finance data)", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/profit/ad-accounts", PW_MKT["token"], A["ws"], {"platform": "meta", "external_id": "1234567", "name": "x", "currency": "USD", "access_token": "EAAB-xxxxxxxx"}, headers=IDEM())
+check("a marketer cannot connect an ad account", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/analytics/profit", admin["token"], A["ws"])
+check("an admin sees the profit dashboard", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/profit/product-costs?cursor=eyJpZCI6Im5vcGUifQ", A["token"], A["ws"])
+check("a forged product costs cursor is a 400, not a database error", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/analytics/profit?by=key%27%3Bselect", A["token"], A["ws"])
+check("the profit dashboard refuses an unknown grouping", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("DELETE", f"/v1/profit/ad-accounts/{P_ACCOUNT}", A["token"], A["ws"])
+check("an owner disconnects an ad account", r.status_code == 204 and data_sql(f"select count(*) from profit_ad_accounts where id = '{P_ACCOUNT}'") == "0", f"{r.status_code}")
+
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
 check("CORS does not allow arbitrary origins", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))
