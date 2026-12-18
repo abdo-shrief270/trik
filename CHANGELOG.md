@@ -236,7 +236,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
     refuses without the key (`TombstoneKeyMissing`: the erasure fails, deletes nothing and is retried) and
     `platform:watch` alerts (`secrets.tombstone_key`, email and alert URL; not on HQ's Health list yet); elsewhere an
     empty key means one derived from APP_KEY. Tombstones written under the APP_KEY-derived secret keep matching through
-    a one-time fallback (`TOMBSTONE_LEGACY_APP_KEY`, default on). Ansible `tombstone_key`, `tombstone_previous_keys`,
+    a one-time fallback (`TOMBSTONE_LEGACY_APP_KEY`: off in production, on elsewhere; each legacy match is logged and
+    production alerts while it is on). Ansible `tombstone_key`, `tombstone_previous_keys`,
     `tombstone_legacy_app_key`; runbook `docs/runbooks/app-key-rotation.md`, "Tombstone key".
   - **Commission visibility** (Team, from #582): everyone's targets and commission (`GET /v1/team/targets`) need the new
     `team.commission.view_all` (owners, admins, supervisors); anyone else with `team.targets.view` (read-only, a custom

@@ -7,8 +7,10 @@ use App\Support\Sharding\Shards;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -189,14 +191,27 @@ it('finds a tombstone after a TOMBSTONE_KEY rotation through the previous key an
     expect(inWs($this->ws, fn () => app(OptOutTombstones::class)->blocks('201012345678', ConsentPurpose::Marketing)))->toBeTrue();
 });
 
-it('re-keys every tombstone of a previous key with trik:tombstones:rekey, idempotently, without the numbers', function (): void {
-    // the command works on the shards' owner connections, outside this test's transaction: its fixtures are committed
-    // through the owner connection and removed at the end (the workspace's deletion cascades to them)
-    $owner = DB::connection(app(Shards::class)->catalogOwner());
+it('re-keys every tombstone of a previous key with trik:tombstones:rekey, on every shard, idempotently, without the numbers', function (): void {
+    // The command works on the shards' owner connections, outside this test's transaction: its fixtures are committed
+    // through the owner connections (a workspace and its tombstones on every shard database; the catalog keeps the
+    // workspace too) and removed at the end. Committed rows are fenced: a fixed slug prefix, cleared before and after,
+    // so a run killed half way can't leave anything another test (or the next run) would see.
+    $shards = app(Shards::class);
+    $clear = function () use ($shards): void {
+        foreach ($shards->ownerConnections() as $connection) {
+            $db = DB::connection($connection);
+            $ids = $db->table('workspaces')->where('slug', 'like', 'tomb-rekey-%')->pluck('id')->all();
+            $db->table('workspaces')->whereIn('id', $ids)->delete(); // cascades to the tombstones
+            $db->table('workspaces_organizations')->where('name', 'tomb-rekey')->delete();
+        }
+    };
+    $clear();
     $ws = (string) Str::uuid7();
     $org = (string) Str::uuid7();
-    $owner->table('workspaces_organizations')->insert(['id' => $org, 'name' => 'Tombstones', 'created_at' => now(), 'updated_at' => now()]);
-    $owner->table('workspaces')->insert(['id' => $ws, 'organization_id' => $org, 'name' => 'Tombstones', 'slug' => 'tomb-'.$ws, 'created_at' => now(), 'updated_at' => now()]);
+    foreach ($shards->ownerConnections() as $connection) {
+        DB::connection($connection)->table('workspaces_organizations')->insert(['id' => $org, 'name' => 'tomb-rekey', 'created_at' => now(), 'updated_at' => now()]);
+        DB::connection($connection)->table('workspaces')->insert(['id' => $ws, 'organization_id' => $org, 'name' => 'Tombstones', 'slug' => 'tomb-rekey-'.$ws, 'created_at' => now(), 'updated_at' => now()]);
+    }
     try {
         $old = tombKey();
         $new = tombKey();
@@ -207,44 +222,51 @@ it('re-keys every tombstone of a previous key with trik:tombstones:rekey, idempo
         $legacy = TombstoneToken::legacy($ws, '201044445555', TombstoneToken::legacySecret((string) config('app.key')));
         $row = fn (string $hash, string $purpose = 'marketing', string $day = '2026-12-10'): array => ['workspace_id' => $ws, 'phone_hash' => $hash,
             'channel' => 'whatsapp', 'purpose' => $purpose, 'source' => 'stop_word', 'opted_out_on' => $day];
-        $owner->table('contacts_optout_tombstones')->insert([
-            $row(TombstoneToken::seal($ws, '201012345678', $kOld)),
-            $row(TombstoneToken::seal($ws, '201011112222', $kOld), 'marketing', '2026-12-11'),
-            $row(TombstoneToken::seal($ws, '201011112222', $kOld), 'utility', '2026-12-11'),
-            $row(TombstoneToken::seal($ws, '201033334444', $kNew), 'marketing', '2026-12-12'), // already current
-            $row($legacy, 'marketing', '2026-12-09'), // before the dedicated key: can't be moved
-        ]);
-        $rows = fn (): array => $owner->table('contacts_optout_tombstones')->where('workspace_id', $ws)->orderBy('opted_out_on')->orderBy('purpose')
+        // every shard database gets the same five rows (a workspace lives on one shard; the command must not care which)
+        $owners = $shards->shardOwners();
+        foreach ($owners as $connection) {
+            DB::connection($connection)->table('contacts_optout_tombstones')->insert([
+                $row(TombstoneToken::seal($ws, '201012345678', $kOld)),
+                $row(TombstoneToken::seal($ws, '201011112222', $kOld), 'marketing', '2026-12-11'),
+                $row(TombstoneToken::seal($ws, '201011112222', $kOld), 'utility', '2026-12-11'),
+                $row(TombstoneToken::seal($ws, '201033334444', $kNew), 'marketing', '2026-12-12'), // already current
+                $row($legacy, 'marketing', '2026-12-09'), // before the dedicated key: can't be moved
+            ]);
+        }
+        $rows = fn (string $connection): array => DB::connection($connection)->table('contacts_optout_tombstones')->where('workspace_id', $ws)->orderBy('opted_out_on')->orderBy('purpose')
             ->get(['phone_hash', 'purpose', 'opted_out_on'])->map(fn ($r) => [(string) $r->phone_hash, (string) $r->purpose, substr((string) $r->opted_out_on, 0, 10)])->all();
-        $before = $rows();
+        $all = fn (): array => array_map($rows, $owners);
+        $before = $all();
 
         // rotate: the new key current, the old one previous
         config(['contacts.tombstones.previous_keys' => [$old]]);
         expect(Artisan::call('trik:tombstones:rekey', ['--dry-run' => true]))->toBe(0)
             ->and(Artisan::output())->toContain('Would re-key')->toContain('Dry run')
-            ->and($rows())->toBe($before);
+            ->and($all())->toBe($before);
 
         expect(Artisan::call('trik:tombstones:rekey', ['--batch' => 1]))->toBe(0); // one row per batch: the keyset carries on
         $output = Artisan::output();
-        expect($rows())->toBe([
-            [$legacy, 'marketing', '2026-12-09'],
-            [TombstoneToken::seal($ws, '201012345678', $kNew), 'marketing', '2026-12-10'],
-            [TombstoneToken::seal($ws, '201011112222', $kNew), 'marketing', '2026-12-11'],
-            [TombstoneToken::seal($ws, '201011112222', $kNew), 'utility', '2026-12-11'],
-            [TombstoneToken::seal($ws, '201033334444', $kNew), 'marketing', '2026-12-12'],
-        ])
-            // counts only: never a key or a token; the legacy row is counted and left
-            ->and($output)->not->toContain($old)->not->toContain($new)->not->toContain($before[1][0])->not->toContain($legacy)
+        foreach ($owners as $connection) {
+            expect($rows($connection))->toBe([
+                [$legacy, 'marketing', '2026-12-09'],
+                [TombstoneToken::seal($ws, '201012345678', $kNew), 'marketing', '2026-12-10'],
+                [TombstoneToken::seal($ws, '201011112222', $kNew), 'marketing', '2026-12-11'],
+                [TombstoneToken::seal($ws, '201011112222', $kNew), 'utility', '2026-12-11'],
+                [TombstoneToken::seal($ws, '201033334444', $kNew), 'marketing', '2026-12-12'],
+            ], "shard {$connection}");
+        }
+        // counts only: never a key or a token; the legacy row is counted and left
+        expect($output)->not->toContain($old)->not->toContain($new)->not->toContain($before[0][1][0])->not->toContain($legacy)
             ->and($output)->toContain('no tombstone key opens');
 
         // a second run changes nothing
-        $after = $rows();
+        $after = $all();
         expect(Artisan::call('trik:tombstones:rekey'))->toBe(0)
-            ->and($rows())->toBe($after);
+            ->and($all())->toBe($after);
     } finally {
-        $owner->table('workspaces')->where('id', $ws)->delete(); // cascades to the tombstones
-        $owner->table('workspaces_organizations')->where('id', $org)->delete();
+        $clear();
     }
+    expect(collect($shards->ownerConnections())->sum(fn (string $c): int => DB::connection($c)->table('workspaces')->where('id', $ws)->count()))->toBe(0);
 });
 
 it('keeps matching tombstones written before the dedicated key through the legacy APP_KEY fallback, until it is turned off', function (): void {
@@ -257,11 +279,20 @@ it('keeps matching tombstones written before the dedicated key through the legac
         ['workspace_id' => $this->ws, 'phone_hash' => $legacy('201011112222'), 'channel' => 'whatsapp', 'purpose' => 'utility', 'source' => 'manual', 'opted_out_on' => '2026-12-11'],
     ]));
 
-    // even after an APP_KEY rotation, while the old app key is in APP_PREVIOUS_KEYS
+    // even after an APP_KEY rotation, while the old app key is in APP_PREVIOUS_KEYS; never silently: each lookup that
+    // matched through the fallback logs a count (no number, no token)
+    $logged = [];
+    Log::listen(function (MessageLogged $m) use (&$logged): void {
+        if (str_contains($m->message, 'legacy APP_KEY fallback')) {
+            $logged[] = [$m->level, $m->context];
+        }
+    });
     config(['app.key' => 'base64:'.base64_encode(random_bytes(32)), 'app.previous_keys' => [$appKey]]);
     expect(inWs($this->ws, fn () => app(OptOutTombstones::class)->blocks('201012345678', ConsentPurpose::Marketing)))->toBeTrue()
         // the match is copied under TOMBSTONE_KEY
         ->and(inWs($this->ws, fn () => DB::table('contacts_optout_tombstones')->where('phone_hash', app(OptOutTombstones::class)->hash('201012345678'))->value('opted_out_on')))->toStartWith('2026-12-10');
+
+    expect($logged)->toBe([['warning', ['tombstone_legacy_matches' => 1]]]);
 
     // a contact created again for the other number gets its opt-out back through the fallback too
     $id = inWs($this->ws, fn () => app(ContactDirectory::class)->resolve(['201011112222' => 'Ali'])['201011112222']);

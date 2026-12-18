@@ -64,11 +64,13 @@ return [
     // an empty key means one derived from APP_KEY. `previous_keys`: while rotating, comma-separated, newest first; a
     // tombstone sealed with one still matches and `trik:tombstones:rekey` moves them all to `key`. `legacy_app_key`:
     // tombstones written before the dedicated key (#588, an HMAC under a secret derived from APP_KEY and
-    // APP_PREVIOUS_KEYS) still match; turn it off once `trik:tombstones:rekey --dry-run` counts no legacy row.
+    // APP_PREVIOUS_KEYS) still match; turn it off once `trik:tombstones:rekey --dry-run` counts no legacy row
+    // (production alerts while it is on, and each legacy match is logged).
     'tombstones' => [
         'key' => (string) env('TOMBSTONE_KEY', ''),
         'previous_keys' => array_values(array_filter(array_map('trim', explode(',', (string) env('TOMBSTONE_PREVIOUS_KEYS', ''))))),
-        'legacy_app_key' => (bool) env('TOMBSTONE_LEGACY_APP_KEY', true),
+        // on by default outside production (builds of main wrote legacy rows there); production never had them
+        'legacy_app_key' => (bool) env('TOMBSTONE_LEGACY_APP_KEY', env('APP_ENV') !== 'production'),
     ],
 
     // Duplicate merge (#273, #236): a merge can be undone for `undo_hours`; the scan keeps at most `max_pairs` open

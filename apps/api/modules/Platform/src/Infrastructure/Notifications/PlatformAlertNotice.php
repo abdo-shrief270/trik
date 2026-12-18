@@ -125,7 +125,7 @@ final class PlatformAlertNotice extends Notification
             $this->key === WebhookBacklogSource::KEY => ['Webhook deliveries are piling up', 'الإشعارات الواردة (webhooks) تتراكم دون معالجة'],
             $this->key === SchedulerSource::KEY => ['Scheduled tasks are late', 'مهام مجدولة متأخرة عن موعدها'],
             str_starts_with($this->key, RedisMemorySource::FAMILY.'.') => ["Redis ({$subject}) memory is filling up", "ذاكرة Redis ({$subject}) تقترب من الامتلاء"],
-            $this->key === TombstoneKeySource::KEY => ['The tombstone key (TOMBSTONE_KEY) is missing or unusable', 'مفتاح سجلات عدم المراسلة (TOMBSTONE_KEY) غير مضبوط أو غير صالح'],
+            $this->key === TombstoneKeySource::KEY => ['The tombstone key (TOMBSTONE_KEY) needs attention', 'مفتاح سجلات عدم المراسلة (TOMBSTONE_KEY) يحتاج إلى مراجعة'],
             default => ['Backups need attention', 'النسخ الاحتياطية تحتاج إلى مراجعة'],
         };
     }
@@ -158,7 +158,11 @@ final class PlatformAlertNotice extends Notification
             if ((int) ($r['previous_invalid'] ?? 0) > 0) {
                 $lines[] = number_format((int) $r['previous_invalid']).' TOMBSTONE_PREVIOUS_KEYS entr'.((int) $r['previous_invalid'] === 1 ? 'y is' : 'ies are').' shorter than 32 bytes and not used.';
             }
-            $lines[] = 'Set it through Ansible (vault: tombstone_key): docs/runbooks/app-key-rotation.md, "Tombstone key".';
+            if (($r['legacy_fallback'] ?? false) === true) {
+                $lines[] = 'TOMBSTONE_LEGACY_APP_KEY is on: tombstones keyed from APP_KEY still match. Run `php artisan trik:tombstones:rekey --dry-run`;'
+                    .' when "No configured key" is 0, set tombstone_legacy_app_key: false.';
+            }
+            $lines[] = 'Fix it through Ansible (vault: tombstone_key, tombstone_previous_keys, tombstone_legacy_app_key): docs/runbooks/app-key-rotation.md, "Tombstone key".';
         } elseif (str_starts_with($this->key, RedisMemorySource::FAMILY.'.')) {
             $lines[] = sprintf('Used %s MB of %s MB (%s%%), policy %s.', number_format((int) ($r['used_bytes'] ?? 0) / 1048576, 1),
                 number_format((int) ($r['max_bytes'] ?? 0) / 1048576, 1), number_format((float) ($r['ratio'] ?? 0) * 100, 1), (string) ($r['policy'] ?? 'unknown'));

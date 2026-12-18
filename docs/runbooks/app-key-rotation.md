@@ -167,10 +167,16 @@ environment, like APP_KEY, and kept in the same escrow (an item "Trik production
     removed. Put that key back as a previous key and re-key.
 - **Legacy fallback (one time).** Tombstones written before the dedicated key are an HMAC under a secret derived from
   APP_KEY. They can't be moved without the number, so they keep matching (and a match is copied under the dedicated
-  key) while `TOMBSTONE_LEGACY_APP_KEY=true` (the default; vault `tombstone_legacy_app_key`) and their APP_KEY is
-  current or listed in `APP_PREVIOUS_KEYS`. When `trik:tombstones:rekey --dry-run` reports no legacy row, set
-  `tombstone_legacy_app_key: false`: lookups then skip those HMACs. Production never had them unless a build of `main`
-  from between #588 and this change ran there.
+  key) while `TOMBSTONE_LEGACY_APP_KEY=true` and their APP_KEY is current or listed in `APP_PREVIOUS_KEYS`. It is off
+  in production by default (vault `tombstone_legacy_app_key: false`; on elsewhere): production never had them unless a
+  build of `main` from between #588 and this change ran there. It is never on silently: each lookup that matches
+  through it logs a warning (`tombstone_legacy_matches`), and in production `platform:watch` alerts
+  (`secrets.tombstone_key`) for as long as it is on.
+  - **Cutover**, if the dry run counts legacy rows: turn it on (vault `tombstone_legacy_app_key: true`, Ansible, recreate),
+    keep the APP_KEY those rows were written under as `APP_KEY` or in `APP_PREVIOUS_KEYS`, and give it a fixed window
+    (30 days is enough for most numbers to write in or be imported again; each match is copied under `TOMBSTONE_KEY`).
+    Then set it back to `false`: a legacy row not met by then no longer matches (the seller can re-record that
+    opt-out). The alert stays open for the whole window: that is the reminder.
 
 ## Rollback
 

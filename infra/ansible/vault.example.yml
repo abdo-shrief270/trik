@@ -58,9 +58,10 @@ app_previous_keys: []
 tombstone_key: ""
 # Only while rotating tombstone_key: the old values, newest first; run `php artisan trik:tombstones:rekey`, then empty it.
 tombstone_previous_keys: []
-# Tombstones written before tombstone_key (keyed from app_key) keep matching while this is true (the default). Set it to
-# false once `trik:tombstones:rekey --dry-run` reports no row without a configured key.
-# tombstone_legacy_app_key: false
+# One-time fallback: tombstones written before tombstone_key (keyed from app_key; no release wrote any) match only while
+# this is true. Off by default; platform:watch alerts while it is on. Turn it on only if `trik:tombstones:rekey
+# --dry-run` reports rows without a configured key, and off again per the runbook.
+# tombstone_legacy_app_key: true
 meta_app_secret: ""
 meta_webhook_verify_token: ""
 

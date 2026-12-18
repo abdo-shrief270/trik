@@ -10,8 +10,10 @@ use Modules\Platform\Domain\AlertLevel;
 /**
  * `secrets.tombstone_key`: production has no usable TOMBSTONE_KEY (empty, or shorter than 32 bytes), so no customer
  * erasure can finish (the "do not message" tombstones refuse to be written without it: Contacts' OptOutTombstones), or a
- * TOMBSTONE_PREVIOUS_KEYS entry is too short to be used (its tombstones stop matching). From the configuration only:
- * no database read, never a key's value. Only in production (elsewhere a default key is derived: no keys).
+ * TOMBSTONE_PREVIOUS_KEYS entry is too short to be used (its tombstones stop matching), or the one-time legacy APP_KEY
+ * fallback (TOMBSTONE_LEGACY_APP_KEY) is on: it is never left on silently (docs/runbooks/app-key-rotation.md,
+ * "Tombstone key": check with the re-key dry run, then turn it off). From the configuration only: no database read,
+ * never a key's value. Only in production (elsewhere a default key is derived: no keys).
  *
  * Email and the alert URL only for now: HQ's Health list leaves this family out (PlatformAlerts::snapshot) until the
  * admin app knows it (its families are an enum in the contract).
@@ -42,7 +44,8 @@ final class TombstoneKeySource extends OpsSource
     /** @param array<string, mixed> $reading */
     public function rule(string $key, AlertLevel $current, array $reading): AlertLevel
     {
-        return ($reading['key_usable'] ?? false) !== true || (int) ($reading['previous_invalid'] ?? 0) > 0 ? AlertLevel::Alert : AlertLevel::Ok;
+        return ($reading['key_usable'] ?? false) !== true || (int) ($reading['previous_invalid'] ?? 0) > 0 || ($reading['legacy_fallback'] ?? false) === true
+            ? AlertLevel::Alert : AlertLevel::Ok;
     }
 
     /** A fixed configuration recovers as soon as it is read: no hold. */

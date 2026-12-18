@@ -54,14 +54,14 @@ jobs:
           grep -qx 'APP_PREVIOUS_KEYS=' /tmp/app0.env
           grep -qx 'APP_PREVIOUS_KEYS=base64:old1,base64:old2' /tmp/app2.env
           grep -qx 'APP_KEY=base64:new' /tmp/app2.env
-          # the tombstone key: its own secret, previous keys while rotating, the legacy APP_KEY fallback on by default
-          render /tmp/appt.env '{"app_key": "base64:new", "tombstone_key": "t-new", "tombstone_previous_keys": ["t-old1", "t-old2"], "tombstone_legacy_app_key": false}'
+          # the tombstone key: its own secret, previous keys while rotating, the legacy APP_KEY fallback off by default
+          render /tmp/appt.env '{"app_key": "base64:new", "tombstone_key": "t-new", "tombstone_previous_keys": ["t-old1", "t-old2"], "tombstone_legacy_app_key": true}'
           grep -qx 'TOMBSTONE_KEY=' /tmp/app0.env
           grep -qx 'TOMBSTONE_PREVIOUS_KEYS=' /tmp/app0.env
-          grep -qx 'TOMBSTONE_LEGACY_APP_KEY=true' /tmp/app0.env
+          grep -qx 'TOMBSTONE_LEGACY_APP_KEY=false' /tmp/app0.env
           grep -qx 'TOMBSTONE_KEY=t-new' /tmp/appt.env
           grep -qx 'TOMBSTONE_PREVIOUS_KEYS=t-old1,t-old2' /tmp/appt.env
-          grep -qx 'TOMBSTONE_LEGACY_APP_KEY=false' /tmp/appt.env
+          grep -qx 'TOMBSTONE_LEGACY_APP_KEY=true' /tmp/appt.env
           # #23, #31, #364, #29: encrypted sessions and JSON logs by default; Turnstile, tracing and the outbox off
           grep -qx 'SESSION_ENCRYPT=true' /tmp/app0.env
           grep -qx 'LOG_FORMAT=json' /tmp/app0.env

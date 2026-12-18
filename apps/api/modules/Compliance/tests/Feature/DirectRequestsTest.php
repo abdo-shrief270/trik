@@ -84,7 +84,7 @@ it('erases a customer across modules, keeping the books', function (): void {
             ->and([$order->customer_name, $order->customer_phone, $order->total])->toBe([null, '', 90000])
             ->and(Contact::query()->whereKey($order->contact_id)->value('phone'))->toBe('0');
     });
-    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'like', 'compliance.%')->orderBy('created_at')->pluck('action')->all()))
+    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'like', 'compliance.%')->orderBy('created_at')->orderBy('id')->pluck('action')->all()))
         ->toBe(['compliance.request_received', 'compliance.data_redacted']);
 });
 

@@ -28,7 +28,7 @@ an hour.
 | `backups.stale` | `backups.json` (`backup.sh check`) | check 15 min old, or no backup in 26 h | see below | none of them holds | daily |
 | `redis.memory.queue` | used / maxmemory of the queue instance | 60 % | 80 % | under 70 % | hourly |
 | `redis.memory.cache` | used / maxmemory of the cache instance | 95 % | never | | |
-| `secrets.tombstone_key` | production only: `TOMBSTONE_KEY` missing or under 32 bytes, or a `TOMBSTONE_PREVIOUS_KEYS` entry under 32 bytes (configuration, no read) | never | at once | as soon as fixed (no hold) | hourly |
+| `secrets.tombstone_key` | production only: `TOMBSTONE_KEY` missing or under 32 bytes, or a `TOMBSTONE_PREVIOUS_KEYS` entry under 32 bytes, or the legacy APP_KEY fallback (`TOMBSTONE_LEGACY_APP_KEY`) on (configuration, no read) | never | at once | as soon as fixed (no hold) | hourly |
 
 Backups alert when any of these holds: the check is over 30 minutes old (`check_stale`), the check found a problem
 (`ok` false, `not_ok`), no backup of any kind in 36 hours (`no_recent_backup`; a daily differential was missed), or no
@@ -102,13 +102,16 @@ The queue instance never evicts (`noeviction`): full, it refuses writes, and job
 Normal for a cache that evicts (it fills, then drops the least used keys). Look only if the hit rate drops or
 evictions climb fast: a key family without a TTL.
 
-### `secrets.tombstone_key`: the tombstone key is missing or unusable
+### `secrets.tombstone_key`: the tombstone key needs attention
 
 Email and the alert URL only (HQ's Health list doesn't show this family yet). While it is open, every customer erasure
 fails and is retried: it can't keep the customer's opt-outs as "do not message" tombstones without the key, so it
 deletes nothing (the privacy request shows `TOMBSTONE_KEY is not set`). Sending and lookups are not affected.
 1. Set `tombstone_key` in the vault (`docs/runbooks/app-key-rotation.md`, "Tombstone key"), or fix the short entry of
    `tombstone_previous_keys`. Ansible `--tags app`, then recreate `api worker lab-worker scheduler`.
+   - "TOMBSTONE_LEGACY_APP_KEY is on": the one-time fallback for tombstones keyed from APP_KEY. Erasures are not
+     affected. Follow its cutover (`docs/runbooks/app-key-rotation.md`, "Legacy fallback"), then set
+     `tombstone_legacy_app_key: false`; the alert reminds you until then.
 2. The next `platform:watch` run closes it. Pending erasures finish on their next retry; one that already failed five
    times is `failed` in the privacy requests: create it again.
 

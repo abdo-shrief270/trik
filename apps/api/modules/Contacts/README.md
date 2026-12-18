@@ -160,8 +160,11 @@ key without the number:
   refused everywhere.
 - **Legacy fallback (one time):** tombstones written before the dedicated key (#588) are an HMAC-SHA256 under a secret
   derived from APP_KEY and `APP_PREVIOUS_KEYS`. They keep matching (and are copied under the current key when met) while
-  `TOMBSTONE_LEGACY_APP_KEY` is on (default); the re-key command can't move them (no number) and counts them under "No
-  configured key". Turn it off when that count is 0 (`docs/runbooks/app-key-rotation.md`, "Tombstone key").
+  `TOMBSTONE_LEGACY_APP_KEY` is on (default outside production; off in production, which never had them); the re-key
+  command can't move them (no number) and counts them under "No configured key". Never silent: each lookup that matches
+  through it logs a warning (`tombstone_legacy_matches`), and in production `platform:watch` alerts
+  (`secrets.tombstone_key`) while it is on. Turn it off when that count is 0 (`docs/runbooks/app-key-rotation.md`,
+  "Tombstone key").
 
 ## CRM depth (WP27, feature flag `crm`, `none` in production)
 

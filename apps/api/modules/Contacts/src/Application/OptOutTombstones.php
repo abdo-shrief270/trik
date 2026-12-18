@@ -6,6 +6,7 @@ namespace Modules\Contacts\Application;
 
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Contacts\Domain\ConsentChannel;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
@@ -25,8 +26,8 @@ use Modules\Contacts\Domain\TombstoneToken;
  *
  * Keys (TombstoneKeys): the dedicated TOMBSTONE_KEY, never APP_KEY, so an APP_KEY rotation doesn't touch them. A lookup
  * tries the current key, TOMBSTONE_PREVIOUS_KEYS and, while the documented fallback is on, the APP_KEY-derived HMAC of
- * tombstones written before the dedicated key (#588); a match by any but the current key writes a copy under the current
- * one. `trik:tombstones:rekey` moves every tombstone of a previous key to the current one (docs/runbooks/
+ * tombstones written before the dedicated key (#588; each lookup matching through it logs a warning, and production
+ * alerts while it is on); a match by any but the current key writes a copy under the current one. `trik:tombstones:rekey` moves every tombstone of a previous key to the current one (docs/runbooks/
  * app-key-rotation.md). bury() refuses without a current key in production (TombstoneKeyMissing: the erasure waits);
  * lookups then still match what the other keys sealed. Rows are never updated or deleted by the app (only the re-key
  * command, as the owner, replaces a row); the workspace's deletion removes them (on delete cascade), retention never does.
@@ -35,6 +36,12 @@ final class OptOutTombstones
 {
     /** Phones per lookup statement. */
     private const int CHUNK = 1000;
+
+    private const string CURRENT = 'current';
+
+    private const string PREVIOUS = 'previous';
+
+    private const string LEGACY = 'legacy';
 
     public function __construct(private readonly TenantContext $tenant) {}
 
@@ -101,13 +108,17 @@ final class OptOutTombstones
         $workspace = $this->tenant->require();
         $current = TombstoneKeys::currentOrNull();
         $out = [];
+        $legacyMatches = 0;
         foreach (array_chunk($phones, self::CHUNK) as $chunk) {
             $byHash = self::candidates($workspace, $chunk, $current);
             $rows = DB::table('contacts_optout_tombstones')->where('workspace_id', $workspace)->whereIn('phone_hash', array_keys($byHash))
                 ->get(['phone_hash', 'channel', 'purpose', 'source', 'opted_out_on']);
             $carry = [];
             foreach ($rows as $row) {
-                [$phone, $isCurrent] = $byHash[(string) $row->phone_hash];
+                [$phone, $kind] = $byHash[(string) $row->phone_hash];
+                if ($kind === self::LEGACY) {
+                    $legacyMatches++;
+                }
                 $entry = [
                     'channel' => ConsentChannel::from((string) $row->channel),
                     'purpose' => ConsentPurpose::from((string) $row->purpose),
@@ -115,7 +126,7 @@ final class OptOutTombstones
                     'opted_out_on' => substr((string) $row->opted_out_on, 0, 10),
                 ];
                 $out[$phone][$entry['channel']->value.':'.$entry['purpose']->value] = $entry;
-                if (! $isCurrent && $current !== null) {
+                if ($kind !== self::CURRENT && $current !== null) {
                     $carry[] = ['workspace_id' => $workspace, 'phone_hash' => TombstoneToken::seal($workspace, $phone, $current), 'channel' => $entry['channel']->value,
                         'purpose' => $entry['purpose']->value, 'source' => $entry['source']->value, 'opted_out_on' => $entry['opted_out_on'], 'created_at' => now()];
                 }
@@ -123,6 +134,15 @@ final class OptOutTombstones
             if ($carry !== []) {
                 DB::table('contacts_optout_tombstones')->insertOrIgnore($carry);
             }
+        }
+
+        if ($legacyMatches > 0) {
+            // the one-time fallback is still doing work: never silent (counts only; the log carries the workspace).
+            // Ops turn TOMBSTONE_LEGACY_APP_KEY off once the re-key dry run counts no legacy row; production alerts
+            // while it is on (secrets.tombstone_key).
+            Log::warning('Opt-out tombstones matched through the legacy APP_KEY fallback (copied under TOMBSTONE_KEY when set).', [
+                'tombstone_legacy_matches' => $legacyMatches,
+            ]);
         }
 
         return array_map(array_values(...), $out);
@@ -168,7 +188,7 @@ final class OptOutTombstones
 
     /**
      * @param  list<string>  $phones
-     * @return array<string, array{0: string, 1: bool}> hash => [phone, sealed with the current key]
+     * @return array<string, array{0: string, 1: 'current'|'previous'|'legacy'}> hash => [phone, which key sealed it]
      */
     private static function candidates(string $workspace, array $phones, ?string $current): array
     {
@@ -177,13 +197,13 @@ final class OptOutTombstones
         $out = [];
         foreach ($phones as $phone) {
             foreach ($legacy as $secret) {
-                $out[TombstoneToken::legacy($workspace, $phone, $secret)] = [$phone, false];
+                $out[TombstoneToken::legacy($workspace, $phone, $secret)] = [$phone, self::LEGACY];
             }
             foreach ($previous as $key) {
-                $out[TombstoneToken::seal($workspace, $phone, $key)] = [$phone, false];
+                $out[TombstoneToken::seal($workspace, $phone, $key)] = [$phone, self::PREVIOUS];
             }
             if ($current !== null) {
-                $out[TombstoneToken::seal($workspace, $phone, $current)] = [$phone, true];
+                $out[TombstoneToken::seal($workspace, $phone, $current)] = [$phone, self::CURRENT];
             }
         }
 
