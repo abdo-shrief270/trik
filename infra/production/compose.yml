@@ -179,8 +179,10 @@ services:
 
   api:
     <<: *app
-    # backup.sh and deploy.sh write status/*.json here (no secrets); Trik HQ → Operations reads them (#426)
-    volumes: ["./status:/var/trik/status:ro"]
+    # backup.sh and deploy.sh write status/*.json here (no secrets); Trik HQ → Operations reads them (#426).
+    # app_private: the private local disks (media #94, deposit proofs, data exports), shared with the workers, so a file
+    # a worker stores is there for the API to serve and survives a release (MEDIA_DISK=media_s3 uses a bucket instead)
+    volumes: ["./status:/var/trik/status:ro", "app_private:/app/storage/app/private"]
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz') === false ? 1 : 0);"]
       interval: 15s
@@ -192,6 +194,7 @@ services:
   worker:
     <<: *app
     command: ["php", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--max-time=3600", "--memory=256"]
+    volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
     deploy:
       replicas: ${WORKER_REPLICAS:-2}
@@ -202,6 +205,7 @@ services:
   lab-worker:
     <<: *app
     command: ["php", "artisan", "queue:work", "redis", "--queue=lab", "--sleep=1", "--tries=1", "--timeout=85", "--max-time=3600", "--memory=256"]
+    volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
     deploy: { resources: { limits: { memory: 384m } } }
 
@@ -211,7 +215,7 @@ services:
     command: ["php", "artisan", "schedule:work"]
     environment: *owner-env
     # platform:watch reads backups.json here for the backups.stale alert (docs/runbooks/ops-alerts.md); read-only
-    volumes: ["./status:/var/trik/status:ro"]
+    volumes: ["./status:/var/trik/status:ro", "app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
     deploy: { resources: { limits: { memory: 512m } } }
 
@@ -270,4 +274,6 @@ volumes:
   pg_data:
   pg_backup:
   redis_data:
+  # the private local disks (storage/app/private): media, deposit proofs, data exports (#94)
+  app_private:
   caddy_data:

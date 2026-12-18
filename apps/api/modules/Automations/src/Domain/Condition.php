@@ -24,6 +24,8 @@ final class Condition
         'order.payment' => [['eq', 'neq'], 'payment'],
         'conversation.window_open' => [['is'], 'bool'],
         'time.business_hours' => [['is'], 'bool'],
+        // the button or list row the customer chose (#66), on runs a reply started
+        'message.reply_id' => [['eq', 'neq', 'in'], 'reply_id'],
     ];
 
     private const array ATTRIBUTE_OPS = ['eq', 'neq', 'contains', 'exists', 'not_exists'];
@@ -65,8 +67,8 @@ final class Condition
             return ["Unknown op \"{$op}\" for {$field}."];
         }
         if ($op === 'in') {
-            return is_array($value) && $value !== [] && count($value) <= 9 && array_filter($value, fn (mixed $v): bool => ! self::valueOk($kind, $v)) === []
-                ? [] : ['The value is a list of order statuses.'];
+            return is_array($value) && $value !== [] && count($value) <= 10 && array_filter($value, fn (mixed $v): bool => ! self::valueOk($kind, $v)) === []
+                ? [] : [$kind === 'reply_id' ? 'The value is a list of up to 10 button or row ids.' : 'The value is a list of order statuses.'];
         }
 
         return self::valueOk($kind, $value) ? [] : ["The value doesn't fit {$field}."];
@@ -157,6 +159,7 @@ final class Condition
             'bool' => is_bool($value),
             'status' => in_array($value, self::ORDER_STATUSES, true),
             'payment' => in_array($value, ['cod', 'prepaid'], true),
+            'reply_id' => is_string($value) && $value !== '' && mb_strlen($value) <= 256,
             default => false,
         };
     }

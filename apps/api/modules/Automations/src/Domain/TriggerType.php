@@ -13,6 +13,8 @@ enum TriggerType: string
     case MessageReceived = 'message_received';
     case Keyword = 'keyword';
     case CampaignReply = 'campaign_reply';
+    /** A customer chose a reply button or a list row (#66): by its id, or any. */
+    case ButtonReply = 'button_reply';
     case OrderCreated = 'order_created';
     case OrderConfirmed = 'order_confirmed';
     case OrderShipped = 'order_shipped';
@@ -26,7 +28,7 @@ enum TriggerType: string
     /** A customer's message starts it: never while a confirmation waits for that customer. */
     public function isInbound(): bool
     {
-        return in_array($this, [self::MessageReceived, self::Keyword, self::CampaignReply], true);
+        return in_array($this, [self::MessageReceived, self::Keyword, self::CampaignReply, self::ButtonReply], true);
     }
 
     public function isOrder(): bool

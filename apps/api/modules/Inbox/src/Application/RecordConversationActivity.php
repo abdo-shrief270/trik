@@ -64,6 +64,7 @@ final class RecordConversationActivity
                     messageId: $s['lastInbound']->messageId,
                     text: $s['lastInbound']->preview,
                     opened: $old === null ? 'new' : ($old === 'closed' ? 'reopened' : null),
+                    replyId: $s['lastInbound']->replyId,
                 );
             }
         }

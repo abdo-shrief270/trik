@@ -61,6 +61,8 @@ final class NumberController
             'label' => ['sometimes', 'nullable', 'string', 'max:60'],
             'color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'default_team_id' => ['sometimes', 'nullable', 'uuid'],
+            // the Meta catalogue on the number's WABA (#66): product cards are sent from it when set
+            'catalog_id' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,64}\z/'],
         ]);
         // a team of this workspace only (row-level security: another workspace's team doesn't exist here)
         if (($data['default_team_id'] ?? null) !== null && ! $teams->exists($data['default_team_id'])) {
@@ -72,7 +74,7 @@ final class NumberController
         if (array_key_exists('label', $data) && is_string($data['label'])) {
             $data['label'] = trim($data['label']) === '' ? null : trim($data['label']);
         }
-        $before = array_intersect_key($model->only(['label', 'color', 'default_team_id']), $data);
+        $before = array_intersect_key($model->only(['label', 'color', 'default_team_id', 'catalog_id']), $data);
         $model->forceFill($data)->save();
         $audit->workspace($model->workspace_id, 'whatsapp.number_updated', (string) $request->user()?->getAuthIdentifier(), null, ['number_id' => $model->id, 'before' => $before, 'after' => $data]);
 
