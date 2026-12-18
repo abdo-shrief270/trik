@@ -59,6 +59,9 @@ enum WorkspaceRole: string
         'workspace.branches.view',
         // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
         'analytics.performance.view',
+        // the AI assistant in the composer (WP22): suggestions, summaries, rewrites, translation, transcripts; and taking a
+        // conversation from the AI agent or giving it back
+        'ai.assist.use',
     ];
 
     /**
@@ -67,6 +70,7 @@ enum WorkspaceRole: string
      * permissions, so a new `.view` permission has to be added here.
      */
     private const array READ_ONLY = [
+        'ai.settings.view',
         'analytics.performance.view',
         'analytics.reports.view',
         'automations.automations.view',
@@ -141,6 +145,9 @@ enum WorkspaceRole: string
                 'couriers.scorecard.view',
                 'couriers.returns.manage',
                 'payments.accounts.view',
+                // the AI agent (WP22): its settings, knowledge and results to read; its answers to review and correct
+                'ai.settings.view',
+                'ai.answers.review',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders

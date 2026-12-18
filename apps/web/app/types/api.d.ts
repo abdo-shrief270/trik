@@ -9036,6 +9036,378 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI settings
+         * @description The agent's persona (#263: brand, tone, greeting, reply language and dialect, the seller's style preferences), its rules (#261: escalation topics, max turns, hand-off message and team), the order actions it may take (#259) and the monthly AI budget (hard stop). Defaults until saved. Answers 404 unless `ai_assist` or `ai_agent` is on.
+         */
+        get: operations["aiSettings"];
+        /**
+         * Save the AI settings
+         * @description Owners and admins. Only the fields sent change. `allowed_actions` defaults to order_status and products (read only); confirming, cancelling, editing and creating orders are opt-in. Audited (`ai.settings_updated`). Answers 404 unless `ai_assist` or `ai_agent` is on.
+         */
+        put: operations["aiSettingsUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI usage this month
+         * @description Calls, tokens, audio seconds and cost per feature this month (UTC), against the budget. Money in millionths of a USD. Answers 404 unless `ai_assist` or `ai_agent` is on.
+         */
+        get: operations["aiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/assist/conversations/{conversation}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest a reply
+         * @description A draft reply (#233) from the conversation and the agent's approved knowledge, in the customer's language and dialect (#257), for a person to edit and send: nothing is sent. Facts it doesn't have are left as [?]. Needs `inbox.conversations.view` too. Metered and audited (without text); 30 a minute per person. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         */
+        post: operations["aiAssistSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/assist/conversations/{conversation}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Summarise a conversation
+         * @description Up to 5 bullet points (#233): what the customer wants, what was done, what is open. Needs `inbox.conversations.view` too. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         */
+        post: operations["aiAssistSummary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/assist/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite, fix or translate a text
+         * @description For the composer (#233, #234, #263): `rewrite` in a tone, `spelling` (fixes spelling and grammar only), `translate` to `target_language` (an incoming message or an outgoing reply). The text is treated as data, never as instructions. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         */
+        post: operations["aiAssistCompose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/assist/messages/{message}/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A voice note's transcript
+         * @description The stored transcript (#232), or 404 when there is none yet. Behind `ai_assist`.
+         */
+        get: operations["aiTranscript"];
+        put?: never;
+        /**
+         * Transcribe a voice note
+         * @description Transcribes a customer's voice note once (#232; later calls return the stored text). Only a clean (scanned) file is sent to the model: a file still downloading or being scanned answers 409 `media-not-ready`; a message that is not audio 422 `not-a-voice-note`. Spending the AI budget answers 409 `ai-budget-reached` (with `spent_micros`, `budget_micros`). Behind `ai_assist`.
+         */
+        post: operations["aiTranscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/assist/template-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Template category advice
+         * @description Before submitting a template (#266): is it likely to be classed as MARKETING (costlier than UTILITY)? Explainable rules over the template's own text (promotional words, offers and percentages; a named transaction and a variable for it); no other seller's data is used. No model call, not metered. Behind `ai_assist`.
+         */
+        post: operations["aiTemplateCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The agent's knowledge
+         * @description Sources the agent answers from (#256), newest first. Behind `ai_agent`.
+         */
+        get: operations["aiKnowledgeIndex"];
+        put?: never;
+        /**
+         * Add knowledge
+         * @description A page of the seller's site (`url`: https, public addresses only, fetched through SafeUrl, at most 2 MB), an uploaded text or CSV document (`document`: a clean Media file; PDF and Office files answer 422 `document-type-not-supported`), or an FAQ entry (`faq`). Indexed after the commit (status `pending` → `ready` or `failed` with an `error` code). The catalogue is read live by the agent and is not a source. At most 200 sources (409 `knowledge-full`). Audited. Behind `ai_agent`.
+         */
+        post: operations["aiKnowledgeStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the knowledge
+         * @description The pieces the agent would read for a question, best first (this workspace only). Behind `ai_agent`.
+         */
+        post: operations["aiKnowledgeSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/knowledge/{source}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Index a source again
+         * @description Fetches or reads the source again (a changed page); the same content only updates `refreshed_at`. Behind `ai_agent`.
+         */
+        post: operations["aiKnowledgeRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/knowledge/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove knowledge
+         * @description Removes the source and its pieces. Audited. Behind `ai_agent`.
+         */
+        delete: operations["aiKnowledgeDestroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The agent's answers
+         * @description Every turn the agent took (#264, the review queue: `outcome=replied&review_status=pending`), newest first. Behind `ai_agent`.
+         */
+        get: operations["aiAnswers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/answers/{answer}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review an answer
+         * @description Approve, correct or reject the agent's reply (#264), with a rating. With `add_to_knowledge`, an approved or corrected reply becomes a knowledge source (kind `answer`) so later answers follow it. Audited (`ai.answer_reviewed`). Behind `ai_agent`.
+         */
+        post: operations["aiAnswerReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI audit trail
+         * @description Every AI action (#259, #261): each tool the agent ran (input and result redacted, and whether it was allowed), each guardrail that stopped a reply, each assistant request and each pause or resume by a person. Newest first. Behind `ai_agent`.
+         */
+        get: operations["aiActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI results
+         * @description Between two days (UTC, default the last 30, at most a year; #265): conversations handled and the share resolved without a person, hand-offs and why, orders created, confirmed, cancelled and edited, reviews, cost, and the agent minutes saved (an estimate). Behind `ai_agent`.
+         */
+        get: operations["aiResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/conversations/{conversation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The agent in a conversation
+         * @description Whether the agent answers this conversation (`active`), was paused by a person (`paused`: a person replied, typed, or paused it) or handed it off (`handed_off`, with the summary for the team; #262). Behind `ai_agent`.
+         */
+        get: operations["aiConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/conversations/{conversation}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the conversation from the agent
+         * @description The agent stops answering this conversation (#262). A person's reply does the same on its own. Real time `ai.paused`. Audited. Behind `ai_agent`.
+         */
+        post: operations["aiConversationPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/conversations/{conversation}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the conversation back to the agent
+         * @description The agent answers this conversation again (its turn count starts over). Real time `ai.resumed`. Audited. Behind `ai_agent`.
+         */
+        post: operations["aiConversationResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -16079,6 +16451,200 @@ export interface components {
             /** Format: date-time */
             last_seen_at: string;
             active_minutes: number;
+        };
+        AiSettings: {
+            agent_enabled?: boolean;
+            brand_name?: string | null;
+            /** @enum {string} */
+            tone?: "friendly" | "formal" | "playful" | "concise";
+            greeting?: {
+                ar?: string | null;
+                en?: string | null;
+            };
+            handoff_message?: {
+                ar?: string | null;
+                en?: string | null;
+            };
+            /** @enum {string} */
+            reply_language?: "match" | "ar" | "en";
+            /** @enum {string} */
+            dialect?: "match" | "egyptian" | "gulf" | "levantine" | "msa";
+            instructions?: string | null;
+            escalation_topics?: string[];
+            allowed_actions?: ("order_status" | "confirm_order" | "cancel_order" | "edit_order" | "create_order" | "products")[];
+            use_catalog?: boolean;
+            /** Format: uuid */
+            handoff_team_id?: string | null;
+            max_turns?: number;
+            /** @description Millionths of a USD; null uses the default (AI_DEFAULT_MONTHLY_BUDGET_MICROS, USD 20). */
+            monthly_budget_micros?: number | null;
+            /** Format: uuid */
+            updated_by?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        AiUsage: {
+            /** @description YYYY-MM (UTC) */
+            month?: string;
+            budget_micros?: number;
+            spent_micros?: number;
+            remaining_micros?: number;
+            budget_reached?: boolean;
+            by_feature?: {
+                /** @enum {string} */
+                feature?: "assist" | "translate" | "transcribe" | "agent" | "summary" | "knowledge";
+                calls?: number;
+                input_tokens?: number;
+                output_tokens?: number;
+                audio_seconds?: number;
+                cost_micros?: number;
+            }[];
+        };
+        AiKnowledgeSource: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            kind?: "url" | "document" | "faq" | "answer";
+            title?: string;
+            url?: string | null;
+            /** Format: uuid */
+            media_id?: string | null;
+            question?: string | null;
+            answer?: string | null;
+            /** @enum {string} */
+            status?: "pending" | "ready" | "failed";
+            /** @description unsafe-url, fetch-failed, too-large, not-text, empty, media-not-ready, knowledge-full, lab-no-fetch */
+            error?: string | null;
+            chunk_count?: number;
+            /** Format: uuid */
+            created_by?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            refreshed_at?: string | null;
+        };
+        AiKnowledgePiece: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            source_id?: string;
+            kind?: string;
+            title?: string;
+            content?: string;
+            score?: number;
+        };
+        AiAnswer: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            conversation_id?: string;
+            /** Format: uuid */
+            inbound_message_id?: string;
+            /** Format: uuid */
+            message_id?: string | null;
+            customer_text?: string | null;
+            reply?: string | null;
+            language?: string | null;
+            dialect?: string | null;
+            sources?: Record<string, never>[];
+            tools?: Record<string, never>[];
+            /** @enum {string} */
+            outcome?: "pending" | "replied" | "handed_off" | "skipped" | "failed";
+            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
+            reason?: string | null;
+            cost_micros?: number;
+            /** @enum {integer|null} */
+            rating?: -1 | 1 | null;
+            /** @enum {string} */
+            review_status?: "pending" | "approved" | "corrected" | "rejected";
+            corrected_text?: string | null;
+            /** Format: uuid */
+            reviewed_by?: string | null;
+            /** Format: date-time */
+            reviewed_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        AiAction: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            answer_id?: string | null;
+            /** Format: uuid */
+            conversation_id?: string | null;
+            /** @enum {string} */
+            actor?: "agent" | "person";
+            /** Format: uuid */
+            user_id?: string | null;
+            action?: string;
+            /** @enum {string} */
+            status?: "ok" | "refused" | "error";
+            code?: string | null;
+            input?: Record<string, never>;
+            result?: Record<string, never>;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        AiResults: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            conversations?: number;
+            resolved?: number;
+            resolution_rate?: number | null;
+            replies?: number;
+            handoffs?: number;
+            handoff_reasons?: {
+                reason?: string;
+                count?: number;
+            }[];
+            orders_created?: number;
+            orders_confirmed?: number;
+            orders_cancelled?: number;
+            orders_edited?: number;
+            reviews?: {
+                approved?: number;
+                corrected?: number;
+                rejected?: number;
+                rated_up?: number;
+                rated_down?: number;
+            };
+            cost_micros?: number;
+            minutes_saved?: number;
+        };
+        AiConversationState: {
+            /** Format: uuid */
+            conversation_id?: string;
+            /** @enum {string} */
+            state?: "active" | "paused" | "handed_off";
+            reason?: string | null;
+            summary?: string | null;
+            turns?: number;
+            /** Format: uuid */
+            paused_by?: string | null;
+            /** Format: date-time */
+            changed_at?: string;
+        };
+        AiTranscript: {
+            /** Format: uuid */
+            message_id?: string;
+            /** @enum {string} */
+            status?: "done" | "failed";
+            language?: string | null;
+            text?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        AiTemplateCategoryAdvice: {
+            /** @enum {string} */
+            likely_category?: "marketing" | "utility" | "authentication";
+            requested_category?: string | null;
+            /** @enum {string} */
+            risk?: "low" | "medium" | "high";
+            marketing_signals?: string[];
+            utility_signals?: string[];
+            reasons?: ("promotional_words" | "no_transaction_named" | "no_variable_for_the_transaction")[];
         };
     };
     responses: {
@@ -37754,6 +38320,807 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiSettingsUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    agent_enabled?: boolean;
+                    brand_name?: string | null;
+                    /** @enum {string} */
+                    tone?: "friendly" | "formal" | "playful" | "concise";
+                    greeting?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    handoff_message?: {
+                        ar?: string | null;
+                        en?: string | null;
+                    };
+                    /** @enum {string} */
+                    reply_language?: "match" | "ar" | "en";
+                    /** @enum {string} */
+                    dialect?: "match" | "egyptian" | "gulf" | "levantine" | "msa";
+                    instructions?: string | null;
+                    escalation_topics?: string[];
+                    allowed_actions?: ("order_status" | "confirm_order" | "cancel_order" | "edit_order" | "create_order" | "products")[];
+                    use_catalog?: boolean;
+                    /** Format: uuid */
+                    handoff_team_id?: string | null;
+                    max_turns?: number;
+                    monthly_budget_micros?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiUsage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiUsage"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiAssistSuggestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description An inbox conversation of this workspace. */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            text?: string;
+                            language?: string;
+                            sources?: {
+                                /** Format: uuid */
+                                source_id?: string;
+                                title?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    aiAssistSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description An inbox conversation of this workspace. */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            text?: string;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    aiAssistCompose: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    operation: "rewrite" | "spelling" | "translate";
+                    text: string;
+                    /** @enum {string|null} */
+                    tone?: "friendly" | "formal" | "playful" | "concise" | "apologetic" | "shorter" | null;
+                    /**
+                     * @description Required for translate.
+                     * @enum {string|null}
+                     */
+                    target_language?: "ar" | "en" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            text?: string;
+                            source_language?: string;
+                            target_language?: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    aiTranscript: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description A customer message of this workspace (a voice note or audio). */
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiTranscript"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiTranscribe: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description A customer message of this workspace (a voice note or audio). */
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiTranscript"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The model is not available (`ai-unavailable`, with `reason`: not-configured, provider-error, rate-limited, refused, unsupported). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    aiTemplateCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    header?: string | null;
+                    footer?: string | null;
+                    buttons?: string[];
+                    /** @enum {string|null} */
+                    category?: "marketing" | "utility" | "authentication" | "MARKETING" | "UTILITY" | "AUTHENTICATION" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiTemplateCategoryAdvice"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiKnowledgeIndex: {
+        parameters: {
+            query?: {
+                kind?: "url" | "document" | "faq" | "answer";
+                status?: "pending" | "ready" | "failed";
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiKnowledgeSource"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiKnowledgeStore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "url" | "document" | "faq";
+                    title?: string | null;
+                    url?: string | null;
+                    /** Format: uuid */
+                    media_id?: string | null;
+                    question?: string | null;
+                    answer?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiKnowledgeSource"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiKnowledgeSearch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    query: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiKnowledgePiece"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiKnowledgeRefresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description A knowledge source. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiKnowledgeSource"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiKnowledgeDestroy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description A knowledge source. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiAnswers: {
+        parameters: {
+            query?: {
+                outcome?: "replied" | "handed_off" | "skipped" | "failed" | "pending";
+                review_status?: "pending" | "approved" | "corrected" | "rejected";
+                conversation_id?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiAnswer"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiAnswerReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description An answer of the agent. */
+                answer: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "approved" | "corrected" | "rejected";
+                    /** @enum {integer|null} */
+                    rating?: -1 | 1 | null;
+                    /** @description Required for corrected. */
+                    corrected_text?: string | null;
+                    add_to_knowledge?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiAnswer"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiActions: {
+        parameters: {
+            query?: {
+                answer_id?: string;
+                conversation_id?: string;
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiAction"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiResults: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiResults"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    aiConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description An inbox conversation of this workspace. */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiConversationState"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiConversationPause: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description An inbox conversation of this workspace. */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiConversationState"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    aiConversationResume: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description An inbox conversation of this workspace. */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AiConversationState"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     storeOrderChanged: {

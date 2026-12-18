@@ -72,9 +72,9 @@ Per workspace (`compliance_retention`), every period `null` (kept) by default:
 
 | Setting | Limits | Purges, when older |
 |---|---|---|
-| `conversations_days` | 30 to 3,650 | messages and internal notes (the conversation row stays; its preview is cleared) |
+| `conversations_days` | 30 to 3,650 | messages and internal notes (the conversation row stays; its preview is cleared); the AI agent's copies: customer text, replies and corrections on its answers (the answer rows stay for the results), hand-off summaries, voice note transcripts |
 | `media_days` | 7 to 3,650 | image, video, audio, document and sticker messages: the media reference is removed, the message stays marked `expired` |
-| `logs_days` | 7 to 3,650 | campaign sends (not queued ones), finished automation runs, processed store webhook deliveries, finished outbound webhook deliveries, the assignment timeline |
+| `logs_days` | 7 to 3,650 | campaign sends (not queued ones), finished automation runs, processed store webhook deliveries, finished outbound webhook deliveries, the assignment timeline, the AI actions log |
 
 **Never purged** (the books and the law): orders, invoices, payments, deposits, subscriptions, message costs, contacts,
 consents, audit logs, privacy requests. Erasing a customer is a privacy request, not retention.
