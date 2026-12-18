@@ -27,6 +27,7 @@ final class EncryptedColumns
         'developer_webhook_subscriptions' => ['secret' => 'encrypted'],
         'compliance_requests' => ['subject' => 'encrypted:array', 'export' => 'encrypted:array'],
         'billing_payment_methods' => ['token' => 'encrypted'],
+        'profit_ad_accounts' => ['access_token' => 'encrypted', 'refresh_token' => 'encrypted'],
     ];
 
     /** @return array<string, array<string, string>> table => [column => cast] */

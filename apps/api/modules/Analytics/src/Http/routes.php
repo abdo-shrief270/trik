@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Analytics\Http\Controllers\ConfirmationReportController;
 use Modules\Analytics\Http\Controllers\DigestController;
 use Modules\Analytics\Http\Controllers\PilotController;
+use Modules\Analytics\Http\Controllers\ProfitReportController;
 use Modules\Analytics\Http\Controllers\ReportsController;
 use Modules\Analytics\Http\Controllers\ScheduleController;
 use Modules\Analytics\Http\PublicApi\PublicReportsController;
@@ -32,6 +33,10 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace'])->prefix('anal
         Route::patch('schedules/{schedule}', [ScheduleController::class, 'update'])->whereUuid('schedule')->middleware('can:analytics.reports.manage')->name('schedules.update');
         Route::delete('schedules/{schedule}', [ScheduleController::class, 'destroy'])->whereUuid('schedule')->middleware('can:analytics.reports.manage')->name('schedules.destroy');
     });
+
+    // True profit (#223) and results per ad (#224): finance data, owners and admins only (Profit module).
+    Route::get('profit', [ProfitReportController::class, 'profit'])->middleware(['feature:profit', 'can:profit.finance.read'])->name('profit');
+    Route::get('ads', [ProfitReportController::class, 'ads'])->middleware(['feature:profit', 'feature:ad_spend', 'can:profit.finance.read'])->name('ads');
 });
 
 // The digest email's unsubscribe (#226): no sign-in, a signature over the path and query instead.
