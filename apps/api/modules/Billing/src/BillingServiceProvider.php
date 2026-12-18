@@ -12,9 +12,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Billing\Application\AccessCache;
+use Modules\Billing\Application\BillingCurrencies;
 use Modules\Billing\Application\UsageListener;
 use Modules\Billing\Infrastructure\Console\CycleCommand;
 use Modules\Orders\Application\Events\OrderChanged;
+use Modules\Workspaces\Application\Events\WorkspaceCountryChanged;
 
 /** Billing (#147–#153, #149, #292, #371): plans, the usage meter, trials, invoices, payments, the export on exit. */
 final class BillingServiceProvider extends ModuleServiceProvider
@@ -36,6 +38,7 @@ final class BillingServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         Event::listen(OrderChanged::class, [UsageListener::class, 'orderChanged']);
+        Event::listen(WorkspaceCountryChanged::class, [BillingCurrencies::class, 'countryChanged']);
         RateLimiter::for('billing-plans', fn (Request $request) => Limit::perMinute(60)->by('billing-plans:'.$request->ip()));
 
         if ($this->app->runningInConsole()) {
