@@ -8408,6 +8408,338 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/team/supervision/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The live view: agents and the queue
+         * @description Requires `team.supervision.view`. Each agent who answers customers: status, open conversations, how many wait for a reply and since when; the queue of unassigned conversations, in all and per team. Agents waiting longest first. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["supervisionLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/supervision/conversations/{conversation}/take-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over a conversation
+         * @description Requires `team.supervision.manage`. The conversation becomes the supervisor's; the agent who had it gets `conversation.taken_over` on `user:{id}`. Audited (`team.conversation_taken_over`). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        post: operations["takeOverConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/supervision/conversations/{conversation}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reassign a conversation
+         * @description Requires `team.supervision.manage`. To a member who can see conversations (422 `assignee-cannot-view`), or null: back to the queue. Audited; the previous agent is told in real time. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        post: operations["reassignConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/supervision/agents/{user}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An agent's coaching notes
+         * @description Requires `team.supervision.manage`. Newest first; `before` is `meta.next_before`. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["listCoachingNotes"];
+        put?: never;
+        /**
+         * Write a coaching note
+         * @description Requires `team.supervision.manage`. Private to supervisors and the agent (`coaching_note.created` on `user:{agent}`); optionally about a conversation. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        post: operations["createCoachingNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/supervision/notes/{note}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a coaching note
+         * @description Requires `team.supervision.manage`; only the author (403 `not-note-author`). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        delete: operations["deleteCoachingNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The team's activity
+         * @description Requires `team.supervision.view`. Per agent and day (the workspace's time zone): first and last time the app was open and minutes open, from the app's heartbeat only (no keystrokes, screen or message content). `from`/`to` days (default the last 14; at most 92). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["listAgentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/quality/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quality checklists
+         * @description Requires `team.quality.view`. `archived=1` includes archived ones. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["listQualityChecklists"];
+        put?: never;
+        /**
+         * Create a quality checklist
+         * @description Requires `team.quality.manage`. 1 to 20 items, keys unique. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        post: operations["createQualityChecklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/quality/checklists/{checklist}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change or archive a checklist
+         * @description Requires `team.quality.manage`. Reviews already made keep their score. Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        put: operations["updateQualityChecklist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/quality/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quality reviews
+         * @description Requires `team.quality.view`. Newest first, optionally one agent. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["listQualityReviews"];
+        put?: never;
+        /**
+         * Review a conversation
+         * @description Requires `team.quality.review`. Answers per item: met (true), not met (false) or not applicable (null). Score = weight met / weight answered × 100. Not of your own conversations (422 `self-review`). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        post: operations["createQualityReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/quality/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scores over time
+         * @description Requires `team.quality.view`. The average score per agent per week or month (workspace time zone) between two days (default the last 12 weeks; at most a year). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["qualityScores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Targets, results and commission
+         * @description Requires `team.targets.view`. Per agent for a month (default this month, workspace time zone): orders they confirmed, orders delivered that they confirmed, their targets, progress and commission (piastres). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["listAgentTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/targets/{user}/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an agent's monthly target
+         * @description Requires `team.targets.manage` (owners and admins). Targets are optional per measure (null: none); commission per delivered order (piastres) and a rate on delivered value (basis points). Audited. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        put: operations["setAgentTarget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/me/coaching-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My coaching notes
+         * @description Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["myCoachingNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/me/quality-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My quality reviews
+         * @description Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["myQualityReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/me/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My target and results
+         * @description Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["myTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/me/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My activity
+         * @description Requires `inbox.conversations.reply`. The signed-in agent's own. Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         */
+        get: operations["myActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -15023,6 +15355,127 @@ export interface components {
             source_id: string;
             /** Format: date-time */
             undo_until: string;
+        };
+        SupervisionLive: {
+            agents: {
+                /** Format: uuid */
+                user_id: string;
+                name: string | null;
+                role: string | null;
+                status: string;
+                /** Format: date-time */
+                last_seen_at: string | null;
+                on_shift: boolean;
+                open_conversations: number;
+                effective_capacity: number | null;
+                awaiting_reply: number;
+                /** Format: date-time */
+                oldest_awaiting_since: string | null;
+            }[];
+            queue: {
+                unassigned: number;
+                /** Format: date-time */
+                oldest_waiting_since: string | null;
+                by_team: {
+                    /** Format: uuid */
+                    team_id: string | null;
+                    unassigned: number;
+                }[];
+            };
+        };
+        SupervisionMove: {
+            /** Format: uuid */
+            conversation_id: string;
+            /** Format: uuid */
+            assignee_id: string | null;
+            /** Format: uuid */
+            previous_assignee_id: string | null;
+        };
+        CoachingNote: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** Format: uuid */
+            author_id: string;
+            /** Format: uuid */
+            conversation_id: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        QualityChecklist: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            items: {
+                key: string;
+                label: string;
+                weight?: number;
+            }[];
+            archived: boolean;
+            /** Format: date-time */
+            created_at: string | null;
+        };
+        QualityReview: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            checklist_id: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** Format: uuid */
+            conversation_id: string | null;
+            /** Format: uuid */
+            reviewer_id: string;
+            answers: {
+                [key: string]: boolean | null;
+            };
+            score: number;
+            comment: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentTarget: {
+            /** Format: uuid */
+            user_id: string;
+            name: string | null;
+            month: string;
+            currency: string;
+            results: {
+                confirmed_orders: number;
+                confirmed_value: number;
+                delivered_orders: number;
+                delivered_value: number;
+            };
+            targets: {
+                confirmed_orders: number | null;
+                delivered_orders: number | null;
+                delivered_value: number | null;
+            };
+            progress: {
+                confirmed_orders: number | null;
+                delivered_orders: number | null;
+                delivered_value: number | null;
+            };
+            commission: {
+                per_delivered: number;
+                rate_bp: number;
+                /** @description Piastres. */
+                amount: number;
+            };
+        };
+        AgentActivityDay: {
+            /** Format: uuid */
+            user_id: string;
+            name: string | null;
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            active_minutes: number;
         };
     };
     responses: {
@@ -35316,6 +35769,694 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    supervisionLive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The live view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupervisionLive"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    takeOverConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The conversation */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Moved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupervisionMove"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    reassignConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The conversation */
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    assignee_id: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Moved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SupervisionMove"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCoachingNotes: {
+        parameters: {
+            query?: {
+                before?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The agent */
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CoachingNote"][];
+                        meta: {
+                            /** Format: uuid */
+                            next_before: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createCoachingNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                /** @description The agent */
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    /** Format: uuid */
+                    conversation_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The note */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CoachingNote"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteCoachingNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The note */
+                note: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentActivity: {
+        parameters: {
+            query?: {
+                user_id?: string;
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Days, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentActivityDay"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listQualityChecklists: {
+        parameters: {
+            query?: {
+                archived?: "0" | "1" | "true" | "false";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checklists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QualityChecklist"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createQualityChecklist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    items: {
+                        key: string;
+                        label: string;
+                        weight?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The checklist */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QualityChecklist"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    updateQualityChecklist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The checklist */
+                checklist: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    items: {
+                        key: string;
+                        label: string;
+                        weight?: number;
+                    }[];
+                    archived?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The checklist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QualityChecklist"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listQualityReviews: {
+        parameters: {
+            query?: {
+                agent_id?: string;
+                before?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QualityReview"][];
+                        meta: {
+                            /** Format: uuid */
+                            next_before: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createQualityReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    checklist_id: string;
+                    /** Format: uuid */
+                    agent_id: string;
+                    /** Format: uuid */
+                    conversation_id?: string | null;
+                    answers: {
+                        [key: string]: boolean | null;
+                    };
+                    comment?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QualityReview"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    qualityScores: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                interval?: "week" | "month";
+                agent_id?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Averages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            agent_id: string;
+                            /** Format: date */
+                            period: string;
+                            reviews: number;
+                            average: number;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listAgentTargets: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentTarget"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    setAgentTarget: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                /** @description The agent */
+                user: string;
+                /** @description YYYY-MM */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confirmed_orders?: number | null;
+                    delivered_orders?: number | null;
+                    delivered_value?: number | null;
+                    commission_per_delivered?: number;
+                    commission_rate_bp?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The agent's month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentTarget"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    myCoachingNotes: {
+        parameters: {
+            query?: {
+                before?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CoachingNote"][];
+                        meta: {
+                            /** Format: uuid */
+                            next_before: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    myQualityReviews: {
+        parameters: {
+            query?: {
+                before?: string;
+                per_page?: number;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["QualityReview"][];
+                        meta: {
+                            /** Format: uuid */
+                            next_before: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    myTargets: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description My month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentTarget"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    myActivity: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Days */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentActivityDay"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
         };
     };

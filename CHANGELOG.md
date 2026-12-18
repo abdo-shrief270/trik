@@ -153,6 +153,12 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   one transaction, carries opt-outs, makes the other number resolve to the customer, and can be undone for 24 hours;
   `POST /v1/inbox/conversations/{id}/merge` does it from the inbox. New permissions `contacts.segments.*`,
   `contacts.deals.*`, `contacts.pipeline.manage`, `contacts.tasks.*`, `contacts.contacts.merge`.
+- **Team supervision (API, WP27: #277, #278, #279, #280)**, behind the `supervision` flag (`none` in production). The
+  supervisor's live view (agents' status, load and waiting customers, the queue per team), take-over and reassign with
+  audit and a real-time notice to the agent, private coaching notes; quality checklists, reviews with a weighted score
+  and scores over time; monthly targets per agent (confirmed orders, delivered orders and value, credited to the
+  confirmer) with progress and commission in piastres; agent activity (first and last seen, active minutes) from the
+  app's heartbeat only, kept 180 days. New permissions `team.supervision.*`, `team.quality.*`, `team.targets.*`.
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

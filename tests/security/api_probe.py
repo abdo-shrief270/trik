@@ -1906,6 +1906,62 @@ for method, path, body, agent_ok, marketer_ok in [
 r = call("GET", "/v1/crm/segments", B["token"], A["ws"])
 check("a non-member cannot read a workspace's segments", r.status_code == 403, r.status_code)
 
+# ---------------- team supervision (WP27, the `supervision` flag): live view, take-over, coaching, quality, targets, activity
+SUP = member(A["ws"], "supervisor")
+SUPV_OUT = signup("team-outsider")
+r = call("POST", f"/v1/team/supervision/agents/{AGENT['id']}/notes", SUP["token"], A["ws"], headers=idem(),
+         body={"body": "Probe note", "author_id": A["id"], "workspace_id": SUPV_OUT["ws"], "agent_id": SUP["id"]})
+NOTE = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || author_id || '/' || agent_id from team_coaching_notes where id = '{NOTE}'")
+check("a coaching note ignores forged workspace, author and agent", r.status_code == 201 and row == f"{A['ws']}/{SUP['id']}/{AGENT['id']}", f"{r.status_code} {row} {r.text[:160]}")
+r = call("POST", f"/v1/team/supervision/agents/{SUPV_OUT['id']}/notes", SUP["token"], A["ws"], headers=idem(), body={"body": "x"})
+check("a coaching note can't be about someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", "/v1/team/quality/checklists", A["token"], A["ws"], {"name": "Probe", "items": [{"key": "greeting", "label": "Greets", "weight": 1}], "workspace_id": SUPV_OUT["ws"]})
+CHECKLIST = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", "/v1/team/quality/reviews", SUP["token"], A["ws"], headers=idem(),
+         body={"checklist_id": CHECKLIST, "agent_id": AGENT["id"], "answers": {"greeting": False}, "score": 100, "reviewer_id": A["id"], "workspace_id": SUPV_OUT["ws"]})
+row = data_sql(f"select workspace_id || '/' || score || '/' || reviewer_id from team_quality_reviews where id = '{r.json()['data']['id'] if r.status_code == 201 else uuid.uuid4()}'")
+check("a quality review computes its score and ignores forged reviewer and workspace", r.status_code == 201 and row == f"{A['ws']}/0/{SUP['id']}", f"{r.status_code} {row} {r.text[:160]}")
+r = call("POST", "/v1/team/quality/reviews", SUP["token"], A["ws"], headers=idem(), body={"checklist_id": CHECKLIST, "agent_id": SUP["id"], "answers": {"greeting": True}})
+check("a supervisor can't review themselves", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/team/supervision/conversations/{CONV}/reassign", SUP["token"], A["ws"], {"assignee_id": SUPV_OUT["id"]})
+check("a conversation can't be reassigned to someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", f"/v1/team/targets/{AGENT['id']}/2030-01", A["token"], A["ws"], {"confirmed_orders": 5, "commission_rate_bp": 100000})
+check("a commission rate over 100% is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", f"/v1/team/targets/{SUPV_OUT['id']}/2030-01", A["token"], A["ws"], {"confirmed_orders": 5})
+check("a target can't be set for someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+for method, path, body, agent_ok, sup_ok, marketer_ok in [
+    ("GET", "/v1/team/supervision/live", None, False, True, False),
+    ("POST", f"/v1/team/supervision/conversations/{CONV}/take-over", None, False, None, False),
+    ("POST", f"/v1/team/supervision/conversations/{CONV}/reassign", {"assignee_id": None}, False, None, False),
+    ("GET", f"/v1/team/supervision/agents/{AGENT['id']}/notes", None, False, True, False),
+    ("POST", f"/v1/team/supervision/agents/{AGENT['id']}/notes", {"body": "x"}, False, None, False),
+    ("DELETE", f"/v1/team/supervision/notes/{NOTE}", None, False, None, False),
+    ("GET", "/v1/team/activity", None, False, True, False),
+    ("GET", "/v1/team/quality/checklists", None, False, True, False),
+    ("POST", "/v1/team/quality/checklists", {"name": "x", "items": [{"key": "a", "label": "A"}]}, False, None, False),
+    ("PUT", f"/v1/team/quality/checklists/{CHECKLIST}", {"name": "x", "items": [{"key": "a", "label": "A"}]}, False, None, False),
+    ("GET", "/v1/team/quality/reviews", None, False, True, False),
+    ("POST", "/v1/team/quality/reviews", {"checklist_id": CHECKLIST, "agent_id": SUP["id"], "answers": {"greeting": True}}, False, None, False),
+    ("GET", "/v1/team/quality/scores", None, False, True, False),
+    ("GET", "/v1/team/targets", None, False, True, False),
+    ("PUT", f"/v1/team/targets/{AGENT['id']}/2030-01", {"confirmed_orders": 1}, False, False, False),
+]:
+    hdr = idem() if (method == "POST" and ("/notes" in path or path.endswith("/reviews"))) else None
+    for who, ok, label in ((AGENT, agent_ok, "an agent"), (SUP, sup_ok, "a supervisor"), (PW_MKT, marketer_ok, "a marketer")):
+        if ok is False:
+            r = call(method, path, who["token"], A["ws"], body, headers=hdr)
+            check(f"{label} cannot {method} {path.split('/v1/')[1][:44]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+    if any(x in path for x in (NOTE, CHECKLIST, CONV)):
+        r = patient(method, path, SUPV_OUT["token"], SUPV_OUT["ws"], body, idem() if hdr else None)
+        check(f"IDOR {method} {path.split('/v1/')[1][:44]} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/team/me/coaching-notes", AGENT["token"], A["ws"])
+check("an agent reads only their own coaching notes", r.status_code == 200 and all(n["agent_id"] == AGENT["id"] for n in r.json()["data"]), f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/team/me/coaching-notes", PW_MKT["token"], A["ws"])
+check("a marketer (doesn't answer customers) has no coaching notes page", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/team/supervision/live", B["token"], A["ws"])
+check("a non-member cannot see a workspace's live view", r.status_code == 403, r.status_code)
+
 # ---------------- couriers (WP20: #195–#197, #202–#204): accounts, handoff, labels, settlements, scorecard, returns
 import datetime
 import hmac
