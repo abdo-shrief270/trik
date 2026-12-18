@@ -72,7 +72,7 @@ final class MetaWebhookController
             }
             $this->tenant->run($route['workspace_id'], function () use ($route, $object, $entry): void {
                 $event = MetaEvent::query()->create(['account_id' => $route['account_id'], 'payload' => ['object' => $object, 'entry' => $entry], 'status' => 'pending', 'created_at' => now()]);
-                ProcessMetaEvent::dispatch($event->id);
+                ProcessMetaEvent::dispatch($event->id, $route['workspace_id']);
             });
         }
 

@@ -8,6 +8,11 @@ use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardDirectory;
 use Illuminate\Support\Facades\DB;
 use Modules\Channels\Application\ChannelsPersonalData;
+use Modules\Channels\Application\Jobs\ProcessMetaEvent;
+use Modules\Channels\Application\Jobs\SendChannelMessage;
+use Modules\Channels\Infrastructure\Models\ChannelMessage;
+use Modules\Channels\Infrastructure\Models\Identity;
+use Modules\Channels\Infrastructure\Models\MetaEvent;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -305,4 +310,22 @@ describe('privacy requests (#293)', function (): void {
         expect(inWs($inbox['workspace'], fn (): array => [DB::table('channels_identities')->count(), DB::table('channels_messages')->count(), DB::table('inbox_conversations')->where('channel', 'messenger')->count()]))
             ->toBe([0, 0, 0]);
     });
+});
+
+it('marks a delivery and a message failed in their workspace when their job gives up', function (): void {
+    $owner = ownerWithWorkspace();
+    $account = wp26Account($owner['workspace']);
+    [$event, $message] = inWs($owner['workspace'], function () use ($account): array {
+        $event = MetaEvent::query()->create(['account_id' => $account->id, 'payload' => ['object' => 'page', 'entry' => []], 'status' => 'pending', 'created_at' => now()]);
+        $identity = Identity::query()->create(['account_id' => $account->id, 'channel' => 'messenger', 'external_id' => '7001']);
+        $message = ChannelMessage::query()->create(['account_id' => $account->id, 'identity_id' => $identity->id, 'channel' => 'messenger', 'direction' => 'out', 'type' => 'text', 'body' => ['text' => 'x'], 'status' => 'queued', 'created_at' => now()]);
+
+        return [$event->id, $message->id];
+    });
+
+    // the queue has already cleared the workspace when failed() runs
+    (new ProcessMetaEvent($event, $owner['workspace']))->failed(new RuntimeException('boom'));
+    (new SendChannelMessage($message, $owner['workspace']))->failed(new RuntimeException('boom'));
+
+    expect(inWs($owner['workspace'], fn (): array => [DB::table('channels_meta_events')->value('status'), DB::table('channels_messages')->value('status')]))->toBe(['failed', 'failed']);
 });

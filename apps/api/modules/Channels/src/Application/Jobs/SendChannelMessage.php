@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Application\Jobs;
 
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,7 +34,8 @@ final class SendChannelMessage implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60, 300, 900];
 
-    public function __construct(public readonly string $messageId) {}
+    /** @param string|null $workspaceId the workspace it was queued in (the queue carries it too; failed() runs after it is cleared) */
+    public function __construct(public readonly string $messageId, public readonly ?string $workspaceId = null) {}
 
     public function handle(MetaClients $clients): void
     {
@@ -69,7 +71,10 @@ final class SendChannelMessage implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
-        ChannelMessage::query()->whereKey($this->messageId)->where('status', 'queued')
-            ->update(['status' => 'failed', 'error' => json_encode(['code' => 'send-failed', 'message' => class_basename($e)], JSON_THROW_ON_ERROR)]);
+        $write = function () use ($e): void {
+            ChannelMessage::query()->whereKey($this->messageId)->where('status', 'queued')
+                ->update(['status' => 'failed', 'error' => json_encode(['code' => 'send-failed', 'message' => class_basename($e)], JSON_THROW_ON_ERROR)]);
+        };
+        $this->workspaceId === null ? $write() : app(TenantContext::class)->run($this->workspaceId, $write);
     }
 }

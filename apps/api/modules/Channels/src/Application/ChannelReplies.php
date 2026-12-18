@@ -101,7 +101,7 @@ final class ChannelReplies
                 $channel = Webchat::channel($identity->external_id);
                 DB::afterCommit(fn () => $this->realtime->publish([['channel' => $channel, 'data' => ['type' => 'message.created', 'message' => $payload]]]));
             } else {
-                SendChannelMessage::dispatch($message->id)->afterCommit();
+                SendChannelMessage::dispatch($message->id, $account->workspace_id)->afterCommit();
             }
 
             return $message;

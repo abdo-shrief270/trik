@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Application\Jobs;
 
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -23,7 +24,8 @@ final class ProcessMetaEvent implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [5, 30, 120, 600];
 
-    public function __construct(public readonly string $eventId) {}
+    /** @param string|null $workspaceId the workspace it was queued in (the queue carries it too; failed() runs after it is cleared) */
+    public function __construct(public readonly string $eventId, public readonly ?string $workspaceId = null) {}
 
     public function handle(MetaInbound $inbound): void
     {
@@ -38,6 +40,9 @@ final class ProcessMetaEvent implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
-        MetaEvent::query()->whereKey($this->eventId)->update(['status' => 'failed', 'error' => Str::limit(class_basename($e).': '.$e->getMessage(), 290), 'processed_at' => now()]);
+        $write = function () use ($e): void {
+            MetaEvent::query()->whereKey($this->eventId)->update(['status' => 'failed', 'error' => Str::limit(class_basename($e).': '.$e->getMessage(), 290), 'processed_at' => now()]);
+        };
+        $this->workspaceId === null ? $write() : app(TenantContext::class)->run($this->workspaceId, $write);
     }
 }
