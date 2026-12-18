@@ -129,6 +129,22 @@ logs the messages: no query for a batch without a stop word, one statement per p
 number of them
 (contacts created when new). Lab workspaces behave the same.
 
+**"Do not message" tombstones (owner decision 2026-12-18).** Erasing a customer (#293, Compliance) deletes their contact
+and ledger. Before that, `ContactsPersonalData` calls `OptOutTombstones::bury()`: each opt-out the contact had (the
+newest entry per channel and purpose is a revocation; a merged contact's are its customer's) becomes a row of
+`contacts_optout_tombstones` (shard table, RLS, append-only for the app role): an HMAC-SHA256 of the workspace and the
+number under a secret derived from the app key, the channel, purpose, source and day. Nothing readable, and two
+workspaces' hashes of one number differ. Every path that creates a contact gives the opt-out back
+(`ContactConsents::reapplyTombstones`: a revocation with the original source and no actor): `ContactDirectory::resolve`
+(chats, orders, the public API) and the contacts CSV import for the contacts they create, and the consent bulk writes
+(`grantPhones`, `revokePhones`) for numbers with no contact yet. One indexed lookup, only for new contacts. So campaign
+audiences, automations, back-in-stock alerts, welcome and away messages and the public API, which all read the ledger,
+skip the number again; the public API also refuses a utility send to a tombstoned number that has no contact
+(`OptOutTombstones::blocks`). An existing contact keeps its ledger (a team member may grant again, one contact at a
+time, with the attestation). Tombstones are never purged by retention; only the workspace's deletion removes them. A
+customer who never opted out leaves none. After an APP_KEY rotation the previous keys still match, and a match is copied
+under the new key (`docs/runbooks/app-key-rotation.md`).
+
 ## CRM depth (WP27, feature flag `crm`, `none` in production)
 
 All under `/v1/crm/…` (and `/v1/contacts/{contact}/duplicates|merge`), behind `feature:crm`. Permissions:
@@ -217,6 +233,8 @@ any phone of a merged customer covers all of them, and clears what the merge rec
 | `ContactConsents::grant(contactId, purpose, source, actorId, attested)` / `revoke(contactId, purpose, source, actorId)` | one entry when the state changes; returns whether it did |
 | `ContactConsents::grantPhones(phones, purpose, source, actorId, attested)` | bulk grant (imports), contacts created, revoked numbers skipped: one statement per 1,000 phones, `ConsentImportResult` |
 | `ContactConsents::revokePhones(phones, purpose, source)` | bulk revoke (stop words), contacts created: one statement per 1,000 phones |
+| `ContactConsents::reapplyTombstones(phones)` | gives erased customers' opt-outs back to contacts just created for their numbers |
+| `OptOutTombstones::bury(phones)` / `find(phones)` / `blocks(digits, purpose)` | "do not message" tombstones: kept at erasure, looked up by keyed hash |
 | `ContactConsents::audience(purpose, chunk = 1000)` | generator of chunks `list<array{contact_id, phone}>` allowed by `ConsentRules`: one query per chunk, flat memory (tested with 100,000 contacts); iterate it inside the workspace |
 | `ContactConsents::audienceCount(purpose)` | its size, one query |
 | `Segments::check(definition)` / `count(definition)` / `page(definition, after, limit)` | validate, count and page a segment definition (set form) |

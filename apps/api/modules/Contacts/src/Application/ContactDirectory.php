@@ -13,10 +13,13 @@ use Modules\Contacts\Infrastructure\Models\Contact;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
-/** Finds or creates the workspace's contacts, for other modules. */
+/**
+ * Finds or creates the workspace's contacts, for other modules. A contact created for an erased customer's number gets
+ * their opt-outs back (OptOutTombstones, through ContactConsents::reapplyTombstones).
+ */
 final class ContactDirectory
 {
-    public function __construct(private readonly TenantContext $tenant) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly ContactConsents $consents) {}
 
     /**
      * The contact of each phone, created when new, in two queries whatever the count.
@@ -55,6 +58,10 @@ final class ContactDirectory
             if ((bool) ($r['inserted'] ?? false)) {
                 $created[] = ['id' => (string) $r['id'], 'phone' => (string) $r['phone'], 'name' => is_string($r['name'] ?? null) ? $r['name'] : null];
             }
+        }
+        if ($created !== []) {
+            // an erased customer who opted out comes back opted out (owner decision 2026-12-18): one lookup, new contacts only
+            $this->consents->reapplyTombstones(array_column($created, 'phone'));
         }
         PublicContact::announceCreated($workspace, $created);
 

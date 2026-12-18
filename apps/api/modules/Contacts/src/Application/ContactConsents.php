@@ -15,6 +15,7 @@ use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentRules;
 use Modules\Contacts\Domain\ConsentSource;
 use Modules\Contacts\Domain\ConsentStatus;
+use Modules\Contacts\Infrastructure\Models\Contact;
 
 /**
  * The consent ledger (#76), for other modules and the consent API. Every method works in the active workspace.
@@ -32,7 +33,7 @@ final class ContactConsents
 
     private const FIRST_ID = '00000000-0000-0000-0000-000000000000';
 
-    public function __construct(private readonly TenantContext $tenant) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly OptOutTombstones $tombstones) {}
 
     /**
      * A contact's current state for every purpose on the channel (one query).
@@ -100,12 +101,73 @@ final class ContactConsents
 
     /**
      * Revokes consent for these phones (digits, wa_id format), creating the contacts that don't exist yet: one
-     * statement per 1,000 phones, whatever their state. Phones already revoked are left alone.
+     * statement per 1,000 phones, whatever their state. Phones already revoked are left alone. A contact created here
+     * for an erased customer's number gets their other opt-outs back too (OptOutTombstones).
      *
      * @param  list<string>  $phones
      * @return int entries written
      */
     public function revokePhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId = null, ConsentChannel $channel = ConsentChannel::WhatsApp): int
+    {
+        $this->reapplyToNew($phones);
+
+        return $this->writeRevocations($phones, $purpose, $source, $actorId, $channel);
+    }
+
+    /**
+     * Gives the opt-outs of erased customers back to the contacts of these numbers (OptOutTombstones, owner decision
+     * 2026-12-18): for contacts just created (ContactDirectory::resolve, the CSV import). One indexed lookup; nothing is
+     * written when no number has a tombstone. Each opt-out comes back as a revocation with its original source and no
+     * actor.
+     *
+     * @param  list<string>  $phones  digits, wa_id format
+     * @return int entries written
+     */
+    public function reapplyTombstones(array $phones): int
+    {
+        return $phones === [] ? 0 : $this->writeTombstoned($this->tombstones->find($phones));
+    }
+
+    /**
+     * reapplyTombstones() for the numbers among these that have no contact yet (a bulk write is about to create them):
+     * a contact that exists keeps its ledger (a team member may have granted consent again since).
+     *
+     * @param  list<string>  $phones
+     */
+    private function reapplyToNew(array $phones): void
+    {
+        $found = $this->tombstones->find($phones);
+        if ($found === []) {
+            return;
+        }
+        $known = array_map('strval', Contact::withMerged()->whereIn('phone', array_map('strval', array_keys($found)))->pluck('phone')->all());
+        $this->writeTombstoned(array_diff_key($found, array_flip($known)));
+    }
+
+    /** @param array<array-key, list<array{channel: ConsentChannel, purpose: ConsentPurpose, source: ConsentSource, opted_out_on: string}>> $found */
+    private function writeTombstoned(array $found): int
+    {
+        $groups = [];
+        foreach ($found as $phone => $entries) {
+            foreach ($entries as $e) {
+                $groups[$e['channel']->value.'|'.$e['purpose']->value.'|'.$e['source']->value][] = (string) $phone;
+            }
+        }
+        $written = 0;
+        foreach ($groups as $key => $phones) {
+            [$channel, $purpose, $source] = explode('|', (string) $key);
+            $written += $this->writeRevocations($phones, ConsentPurpose::from($purpose), ConsentSource::from($source), null, ConsentChannel::from($channel));
+        }
+
+        return $written;
+    }
+
+    /**
+     * revokePhones() without the tombstones: one statement per 1,000 phones.
+     *
+     * @param  list<string>  $phones
+     */
+    private function writeRevocations(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId, ConsentChannel $channel): int
     {
         $written = 0;
         foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
@@ -139,6 +201,10 @@ final class ContactConsents
         if ($source === ConsentSource::StopWord) {
             throw new InvalidArgumentException('A stop word only ever revokes consent.');
         }
+
+        // an erased customer's number that comes back (an import) comes back opted out: before the grant, which then
+        // counts it as opted out
+        $this->reapplyToNew($phones);
 
         // utility: a marketing opt-out (a stop word) with no utility choice is an opt-out (ConsentRules)
         $utility = $purpose === ConsentPurpose::Utility;

@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use Modules\Campaigns\Application\CampaignClock;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Application\OptOutTombstones;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\MessageCosts\Application\BudgetGate;
@@ -50,6 +51,7 @@ final class ApiMessaging
         private readonly NumberDirectory $numbers,
         private readonly ContactDirectory $contacts,
         private readonly ContactConsents $consents,
+        private readonly OptOutTombstones $tombstones,
         private readonly ConversationReader $conversations,
         private readonly BudgetGate $budget,
         private readonly CampaignClock $clock,
@@ -101,7 +103,9 @@ final class ApiMessaging
         }
 
         $purpose = $category === 'marketing' ? ConsentPurpose::Marketing : ConsentPurpose::Utility;
-        if ($contactId === null ? $purpose === ConsentPurpose::Marketing : ! $this->consents->mayReceive($contactId, $purpose)) {
+        // no contact: marketing needs an opt-in; utility is refused to an erased customer who had opted out (their
+        // tombstone, owner decision 2026-12-18)
+        if ($contactId === null ? ($purpose === ConsentPurpose::Marketing || $this->tombstones->blocks($phone->digits, $purpose)) : ! $this->consents->mayReceive($contactId, $purpose)) {
             throw Problem::conflict('opted-out', "This customer hasn't agreed to {$category} messages.");
         }
         if ($category === 'marketing') {

@@ -207,13 +207,16 @@ final class ContactImports
                 ." attributes = {$attributes}, updated_at = now()"
                 // a merged contact's phone (#273) is left alone: the customer it was merged into keeps the profile
                 ." where c.merged_into_id is null and ({$pick('name')}, {$pick('email')}, {$pick('language')}, {$attributes}) is distinct from (c.name, c.email, c.language, c.attributes)"
-                .' returning c.id, c.workspace_id, (xmax = 0) as inserted),'
+                .' returning c.id, c.workspace_id, c.phone, (xmax = 0) as inserted),'
                 .' events as (insert into contacts_events (id, workspace_id, contact_id, type, actor_id, data)'
                 ." select uuidv7(), workspace_id, id, 'imported', ?::uuid, jsonb_build_object('import_id', ?::text, 'created', inserted) from up returning 1)"
-                .' select count(*) filter (where inserted) as created, count(*) filter (where not inserted) as updated from up',
+                .' select count(*) filter (where inserted) as created, count(*) filter (where not inserted) as updated,'
+                ." coalesce(json_agg(phone) filter (where inserted), '[]') as created_phones from up",
                 [...$bindings, $workspace, $actorId, $importId],
             );
             $created += (int) ($row->created ?? 0);
+            // a number of an erased customer who opted out comes back opted out (owner decision 2026-12-18)
+            $this->consents->reapplyTombstones(array_values(array_map('strval', (array) json_decode((string) ($row->created_phones ?? '[]'), true))));
             $updated += (int) ($row->updated ?? 0);
             $done += count($chunk);
             self::progress($importId, $done, count($contacts));
