@@ -102,14 +102,18 @@ final class ContactConsents
     /**
      * Revokes consent for these phones (digits, wa_id format), creating the contacts that don't exist yet: one
      * statement per 1,000 phones, whatever their state. Phones already revoked are left alone. A contact created here
-     * for an erased customer's number gets their other opt-outs back too (OptOutTombstones).
+     * for an erased customer's number gets their other opt-outs back too (OptOutTombstones), unless `$tombstones` is
+     * false: a stop word revokes every purpose at once, so a tombstone could add nothing (and the webhook drain's
+     * stop-word path keeps one statement per purpose).
      *
      * @param  list<string>  $phones
      * @return int entries written
      */
-    public function revokePhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId = null, ConsentChannel $channel = ConsentChannel::WhatsApp): int
+    public function revokePhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId = null, ConsentChannel $channel = ConsentChannel::WhatsApp, bool $tombstones = true): int
     {
-        $this->reapplyToNew($phones);
+        if ($tombstones) {
+            $this->reapplyToNew($phones);
+        }
 
         return $this->writeRevocations($phones, $purpose, $source, $actorId, $channel);
     }

@@ -38,8 +38,9 @@ final class RevokeConsentOnStopWords
 
         if ($phones !== []) {
             $phones = array_map('strval', array_keys($phones));
+            // every purpose is revoked here: an erased customer's tombstone could add nothing, so no lookup for it
             foreach (ConsentPurpose::cases() as $purpose) {
-                $this->consents->revokePhones($phones, $purpose, ConsentSource::StopWord);
+                $this->consents->revokePhones($phones, $purpose, ConsentSource::StopWord, tombstones: false);
             }
         }
     }
