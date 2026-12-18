@@ -29,6 +29,8 @@ final class CommerceServiceProvider extends ModuleServiceProvider
         return [
             'commerce.stores.view' => 'See connected stores and their import status',
             'commerce.stores.manage' => 'Connect, disconnect and re-import stores',
+            'commerce.catalog.view' => 'See the catalogue: built-in and synced products, stock and collections',
+            'commerce.catalog.manage' => 'Add, edit and remove built-in products, their stock, and collections',
         ];
     }
 

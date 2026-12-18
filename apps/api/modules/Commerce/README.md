@@ -98,7 +98,10 @@ job for the right number of seconds.
 | `Shopify\ShopifyOrderMapper` | Webhook (REST JSON) or GraphQL order → `OrderInput` |
 | `Shopify\ShopifyInstall` | OAuth start / finish (bound to the browser), installs started in Shopify and their claim, app launch verification |
 | `Consent\BrowserBinding` | The consent cookies (issue, read, compare, clear) |
-| `Catalog\ProductCatalog` | `search()` the active products, `find(ids)` them in the asked order (WhatsApp product cards, #66) |
+| `Catalog\ProductCatalog` | `search()` the active products, `find(ids)` them in the asked order (WhatsApp product cards, #66), `collection()`, `alternatives()` (in stock, #219), `bySkus()` (re-order and stock checks), `stockOf()` / `priceOf()` / `variant()`. Built-in and store products alike (`source`, `store_id` null for built-in) |
+| `Catalog\BuiltInCatalog` | The built-in catalogue (#119): create, update, delete, `changeStock()`, and `take()` / `giveBack()` stock (locked, all or nothing) for chat checkouts |
+| `Catalog\Collections` | Collections of up to 30 products (#213) |
+| `Catalog\CheckoutLinks` | A pre-filled checkout link to the connected store (Shopify cart permalink, WooCommerce add-to-cart) for a chat cart (#214) |
 | `AbandonedCarts` | open carts with a phone, by last update (on `commerce_carts_open_idx`), for Automations' abandoned-cart trigger; `isOpen()`, `find()` |
 
 ## Permissions
@@ -107,8 +110,33 @@ job for the right number of seconds.
 |---|---|
 | `commerce.stores.view` | See connected stores and their import status |
 | `commerce.stores.manage` | Connect, disconnect and re-import stores |
+| `commerce.catalog.view` | See the catalogue (built-in and synced products, stock, collections) |
+| `commerce.catalog.manage` | Add, edit and remove built-in products, their stock, and collections |
 
-Owners and admins have both; agents neither.
+Owners and admins have all; agents have `commerce.catalog.view` (to send products) and nothing else here; read-only has the
+two `.view` permissions.
+
+## Built-in catalogue (#119, #213; flag `chat_commerce`)
+
+For sellers without an online store, and next to the products synced from stores: `commerce_products` rows with
+`source: builtin` and no store (`store_id` null, `external_id` = the product's id); store products keep `source: store`
+and their (store, external id) versioning, and stay read-only in Trik (409 `product-synced`: change them in the store).
+
+- **Fields:** title, description, status (`active`, `draft`, `archived`; deleted ones are kept for the orders and carts
+  that name them, with their SKU freed), SKU (unique among the live built-in products), price and currency (minor units),
+  stock (null: not tracked, never out of stock), weight in grams (the shipping calculator), an https `image_url` and/or a
+  `media_id` from the Media library (an image of the workspace, not infected), an https page `url`.
+- **Variants** (up to 50, in the same `variants` jsonb as synced products: `external_id`, title, SKU, price (null: the
+  product's), stock). A product with variants keeps each variant's stock, and its own `stock` is their sum.
+- **Stock** changes with the product's row locked (`SELECT … FOR UPDATE`): `POST /catalog/products/{product}/stock` sets
+  or adjusts it (never below zero); a chat checkout takes it all or nothing (products locked in id order) and a cancelled
+  order gives it back (Selling).
+- **Collections** (`commerce_collections`, `commerce_collection_products`): a unique name and up to 30 products (built-in
+  or synced) in order; at most 200 per workspace.
+- **Endpoints:** `GET/POST /catalog/products`, `GET/PATCH/DELETE /catalog/products/{product}`,
+  `POST /catalog/products/{product}/stock`, `GET/POST /catalog/collections`, `PATCH/DELETE /catalog/collections/{collection}`.
+  Writes refuse fields they don't take (422). Behind `chat_commerce` (404 where off), not `commerce`: a seller with no store
+  connected uses it.
 
 ## Events
 

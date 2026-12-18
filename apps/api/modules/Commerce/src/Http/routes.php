@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Commerce\Http\Controllers\CatalogController;
 use Modules\Commerce\Http\Controllers\DeveloperController;
 use Modules\Commerce\Http\Controllers\SheetsController;
 use Modules\Commerce\Http\Controllers\StoreApiController;
@@ -61,4 +62,18 @@ Route::prefix('store-api')->name('store-api.')->withoutMiddleware('throttle:api'
     Route::post('products', [StoreApiController::class, 'products'])->middleware(AuthenticateStoreKey::class.':products:write')->name('products');
     Route::post('customers', [StoreApiController::class, 'customers'])->middleware(AuthenticateStoreKey::class.':customers:write')->name('customers');
     Route::post('carts', [StoreApiController::class, 'carts'])->middleware(AuthenticateStoreKey::class.':carts:write')->name('carts');
+});
+
+// The catalogue (#119, #213): built-in products and collections; synced products to read. Selling in chat (WP23).
+Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:chat_commerce'])->prefix('catalog')->name('catalog.')->group(function (): void {
+    Route::get('products', [CatalogController::class, 'index'])->middleware('can:commerce.catalog.view')->name('products.index');
+    Route::post('products', [CatalogController::class, 'store'])->middleware(['can:commerce.catalog.manage', 'idempotency:required'])->name('products.store');
+    Route::get('products/{product}', [CatalogController::class, 'show'])->whereUuid('product')->middleware('can:commerce.catalog.view')->name('products.show');
+    Route::patch('products/{product}', [CatalogController::class, 'update'])->whereUuid('product')->middleware('can:commerce.catalog.manage')->name('products.update');
+    Route::delete('products/{product}', [CatalogController::class, 'destroy'])->whereUuid('product')->middleware('can:commerce.catalog.manage')->name('products.destroy');
+    Route::post('products/{product}/stock', [CatalogController::class, 'stock'])->whereUuid('product')->middleware(['can:commerce.catalog.manage', 'idempotency:required'])->name('products.stock');
+    Route::get('collections', [CatalogController::class, 'collections'])->middleware('can:commerce.catalog.view')->name('collections.index');
+    Route::post('collections', [CatalogController::class, 'storeCollection'])->middleware(['can:commerce.catalog.manage', 'idempotency:required'])->name('collections.store');
+    Route::patch('collections/{collection}', [CatalogController::class, 'updateCollection'])->whereUuid('collection')->middleware('can:commerce.catalog.manage')->name('collections.update');
+    Route::delete('collections/{collection}', [CatalogController::class, 'destroyCollection'])->whereUuid('collection')->middleware('can:commerce.catalog.manage')->name('collections.destroy');
 });

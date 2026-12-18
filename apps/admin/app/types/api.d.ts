@@ -7956,6 +7956,562 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the catalogue: built-in and synced products
+         * @description Requires `commerce.catalog.view` in the workspace. Built-in products (#119) and those synced from connected stores, newest first. Deleted products are left out. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["listCatalogProducts"];
+        put?: never;
+        /**
+         * Add a built-in product
+         * @description Requires `commerce.catalog.manage` in the workspace. A product of the built-in catalogue (#119) for a seller without an online store: variants, SKUs, prices in minor units, stock (null: not tracked), weight and an image (an https link, or `media_id` from the Media library). Fields the endpoint doesn't take (`source`, `store_id`, `workspace_id`…) are refused (422). 422 for a SKU another built-in product has. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["createCatalogProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/products/{product}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One product of the catalogue
+         * @description Requires `commerce.catalog.view` in the workspace. Built-in or synced. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["getCatalogProduct"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a built-in product
+         * @description Requires `commerce.catalog.manage` in the workspace. Taken off sale and out of every collection (kept for the orders and carts that name it); its SKU is free again. 409 `product-synced` for a store product. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        delete: operations["deleteCatalogProduct"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a built-in product
+         * @description Requires `commerce.catalog.manage` in the workspace. Only what is sent changes; `variants` replaces them (keep one by its `id`). A product synced from a store is read-only here: 409 `product-synced`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        patch: operations["updateCatalogProduct"];
+        trace?: never;
+    };
+    "/catalog/products/{product}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set or adjust a built-in product's stock
+         * @description Requires `commerce.catalog.manage` in the workspace. `set` (null stops tracking) or `adjust` (+ restock, − count), for the product or one of its variants (`variant_id`, required when it has variants). Never below zero (422). Waiting back-in-stock alerts (#199) go out on the next run once it is above zero. 409 `product-synced` for a store product. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["changeCatalogStock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List collections
+         * @description Requires `commerce.catalog.view` in the workspace. Named, ordered groups of products to send as one list (#213), by name. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["listCatalogCollections"];
+        put?: never;
+        /**
+         * Create a collection
+         * @description Requires `commerce.catalog.manage` in the workspace. Up to 30 products (built-in or synced), in order. At most 200 collections (409 `collection-limit`); names are unique (422). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["createCatalogCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/collections/{collection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a collection
+         * @description Requires `commerce.catalog.manage` in the workspace. The products stay in the catalogue. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        delete: operations["deleteCatalogCollection"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a collection
+         * @description Requires `commerce.catalog.manage` in the workspace. `product_ids` replaces the products and their order. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        patch: operations["updateCatalogCollection"];
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The conversation's open cart, priced now
+         * @description Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. Null when there is none. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["getConversationCart"];
+        put?: never;
+        post?: never;
+        /**
+         * Empty and close the open cart
+         * @description Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. 404 `cart-not-found` without one. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        delete: operations["abandonConversationCart"];
+        options?: never;
+        head?: never;
+        /**
+         * Set the cart's coupon, payment, note or address
+         * @description Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. Opens a cart when there is none. `address` null uses the customer's last good address (as a chat order would). A coupon that doesn't apply is kept and reported in `discount.error` and `problems`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        patch: operations["updateConversationCart"];
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a product to the cart
+         * @description Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. Opens a cart when there is none; the same product and variant again adds to its quantity. Stock-aware (#219): 409 `out-of-stock` with `available` and in-stock `alternatives`. 422 `variant-required` (with `variants`) for a product with several variants, `product-has-no-price`. At most 30 lines (409 `cart-full`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["addCartItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/cart/items/{line}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a line's quantity (0 removes it)
+         * @description Requires `selling.carts.manage` in the workspace. The customer is the conversation's contact. More than in stock: 409 `out-of-stock`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        patch: operations["updateCartItem"];
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/cart/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place the order in the cart
+         * @description Requires `orders.orders.create` and `selling.carts.manage` in the workspace. The cart becomes an order through the chat order path (#214): the order number, the board rules, the risk score and the confirmation engine apply as for any chat order. Priced again; built-in stock is taken (all or nothing) and the coupon's use counted in the same transaction. The receipt (#217) follows when the selling settings say so (`send_receipt` overrides). 409 `cart-not-ready` (with `problems`), `out-of-stock` (with `items`), `discount-unavailable` (with `reason`), `cart-checked-out`; 404 `cart-not-found`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["checkoutConversationCart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/cart/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the cart to the customer with "Confirm order"
+         * @description Requires `whatsapp.messages.send` and `selling.carts.manage` in the workspace. The lines, discount, delivery and total, with a "Confirm order" button: the customer's tap places the order (guided checkout, #214). A session message: 409 `window-closed` outside the 24-hour window, `number-unavailable`, `cart-empty`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["sendConversationCart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/cart/checkout-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A pre-filled checkout link to the connected store
+         * @description Requires `selling.carts.manage` in the workspace. Every product from the same connected Shopify store (a cart permalink, any number of lines) or one WooCommerce product (an add-to-cart link); `send` also sends it to the customer as a link button. The order comes back through the store's webhooks. Untested against live stores. 422 `checkout-link-unsupported`, `variant-required`, `store-not-connected`, `cart-empty`; 409 `checkout-links-disabled`, `window-closed`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["cartCheckoutLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer's last order, mapped to today's catalogue
+         * @description Requires `selling.carts.manage` in the workspace. One-tap re-order (#218): each line of the order (`order_id`, else the latest) with the product it maps to (the chat checkout's reference, else the SKU), today's price and whether it can be sold. 404 `no-previous-order`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["previewReorder"];
+        put?: never;
+        /**
+         * Fill the cart from a past order (and offer it)
+         * @description Requires `selling.carts.manage` in the workspace. The lines that can be sold go in the cart at today's prices (`skipped` lists the rest); `send` offers it to the customer with "Confirm order" (one tap places it). 409 `cart-not-empty` (send `replace`), `nothing-to-reorder`, `window-closed`; 404 `no-previous-order`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["startReorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/stock-reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer "is it in stock?"
+         * @description Requires `whatsapp.messages.send` and `selling.carts.manage` in the workspace. Stock-aware reply (#219): in stock, the product with "Add to cart"; out of stock, the news with "Notify me" (#199) and up to three in-stock alternatives as a list whose rows add to the cart. 409 `window-closed`, `number-unavailable`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["sendStockReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a back-in-stock request
+         * @description Requires `selling.carts.manage` in the workspace. The customer asked to be told when a product is back (#199): `customer_asked` is the agent's confirmation (their consent, kept on the alert with who recorded it). One waiting alert per customer and product or variant (the same one is returned). It lapses after the settings' `stock_alert_days`. 409 `in-stock`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["createStockAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The selling settings
+         * @description Requires `selling.settings.view` in the workspace. The defaults until saved once. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["getSellingSettings"];
+        /**
+         * Change the selling settings
+         * @description Requires `selling.settings.manage` in the workspace. Only what is sent changes. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        put: operations["updateSellingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List discounts
+         * @description Requires `selling.settings.view` in the workspace. Coupons and automatic discounts (#216), newest first; archived ones with `archived=1`. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["listDiscounts"];
+        put?: never;
+        /**
+         * Create a coupon or an automatic discount
+         * @description Requires `selling.settings.manage` in the workspace. One discount per order: the coupon given, else the best automatic one that applies. Limits are checked when the cart is priced and again at checkout with the discount locked, so the last use can't be taken twice. Codes are unique per workspace (422). At most 500 (409 `discount-limit`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["createDiscount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/discounts/{discount}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete (or archive) a discount
+         * @description Requires `selling.settings.manage` in the workspace. A discount orders used is archived instead (its redemptions stay). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        delete: operations["deleteDiscount"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a discount
+         * @description Requires `selling.settings.manage` in the workspace. A discount already used keeps its code and kind (409 `discount-used`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        patch: operations["updateDiscount"];
+        trace?: never;
+    };
+    "/selling/shipping-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List delivery rates
+         * @description Requires `selling.settings.view` in the workspace. The seller's rates (#122): everywhere, by governorate, by district. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["listShippingRates"];
+        put?: never;
+        /**
+         * Add a delivery rate
+         * @description Requires `selling.settings.manage` in the workspace. One rate per place (409 `shipping-rate-exists`): the most precise active one wins (district, governorate, everywhere). Fee: `base_fee` covers `included_grams`, plus `per_kg_fee` per started kilogram above it; free from `free_over`. At most 500 (409 `shipping-rate-limit`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["createShippingRate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/shipping-rates/{rate}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a delivery rate
+         * @description Requires `selling.settings.manage` in the workspace.  Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        delete: operations["deleteShippingRate"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a delivery rate
+         * @description Requires `selling.settings.manage` in the workspace.  Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        patch: operations["updateShippingRate"];
+        trace?: never;
+    };
+    "/selling/shipping/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The delivery fee to a place
+         * @description Requires `selling.carts.manage` in the workspace. The shipping calculator (#122): the fee and expected days for a governorate and area (a district code or name), a weight (default: the settings') and a subtotal after discounts. `quoted: false` when the seller has no rate at all; 422 `shipping-not-covered` when no rate covers the place. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["quoteShipping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List back-in-stock alerts
+         * @description Requires `selling.carts.manage` in the workspace. Newest first (#199). Sent by `selling:stock-alerts` (every five minutes, at most `SELLING_STOCK_ALERTS_PER_RUN` per workspace per run): inside the 24-hour window with "Add to cart", outside it with the settings' template, else the alert waits for the customer to write again; never to a blocked customer or one who opted out. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["listStockAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/stock-alerts/{alert}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a waiting alert
+         * @description Requires `selling.carts.manage` in the workspace. Nothing happens to an alert already sent. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["cancelStockAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/selling/products/{product}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is a product in stock, and what instead
+         * @description Requires `commerce.catalog.view` in the workspace. Stock-aware replies (#219): the stock of the product (or `variant_id`) and its variants, in-stock alternatives when it is out, and how many customers wait for it. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["productAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An order's receipt
+         * @description Requires `orders.orders.view` in the workspace. The receipt (#217) as the customer gets it, and its parts. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["getOrderReceipt"];
+        put?: never;
+        /**
+         * Send the receipt to the customer
+         * @description Requires `whatsapp.messages.send` and `selling.carts.manage` in the workspace. A session message: 409 `window-closed` outside the 24-hour window, `number-unavailable`. Recorded on the order's timeline (`receipt_sent`). Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        post: operations["sendOrderReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{order}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check an order's items against the stock
+         * @description Requires `orders.orders.view` in the workspace. The stock check at confirmation (#199): each line, the catalogue product it maps to and whether that quantity is in stock now. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["getOrderStockCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/profit": {
         parameters: {
             query?: never;
@@ -9869,17 +10425,27 @@ export interface components {
                 /** @description https only. */
                 url: string;
             };
-            /** @description A product card from the Commerce catalogue (#66): a catalogue card when the number has a Meta `catalog_id` (the SKU is the retailer id), else a link button to the product's page with its picture, name and price (422 `product-has-no-link` without an https page). */
+            /** @description A product card from the Commerce catalogue (#66): a catalogue card when the number has a Meta `catalog_id` (the SKU is the retailer id), else a link button to the product's page with its picture, name and price (422 `product-has-no-link` without an https page). With selling in chat (`chat_commerce`): a product out of stock is refused (422 `out-of-stock`, with `alternatives`); a built-in product, or one without an https page, goes as a card with an "Add to cart" button whose tap fills the conversation's cart (`action` chooses). */
             product?: {
                 /** Format: uuid */
                 product_id: string;
                 /** @description The link button's text (default "عرض المنتج" / "View product"). */
                 button?: string | null;
+                /**
+                 * @description Selling in chat (#213): `add_to_cart` sends the card with an "Add to cart" button; `link` the link button (or the catalogue card).
+                 * @enum {string|null}
+                 */
+                action?: "link" | "add_to_cart" | null;
             };
-            /** @description Several products as a catalogue list (#66): needs a Meta `catalog_id` on the number (422 `catalog-not-connected`). */
+            /** @description Several products as a catalogue list (#66): needs a Meta `catalog_id` on the number (422 `catalog-not-connected`). With selling in chat (`chat_commerce`): `collection_id` instead of `product_ids`; products out of stock are left out; and without a Meta catalogue the first 10 go as a list whose rows add to the customer's cart. */
             products?: {
-                product_ids: string[];
+                product_ids?: string[];
                 section_title?: string | null;
+                /**
+                 * Format: uuid
+                 * @description A collection of the catalogue (`GET /catalog/collections`), instead of `product_ids`.
+                 */
+                collection_id?: string | null;
             };
             /** @description An emoji on one of the customer's messages; an empty emoji removes it (#65). */
             reaction?: {
@@ -15833,6 +16399,514 @@ export interface components {
             };
             /** @description The organization's workspaces the viewer belongs to but may not see reports in (left out). */
             hidden: number;
+        };
+        CatalogProductInput: {
+            title: string;
+            description?: string | null;
+            /** @enum {string} */
+            status?: "active" | "draft" | "archived";
+            /** @description Unique among the built-in products (422 otherwise). */
+            sku?: string | null;
+            /** @description Minor units (piastres). */
+            price: number;
+            /** @default EGP */
+            currency: string;
+            /** @description Null: not tracked (never out of stock). A product with variants keeps each variant's stock instead. */
+            stock?: number | null;
+            /** @description For the shipping calculator; null uses the default weight of the selling settings. */
+            weight_grams?: number | null;
+            /**
+             * Format: uri
+             * @description An https picture.
+             */
+            image_url?: string | null;
+            /**
+             * Format: uuid
+             * @description An image from the Media library (`POST /media`), instead of or as well as `image_url`.
+             */
+            media_id?: string | null;
+            /**
+             * Format: uri
+             * @description An https page of the product, if it has one.
+             */
+            url?: string | null;
+            /** @description Replaces the variants. Keep a variant by sending its `id`. */
+            variants?: {
+                /** @description An existing variant to keep (its id); leave out to add one. */
+                id?: string | null;
+                title: string;
+                /** @description Letters, digits and . _ / - only. */
+                sku?: string | null;
+                /** @description Minor units; null uses the product's price. */
+                price?: number | null;
+                /** @description Null: not tracked. */
+                stock?: number | null;
+            }[];
+        };
+        CatalogProductUpdate: {
+            title?: string;
+            description?: string | null;
+            /** @enum {string} */
+            status?: "active" | "draft" | "archived";
+            /** @description Unique among the built-in products (422 otherwise). */
+            sku?: string | null;
+            /** @description Minor units (piastres). */
+            price?: number;
+            /** @default EGP */
+            currency: string;
+            /** @description Null: not tracked (never out of stock). A product with variants keeps each variant's stock instead. */
+            stock?: number | null;
+            /** @description For the shipping calculator; null uses the default weight of the selling settings. */
+            weight_grams?: number | null;
+            /**
+             * Format: uri
+             * @description An https picture.
+             */
+            image_url?: string | null;
+            /**
+             * Format: uuid
+             * @description An image from the Media library (`POST /media`), instead of or as well as `image_url`.
+             */
+            media_id?: string | null;
+            /**
+             * Format: uri
+             * @description An https page of the product, if it has one.
+             */
+            url?: string | null;
+            /** @description Replaces the variants. Keep a variant by sending its `id`. */
+            variants?: {
+                /** @description An existing variant to keep (its id); leave out to add one. */
+                id?: string | null;
+                title: string;
+                /** @description Letters, digits and . _ / - only. */
+                sku?: string | null;
+                /** @description Minor units; null uses the product's price. */
+                price?: number | null;
+                /** @description Null: not tracked. */
+                stock?: number | null;
+            }[];
+        };
+        /** @description A product of the catalogue (#119): built-in (`source: builtin`, editable) or synced from a connected store (`source: store`, read-only here: change it in the store). Money in minor units. */
+        CatalogProduct: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "builtin" | "store";
+            /** Format: uuid */
+            store_id?: string | null;
+            title: string;
+            description?: string | null;
+            /** @enum {string} */
+            status: "active" | "draft" | "archived";
+            sku?: string | null;
+            price: number | null;
+            currency: string;
+            stock: number | null;
+            in_stock: boolean;
+            weight_grams?: number | null;
+            image_url?: string | null;
+            /** Format: uuid */
+            media_id?: string | null;
+            url?: string | null;
+            variants: {
+                id: string;
+                title: string;
+                sku: string | null;
+                price: number | null;
+                stock: number | null;
+            }[];
+            /** @description True for built-in products. */
+            editable: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        CatalogCollectionInput: {
+            name: string;
+            description?: string | null;
+            /** @description In the order to show them (built-in and store products alike). */
+            product_ids: string[];
+        };
+        CatalogCollectionUpdate: {
+            name?: string;
+            description?: string | null;
+            /** @description In the order to show them (built-in and store products alike). */
+            product_ids?: string[];
+        };
+        CatalogCollection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description?: string | null;
+            product_ids: string[];
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ProductAlternative: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            price: number | null;
+            currency: string;
+            stock: number | null;
+            image_url?: string | null;
+        };
+        /** @description A conversation's cart priced now (#214): names, prices and stock read from the catalogue, the discount (#216) and the delivery fee from the seller's rates (#122). `problems` lists what still stops the checkout (`ready` when empty). */
+        Cart: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /** @enum {string} */
+            status: "open" | "checked_out" | "abandoned";
+            /** @enum {string} */
+            origin: "agent" | "customer" | "reorder";
+            /** Format: uuid */
+            order_id?: string | null;
+            currency: string;
+            lines: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                product_id: string;
+                variant_id: string | null;
+                title?: string | null;
+                variant_title?: string | null;
+                sku?: string | null;
+                quantity: number;
+                unit_price?: number | null;
+                total?: number | null;
+                /** @description Still for sale, with a price. */
+                available: boolean;
+                in_stock: boolean;
+                stock?: number | null;
+                image_url?: string | null;
+                source?: string | null;
+            }[];
+            subtotal: number;
+            discount: {
+                code: string | null;
+                name?: string | null;
+                amount: number;
+                free_shipping: boolean;
+                /** @description Why the coupon given doesn't apply. */
+                error: string | null;
+                /** Format: uuid */
+                discount_id?: string | null;
+            };
+            shipping: {
+                /** @description False when the seller has no delivery rates (no fee). */
+                quoted: boolean;
+                fee: number;
+                min_days?: number | null;
+                max_days?: number | null;
+                free?: boolean;
+                weight_grams?: number;
+                governorate?: string | null;
+                area?: string | null;
+                /** @enum {string|null} */
+                address_source?: "cart" | "fixed" | "previous_order" | null;
+            };
+            total: number;
+            /** @enum {string} */
+            payment_method: "cod" | "prepaid";
+            note?: string | null;
+            address?: {
+                [key: string]: string | null;
+            } | null;
+            problems: ("cart-empty" | "unavailable" | "out-of-stock" | "mixed-currency" | "currency-mismatch" | "needs-address" | "shipping-not-covered" | "discount-not-found" | "discount-inactive" | "discount-not-started" | "discount-expired" | "discount-minimum-not-met" | "discount-used-up" | "discount-customer-limit")[];
+            ready: boolean;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        DiscountInput: {
+            /** @description Stored upper case. Null: an automatic discount (the best one that applies is taken when the customer gives no code). */
+            code?: string | null;
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "fixed" | "free_shipping";
+            /** @description percent: 1–100; fixed: minor units; free_shipping: ignored. */
+            value?: number;
+            /** @description The most a percentage takes off (minor units). */
+            max_discount?: number | null;
+            min_subtotal?: number;
+            /** @description Uses in all (a cancelled order gives its use back). */
+            usage_limit?: number | null;
+            per_customer_limit?: number | null;
+            /** Format: date-time */
+            starts_at?: string | null;
+            /** Format: date-time */
+            ends_at?: string | null;
+            active?: boolean;
+        };
+        DiscountUpdate: {
+            /** @description Stored upper case. Null: an automatic discount (the best one that applies is taken when the customer gives no code). */
+            code?: string | null;
+            name?: string;
+            /** @enum {string} */
+            kind?: "percent" | "fixed" | "free_shipping";
+            /** @description percent: 1–100; fixed: minor units; free_shipping: ignored. */
+            value?: number;
+            /** @description The most a percentage takes off (minor units). */
+            max_discount?: number | null;
+            min_subtotal?: number;
+            /** @description Uses in all (a cancelled order gives its use back). */
+            usage_limit?: number | null;
+            per_customer_limit?: number | null;
+            /** Format: date-time */
+            starts_at?: string | null;
+            /** Format: date-time */
+            ends_at?: string | null;
+            active?: boolean;
+        };
+        Discount: {
+            /** Format: uuid */
+            id: string;
+            code: string | null;
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "fixed" | "free_shipping";
+            value: number;
+            max_discount?: number | null;
+            min_subtotal?: number;
+            usage_limit?: number | null;
+            per_customer_limit?: number | null;
+            used_count: number;
+            automatic: boolean;
+            /** Format: date-time */
+            starts_at?: string | null;
+            /** Format: date-time */
+            ends_at?: string | null;
+            active: boolean;
+            archived: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ShippingRateInput: {
+            /**
+             * @description Null: the rate for everywhere else.
+             * @enum {string|null}
+             */
+            governorate?: "C" | "GZ" | "ALX" | "KB" | "SHR" | "DK" | "GH" | "MNF" | "BH" | "KFS" | "DT" | "PTS" | "IS" | "SUZ" | "FYM" | "BNS" | "MN" | "AST" | "SHG" | "KN" | "LX" | "ASN" | "BA" | "WAD" | "MT" | "SIN" | "JS" | null;
+            /** @description A district code of the governorate (`GET /addresses/districts`). */
+            district?: string | null;
+            name?: string | null;
+            /** @description Minor units; covers `included_grams`. */
+            base_fee: number;
+            /** @default 0 */
+            included_grams: number;
+            /**
+             * @description For each started kilogram above `included_grams`.
+             * @default 0
+             */
+            per_kg_fee: number;
+            /** @description Free delivery when the subtotal after discounts reaches it. */
+            free_over?: number | null;
+            /** @default 1 */
+            min_days: number;
+            /** @default 3 */
+            max_days: number;
+            /** @default true */
+            active: boolean;
+        };
+        ShippingRateUpdate: {
+            /**
+             * @description Null: the rate for everywhere else.
+             * @enum {string|null}
+             */
+            governorate?: "C" | "GZ" | "ALX" | "KB" | "SHR" | "DK" | "GH" | "MNF" | "BH" | "KFS" | "DT" | "PTS" | "IS" | "SUZ" | "FYM" | "BNS" | "MN" | "AST" | "SHG" | "KN" | "LX" | "ASN" | "BA" | "WAD" | "MT" | "SIN" | "JS" | null;
+            /** @description A district code of the governorate (`GET /addresses/districts`). */
+            district?: string | null;
+            name?: string | null;
+            /** @description Minor units; covers `included_grams`. */
+            base_fee?: number;
+            /** @default 0 */
+            included_grams: number;
+            /**
+             * @description For each started kilogram above `included_grams`.
+             * @default 0
+             */
+            per_kg_fee: number;
+            /** @description Free delivery when the subtotal after discounts reaches it. */
+            free_over?: number | null;
+            /** @default 1 */
+            min_days: number;
+            /** @default 3 */
+            max_days: number;
+            /** @default true */
+            active: boolean;
+        };
+        ShippingRate: {
+            /** Format: uuid */
+            id: string;
+            governorate: string | null;
+            district: string | null;
+            name?: string | null;
+            base_fee: number;
+            included_grams: number;
+            per_kg_fee: number;
+            free_over: number | null;
+            min_days: number;
+            max_days: number;
+            active: boolean;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        ShippingQuote: {
+            /** @description False when the seller has no rate at all (no fee). */
+            quoted: boolean;
+            fee: number;
+            /** Format: uuid */
+            rate_id: string | null;
+            min_days: number | null;
+            max_days: number | null;
+            free: boolean;
+            weight_grams: number;
+            /** @description The district the area names, when Trik recognised it. */
+            district?: string | null;
+        };
+        StockAlert: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            product_id: string;
+            variant_id: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** @enum {string} */
+            status: "waiting" | "notified" | "cancelled" | "expired";
+            /**
+             * @description The customer tapped "Notify me", or asked an agent who recorded it.
+             * @enum {string}
+             */
+            consent_source: "customer_tap" | "agent";
+            /** Format: date-time */
+            consented_at: string;
+            /** Format: uuid */
+            recorded_by?: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            notified_at?: string | null;
+            /** @description sent, window-closed (waiting for the customer to write, or a template), opted-out, expired, cancelled, redacted. */
+            outcome?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        SellingSettingsUpdate: {
+            /** @description Send the receipt after a chat checkout (default on). */
+            receipts_enabled?: boolean;
+            /**
+             * @description The words Trik adds to carts, receipts and alerts.
+             * @enum {string}
+             */
+            language?: "ar" | "en";
+            default_weight_grams?: number;
+            /** @description An approved template (one body parameter: the product) for alerts outside the 24-hour window. Null: alerts wait until the customer writes again. */
+            back_in_stock_template?: string | null;
+            back_in_stock_template_language?: string | null;
+            stock_alert_days?: number;
+            checkout_links_enabled?: boolean;
+        };
+        SellingSettings: {
+            /** @description Send the receipt after a chat checkout (default on). */
+            receipts_enabled: boolean;
+            /**
+             * @description The words Trik adds to carts, receipts and alerts.
+             * @enum {string}
+             */
+            language: "ar" | "en";
+            default_weight_grams: number;
+            /** @description An approved template (one body parameter: the product) for alerts outside the 24-hour window. Null: alerts wait until the customer writes again. */
+            back_in_stock_template: string | null;
+            back_in_stock_template_language: string | null;
+            stock_alert_days: number;
+            checkout_links_enabled: boolean;
+        };
+        Receipt: {
+            /** Format: uuid */
+            order_id: string;
+            number: string;
+            /** @enum {string} */
+            language: "ar" | "en";
+            /** @description The message as the customer gets it. */
+            text: string;
+            lines: {
+                title?: string;
+                variant?: string | null;
+                quantity?: number;
+                unit_price?: number;
+                total?: number;
+            }[];
+            subtotal: number;
+            discount: number;
+            shipping: number;
+            total: number;
+            cod_amount: number;
+            currency: string;
+            payment_method: string;
+        };
+        StockAvailability: {
+            /** Format: uuid */
+            product_id: string;
+            variant_id: string | null;
+            in_stock: boolean;
+            stock: number | null;
+            variants: {
+                id?: string;
+                title?: string;
+                stock?: number | null;
+                in_stock?: boolean;
+            }[];
+            /** @description In-stock products to offer instead (same collection, then a similar title), when this one is out of stock. */
+            alternatives: components["schemas"]["ProductAlternative"][];
+            waiting_alerts: number;
+        };
+        ReorderPreview: {
+            /** Format: uuid */
+            order_id: string;
+            number: string;
+            /** Format: date-time */
+            placed_at: string;
+            lines: {
+                title: string;
+                variant?: string | null;
+                quantity: number;
+                then_unit_price?: number;
+                /** Format: uuid */
+                product_id: string | null;
+                variant_id: string | null;
+                unit_price?: number | null;
+                in_stock: boolean;
+                available: boolean;
+                stock?: number | null;
+            }[];
+        };
+        OrderStockCheck: {
+            /** Format: uuid */
+            order_id: string;
+            /** @description No matched line is short. */
+            all_in_stock: boolean;
+            lines: {
+                title?: string;
+                variant?: string | null;
+                quantity?: number;
+                /** @description A catalogue product was found (by the chat checkout's reference or the SKU). */
+                matched?: boolean;
+                /** Format: uuid */
+                product_id?: string | null;
+                variant_id?: string | null;
+                available?: boolean;
+                in_stock?: boolean;
+                stock?: number | null;
+            }[];
         };
         /** @description The seller's cost assumptions (#220), in the workspace's currency (minor units). Null: not entered (counts as 0, the profit is estimated). */
         ProfitSettings: {
@@ -35838,6 +36912,1414 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCatalogProducts: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Title or SKU contains. */
+                q?: string;
+                source?: "builtin" | "store";
+                status?: "active" | "draft" | "archived";
+                in_stock?: boolean;
+                collection_id?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogProduct"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createCatalogProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogProductInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogProduct"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getCatalogProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogProduct"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteCatalogProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateCatalogProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogProductUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogProduct"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    changeCatalogStock: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    variant_id?: string | null;
+                    set?: number | null;
+                    adjust?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogProduct"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCatalogCollections: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogCollection"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCatalogCollection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogCollectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogCollection"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteCatalogCollection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                collection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCatalogCollection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                collection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogCollectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogCollection"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getConversationCart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Cart"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    abandonConversationCart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateConversationCart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    discount_code?: string | null;
+                    /** @enum {string} */
+                    payment_method?: "cod" | "prepaid";
+                    note?: string | null;
+                    address?: components["schemas"]["Address"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Cart"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    addCartItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    product_id: string;
+                    variant_id?: string | null;
+                    /** @default 1 */
+                    quantity?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Cart"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    updateCartItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+                /** @description The cart line id. */
+                line: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quantity: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Cart"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    checkoutConversationCart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    send_receipt?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            order: components["schemas"]["Order"];
+                            cart: components["schemas"]["Cart"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    sendConversationCart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message_ids?: string[];
+                            cart?: components["schemas"]["Cart"];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    cartCheckoutLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default false */
+                    send?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uri */
+                            url: string;
+                            message_ids: string[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    previewReorder: {
+        parameters: {
+            query?: {
+                order_id?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReorderPreview"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    startReorder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    order_id?: string | null;
+                    replace?: boolean;
+                    send?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            cart: components["schemas"]["Cart"];
+                            skipped: {
+                                title: string;
+                                variant?: string | null;
+                                quantity: number;
+                                then_unit_price?: number;
+                                /** Format: uuid */
+                                product_id: string | null;
+                                variant_id: string | null;
+                                unit_price?: number | null;
+                                in_stock: boolean;
+                                available: boolean;
+                                stock?: number | null;
+                            }[];
+                            message_ids: string[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    sendStockReply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    product_id: string;
+                    variant_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            in_stock: boolean;
+                            message_ids: string[];
+                            alternatives: components["schemas"]["ProductAlternative"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createStockAlert: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    product_id: string;
+                    variant_id?: string | null;
+                    /** @constant */
+                    customer_asked: true;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockAlert"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getSellingSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SellingSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSellingSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellingSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SellingSettings"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listDiscounts: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                archived?: boolean;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Discount"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createDiscount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Discount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteDiscount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                discount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateDiscount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                discount: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Discount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listShippingRates: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShippingRate"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createShippingRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShippingRateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShippingRate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteShippingRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                rate: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateShippingRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                rate: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShippingRateUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShippingRate"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    quoteShipping: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    governorate: "C" | "GZ" | "ALX" | "KB" | "SHR" | "DK" | "GH" | "MNF" | "BH" | "KFS" | "DT" | "PTS" | "IS" | "SUZ" | "FYM" | "BNS" | "MN" | "AST" | "SHG" | "KN" | "LX" | "ASN" | "BA" | "WAD" | "MT" | "SIN" | "JS";
+                    area?: string | null;
+                    weight_grams?: number;
+                    subtotal?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ShippingQuote"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listStockAlerts: {
+        parameters: {
+            query?: {
+                per_page?: components["parameters"]["PerPage"];
+                /** @description meta.next_cursor or meta.prev_cursor from the previous page */
+                cursor?: components["parameters"]["Cursor"];
+                status?: "waiting" | "notified" | "cancelled" | "expired";
+                product_id?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockAlert"][];
+                        meta: components["schemas"]["CursorMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    cancelStockAlert: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockAlert"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    productAvailability: {
+        parameters: {
+            query?: {
+                variant_id?: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockAvailability"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getOrderReceipt: {
+        parameters: {
+            query?: {
+                language?: "ar" | "en";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Receipt"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    sendOrderReceipt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            result: "sent" | "skipped";
+                            /** Format: uuid */
+                            message_id: string | null;
+                            reason?: string | null;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getOrderStockCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                order: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderStockCheck"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     analyticsProfit: {

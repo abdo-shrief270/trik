@@ -59,6 +59,9 @@ enum WorkspaceRole: string
         'workspace.branches.view',
         // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
         'analytics.performance.view',
+        // selling in chat (WP23): the catalogue to send products, and the customer's cart, checkout and stock alerts
+        'commerce.catalog.view',
+        'selling.carts.manage',
         // the AI assistant in the composer (WP22): suggestions, summaries, rewrites, translation, transcripts; and taking a
         // conversation from the AI agent or giving it back
         'ai.assist.use',
@@ -77,6 +80,7 @@ enum WorkspaceRole: string
         'billing.subscription.view',
         'campaigns.campaigns.view',
         'channels.links.view',
+        'commerce.catalog.view',
         'commerce.stores.view',
         'compliance.requests.view',
         'compliance.retention.view',
@@ -94,6 +98,7 @@ enum WorkspaceRole: string
         'orders.orders.view',
         'payments.accounts.view',
         'risk.settings.view',
+        'selling.settings.view',
         'team.quality.view',
         'team.supervision.view',
         'team.targets.view',
@@ -145,6 +150,8 @@ enum WorkspaceRole: string
                 'couriers.scorecard.view',
                 'couriers.returns.manage',
                 'payments.accounts.view',
+                // selling in chat (WP23): sees the discounts, shipping rates and selling settings
+                'selling.settings.view',
                 // the AI agent (WP22): its settings, knowledge and results to read; its answers to review and correct
                 'ai.settings.view',
                 'ai.answers.review',

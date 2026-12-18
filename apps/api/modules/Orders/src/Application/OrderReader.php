@@ -69,6 +69,45 @@ final class OrderReader
             ->map(fn (OrderItem $i): array => ['title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'sku' => $i->sku])->all());
     }
 
+    /**
+     * What a receipt shows (#217) and what a re-order repeats (#218): the order's money and its lines with prices and the
+     * catalogue reference a chat checkout stored (`external_id`). Null when the workspace has no such order.
+     *
+     * @return array{id: string, contact_id: string, number: string, status: string, currency: string, payment_method: string, subtotal: int, shipping: int, discount: int, total: int, cod_amount: int, customer_name: string|null, address_line: string|null, placed_at: string, conversation_id: string|null, items: list<array{title: string, variant: string|null, quantity: int, sku: string|null, unit_price: int, total: int, external_id: string|null}>}|null
+     */
+    public function receipt(string $orderId): ?array
+    {
+        /** @var Order|null $o */
+        $o = Order::query()->whereKey($orderId)->first();
+        if ($o === null) {
+            return null;
+        }
+        $items = OrderItem::query()->where('order_id', $o->id)->orderBy('position')->get()->map(fn (OrderItem $i): array => [
+            'title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'sku' => $i->sku,
+            'unit_price' => (int) $i->unit_price, 'total' => (int) $i->total, 'external_id' => $i->external_id,
+        ])->all();
+
+        return [
+            'id' => $o->id, 'contact_id' => $o->contact_id, 'number' => $o->number, 'status' => $o->status->value, 'currency' => $o->currency,
+            'payment_method' => $o->payment_method, 'subtotal' => (int) $o->subtotal, 'shipping' => (int) $o->shipping,
+            'discount' => (int) $o->discount, 'total' => (int) $o->total, 'cod_amount' => (int) $o->cod_amount,
+            'customer_name' => $o->customer_name, 'address_line' => $o->deliveryAddress()->line(),
+            'placed_at' => $o->placed_at->toIso8601String(), 'conversation_id' => $o->conversation_id,
+            'items' => array_values($items),
+        ];
+    }
+
+    /**
+     * The ids of the customer's latest orders, newest first (re-order, #218).
+     *
+     * @return list<string> order ids
+     */
+    public function recentIdsForContact(string $contactId, int $limit = 5): array
+    {
+        return array_values(Order::query()->where('contact_id', $contactId)->orderByDesc('placed_at')->orderByDesc('id')->limit(max(1, min($limit, 20)))
+            ->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
+    }
+
     /** The snapshot of a model this module already holds (the public API's presenters). */
     public static function snapshotOf(Order $o): OrderSnapshot
     {

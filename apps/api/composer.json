@@ -56,6 +56,7 @@
             "Modules\\Support\\": "modules/Support/src/",
             "Modules\\Team\\": "modules/Team/src/",
             "Modules\\Media\\": "modules/Media/src/",
+            "Modules\\Selling\\": "modules/Selling/src/",
             "Modules\\Profit\\": "modules/Profit/src/"
         }
     },
@@ -87,6 +88,7 @@
             "Modules\\Support\\Tests\\": "modules/Support/tests/",
             "Modules\\Team\\Tests\\": "modules/Team/tests/",
             "Modules\\Media\\Tests\\": "modules/Media/tests/",
+            "Modules\\Selling\\Tests\\": "modules/Selling/tests/",
             "Modules\\Profit\\Tests\\": "modules/Profit/tests/"
         }
     },
