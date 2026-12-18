@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Support\Privacy\DataSubject;
+use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Realtime\Realtime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
+use Modules\Couriers\Application\CouriersPersonalData;
 use Modules\Couriers\Application\Rescues;
 use Modules\Couriers\Domain\RescueAnswer;
 use Modules\Couriers\Domain\RescueStatus;
@@ -207,4 +210,19 @@ it('counts one failed attempt once when the courier reports it again under anoth
     cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED', 'hook-2')])->assertOk();
     expect(inWs($this->ws, fn () => Shipment::query()->where('tracking_number', $this->tracking)->sole()->attempts))->toBe(2)
         ->and(inWs($this->ws, fn () => Rescue::query()->where('attempt', 2)->count()))->toBe(1);
+});
+
+it('exports and erases what a rescue keeps about the customer (privacy requests, review of #577)', function (): void {
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED')])->assertOk();
+    $rescue = inWs($this->ws, fn () => Rescue::query()->sole());
+    tapButton($this->number, RescueAnswer::payload('addr', $rescue->id));
+    deliver($this->number, customerWrites(text: 'عند المسجد', id: 'wamid.PRIV'));
+    $phone = inWs($this->ws, fn () => Rescue::query()->sole()->customer_phone);
+    expect(array_map(fn (object $s): string => $s::class, app(PersonalDataRegistry::class)->sources()))->toContain(CouriersPersonalData::class);
+
+    $export = inWs($this->ws, fn () => app(CouriersPersonalData::class)->export(new DataSubject(phones: [$phone])));
+    expect($export)->toHaveCount(1)->and($export[0]['address_text'])->toContain('المسجد');
+    expect(inWs($this->ws, fn () => app(CouriersPersonalData::class)->redact(new DataSubject(phones: [$phone]))))->toBe(1);
+    $erased = inWs($this->ws, fn () => Rescue::query()->sole());
+    expect($erased->customer_phone)->toBe('')->and($erased->address_text)->toBeNull();
 });
