@@ -11,12 +11,11 @@ This runbook says how to keep it, how to change it, and what to do if it may hav
   - `users.two_factor_secret` and `users.two_factor_recovery_codes`: two-step sign-in;
   - `compliance_requests.subject` and `.export`: privacy requests;
   - `platform_lab_environments.secrets`: System Lab sandboxes.
-- **Keyed hashes** (not encrypted, so `trik:keys:reencrypt` can't rewrite them): the "do not message" tombstones of
-  erased customers (`contacts_optout_tombstones.phone_hash`, an HMAC from a secret derived from the key; owner decision
-  2026-12-18). A lookup tries the current key and every key in `APP_PREVIOUS_KEYS`, and a match under an old key is
-  copied under the new one. A tombstone not met again before its key leaves `APP_PREVIOUS_KEYS` no longer matches: the
-  number would be messageable again if re-imported. So keep retired keys in `app_previous_keys` (they are kept for the
-  backups anyway) unless the key leaked; after a leak, accept that loss or ask the seller to re-record those opt-outs.
+- **Not the "do not message" tombstones** of erased customers (`contacts_optout_tombstones`): since the dedicated
+  `TOMBSTONE_KEY` they no longer depend on `APP_KEY`, and an APP_KEY rotation doesn't touch them (see "Tombstone key"
+  below). Only tombstones written before it (by `main` between #588 and the dedicated key; no release has them) are
+  keyed from APP_KEY: they keep matching through the legacy fallback while their key is `APP_KEY` or in
+  `APP_PREVIOUS_KEYS`.
 - **Cookies**: the session and XSRF cookies are encrypted with it.
 - **Signed links**: email verification links (valid 60 minutes).
 - **Backups**: a database backup holds these columns encrypted with the key of its day.
@@ -143,6 +142,36 @@ Commands with `ansible-playbook` run on your machine, in `infra/ansible`. The ot
     Sign in to the web app.
 14. **After 5 more weeks** (when no backup needs it), delete the old key from both escrow copies.
 
+## Tombstone key
+
+The "do not message" tombstones (owner decision 2026-12-18: an erased customer's opt-out, kept as a sealed digest of
+the workspace and the number, `Contacts\Domain\TombstoneToken`) have their own secret, `TOMBSTONE_KEY` (vault
+`tombstone_key`). It is not APP_KEY and doesn't change with it. Never stored in the database, never logged; one per
+environment, like APP_KEY, and kept in the same escrow (an item "Trik production TOMBSTONE_KEY").
+
+- **Production requires it.** Without it (or with one shorter than 32 bytes) the tombstone writer refuses: a customer
+  erasure fails and is retried (its transaction leaves the customer as they were; the privacy request shows the
+  error), and `platform:watch` alerts by email and the alert URL (`secrets.tombstone_key`; not yet on HQ's Health
+  list). Lookups keep working. Elsewhere an empty key means a default derived from APP_KEY.
+- **Set it the first time:** `openssl rand -base64 36 | tr -d '/+=' | cut -c1-40` → escrow → vault `tombstone_key` →
+  Ansible `--tags app` → recreate `api worker lab-worker scheduler` (steps 4 and 5 above).
+- **Rotate it** (a leak, or on a schedule): unlike a keyed hash, a tombstone moves to a new key without its number.
+  1. Generate and escrow the new value. In the vault: `tombstone_key` = the new one, `tombstone_previous_keys` = [the
+     old one]. Ansible `--tags app`, recreate the containers. A lookup now matches both, and copies a tombstone found
+     under the old key to the new one.
+  2. `docker compose run --rm -T migrate php artisan trik:tombstones:rekey --dry-run`, then without `--dry-run`. It
+     runs on each shard's owner connection in batches, prints counts only, and can be stopped and run again.
+  3. The dry run again: **0 to re-key**. Then `tombstone_previous_keys: []`, Ansible, recreate. Retire the old key in
+     escrow (5 weeks, for the backups).
+  - The "No configured key" column counts rows no configured key opens: legacy rows (below), or rows of a key already
+    removed. Put that key back as a previous key and re-key.
+- **Legacy fallback (one time).** Tombstones written before the dedicated key are an HMAC under a secret derived from
+  APP_KEY. They can't be moved without the number, so they keep matching (and a match is copied under the dedicated
+  key) while `TOMBSTONE_LEGACY_APP_KEY=true` (the default; vault `tombstone_legacy_app_key`) and their APP_KEY is
+  current or listed in `APP_PREVIOUS_KEYS`. When `trik:tombstones:rekey --dry-run` reports no legacy row, set
+  `tombstone_legacy_app_key: false`: lookups then skip those HMACs. Production never had them unless a build of `main`
+  from between #588 and this change ran there.
+
 ## Rollback
 
 Swap the keys; never drop one. Whatever was encrypted in between needs the key you are leaving.
@@ -180,6 +209,8 @@ a previous key, anyone holding it can still forge cookies and signed links.
      secrets (the seller reconnects the store).
    - **Two-step sign-in:** reset it for every user who has it; they set it up again.
    - **System Lab:** a new `shopify_lab_secret`; lab environments can be deleted and created again.
+   - **Tombstones:** not keyed from APP_KEY (only the legacy rows, see "Tombstone key"). If the vault leaked too,
+     rotate `tombstone_key` and re-key.
    - **Privacy requests:** `compliance_requests` holds customers' personal data (the subject of a request and its
      export). A leaked key with a copy of the database is a possible personal-data breach: record it in the
      incident and get the legal review (#430) of what must be notified.

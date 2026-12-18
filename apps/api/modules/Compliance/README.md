@@ -50,8 +50,8 @@ naming the number are deleted; orders are **anonymised and kept** for the books 
 workspace's erased-customer placeholder contact (`ContactDirectory::erasedPlaceholder()`: phone `0`, blocked, no name),
 because orders must reference a contact. Invoices and message costs never name customers. **Opt-outs outlive the
 erasure** (owner decision 2026-12-18): before the contact goes, each opt-out it had becomes a "do not message" tombstone
-(Contacts' `OptOutTombstones`, `contacts_optout_tombstones`: a keyed hash of the number, the purpose, the source, the
-day; no readable data), so the number comes back opted out if it is imported or created again, and campaigns,
+(Contacts' `OptOutTombstones`, `contacts_optout_tombstones`: the number sealed with `TOMBSTONE_KEY`, the purpose, the
+source, the day; no readable data; in production an erasure fails and is retried while that key is missing), so the number comes back opted out if it is imported or created again, and campaigns,
 automations and back-in-stock alerts skip it. A customer who never opted out leaves nothing. Raw WhatsApp webhook events
 (partitioned, dropped after 2 months by `whatsapp:maintain`) are not searched.
 

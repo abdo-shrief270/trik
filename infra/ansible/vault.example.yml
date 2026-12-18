@@ -52,6 +52,15 @@ app_key: ""                     # php artisan key:generate --show (one key per e
 # with them and still accepts links signed with them. Empty the list when the rotation is finished.
 app_previous_keys: []
 #  - "base64:…the key app_key had before…"
+# "Do not message" tombstones of erased customers (docs/runbooks/app-key-rotation.md, "Tombstone key"): their own
+# secret, never app_key, never shared between environments. Required in production: without it an erasure waits and
+# platform:watch alerts. At least 32 characters: generate with the openssl line at the top.
+tombstone_key: ""
+# Only while rotating tombstone_key: the old values, newest first; run `php artisan trik:tombstones:rekey`, then empty it.
+tombstone_previous_keys: []
+# Tombstones written before tombstone_key (keyed from app_key) keep matching while this is true (the default). Set it to
+# false once `trik:tombstones:rekey --dry-run` reports no row without a configured key.
+# tombstone_legacy_app_key: false
 meta_app_secret: ""
 meta_webhook_verify_token: ""
 
