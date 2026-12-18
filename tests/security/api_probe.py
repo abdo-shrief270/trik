@@ -1909,6 +1909,91 @@ r = call("POST", f"/v1/inbox/conversations/{CON}/messages", MEDIA_RO["token"], A
 check("a read-only member cannot send a file", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 r = call("PATCH", f"/v1/whatsapp/numbers/{NA}", A["token"], A["ws"], {"catalog_id": "1; drop table whatsapp_numbers"})
 check("a catalogue id is digits only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# ---------------- selling in chat (WP23): the catalogue, carts, discounts, shipping rates, stock alerts, receipts
+SELL_OUT = signup("selling-outsider")
+SELL_RO = member(A["ws"], "read_only")
+r = pcall("POST", "/v1/catalog/products", A["token"], A["ws"], {"title": "Probe mug", "price": 9900})
+check("a built-in product needs an idempotency key", r.status_code in (400, 428), f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/catalog/products", A["token"], A["ws"], {"title": "Probe mug", "price": 9900, "stock": 0, "workspace_id": SELL_OUT["ws"], "source": "store", "store_id": str(uuid.uuid4())}, headers=IDEM())
+check("a product refuses forged workspace, source and store", r.status_code == 422 and data_sql(f"select count(*) from commerce_products where workspace_id = '{SELL_OUT['ws']}'") == "0", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/catalog/products", A["token"], A["ws"], {"title": "Probe mug", "price": 9900, "stock": 0, "image_url": "javascript:alert(1)"}, headers=IDEM())
+check("a product image must be an https link", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/catalog/products", A["token"], A["ws"], {"title": "Probe mug", "price": 9900, "stock": 0, "media_id": THEIRS}, headers=IDEM())
+check("a product can't take another workspace's image", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/catalog/products", A["token"], A["ws"], {"title": "Probe mug", "sku": "PROBE-1", "price": 9900, "stock": 0}, headers=IDEM())
+PROD = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("an owner adds a built-in product, stamped with their workspace", r.status_code == 201
+      and data_sql(f"select workspace_id || '/' || source || '/' || coalesce(store_id::text, '-') from commerce_products where id = '{PROD}'") == f"{A['ws']}/builtin/-", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/catalog/collections", A["token"], A["ws"], {"name": "Probe gifts", "product_ids": [PROD]}, headers=IDEM())
+COLL = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = pcall("POST", "/v1/selling/discounts", A["token"], A["ws"], {"code": "PROBE", "name": "Probe", "kind": "fixed", "value": 100, "used_count": -5}, headers=IDEM())
+check("a discount refuses a forged use count", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/selling/discounts", A["token"], A["ws"], {"code": "PROBE", "name": "Probe", "kind": "percent", "value": 10}, headers=IDEM())
+DISC = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = pcall("POST", "/v1/selling/shipping-rates", A["token"], A["ws"], {"governorate": "GZ", "base_fee": 5000}, headers=IDEM())
+RATE = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = pcall("POST", f"/v1/inbox/conversations/{CON}/stock-alerts", A["token"], A["ws"], {"product_id": PROD}, headers=IDEM())
+check("a back-in-stock alert needs the customer's request (consent)", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/inbox/conversations/{CON}/stock-alerts", A["token"], A["ws"], {"product_id": PROD, "customer_asked": True, "consent_source": "customer_tap"}, headers=IDEM())
+check("a back-in-stock alert refuses a forged consent source", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/inbox/conversations/{CON}/stock-alerts", A["token"], A["ws"], {"product_id": PROD, "customer_asked": True}, headers=IDEM())
+ALERT = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+check("an agent-recorded alert keeps who recorded it", r.status_code == 201
+      and data_sql(f"select consent_source || '/' || recorded_by from selling_stock_alerts where id = '{ALERT}'") == f"agent/{A['id']}", f"{r.status_code} {r.text[:120]}")
+pcall("POST", f"/v1/catalog/products/{PROD}/stock", A["token"], A["ws"], {"set": 5}, headers=IDEM())
+r = pcall("POST", f"/v1/inbox/conversations/{CON}/cart/items", A["token"], A["ws"], {"product_id": PROD, "quantity": 1, "unit_price": 1}, headers=IDEM())
+check("a cart line refuses a forged price", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/inbox/conversations/{CON}/cart/items", A["token"], A["ws"], {"product_id": PROD, "quantity": 2}, headers=IDEM())
+check("an owner fills a conversation's cart at the catalogue's price", r.status_code == 200 and r.json()["data"]["subtotal"] == 19800, f"{r.status_code} {r.text[:160]}")
+r = pcall("PATCH", f"/v1/inbox/conversations/{CON}/cart", A["token"], A["ws"], {"status": "checked_out", "order_id": str(uuid.uuid4())})
+check("a cart refuses a forged status or order", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+A_SELL_ORDER = data_sql(f"select id from orders_orders where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
+for m, path, body in [
+    ("GET", f"/v1/catalog/products/{PROD}", None), ("PATCH", f"/v1/catalog/products/{PROD}", {"price": 1}), ("DELETE", f"/v1/catalog/products/{PROD}", None),
+    ("POST", f"/v1/catalog/products/{PROD}/stock", {"set": 999}), ("PATCH", f"/v1/catalog/collections/{COLL}", {"name": "x"}), ("DELETE", f"/v1/catalog/collections/{COLL}", None),
+    ("PATCH", f"/v1/selling/discounts/{DISC}", {"value": 100}), ("DELETE", f"/v1/selling/discounts/{DISC}", None),
+    ("PATCH", f"/v1/selling/shipping-rates/{RATE}", {"base_fee": 0}), ("DELETE", f"/v1/selling/shipping-rates/{RATE}", None),
+    ("POST", f"/v1/selling/stock-alerts/{ALERT}/cancel", {}), ("GET", f"/v1/selling/products/{PROD}/availability", None),
+    ("GET", f"/v1/inbox/conversations/{CON}/cart", None), ("PATCH", f"/v1/inbox/conversations/{CON}/cart", {"note": "x"}),
+    ("POST", f"/v1/inbox/conversations/{CON}/cart/items", {"product_id": PROD}), ("POST", f"/v1/inbox/conversations/{CON}/cart/checkout", {}),
+    ("DELETE", f"/v1/inbox/conversations/{CON}/cart", None), ("GET", f"/v1/inbox/conversations/{CON}/reorder", None),
+    ("POST", f"/v1/inbox/conversations/{CON}/stock-reply", {"product_id": PROD}), ("POST", f"/v1/inbox/conversations/{CON}/stock-alerts", {"product_id": PROD, "customer_asked": True}),
+    ("GET", f"/v1/orders/{A_SELL_ORDER}/receipt", None), ("POST", f"/v1/orders/{A_SELL_ORDER}/receipt", {}), ("GET", f"/v1/orders/{A_SELL_ORDER}/stock", None),
+]:
+    r = pcall(m, path, SELL_OUT["token"], SELL_OUT["ws"], body, headers=IDEM() if m == "POST" else None)
+    check(f"IDOR: another workspace cannot {m} {path.split('/v1/')[1].split('/')[0]}/…/{path.rstrip('/').split('/')[-1][:12]}", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = pcall(m, path, SELL_OUT["token"], A["ws"], body, headers=IDEM() if m == "POST" else None)
+    check(f"a non-member cannot {m} {path.split('/v1/')[1].split('/')[0]}/…/{path.rstrip('/').split('/')[-1][:12]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+check("the product, discount and stock are untouched by the IDOR attempts",
+      data_sql(f"select status || '/' || price || '/' || stock from commerce_products where id = '{PROD}'") == "active/9900/5"
+      and data_sql(f"select value from selling_discounts where id = '{DISC}'") == "10", "changed")
+r = pcall("GET", "/v1/catalog/products", SELL_OUT["token"], SELL_OUT["ws"])
+check("another workspace's catalogue doesn't list this one's products", r.status_code == 200 and PROD not in r.text, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/catalog/collections", SELL_OUT["token"], SELL_OUT["ws"], {"name": "Steal", "product_ids": [PROD]}, headers=IDEM())
+check("a collection can't take another workspace's product", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", "/v1/selling/discounts", SELL_OUT["token"], SELL_OUT["ws"])
+check("another workspace's discounts are not listed", r.status_code == 200 and "PROBE" not in r.text, f"{r.status_code} {r.text[:120]}")
+for m, path, body in [("POST", "/v1/catalog/products", {"title": "x", "price": 1}), ("PATCH", f"/v1/catalog/products/{PROD}", {"price": 1}),
+                      ("POST", "/v1/selling/discounts", {"name": "x", "kind": "fixed", "value": 1}), ("POST", "/v1/selling/shipping-rates", {"base_fee": 1}),
+                      ("PUT", "/v1/selling/settings", {"receipts_enabled": False})]:
+    r = pcall(m, path, AGENT["token"], A["ws"], body, headers=IDEM() if m == "POST" else None)
+    check(f"an agent cannot {m} {path.split('/v1/')[1]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+for m, path, body in [("POST", f"/v1/inbox/conversations/{CON}/cart/items", {"product_id": PROD}), ("POST", f"/v1/inbox/conversations/{CON}/cart/checkout", {}),
+                      ("POST", f"/v1/inbox/conversations/{CON}/reorder", {}), ("POST", f"/v1/selling/stock-alerts/{ALERT}/cancel", {})]:
+    r = pcall(m, path, SELL_RO["token"], A["ws"], body, headers=IDEM())
+    check(f"a read-only member cannot {m} {path.split('/v1/')[1][:48]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = pcall("PUT", "/v1/selling/settings", A["token"], A["ws"], {"receipts_enabled": True, "workspace_id": SELL_OUT["ws"]})
+check("the selling settings refuse a forged workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("PUT", "/v1/selling/settings", A["token"], A["ws"], {"back_in_stock_template": "x'); drop table selling_settings; --"})
+check("a back-in-stock template name is letters, digits and underscores only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", "/v1/selling/shipping/quote", A["token"], A["ws"], {"governorate": "GZ'--"})
+check("a shipping quote takes a known governorate only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", "/v1/catalog/products/not-a-uuid", A["token"], A["ws"])
+check("a malformed product id is a 404", r.status_code == 404, r.status_code)
+r = pcall("GET", "/v1/catalog/products?cursor=forged", A["token"], A["ws"])
+check("a forged catalogue cursor is refused", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"/v1/inbox/conversations/{CON}/messages", A["token"], A["ws"], {"type": "products", "body": "x", "products": {"collection_id": str(uuid.uuid4())}}, headers=IDEM())
+check("a products message can't name another workspace's (or no) collection", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 # ---------------- developer platform: keys, webhooks, the public API, one-time codes, order tracking (WP24)
 DEV_OUT = signup("developer-outsider")
 r = pcall("POST", "/v1/developer/keys", AGENT["token"], A["ws"], {"name": "agent", "scopes": ["orders:read"]})
