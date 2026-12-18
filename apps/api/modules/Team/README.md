@@ -18,6 +18,10 @@ message, no response targets. Auto-away after 10 minutes is on (it only matters 
 | `team_auto_messages` | welcome and away messages sent: unique per customer message (idempotency), and the per-contact cooldown; pruned after 30 days |
 | `team_assignment_events` | the conversation's assignment timeline (who, by whom, why) |
 | `team_response_breaches` | each wait that passed its response target, for reports |
+| `team_coaching_notes` | private coaching notes from a supervisor to an agent, optionally about a conversation (WP27, #277) |
+| `team_quality_checklists`, `team_quality_reviews` | quality checklists (weighted items) and reviews of an agent's conversations with their score 0–100 (#278) |
+| `team_targets` | an agent's monthly targets (confirmed orders, delivered orders, delivered value) and commission terms (#279) |
+| `team_activity_days` | per agent and day: first and last heartbeat and minutes the app was open (#280); pruned after 180 days |
 
 Conversations carry `team_id`, `assignment_source` (`person` or `auto`), the response clock (`awaiting_since`,
 `first_reply_at`, `last_reply_at`, `response_due_at`, `response_breached_at`) and `last_message_automatic` (Inbox's
@@ -110,6 +114,50 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 3. The job, per conversation (each step idempotent, one failure doesn't hold the others): the due time, the assignment
    (new or reopened), then the welcome or away message.
 
+## Supervision (WP27: #277–#280, flag `supervision`)
+
+Behind `feature:supervision` on top of the inbox's flag (`none` in production). Code: `Supervision`, `Coaching`,
+`Quality`, `Targets`, `Activity`, `TeamPeople` and `SupervisionController`.
+
+- **Live view (#277).** Every member who answers customers (`inbox.conversations.reply`): status, last heartbeat, shift,
+  open conversations and capacity (`AgentRoster`), how many wait for a reply and since when; the queue (open,
+  unassigned, not snoozed) in all and per team. One query each (Inbox's `ConversationRouting::awaitingByAssignee`,
+  `queueSummary`). Agents waiting longest first.
+- **Take over and reassign (#277).** Through `ConversationRouting::reassign` → `ManageConversation::assign` (the
+  assignment timeline, badges and `conversation.updated` follow). The previous agent gets `conversation.taken_over` on
+  `user:{id}`. Audited `team.conversation_taken_over` / `team.conversation_reassigned`.
+- **Coaching notes (#277).** Private between supervisors and the agent: the agent reads their own (`/team/me/coaching-notes`),
+  gets `coaching_note.created` on `user:{id}`, other agents never see them. Only the author deletes one. Audited.
+- **Quality scorecards (#278).** Checklists of 1–20 weighted items. A review answers each item met / not met / not
+  applicable; score = weight met ÷ weight answered × 100, stored with the review (editing a checklist later doesn't
+  rescore). No self-reviews. Scores over time: the average per agent per week or month in the workspace's time zone.
+- **Targets and commission (#279).** Per agent and month: confirmed orders (the agent's own `status_changed → confirmed`
+  events), delivered orders and their value credited to whoever confirmed them last (Orders'
+  `OrderReports::deliveriesByConfirmer`; automatic confirmations credit nobody). Targets are optional per measure;
+  progress = result ÷ target. Commission (piastres) = delivered orders × `commission_per_delivered` + delivered value ×
+  `commission_rate_bp` ÷ 10,000. Only owners and admins set targets (`team.targets.manage`).
+- **Activity (#280), privacy first.** From the app's existing heartbeat only (`POST /team/agents/me/heartbeat`, about
+  once a minute while the app is open): per day, the first and last heartbeat and active minutes (a gap over 3 minutes
+  counts as one minute: the app was closed or the agent was away). No keystrokes, clicks, screenshots, message content
+  or location are recorded. Recorded only while `supervision` is on for the workspace; supervisors and the agent
+  themselves can read it; kept `TEAM_ACTIVITY_RETENTION_DAYS` (180) days, then `team:tick --prune` deletes it. A
+  customer merge moves notes and reviews about a folded conversation.
+
+| Permission | Who has it |
+|---|---|
+| `team.supervision.view` (live view, activity), `team.supervision.manage` (take over, reassign, coaching) | supervisors, owners, admins; read-only: view |
+| `team.quality.view`, `team.quality.review`, `team.quality.manage` | supervisors, owners, admins; read-only: view |
+| `team.targets.view` | supervisors, read-only, owners, admins |
+| `team.targets.manage` | owners and admins |
+
+Each agent reads their own notes, reviews, target and activity under `/team/me/*` (`inbox.conversations.reply`).
+
+## Customer merges (#273)
+
+`TeamMergeStep` moves the welcome/away cooldown (`team_auto_messages`) to the merged customer, and the folded
+conversation's assignment timeline, missed response targets, coaching notes and quality reviews to the conversation
+that stays; undo puts them back.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
@@ -121,6 +169,7 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 | | a keyword answer from Automations (`App\Support\Automations\KeywordAnswers`, WP21) replaces the welcome message for that message; the away message still goes |
 | `ResponseTargets` | the due time of a wait; record and count breaches |
 | `Teams`, `AgentRoster`, `InboxRules` | teams, the team panel, the rules as the API shows them |
+| `Supervision`, `Coaching`, `Quality`, `Targets`, `Activity` | supervision (WP27, above); `Activity::touch()` from the heartbeat |
 | `TeamDirectory` (implements `App\Support\Inbox\TeamDirectory`) | lets the inbox check a team id; `isMember()` for Confirmation's call team (#193) |
 
 ## Events
@@ -145,13 +194,28 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 | GET | `/team/response-times` | `analytics.reports.view` |
 | GET | `/inbox/conversations/{id}/assignments` | `inbox.conversations.view` |
 
+| GET | `/team/supervision/live` | `team.supervision.view` |
+| POST | `/team/supervision/conversations/{id}/take-over`, `/reassign` (audited) | `team.supervision.manage` |
+| GET, POST | `/team/supervision/agents/{user}/notes` (POST: `Idempotency-Key`) | `team.supervision.manage` |
+| DELETE | `/team/supervision/notes/{note}` (the author only) | `team.supervision.manage` |
+| GET | `/team/activity` | `team.supervision.view` |
+| GET | `/team/quality/checklists`, `/team/quality/reviews`, `/team/quality/scores` | `team.quality.view` |
+| POST, PUT | `/team/quality/checklists[/{id}]` (audited) | `team.quality.manage` |
+| POST | `/team/quality/reviews` (`Idempotency-Key`, audited) | `team.quality.review` |
+| GET | `/team/targets?month=YYYY-MM` | `team.targets.view` |
+| PUT | `/team/targets/{user}/{month}` (audited) | `team.targets.manage` |
+| GET | `/team/me/coaching-notes`, `/team/me/quality-reviews`, `/team/me/targets`, `/team/me/activity` | `inbox.conversations.reply` |
+
+The supervision rows also need the `supervision` flag.
+
 `workspace.teams.manage`: owners and admins. `workspace.teams.view`: also supervisors, agents, confirmation agents
 and read-only (#553). `GET /team/agents/me`: any member.
 
 ## Scheduler
 
 `team:tick` every minute (auto-away/offline, overdue waits, the backlog sweep; reads each shard's owner connection, ids only, then acts
-inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 04:20.
+inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 04:20
+(automatic-message records after 30 days, activity days after `TEAM_ACTIVITY_RETENTION_DAYS`).
 
 ## Not yet
 

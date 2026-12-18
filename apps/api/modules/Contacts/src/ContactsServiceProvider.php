@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Modules\Contacts;
 
 use App\Support\Contacts\BlockedNumbers;
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Application\ContactBlockList;
+use Modules\Contacts\Application\ContactsMergeStep;
 use Modules\Contacts\Application\ContactsPersonalData;
 use Modules\Contacts\Application\RevokeConsentOnStopWords;
+use Modules\Contacts\Infrastructure\Console\ContactsTickCommand;
 use Modules\Contacts\Infrastructure\Console\ExpireExportsCommand;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 
@@ -31,6 +34,16 @@ final class ContactsServiceProvider extends ModuleServiceProvider
             'contacts.contacts.import' => 'Import contacts from a CSV file',
             'contacts.contacts.export' => 'Export contacts to a CSV file',
             'contacts.attributes.manage' => 'Define the custom contact attributes',
+            // CRM depth (WP27, the `crm` feature)
+            'contacts.segments.view' => 'See dynamic segments and who is in them',
+            'contacts.segments.manage' => 'Create, change and delete dynamic segments',
+            'contacts.deals.view' => 'See the sales pipeline and its deals',
+            'contacts.deals.manage' => 'Create, move and close deals',
+            'contacts.pipeline.manage' => 'Change the pipeline stages and the lost reasons',
+            'contacts.tasks.view' => "See the team's tasks and follow-ups",
+            'contacts.tasks.manage' => 'Create tasks and follow-ups, and complete their own',
+            'contacts.tasks.assign' => "Give tasks to others and change anyone's task",
+            'contacts.contacts.merge' => 'Find duplicate customers, merge them and undo a merge',
         ];
     }
 
@@ -41,13 +54,17 @@ final class ContactsServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        // its part of a customer merge (#273)
+        app(ContactMergeSteps::class)->register('contacts', ContactsMergeStep::class);
         app(PersonalDataRegistry::class)->register(ContactsPersonalData::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireExportsCommand::class]);
+            $this->commands([ExpireExportsCommand::class, ContactsTickCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('contacts:expire-exports')->hourly()->onOneServer()->withoutOverlapping();
+            // task reminders (#272)
+            $schedule->command('contacts:tick')->everyMinute()->onOneServer()->withoutOverlapping();
         });
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).

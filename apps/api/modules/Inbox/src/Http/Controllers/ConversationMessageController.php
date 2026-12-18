@@ -34,9 +34,10 @@ final class ConversationMessageController
     public function index(Request $request, string $conversation, ContactDirectory $contacts, MessageHistory $history): JsonResponse
     {
         $model = Conversation::query()->findOrFail($conversation);
-        $phone = $this->phone($model, $contacts);
+        // every number the customer wrote from: a merged customer's too (#236)
+        $phones = $contacts->phonesOf($model->contact_id) ?: throw Problem::notFound();
         $cursor = CursorPage::cursor($request, MessageHistory::CURSOR);
-        $page = $history->forContact($phone, CursorPage::perPage($request), $cursor);
+        $page = $history->forContact($phones, CursorPage::perPage($request), $cursor);
 
         $response = CursorPage::response($page, fn (array $m): array => $m);
         $items = $page->items();
@@ -93,7 +94,9 @@ final class ConversationMessageController
 
         $id = $request->user()?->getAuthIdentifier();
         $userId = is_string($id) ? $id : null;
-        $phone = $this->phone($model, $contacts);
+        $phones = $contacts->phonesOf($model->contact_id) ?: throw Problem::notFound();
+        // a merged customer (#236): reply to the number they last wrote from (its window is the open one)
+        $phone = count($phones) > 1 ? ($history->lastInboundPhone($phones) ?? $phones[0]) : $phones[0];
 
         try {
             $to = PhoneNumber::fromString($phone);
@@ -113,9 +116,9 @@ final class ConversationMessageController
         // the guard and the send under the conversation's row lock: two agents sending at once are serialized, so the
         // second one's guard sees the first one's reply (a check outside the lock would let both through)
         $row = self::guarded($data)
-            ? DB::transaction(function () use ($model, $history, $phone, $data, $userId, $sendIt) {
+            ? DB::transaction(function () use ($model, $history, $phones, $data, $userId, $sendIt) {
                 Conversation::query()->whereKey($model->id)->lockForUpdate()->value('id');
-                $this->guard($history, $phone, $data, $userId);
+                $this->guard($history, $phones, $data, $userId);
 
                 return $sendIt();
             })
@@ -135,9 +138,10 @@ final class ConversationMessageController
      * automation) replied after it, the reply waits for them to look (409 `conversation-changed`, with that reply),
      * unless they send it anyway (`force`).
      *
+     * @param  list<string>  $phones
      * @param  array<string, mixed>  $data
      */
-    private function guard(MessageHistory $history, string $phone, array $data, ?string $userId): void
+    private function guard(MessageHistory $history, array $phones, array $data, ?string $userId): void
     {
         $seen = $data['last_seen_message_id'] ?? null;
         if (! is_string($seen) || ! self::guarded($data)) {
@@ -145,7 +149,7 @@ final class ConversationMessageController
         }
 
         try {
-            $newer = $history->newerReplyByOthers($phone, $seen, $userId);
+            $newer = $history->newerReplyByOthers($phones, $seen, $userId);
         } catch (InvalidArgumentException $e) {
             throw Problem::invalid(['last_seen_message_id' => [$e->getMessage()]]);
         }
@@ -153,11 +157,5 @@ final class ConversationMessageController
         if ($newer !== null) {
             throw Problem::make(409, 'conversation-changed', 'Someone else replied to this customer after the last message you saw. Read it, then send again (or send anyway).', ['message' => $newer]);
         }
-    }
-
-    private function phone(Conversation $conversation, ContactDirectory $contacts): string
-    {
-        return $contacts->find([$conversation->contact_id])[$conversation->contact_id]['phone']
-            ?? throw Problem::notFound();
     }
 }

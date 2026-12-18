@@ -153,6 +153,24 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   messages, assign, close), orders (list, read, create, fix the address or note, cancel while the board allows it),
   templates, campaigns (list, read, start a draft) and reports (dashboard, funnel); cursor pagination, filters and
   `updated_since` for polling, unknown fields refused, idempotent creates, problem+json errors.
+- **CRM depth (API, WP27: #75, #124, #270, #271, #272, #273, #236)**, behind the `crm` flag (`none` in production).
+  Dynamic segments: a validated filter (attributes, custom fields, tags, tier and risk flags, consent, order count and
+  value, last order, products bought or not, governorate, abandoned cart, last message; nested any/all groups) compiled
+  to SQL from fixed fragments with every value bound, live counts and member pages with a time limit, used as campaign
+  audiences (`segment_id`) and as the automation condition `contact.segment`. The sales pipeline: stages per
+  workspace, deals linked to a customer, a conversation and an order, lost reasons required on loss, and a won/lost
+  report by reason. Tasks and follow-ups with an owner and a due time, overdue first, reminders pushed to the owner by
+  `contacts:tick`. Duplicate customers found by national number (+20 / 0 forms), email and name; merging moves orders,
+  deals, tasks, runs, clicks and the conversation (two conversations fold into one, history from both numbers kept) in
+  one transaction, carries opt-outs, makes the other number resolve to the customer, and can be undone for 24 hours;
+  `POST /v1/inbox/conversations/{id}/merge` does it from the inbox. New permissions `contacts.segments.*`,
+  `contacts.deals.*`, `contacts.pipeline.manage`, `contacts.tasks.*`, `contacts.contacts.merge`.
+- **Team supervision (API, WP27: #277, #278, #279, #280)**, behind the `supervision` flag (`none` in production). The
+  supervisor's live view (agents' status, load and waiting customers, the queue per team), take-over and reassign with
+  audit and a real-time notice to the agent, private coaching notes; quality checklists, reviews with a weighted score
+  and scores over time; monthly targets per agent (confirmed orders, delivered orders and value, credited to the
+  confirmer) with progress and commission in piastres; agent activity (first and last seen, active minutes) from the
+  app's heartbeat only, kept 180 days. New permissions `team.supervision.*`, `team.quality.*`, `team.targets.*`.
 ### Changed
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).

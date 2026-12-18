@@ -21,6 +21,7 @@ use Modules\Campaigns\Domain\StartOutcome;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Application\Segments;
 use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentSource;
 use Modules\Platform\Application\PlatformAccountLimits;
@@ -116,7 +117,7 @@ describe('drafts', function (): void {
     it('creates, lists, shows and edits a draft, with the template\'s category from the number', function (): void {
         $id = campaignCreate($this->owner['headers'], $this->number->id)->assertCreated()
             ->assertJsonPath('data.status', 'draft')->assertJsonPath('data.template.category', 'marketing')
-            ->assertJsonPath('data.audience', ['purpose' => 'marketing', 'count' => null])
+            ->assertJsonPath('data.audience', ['purpose' => 'marketing', 'count' => null, 'segment_id' => null])
             ->assertJsonPath('data.stats', null)->assertJsonPath('data.created_by', $this->owner['user']->id)
             ->json('data.id');
 
@@ -209,6 +210,22 @@ describe('access', function (): void {
 });
 
 describe('sending', function (): void {
+    it('sends to a dynamic segment only (#75, #124)', function (): void {
+        $phones = campaignOptIns($this->ws, 5);
+        inWs($this->ws, fn () => DB::table('contacts_contacts')->whereIn('phone', [$phones[0], $phones[1], $phones[4]])->update(['language' => 'en']));
+        inWs($this->ws, fn () => app(ContactConsents::class)->revokePhones([$phones[4]], ConsentPurpose::Marketing, ConsentSource::StopWord));
+        $segment = inWs($this->ws, fn () => app(Segments::class)->create(['name' => 'English', 'definition' => ['match' => 'all', 'rules' => [['field' => 'language', 'op' => 'eq', 'value' => 'en']]]], null))->id;
+
+        $other = ownerWithWorkspace('Other');
+        $foreign = inWs($other['workspace'], fn () => app(Segments::class)->create(['name' => 'X', 'definition' => ['match' => 'all', 'rules' => []]], null))->id;
+        campaignCreate($this->owner['headers'], $this->number->id, extra: ['segment_id' => $foreign])->assertStatus(422)->assertJsonValidationErrors(['segment_id']);
+
+        $id = campaignCreate($this->owner['headers'], $this->number->id, extra: ['segment_id' => $segment])->assertCreated()->assertJsonPath('data.audience.segment_id', $segment)->json('data.id');
+        inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/preview")->assertOk()->assertJsonPath('data.audience_count', 2);
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        expect(campaignSentTo())->toEqualCanonicalizing([$phones[0], $phones[1]]);
+    });
+
     it('previews the audience, sends now, counts every status and completes', function (): void {
         $phones = campaignOptIns($this->ws, 5);
         inWs($this->ws, fn () => app(ContactConsents::class)->revokePhones([$phones[4]], ConsentPurpose::Marketing, ConsentSource::StopWord));

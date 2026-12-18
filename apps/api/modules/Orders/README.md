@@ -116,6 +116,12 @@ is 409 `deposit-required`), `addChecks` (`checks`: `duplicate`, `invalid_number`
 (`risk_action`) and `addItem` (an accepted add-on). `DuplicateOrders::find` lists the same phone's other open orders
 within a window. The order's API shape carries `hold`, `deposit`, `checks` and `risk_action` for the board's chips.
 
+## Segments and merges (WP27)
+
+`CustomerSegmentConditions` gives Contacts' dynamic segments their order-history conditions (count and value with
+cancelled orders left out, last order, a product bought or not by SKU or title, governorate), each in a set form and a
+per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded conversation's) and back on undo.
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
