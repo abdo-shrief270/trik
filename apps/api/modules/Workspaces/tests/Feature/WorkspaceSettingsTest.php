@@ -77,13 +77,21 @@ it('sets a Gulf country and the Hijri calendar behind the gulf flag (#296)', fun
     inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'SA', 'currency' => 'SAR', 'timezone' => 'Asia/Riyadh', 'calendar' => 'hijri'])->assertOk()
         ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'SA', 'calendar' => 'hijri', 'calling_code' => '966', 'currency_minor_digits' => 2]]);
     inboxAs($h)->patchJson('/v1/workspace/settings', ['currency' => 'KWD'])->assertOk()->assertJsonPath('data.currency_minor_digits', 3);
-    inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'KW'])->assertUnprocessable();
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'JO'])->assertUnprocessable();
     inboxAs($h)->patchJson('/v1/workspace/settings', ['calendar' => 'julian'])->assertUnprocessable();
 
     // a Saudi workspace reads local numbers as Saudi ones
     inboxAs([...$h, 'Idempotency-Key' => 'o-1'])->postJson('/v1/orders', [
         'customer_phone' => '0501234567', 'customer_name' => 'Sara', 'items' => [['title' => 'x', 'quantity' => 1, 'unit_price' => 1000]],
     ])->assertCreated()->assertJsonPath('data.customer.phone', '966501234567');
+
+    // Kuwait, Qatar, Bahrain and Oman: local numbers are 8 bare digits
+    foreach (['KW' => ['965', '50012345'], 'QA' => ['974', '33123456'], 'BH' => ['973', '36001234'], 'OM' => ['968', '92123456']] as $country => [$code, $local]) {
+        inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => $country])->assertOk()->assertJsonPath('data.calling_code', $code);
+        inboxAs([...$h, 'Idempotency-Key' => "o-{$country}"])->postJson('/v1/orders', [
+            'customer_phone' => $local, 'customer_name' => 'Sara', 'items' => [['title' => 'x', 'quantity' => 1, 'unit_price' => 1000]],
+        ])->assertCreated()->assertJsonPath('data.customer.phone', $code.$local);
+    }
 
     // the flag off: only the defaults
     config(['trik.features.gulf' => 'none']);
