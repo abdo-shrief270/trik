@@ -42,6 +42,9 @@ use Modules\Orders\Domain\OrderStatus;
  */
 final class Shipments
 {
+    /** Seconds after a failed attempt from which another failed report is a new attempt (not the same one again). */
+    private const int NEW_ATTEMPT_AFTER = 6 * 3600;
+
     public function __construct(
         private readonly CourierAccounts $accounts,
         private readonly CourierProviders $providers,
@@ -172,8 +175,15 @@ final class Shipments
 
                 return; // a status that changes nothing
             }
-            if ($update->status === DeliveryStatus::FailedAttempt) {
+            // a failed attempt counts (and asks the customer) once: the same attempt reported again under another event
+            // id (a webhook and a poll, or a courier's redelivery) neither counts twice nor sends a second rescue. A new
+            // attempt follows another status (out for delivery again), or comes hours after the last failed one.
+            $newAttempt = $update->status === DeliveryStatus::FailedAttempt && ($update->status->follows($shipment->status)
+                || ($shipment->status === DeliveryStatus::FailedAttempt && $shipment->status_at !== null
+                    && $update->occurredAt->getTimestamp() - $shipment->status_at->getTimestamp() >= self::NEW_ATTEMPT_AFTER));
+            if ($newAttempt) {
                 $shipment->attempts++;
+                $shipment->status_at = Carbon::instance($update->occurredAt);
             }
             if ($update->status === DeliveryStatus::Delivered && $shipment->delivered_at === null) {
                 $shipment->delivered_at = Carbon::instance($update->occurredAt);
@@ -196,7 +206,7 @@ final class Shipments
             }
             $this->manage->recordDelivery($shipment->order_id, $update->status, 'courier:'.$provider);
             if ($update->status === DeliveryStatus::FailedAttempt) {
-                $rescue = [$shipment->id, $shipment->attempts];
+                $rescue = $newAttempt ? [$shipment->id, $shipment->attempts] : null;
             } else {
                 app(Rescues::class)->closeOpen($shipment->id, $update->status);
             }
