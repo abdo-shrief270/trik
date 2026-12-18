@@ -94,9 +94,13 @@ final class OutgoingMessages
             'product' => ['required_if:type,product', 'array'],
             'product.product_id' => ['required_if:type,product', 'uuid'],
             'product.button' => ['sometimes', 'nullable', 'string', 'max:20'],
+            // selling in chat (#213, `chat_commerce`): a card with "Add to cart" instead of a link to the product's page
+            'product.action' => ['sometimes', 'nullable', 'in:link,add_to_cart'],
             'products' => ['required_if:type,products', 'array'],
-            'products.product_ids' => ['required_if:type,products', 'list', 'min:1', 'max:'.ProductListMessage::MAX_PRODUCTS],
+            // the products, or a collection of the catalogue (#213, `chat_commerce`)
+            'products.product_ids' => ['exclude_unless:type,products', 'required_without:products.collection_id', 'list', 'min:1', 'max:'.ProductListMessage::MAX_PRODUCTS],
             'products.product_ids.*' => ['uuid'],
+            'products.collection_id' => ['exclude_unless:type,products', 'sometimes', 'nullable', 'uuid'],
             'products.section_title' => ['sometimes', 'nullable', 'string', 'max:24'],
             // the language of the words Trik adds to a product card (its button, the section title): Arabic by default
             'language' => ['sometimes', 'nullable', 'in:ar,en'],

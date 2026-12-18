@@ -48,6 +48,9 @@ enum WorkspaceRole: string
         'workspace.teams.view',
         // their own row of agent performance (#143); supervisors see everyone's (they have analytics.reports.view)
         'analytics.performance.view',
+        // selling in chat (WP23): the catalogue to send products, and the customer's cart, checkout and stock alerts
+        'commerce.catalog.view',
+        'selling.carts.manage',
     ];
 
     /**
@@ -62,6 +65,7 @@ enum WorkspaceRole: string
         'billing.subscription.view',
         'campaigns.campaigns.view',
         'channels.links.view',
+        'commerce.catalog.view',
         'commerce.stores.view',
         'compliance.requests.view',
         'confirmation.settings.view',
@@ -71,6 +75,7 @@ enum WorkspaceRole: string
         'inbox.conversations.view',
         'orders.orders.view',
         'risk.settings.view',
+        'selling.settings.view',
         'whatsapp.messages.view',
         'whatsapp.numbers.view',
         'whatsapp.templates.view',
@@ -102,6 +107,8 @@ enum WorkspaceRole: string
                 'confirmation.settings.manage',
                 'confirmation.holds.release',
                 'payments.deposits.waive',
+                // selling in chat (WP23): sees the discounts, shipping rates and selling settings
+                'selling.settings.view',
             ],
             self::Agent => self::AGENT,
             // the confirmation board and the chat with the customer; no settings, no new orders

@@ -55,7 +55,8 @@
             "Modules\\Platform\\": "modules/Platform/src/",
             "Modules\\Support\\": "modules/Support/src/",
             "Modules\\Team\\": "modules/Team/src/",
-            "Modules\\Media\\": "modules/Media/src/"
+            "Modules\\Media\\": "modules/Media/src/",
+            "Modules\\Selling\\": "modules/Selling/src/"
         }
     },
     "autoload-dev": {
@@ -85,7 +86,8 @@
             "Modules\\Platform\\Tests\\": "modules/Platform/tests/",
             "Modules\\Support\\Tests\\": "modules/Support/tests/",
             "Modules\\Team\\Tests\\": "modules/Team/tests/",
-            "Modules\\Media\\Tests\\": "modules/Media/tests/"
+            "Modules\\Media\\Tests\\": "modules/Media/tests/",
+            "Modules\\Selling\\Tests\\": "modules/Selling/tests/"
         }
     },
     "scripts": {

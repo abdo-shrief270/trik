@@ -99,6 +99,8 @@ final class ChatOrders
                 address: $address,
                 items: array_values(array_map(fn (array $i): OrderItemInput => new OrderItemInput(
                     (string) $i['title'], (int) $i['quantity'], (int) $i['unit_price'], isset($i['sku']) ? (string) $i['sku'] : null, isset($i['variant']) ? (string) $i['variant'] : null,
+                    // the catalogue reference of a chat checkout's line (#214); the inbox form never sends one (not in rules())
+                    isset($i['external_id']) ? mb_substr((string) $i['external_id'], 0, 100) : null,
                 ), $items)),
                 placedAt: now(),
                 shipping: (int) ($data['shipping'] ?? 0),
