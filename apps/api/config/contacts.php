@@ -58,6 +58,19 @@ return [
         'max_lost_reasons' => 50,
     ],
 
+    // "Do not message" tombstones of erased customers (OptOutTombstones, owner decision 2026-12-18): sealed with their
+    // own secret, never APP_KEY, never stored or logged. `key`: TOMBSTONE_KEY, at least 32 bytes (raw, or `base64:…`);
+    // production refuses to write a tombstone without it (an erasure then waits) and `platform:watch` alerts. Elsewhere
+    // an empty key means one derived from APP_KEY. `previous_keys`: while rotating, comma-separated, newest first; a
+    // tombstone sealed with one still matches and `trik:tombstones:rekey` moves them all to `key`. `legacy_app_key`:
+    // tombstones written before the dedicated key (#588, an HMAC under a secret derived from APP_KEY and
+    // APP_PREVIOUS_KEYS) still match; turn it off once `trik:tombstones:rekey --dry-run` counts no legacy row.
+    'tombstones' => [
+        'key' => (string) env('TOMBSTONE_KEY', ''),
+        'previous_keys' => array_values(array_filter(array_map('trim', explode(',', (string) env('TOMBSTONE_PREVIOUS_KEYS', ''))))),
+        'legacy_app_key' => (bool) env('TOMBSTONE_LEGACY_APP_KEY', true),
+    ],
+
     // Duplicate merge (#273, #236): a merge can be undone for `undo_hours`; the scan keeps at most `max_pairs` open
     // suggestions and puts a name-only match in only when that name is shared by at most `name_group_max` contacts.
     'merge' => [

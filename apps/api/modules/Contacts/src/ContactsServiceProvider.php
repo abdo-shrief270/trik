@@ -16,6 +16,7 @@ use Modules\Contacts\Application\ContactsPersonalData;
 use Modules\Contacts\Application\RevokeConsentOnStopWords;
 use Modules\Contacts\Infrastructure\Console\ContactsTickCommand;
 use Modules\Contacts\Infrastructure\Console\ExpireExportsCommand;
+use Modules\Contacts\Infrastructure\Console\RekeyTombstonesCommand;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 
 /** Customer profiles (one contact per WhatsApp number, created as customers write in) and the consent ledger. */
@@ -59,7 +60,7 @@ final class ContactsServiceProvider extends ModuleServiceProvider
         app(PersonalDataRegistry::class)->register(ContactsPersonalData::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireExportsCommand::class, ContactsTickCommand::class]);
+            $this->commands([ExpireExportsCommand::class, ContactsTickCommand::class, RekeyTombstonesCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('contacts:expire-exports')->hourly()->onOneServer()->withoutOverlapping();
