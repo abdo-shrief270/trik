@@ -16,6 +16,14 @@ final readonly class ChatResponse
         public int $inputTokens,
         public int $outputTokens,
         public string $model,
+        /**
+         * The provider's own content blocks of this turn, as it sent them (thinking blocks with their signatures, text,
+         * tool calls), to send back unchanged with the tool results: some models refuse a tool loop whose earlier turn
+         * lost its thinking. Empty for providers that don't need it.
+         *
+         * @var list<mixed>
+         */
+        public array $replay = [],
     ) {}
 
     public function wantsTools(): bool
@@ -26,6 +34,9 @@ final readonly class ChatResponse
     /** The assistant turn to send back with the tool results. */
     public function asMessage(): ChatMessage
     {
+        if ($this->replay !== []) {
+            return new ChatMessage('assistant', array_map(fn (mixed $b): array => ['type' => 'provider', 'block' => $b], $this->replay));
+        }
         $blocks = [];
         if (trim($this->text) !== '') {
             $blocks[] = ['type' => 'text', 'text' => $this->text];

@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Ai\Application\AiClient;
+use Modules\Ai\Application\AiMeter;
+use Modules\Ai\Application\Exceptions\AiBudgetReached;
+use Modules\Ai\Domain\Llm\ChatMessage;
+use Modules\Ai\Domain\Llm\ChatRequest;
 use Modules\Ai\Infrastructure\Llm\FakeLlmProvider;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -104,4 +109,35 @@ it('warns before a template likely to be classed as marketing (#266)', function 
         'body' => 'Hi {{1}}, your order {{2}} has shipped. Track it here: {{3}}', 'category' => 'utility',
     ])->assertOk()->assertJsonPath('data.likely_category', 'utility')->assertJsonPath('data.risk', 'low')->assertJsonPath('data.reasons', []);
     expect($this->llm->requests)->toBeEmpty();
+});
+
+it('holds each call in flight against the budget, so calls running at once can\'t spend past it', function (): void {
+    inboxAs($this->headers)->putJson('/v1/ai/settings', ['monthly_budget_micros' => 50_000])->assertOk();
+    $compose = fn () => inboxAs($this->headers)->postJson('/v1/ai/assist/compose', ['operation' => 'spelling', 'text' => 'helo']);
+
+    // another worker's call is in flight with a hold of the whole budget: this one is refused before reaching the model
+    $hold = inWs($this->ws, fn (): string => app(AiMeter::class)->reserve(50_000));
+    $compose()->assertStatus(409)->assertJsonPath('code', 'ai-budget-reached');
+    expect($this->llm->requests)->toBeEmpty()
+        ->and(fn () => inWs($this->ws, fn () => app(AiMeter::class)->reserve(1)))->toThrow(AiBudgetReached::class);
+
+    // once it's metered (or fails) the hold goes, and a call is made again; its own hold is gone after it
+    inWs($this->ws, fn () => app(AiMeter::class)->release($hold));
+    $compose()->assertOk();
+    expect(inWs($this->ws, fn () => DB::table('ai_budget_holds')->count()))->toBe(0);
+
+    // a failed call leaves no hold; a crashed worker's hold expires on its own
+    config(['ai.provider' => 'none']);
+    $compose()->assertStatus(503);
+    expect(inWs($this->ws, fn () => DB::table('ai_budget_holds')->count()))->toBe(0);
+    inWs($this->ws, fn () => DB::table('ai_budget_holds')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'micros' => 50_000, 'expires_at' => now()->subMinute()]));
+    config(['ai.provider' => 'fake']);
+    $compose()->assertOk();
+    expect(inWs($this->ws, fn () => DB::table('ai_budget_holds')->count()))->toBe(0);
+});
+
+it('holds the worst case of a call: the whole output allowance', function (): void {
+    $request = new ChatRequest(str_repeat('a', 2000), [ChatMessage::user(str_repeat('ب', 2000))], maxTokens: 4096);
+    // ~2,000+ input tokens at USD 2 and 4,096 output tokens at USD 10 per million
+    expect(AiClient::worstCase($request))->toBeGreaterThan(4096 * 10 + 2000 * 2)->toBeLessThan(4096 * 10 + 2100 * 2 + 100);
 });

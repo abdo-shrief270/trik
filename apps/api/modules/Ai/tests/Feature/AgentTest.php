@@ -9,7 +9,11 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Ai\Application\Agent\Responder;
 use Modules\Ai\Application\Exceptions\AiUnavailable;
+use Modules\Ai\Domain\Llm\ChatResponse;
 use Modules\Ai\Infrastructure\Llm\FakeLlmProvider;
+use Modules\Contacts\Application\ContactConsents;
+use Modules\Contacts\Domain\ConsentPurpose;
+use Modules\Contacts\Domain\ConsentSource;
 use Modules\Inbox\Application\Events\CustomerWrote;
 use Modules\Inbox\Application\Presence;
 use Modules\Orders\Application\RecordOrder;
@@ -320,4 +324,58 @@ describe('on a second shard', function (): void {
             ->and(inWs($b['ws'], fn () => (int) $this->shard2->table('ai_usage')->sum('calls')))->toBeGreaterThan(0)
             ->and(DB::connection('owner')->table('ai_answers')->where('workspace_id', $b['ws'])->count())->toBe(0);
     });
+});
+
+it('sends nothing automatic to a blocked customer or one who said stop, and never calls the model for them', function (): void {
+    $a = agentWorkspace();
+    deliver($a['number'], customerWrites(text: 'How much is shipping to Cairo?', id: 'wamid.K1', pnid: $a['number']->external_id));
+    expect(sentTexts())->toHaveCount(1);
+    $contact = inWs($a['ws'], fn () => (string) DB::table('contacts_contacts')->value('id'));
+
+    inWs($a['ws'], fn () => DB::table('contacts_contacts')->where('id', $contact)->update(['blocked_at' => now()]));
+    $this->llm->requests = [];
+    deliver($a['number'], customerWrites(text: 'How much is shipping to Cairo?', id: 'wamid.K2', pnid: $a['number']->external_id));
+    expect(collect(aiAnswers($a['ws']))->last()['reason'])->toBe('contact_blocked')
+        ->and($this->llm->requests)->toBeEmpty()
+        ->and(sentTexts())->toHaveCount(1);
+
+    inWs($a['ws'], function () use ($contact): void {
+        DB::table('contacts_contacts')->where('id', $contact)->update(['blocked_at' => null]);
+        app(ContactConsents::class)->revoke($contact, ConsentPurpose::Utility, ConsentSource::Manual, null);
+    });
+    deliver($a['number'], customerWrites(text: 'How much is shipping to Cairo?', id: 'wamid.K3', pnid: $a['number']->external_id));
+    expect(collect(aiAnswers($a['ws']))->last()['reason'])->toBe('no_consent')
+        ->and($this->llm->requests)->toBeEmpty()
+        ->and(sentTexts())->toHaveCount(1);
+});
+
+it('creates at most one order per customer message, hands off a reply cut short, and follows a merged customer', function (): void {
+    $a = agentWorkspace(['allowed_actions' => ['products', 'create_order', 'order_status']]);
+    $product = inWs($a['ws'], function () use ($a): string {
+        $store = (string) Str::uuid();
+        DB::table('commerce_stores')->insert(['id' => $store, 'workspace_id' => $a['ws'], 'platform' => 'custom', 'shop_domain' => 'shop.example.com', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $id = (string) Str::uuid();
+        DB::table('commerce_products')->insert(['id' => $id, 'workspace_id' => $a['ws'], 'store_id' => $store, 'external_id' => 'P1', 'title' => 'Linen dress', 'sku' => 'DRESS-1',
+            'price' => 45000, 'currency' => 'EGP', 'stock' => 9, 'source_updated_at' => now()]);
+
+        return $id;
+    });
+    $item = ['items' => [['product_id' => $product, 'quantity' => 1]], 'note' => null];
+    $this->llm->queue(FakeLlmProvider::toolUse('create_order', $item), FakeLlmProvider::toolUse('create_order', $item), FakeLlmProvider::reply('Done: 1 Linen dress, 450 EGP.'));
+    deliver($a['number'], customerWrites(text: 'yes please, one dress', id: 'wamid.D1', pnid: $a['number']->external_id));
+
+    expect(inWs($a['ws'], fn () => DB::table('orders_orders')->where('source', 'chat')->count()))->toBe(1)
+        ->and(inWs($a['ws'], fn () => DB::table('ai_actions')->where('action', 'create_order')->orderBy('created_at')->orderBy('id')->pluck('code')->all()))->toBe([null, 'order-already-created']);
+
+    // the model ran out of room mid-answer: nothing half-written goes out
+    $this->llm->queue(new ChatResponse('Your order is on its way and wi', [], 'max_tokens', 100, 4096, 'fake'));
+    deliver($a['number'], customerWrites(text: 'where is my order?', id: 'wamid.D2', pnid: $a['number']->external_id));
+    expect(collect(aiAnswers($a['ws']))->last()['reason'])->toBe('reply_truncated')
+        ->and(sentTexts())->not->toContain('Your order is on its way and wi');
+
+    // the agent's conversation row kept a contact that was merged away: the next turn acts for the inbox's contact
+    $contact = inWs($a['ws'], fn () => (string) DB::table('contacts_contacts')->value('id'));
+    inWs($a['ws'], fn () => DB::table('ai_conversations')->update(['contact_id' => (string) Str::uuid(), 'state' => 'active']));
+    deliver($a['number'], customerWrites(text: 'thanks', id: 'wamid.D3', pnid: $a['number']->external_id));
+    expect(inWs($a['ws'], fn () => DB::table('ai_conversations')->value('contact_id')))->toBe($contact);
 });

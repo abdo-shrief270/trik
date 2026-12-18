@@ -78,6 +78,7 @@ return [
         'media_files', 'media_usage',
         // the AI assistant and agent (WP22): settings, usage, knowledge, the agent's conversations, answers, audit, transcripts
         'ai_settings', 'ai_usage', 'ai_knowledge_sources', 'ai_knowledge_chunks', 'ai_conversations', 'ai_answers', 'ai_actions', 'ai_transcripts',
+        'ai_budget_holds',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

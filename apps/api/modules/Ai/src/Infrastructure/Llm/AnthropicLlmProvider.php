@@ -27,6 +27,8 @@ use Modules\Ai\Domain\Llm\Transcription;
  *  - a refusal (`stop_reason: refusal`) is re-run server side on a fallback model when `fallbacks` is on
  *    (`server-side-fallback-2026-07-01`, `fallbacks: "default"`); a refusal that stands is AiUnavailable `refused`.
  *  - errors never log the request or the answer (they hold customer text): only the status and the error type.
+ *  - within one agent turn the model's earlier turns go back exactly as received (thinking blocks and their signatures
+ *    included: stripping them can make the API refuse the request).
  *  - embeddings: local (Anthropic has no embeddings API). Transcription: unsupported (AiUnavailable `unsupported`).
  */
 final class AnthropicLlmProvider implements LlmProvider
@@ -94,12 +96,19 @@ final class AnthropicLlmProvider implements LlmProvider
             } elseif (($block['type'] ?? null) === 'tool_use' && is_string($block['id'] ?? null) && is_string($block['name'] ?? null)) {
                 $calls[] = new ToolCall($block['id'], $block['name'], is_array($block['input'] ?? null) ? $block['input'] : []);
             }
-            // thinking blocks are not kept: each request starts a new conversation with the model
+            // thinking blocks: not read here, but sent back unchanged within the tool loop ($replay)
+        }
+        if ($stop === 'max_tokens') {
+            $calls = []; // a tool call cut off mid-way is never run (callers treat the turn as unfinished)
         }
         $usage = (array) $response->json('usage', []);
         $input = (int) ($usage['input_tokens'] ?? 0) + (int) ($usage['cache_creation_input_tokens'] ?? 0) + (int) ($usage['cache_read_input_tokens'] ?? 0);
 
-        return new ChatResponse(trim(implode("\n", $text)), $calls, $stop, $input, (int) ($usage['output_tokens'] ?? 0), (string) $response->json('model', $model));
+        // the turn exactly as sent (objects stay objects: an empty tool input must go back as {}), for the tool loop
+        $raw = json_decode($response->body(), false);
+        $replay = $calls !== [] && is_object($raw) && isset($raw->content) && is_array($raw->content) ? array_values($raw->content) : [];
+
+        return new ChatResponse(trim(implode("\n", $text)), $calls, $stop, $input, (int) ($usage['output_tokens'] ?? 0), (string) $response->json('model', $model), $replay);
     }
 
     public function transcribe(string $path, string $mimeType, ?string $languageHint = null): Transcription
@@ -107,12 +116,13 @@ final class AnthropicLlmProvider implements LlmProvider
         throw new AiUnavailable('unsupported', 'This model does not transcribe audio.');
     }
 
-    /** @return array{role: string, content: list<array<string, mixed>>} */
+    /** @return array{role: string, content: list<mixed>} */
     private static function message(ChatMessage $m): array
     {
         $content = [];
         foreach ($m->blocks as $b) {
             $content[] = match ($b['type'] ?? null) {
+                'provider' => $b['block'],
                 'tool_use' => ['type' => 'tool_use', 'id' => $b['id'], 'name' => $b['name'], 'input' => (object) ($b['input'] ?? [])],
                 'tool_result' => ['type' => 'tool_result', 'tool_use_id' => $b['tool_use_id'], 'content' => (string) $b['content'], 'is_error' => (bool) ($b['is_error'] ?? false)],
                 default => ['type' => 'text', 'text' => (string) ($b['text'] ?? '')],

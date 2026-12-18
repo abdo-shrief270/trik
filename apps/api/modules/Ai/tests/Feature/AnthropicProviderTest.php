@@ -79,3 +79,24 @@ it('needs a key, leaves fallbacks off when asked, and has no transcription', fun
     expect(fn () => (new AnthropicLlmProvider)->transcribe('/dev/null', 'audio/ogg'))->toThrow(fn (AiUnavailable $e) => expect($e->reason)->toBe('unsupported'))
         ->and((new AnthropicLlmProvider)->embed(['hello'])->vectors[0])->toHaveCount(256);
 });
+
+it('sends the model\'s own turn back unchanged in the tool loop (thinking and its signature, an empty input as {}), and never runs a cut-off tool call', function (): void {
+    Http::fakeSequence('api.anthropic.test/*')
+        ->push(['stop_reason' => 'tool_use', 'model' => 'claude-sonnet-5-5', 'usage' => ['input_tokens' => 10, 'output_tokens' => 5], 'content' => [
+            ['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-1'],
+            ['type' => 'tool_use', 'id' => 'toolu_9', 'name' => 'order_status', 'input' => new stdClass],
+        ]])
+        ->push(['stop_reason' => 'max_tokens', 'model' => 'claude-sonnet-5-5', 'usage' => ['input_tokens' => 10, 'output_tokens' => 500], 'content' => [
+            ['type' => 'tool_use', 'id' => 'toolu_10', 'name' => 'order_status', 'input' => ['order_number' => '10']],
+        ]]);
+    $provider = new AnthropicLlmProvider;
+    $first = $provider->chat($this->request);
+    $next = new ChatRequest('You are the store.', [ChatMessage::user('where is my order?'), $first->asMessage(),
+        new ChatMessage('user', [['type' => 'tool_result', 'tool_use_id' => 'toolu_9', 'content' => '{}', 'is_error' => false]])], [], 500, 'medium');
+    $cut = $provider->chat($next);
+
+    expect($cut->stopReason)->toBe('max_tokens')->and($cut->wantsTools())->toBeFalse();
+    $sent = Http::recorded()[1][0];
+    expect(json_decode($sent->body(), true)['messages'][1]['content'][0])->toBe(['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-1'])
+        ->and($sent->body())->toContain('"name":"order_status","input":{}');
+});

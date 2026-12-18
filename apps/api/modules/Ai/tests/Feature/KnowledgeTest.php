@@ -10,8 +10,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Ai\Application\AiAudit;
 use Modules\Ai\Application\AiPersonalData;
+use Modules\Ai\Application\Knowledge;
 use Modules\Ai\Application\KnowledgeIndexer;
+use Modules\Compliance\Application\Retention;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
 function addKnowledge(array $headers, array $body): TestResponse
@@ -141,4 +144,49 @@ it('exports and forgets what a customer told the agent (privacy requests)', func
     expect(inWs($this->ws, fn () => app(AiPersonalData::class)->redact($subject)))->toBe(2)
         ->and(inWs($this->ws, fn () => DB::table('ai_answers')->value('customer_text')))->toBeNull()
         ->and(inWs($this->ws, fn () => DB::table('ai_conversations')->value('summary')))->toBeNull();
+});
+
+it('forgets the answers learned from a customer\'s words and the agent\'s tool inputs for them', function (): void {
+    [$answer, $conversation] = [(string) Str::uuid7(), (string) Str::uuid()];
+    inWs($this->ws, function () use ($answer, $conversation): void {
+        DB::table('ai_answers')->insert(['id' => $answer, 'workspace_id' => $this->ws, 'conversation_id' => $conversation, 'contact_phone' => '201012345678',
+            'inbound_message_id' => (string) Str::uuid(), 'customer_text' => 'Can you deliver to 5 Nile St?', 'reply' => 'Yes', 'outcome' => 'replied', 'created_at' => now()]);
+        DB::table('ai_conversations')->insert(['conversation_id' => $conversation, 'workspace_id' => $this->ws, 'contact_id' => (string) Str::uuid(),
+            'contact_phone' => '201012345678', 'state' => 'handed_off', 'summary' => 'Wants 5 Nile St', 'changed_at' => now()]);
+        app(Knowledge::class)->addApprovedAnswer('Can you deliver to 5 Nile St?', 'Yes, we deliver there.', $answer, null);
+        app(AiAudit::class)->record('agent', 'handoff', 'ok', null, ['summary' => 'Customer at 5 Nile St wants a refund'], [], $answer, $conversation);
+    });
+    $subject = new DataSubject(phones: ['201012345678']);
+    expect(inWs($this->ws, fn () => app(AiPersonalData::class)->export($subject))['learned_answers'][0]['question'])->toBe('Can you deliver to 5 Nile St?');
+
+    inWs($this->ws, fn () => app(AiPersonalData::class)->redact($subject));
+    expect(inWs($this->ws, fn () => DB::table('ai_knowledge_sources')->where('kind', 'answer')->count()))->toBe(0)
+        ->and(inWs($this->ws, fn () => DB::table('ai_actions')->where('action', 'handoff')->value('input')))->not->toContain('Nile');
+});
+
+it('purges the agent\'s copies of old conversations with the workspace\'s retention', function (): void {
+    inboxAs($this->headers)->putJson('/v1/compliance/retention', ['conversations_days' => 30, 'logs_days' => 7])->assertOk();
+    inWs($this->ws, function (): void {
+        foreach ([40, 1] as $days) {
+            $at = now()->subDays($days);
+            DB::table('ai_answers')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'conversation_id' => (string) Str::uuid(), 'contact_phone' => '201012345678',
+                'inbound_message_id' => (string) Str::uuid(), 'customer_text' => "said {$days}", 'reply' => 'ok', 'outcome' => 'replied', 'cost_micros' => 10, 'created_at' => $at]);
+            DB::table('ai_conversations')->insert(['conversation_id' => (string) Str::uuid(), 'workspace_id' => $this->ws, 'contact_id' => (string) Str::uuid(),
+                'contact_phone' => '201012345678', 'state' => 'handed_off', 'summary' => "summary {$days}", 'changed_at' => $at]);
+            DB::table('ai_transcripts')->insert(['message_id' => (string) Str::uuid(), 'workspace_id' => $this->ws, 'media_id' => (string) Str::uuid(),
+                'contact_phone' => '201012345678', 'status' => 'done', 'text' => "voice {$days}", 'created_at' => $at]);
+            DB::table('ai_actions')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'actor' => 'agent', 'action' => 'order_status', 'status' => 'ok', 'created_at' => $at]);
+        }
+    });
+
+    $result = inWs($this->ws, fn () => app(Retention::class)->purge());
+    expect([$result['ai_answers'], $result['ai_summaries'], $result['ai_transcripts'], $result['ai_actions']])->toBe([1, 1, 1, 1]);
+    inWs($this->ws, function (): void {
+        expect(DB::table('ai_answers')->whereNotNull('customer_text')->pluck('customer_text')->all())->toBe(['said 1'])
+            ->and(DB::table('ai_answers')->count())->toBe(2) // the rows stay for the results page
+            ->and(DB::table('ai_conversations')->whereNotNull('summary')->pluck('summary')->all())->toBe(['summary 1'])
+            ->and(DB::table('ai_transcripts')->pluck('text')->all())->toBe(['voice 1'])
+            ->and(DB::table('ai_actions')->count())->toBe(1);
+    });
+    expect(array_sum(inWs($this->ws, fn () => app(Retention::class)->purge())))->toBe(0);
 });

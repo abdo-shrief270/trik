@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Ai\Application\Agent;
 
+use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,9 @@ use Modules\Ai\Domain\TextNormaliser;
 use Modules\Ai\Infrastructure\Models\AgentConversation;
 use Modules\Ai\Infrastructure\Models\AiSettings;
 use Modules\Ai\Infrastructure\Models\Answer;
+use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Inbox\Application\Events\CustomerWrote;
 use Modules\Inbox\Application\Presence;
@@ -82,6 +85,8 @@ final class Responder
         private readonly MessageHistory $history,
         private readonly Presence $presence,
         private readonly SendMessage $send,
+        private readonly ContactConsents $consents,
+        private readonly BlockedNumbers $blocked,
     ) {}
 
     /**
@@ -105,6 +110,10 @@ final class Responder
         ]);
         if ($conversation->state !== 'active') {
             return 'inactive';
+        }
+        if ($conversation->contact_id !== $wrote->contactId || $conversation->contact_phone !== $phone) {
+            // the customer was merged into another (or changed number): act for the contact the inbox has now
+            $conversation->fill(['contact_id' => $wrote->contactId, 'contact_phone' => $phone])->save();
         }
 
         $content = $this->history->inboundContent($wrote->messageId);
@@ -132,6 +141,15 @@ final class Responder
         }
         $read = LanguageRead::of($text);
         $answer->fill(['language' => $read->language, 'dialect' => $read->dialect])->save();
+
+        // a blocked customer, or one who said stop, gets nothing automatic (as the team's auto-replies): no model call,
+        // no order action, the team sees the message in the inbox as usual
+        if ($this->blocked->isBlocked(PhoneNumber::fromString($phone)->digits)) {
+            return $this->finish($answer, 'skipped', 'contact_blocked');
+        }
+        if (! $this->consents->mayReceive($wrote->contactId, ConsentPurpose::Utility)) {
+            return $this->finish($answer, 'skipped', 'no_consent');
+        }
 
         if ($text === null || trim($text) === '') {
             return $this->handOff($answer, $conversation, $settings, $type === 'audio' ? 'voice_note_unreadable' : 'unsupported_message', null, $wrote->numberId, $read->language);
@@ -182,11 +200,15 @@ final class Responder
 
         try {
             for ($round = 0; ; $round++) {
-                [$response, $cost] = $this->ai->chat('agent', new ChatRequest($system, $chat, $definitions, maxTokens: 800, effort: 'medium'));
+                [$response, $cost] = $this->ai->chat('agent', new ChatRequest($system, $chat, $definitions, maxTokens: 4096, effort: 'medium'));
                 $answer->fill([
                     'input_tokens' => $answer->input_tokens + $response->inputTokens, 'output_tokens' => $answer->output_tokens + $response->outputTokens,
                     'cost_micros' => $answer->cost_micros + $cost,
                 ]);
+                if ($response->stopReason === 'max_tokens') {
+                    // cut off mid-answer: never send half a reply, never run half a tool call
+                    return $this->handOff($answer, $conversation, $settings, 'reply_truncated', null, $wrote->numberId, $read->language, $toolLog);
+                }
                 if (! $response->wantsTools()) {
                     $reply = trim($response->text);
                     break;
@@ -197,7 +219,10 @@ final class Responder
                 $chat[] = $response->asMessage();
                 $results = [];
                 foreach ($response->toolCalls as $call) {
-                    $outcome = $this->tools->run($call, $settings, $conversation->conversation_id, $conversation->contact_id);
+                    $outcome = $call->name === 'create_order' && $orderCreated
+                        // one new order per customer message: a second create_order in the same turn is a duplicate
+                        ? ToolOutcome::refused('order-already-created', 'An order was already created for this message. Tell the customer about it.')
+                        : $this->tools->run($call, $settings, $conversation->conversation_id, $conversation->contact_id);
                     $this->audit->record('agent', $call->name, $outcome->status, $outcome->code, $call->input, $outcome->data, $answer->id, $conversation->conversation_id);
                     $toolLog[] = ['tool' => $call->name, 'status' => $outcome->status, 'code' => $outcome->code];
                     if ($outcome->handoffReason !== null) {
@@ -278,6 +303,8 @@ final class Responder
     private function handOff(Answer $answer, AgentConversation $conversation, AiSettings $settings, string $reason, ?string $summary, ?string $numberId, string $language, array $toolLog = []): string
     {
         $answer->fill(['tools' => $toolLog]);
+        // the summary may call the model: outside the transaction
+        $summary = $this->handoff->summary($conversation, $reason, $summary);
         $sent = DB::transaction(fn (): ?string => $this->handoff->run($conversation, $settings, $reason, $summary, $numberId, $language));
         if ($sent !== null) {
             $answer->fill(['message_id' => $sent]);

@@ -33,8 +33,11 @@ fake model** (ADR 0014: a lab never calls an outside service) and meters each ca
 have more decimals than cents), from `AI_PRICE_INPUT_PER_MILLION` (2,000,000), `AI_PRICE_OUTPUT_PER_MILLION`
 (10,000,000) and `AI_PRICE_AUDIO_PER_MINUTE` (6,000), rounded up. The **hard stop is always on**: at or past the month's
 budget (`monthly_budget_micros`, else `AI_DEFAULT_MONTHLY_BUDGET_MICROS`, USD 20) no call is made: the assistant answers
-409 `ai-budget-reached`, the agent hands conversations to the team. Two calls at the same moment can both pass the check,
-so a month can end one call over.
+409 `ai-budget-reached`, the agent hands conversations to the team. **Under concurrency** each call first holds its worst
+case (its text at two characters a token plus the whole `max_tokens`) in `ai_budget_holds`, taken under a per-workspace
+advisory lock (`AiMeter::reserve()`); the check counts the month's spend plus the live holds, and the hold goes in the
+transaction that meters the call (or when the call fails; a crashed worker's hold expires after twice the model timeout).
+However many workers run, a month ends at most one call over.
 
 ## Assistant (`ai_assist`, #233, #234, #263, #232, #266)
 
@@ -72,6 +75,9 @@ never stale.
 2. a voice note is transcribed first (#258; still downloading: the job waits `AI_AGENT_VOICE_WAIT_SECONDS` and tries
    again, 5 times, then a person takes it); a photo, sticker or file goes to a person;
 3. **the turn is claimed**: `ai_answers` is unique per inbound message, so a retry or a redelivery never answers twice;
+   one turn at a time per conversation (`WithoutOverlapping` on the conversation: two quick messages never cross or
+   create two orders); a blocked customer (`contact_blocked`) or one who revoked consent (`no_consent`) is skipped, as the
+   team's auto-replies are: no model call, no tool;
 4. **guardrails in code, before any model call** (#261): a request for a person (Arabic dialects and English) or a topic
    from the seller's `escalation_topics` (Arabic prefixes folded: "واسترجاع" matches "استرجاع"), text aimed at the model
    (prompt injection: "ignore previous instructions", "تجاهل التعليمات", our own tags), `max_turns` reached, the budget
@@ -84,14 +90,20 @@ never stale.
 7. the reply must be grounded (a knowledge piece or a successful tool result) and **contain no number (≥ 10) the
    grounding doesn't** (`Guardrails::ungroundedNumbers`: a made-up price, fee or policy number is never sent; prices are
    given to the model in minor and major units so either form matches);
-8. right before sending, a person typing in the conversation (`Inbox\Presence`) or a pause takes over: nothing is sent.
+8. a reply cut off by `max_tokens` is never sent (`reply_truncated` hand-off), and a cut-off tool call never runs;
+9. right before sending, a person typing in the conversation (`Inbox\Presence`) or a pause takes over: nothing is sent.
+
+Within a turn the model's earlier turns go back to it unchanged (`ChatResponse::$replay`: Anthropic thinking blocks and
+their signatures; stripping them can make the API refuse the tool loop). The hand-off summary is written before the
+hand-off's transaction (a model call never holds a transaction open).
 
 **Tools** (`Agent\AgentTools`, through Orders, Commerce and Inbox Application classes, #259, #260): `order_status`,
 `search_products`, `confirm_order` (only an order waiting for confirmation), `cancel_order` (only before it is ready to
 ship), `edit_order` (while Orders allows edits; items from the catalogue), `create_order` (cash on delivery, catalogue
 prices and stock, through `ChatOrders`), `handoff`. Only the conversation's own customer's orders (any other number reads
 as not found); prices never come from the model; every board rule (holds, deposits, the address) still applies through
-`ManageOrder`. A new agent may only read (`order_status`, `products`); changes are opt-in in `allowed_actions`.
+`ManageOrder`. At most one `create_order` per customer message (a second answers `order-already-created`). The agent
+follows the inbox's contact: after a merge it acts for the surviving customer. A new agent may only read (`order_status`, `products`); changes are opt-in in `allowed_actions`.
 
 **Hand-off** (#262, `Agent\Handoff`): the conversation becomes `handed_off` with a summary (the model's when it can, else
 the customer's last words), an internal note in the name of whoever last saved the settings, the hand-off team when set,
@@ -120,7 +132,7 @@ resolved without a person, hand-offs by reason, orders created/confirmed/cancell
 | `Agent\Responder`, `Agent\AgentTools`, `Agent\Handoff` | The agent's turn, its tools, the hand-off |
 | `AgentControl` | Pause or resume the agent in a conversation |
 | `Review`, `Results` | The review queue; the results page |
-| `AiPersonalData` | Privacy requests: export and redact customer text, replies, summaries and transcripts by phone |
+| `AiPersonalData` | Privacy requests: export and redact customer text, replies, summaries and transcripts by phone; answers a reviewer learned from the customer's words are deleted (with their chunks) and the agent's tool inputs and results for them emptied. Retention (`Compliance\Retention`, `conversations_days`) clears the same copies; `logs_days` deletes old `ai_actions` |
 
 Uses: `WhatsApp\MessageHistory::inboundMedia` and `inboundContent`, `WhatsApp\SendMessage::fromNumber` (automatic),
 `Orders\OrderReader::recentForContact`, `ManageOrder`, `ChatOrders`, `Commerce\ProductCatalog`, `Inbox\ConversationReader`,

@@ -23,6 +23,12 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   the grounding lacks), Arabic dialects and Arabizi, voice notes, hand-off with a summary, a pause the moment a person
   replies or types, an audit trail of every AI action, a review queue whose corrections become knowledge, and results.
   Flags `ai_assist` and `ai_agent` (`none` in production); `AI_PROVIDER` defaults to `none` in production.
+  Review fixes: the budget's hard stop holds under concurrency (each call in flight holds its worst case,
+  `ai_budget_holds`); the agent skips blocked customers and those who revoked consent, runs one turn at a time per
+  conversation, creates at most one order per message, never sends a reply cut off by `max_tokens`, and follows merged
+  contacts; the Anthropic adapter sends thinking blocks back unchanged in the tool loop and allows enough output for
+  adaptive thinking; privacy erasure also covers answers learned from the customer's words and the agent's tool inputs;
+  retention (`conversations_days`, `logs_days`) purges the AI copies of conversations and the AI actions log.
 - **Transactional outbox** (#29, ADR 0006): `order.confirmed.v1` and `deposit.paid.v1` (gateway payments) are written to
   `events_outbox` in the change's transaction, on the workspace's shard, behind the `outbox` flag (`none` by default).
   `trik:outbox:relay` (every minute) publishes them in order per workspace through a transport: `log` by default
