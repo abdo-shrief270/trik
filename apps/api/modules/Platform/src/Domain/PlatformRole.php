@@ -38,6 +38,7 @@ enum PlatformRole: string
         'platform.audit.view' => 'Read the platform audit log',
         'platform.billing.manage' => 'Trials, invoices, credits and codes',
         'platform.plans.manage' => 'Change plan prices, bundles and limits (the owner only; applies to new subscriptions and renewals)',
+        'platform.billing.currency' => 'Override the currency a workspace is billed in (the owner only; applies from its next term)',
     ];
 
     /** @return list<string> */

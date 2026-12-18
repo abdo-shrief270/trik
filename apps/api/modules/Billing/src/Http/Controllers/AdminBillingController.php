@@ -56,6 +56,19 @@ final class AdminBillingController
         return response()->json(['data' => $billing->show($workspace)]);
     }
 
+    /**
+     * Sets or clears (`currency: null`) the workspace's billing-currency override (#147, owner staff, step-up, a reason):
+     * from the next term; the running paid term keeps its currency.
+     */
+    public function currency(Request $request, string $workspace, WorkspaceDirectory $directory, AdminBilling $billing): JsonResponse
+    {
+        self::requireWorkspace($workspace, $directory);
+        $data = $request->validate(['currency' => ['present', 'nullable', 'string', Rule::in(Plans::CURRENCIES)], 'reason' => ['required', 'string', 'min:3', 'max:500']]);
+        $billing->setCurrency($workspace, isset($data['currency']) ? (string) $data['currency'] : null, (string) $data['reason']);
+
+        return response()->json(['data' => $billing->show($workspace)]);
+    }
+
     /** The plan catalogue, hidden plans too (owner staff: platform.plans.manage). */
     public function plans(PlanEditor $editor): JsonResponse
     {

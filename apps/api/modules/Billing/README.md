@@ -50,15 +50,37 @@ owner staff in HQ with `prices` on `PATCH /v1/admin/billing/plans/{plan}` (`{mon
 to stop selling in a currency; EGP can't be removed). No Gulf or USD prices are seeded: until HQ sets them, nothing is
 offered in those currencies. Seats and numbers have no add-on price today, so there is nothing to price per currency.
 
-- **The billing currency** of a workspace is its workspace currency (Settings → Localisation, `WorkspaceLocale`) when
-  it is one of the four, else `billing.fallback_currency` (USD: Kuwait, Qatar, Bahrain, Oman, Jordan, euro).
+- **The billing currency** of a workspace (`Application\BillingCurrencies`, owner decision 2026-12-18) follows its
+  **country** (Settings → Localisation): Egypt EGP, Saudi Arabia SAR, the UAE AED, else `billing.fallback_currency`
+  (USD: Kuwait, Qatar, Bahrain, Oman). The display currency of Settings → Localisation (prices shown to customers) no
+  longer affects billing: a seller could pick a cheaper one. In order (`source`):
+  1. `override`: owner staff set it per workspace in Trik HQ (`PUT /v1/admin/workspaces/{ws}/billing/currency`, one of
+     the four or `null` to clear; `platform.billing.currency`, owner only; a fresh step-up, a reason, audited
+     `billing.currency_overridden` with the billing currency before and after);
+  2. `locked`: once the workspace has had a paid (non-trial) term or a paid invoice, the currency it was billed in then
+     (`billing_currency`, `billing_currency_locked_at`, set by `Subscriptions::save()` / `invoicePaid()`): a country change
+     no longer moves it, only HQ can;
+  3. `previous`: what the workspace was billed in before this rule (the migration's backfill), while its country is the
+     one it had then (`billing_currency_country`); a trial's country change still moves it;
+  4. `country`.
+  The state is on the subscription row (shard); a workspace without one follows its country. A country change is
+  audited in the workspace log when it touches billing (`billing.currency_changed`: it moved; `billing.currency_kept`:
+  locked or overridden), from the `Workspaces\WorkspaceCountryChanged` event after the settings commit; the rule is read
+  from the row, so a lost event loses only the audit line. HQ's workspace billing shows it all (`billing_currency`:
+  currency, source, country, the country's currency, override, locked at); the seller's subscription shows
+  `billing_currency` {currency, source}, the offer `meta.workspace_billing_currency`. Applies from the next term: a
+  running paid term keeps its currency (below).
 - **Offered:** a plan without a price in that currency is not offered to it (`GET /v1/billing/offer`, the 422 on
   choosing it). The public catalogue takes `?currency=` (default EGP).
 - **The subscription's currency** (`billing_subscriptions.currency`, existing rows EGP) is taken with its terms
   (`Plans::snapshot`): the trial, the first term, each renewal, a new term after an end. A paid term that runs keeps
   its currency: an upgrade is priced in it. A renewal after the workspace changed currency moves to the new one; the
   month that ended is then billed on its own `overage` invoice in the old currency (never two currencies on one
-  invoice). A plan no longer sold in either currency renews at the copy the subscription has. A trial plan not priced
+  invoice). A plan no longer sold in either currency renews at the copy the subscription has. A **pending downgrade**
+  to a plan not sold in the billing currency is never dropped silently (#590 follow-up): the term renews on the current
+  plan and interval, `renewal_note` (`pending_plan_not_sold`: plan, kept, currency, at) shows on the subscription until
+  the next plan choice or renewal, the workspace log gets `billing.pending_change_kept` and the owners an email
+  (`plan_change_kept`, after commit). A trial plan not priced
   in the workspace's currency keeps its EGP terms during the trial (nothing is invoiced then).
 - **Invoices, proration, dunning, payments** are in the subscription's currency (the invoice's `currency`, the
   payment's, the gateway's amount check). Old copies of terms without a currency read as EGP.
@@ -89,7 +111,11 @@ then on: `billing_subscriptions.overage_carry` keeps the orders counted and the 
 (`{period_start, used, billed}`, ignored once the period changes), so lowering the setting before the period closes
 doesn't drop the extra orders already confirmed, and raising it doesn't bill the ones held back
 (`Invoices::billableOverage`, `overageReached`; the usage endpoint and the gate use the same rule). The check is one
-cached state read (`billing-access-v4`) and one count of the period's usage rows per new order (only with cap or block).
+cached state read (`billing-access-v4`); only with cap or block (in a paid term) it then decides **on the row, under its
+lock** (#590 follow-up: race-safe): the subscription row is locked (`for update`, a short transaction on the shard),
+the order is counted on the meter first (idempotent), then the period's other usage rows are counted. Every decision
+therefore sees each order decided before it, so orders confirmed at the same moment can't take more than the bundle plus
+the cap. One workspace's cap decisions run one at a time (a few milliseconds each); with allow nothing is locked.
 
 ## Lifecycle
 
@@ -188,7 +214,8 @@ campaigns) with a formula-injection guard, and emails a link to the requester. T
 With `platform.billing.manage` (Finance, Owner), a fresh step-up code and a reason, all in the HQ audit log:
 extend a trial (`billing.trial_extended`, reopens an expired one), grant credit (`billing.credit_granted`, pays open
 invoices), apply a code (`billing.coupon_applied`), make and stop codes (`billing.coupon_created`,
-`billing.coupon_deactivated`).
+`billing.coupon_deactivated`). With `platform.billing.currency` (owner staff only), set or clear the workspace's billing-currency override
+(`billing.currency_overridden`, see Currencies).
 
 ## The cycle
 
@@ -204,6 +231,7 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 | `App\Support\Billing\BillingGate` | `restriction($workspaceId)`: null or the reason new campaigns are refused; `confirmationBlocked($workspaceId, $orderId)`: the overage setting stops a new confirmation |
 | `Application\UsageMeter` | `record()`, `reconcile()`, `count()`, `byDay()` |
 | `Application\Plans` | the catalogue (the only reader of `billing_plans` and `billing_plan_prices`), `offered($currency)`, `billingCurrency($workspaceId)`, `forSubscription()` / `snapshot()` for a subscription's own terms |
+| `Application\BillingCurrencies` | the billing currency and its source (`describe()`, `current()`, `ofCountry()`), the payment lock |
 | `Application\PlanEditor` | Trik HQ's plan list and edit (audited) |
 | `Application\Contracts\PaymentGateway` | a payment provider |
 
@@ -211,11 +239,12 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 
 | Emits | Listens to |
 |---|---|
-| — (emails: `BillingNotice` trial_ending, trial_ended, invoice_due, payment_failed, payment_received, export_ready) | `Orders\OrderChanged` (created) → the meter |
+| — (emails: `BillingNotice` trial_ending, trial_ended, invoice_due, payment_failed, payment_received, export_ready, plan_change_kept) | `Orders\OrderChanged` (created) → the meter; `Workspaces\WorkspaceCountryChanged` → the billing-currency audit line |
 
 ## Decisions for Abdo
 
 Prices (now in Trik HQ, Plans and prices, per currency: SAR, AED and USD prices are his to set); USD as the billing
-currency of workspaces in other currencies; Gulf VAT; the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
+currency of workspaces in other countries; the billing currency by country, locked at the first payment, overridden by
+owner staff only; Gulf VAT; the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
 the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds); VAT
 (off; registration and the issuer's details are his); the meter's 7-day history rule; which gateway first.
