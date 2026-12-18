@@ -52,7 +52,7 @@ final class ShopperReplies
         return match ($reply->action) {
             'add' => $this->add($conversation['id'], $contactId, $reply->id, $reply->variantId, $language),
             'notify' => $this->notify($contactId, $reply->id, $reply->variantId, $language),
-            default => $this->checkout($contactId, $reply->id, $language),
+            default => $this->checkout($contactId, $reply->id, (string) $reply->version, $language),
         };
     }
 
@@ -109,7 +109,7 @@ final class ShopperReplies
         return 'subscribed';
     }
 
-    private function checkout(string $contactId, string $cartId, string $language): string
+    private function checkout(string $contactId, string $cartId, string $version, string $language): string
     {
         /** @var Cart|null $cart */
         $cart = Cart::query()->whereKey($cartId)->first();
@@ -121,8 +121,15 @@ final class ShopperReplies
             return 'cart-closed';
         }
         try {
-            ['number' => $number] = $this->checkout->checkout($cart->id, null);
+            // only the cart the customer saw: an older summary's button places nothing
+            ['number' => $number] = $this->checkout->checkout($cart->id, null, null, $version);
         } catch (Problem $p) {
+            if ($p->problemCode === 'cart-changed') {
+                $cart->refresh();
+                $this->messenger->sendIfOpen($contactId, [$this->cartMessages->summaryMessage($cart, $this->carts->price($cart), (string) trans('selling::selling.cart_changed', [], $language))]);
+
+                return 'cart-changed';
+            }
             $problems = (array) ($p->extra['problems'] ?? []);
             $key = in_array('needs-address', $problems, true) || in_array('shipping-not-covered', $problems, true) ? 'needs_address' : 'cart_problem';
             $this->messenger->sendIfOpen($contactId, [new TextMessage((string) trans('selling::selling.'.$key, [], $language))]);

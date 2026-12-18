@@ -184,7 +184,7 @@ it('repeats a past order at today\'s prices in one tap', function (): void {
     $re = sellPost($this->headers, "{$base}/reorder", ['send' => true])->assertCreated()->json('data');
     expect($re['cart']['origin'])->toBe('reorder')->and($re['cart']['subtotal'])->toBe(44000)->and($re['skipped'])->toHaveCount(1)->and($re['message_ids'])->toHaveCount(1);
     $offer = $this->fake->sent[$sent]['message'];
-    expect($offer)->toBeInstanceOf(ButtonsMessage::class)->and(array_key_first($offer->buttons))->toBe('trik:s1:checkout:'.$re['cart']['id']);
+    expect($offer)->toBeInstanceOf(ButtonsMessage::class)->and(array_key_first($offer->buttons))->toStartWith('trik:s1:checkout:'.$re['cart']['id'].':');
     sellPost($this->headers, "{$base}/reorder")->assertStatus(409)->assertJsonPath('code', 'cart-not-empty');
     sellPost($this->headers, "{$base}/reorder", ['replace' => true])->assertCreated();
 });

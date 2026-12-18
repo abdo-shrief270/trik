@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Selling;
 
+use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Selling\Application\Listeners;
+use Modules\Selling\Application\SellingMergeStep;
 use Modules\Selling\Application\SellingPersonalData;
 use Modules\Selling\Infrastructure\Console\StockAlertsCommand;
 use Modules\WhatsApp\Application\Events\MessageReceived;
@@ -35,6 +37,7 @@ final class SellingServiceProvider extends ModuleServiceProvider
         Event::listen(MessageReceived::class, [Listeners::class, 'messageReceived']);
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);
         app(PersonalDataRegistry::class)->register(SellingPersonalData::class);
+        app(ContactMergeSteps::class)->register('selling', SellingMergeStep::class); // a customer merge (#273)
 
         if ($this->app->runningInConsole()) {
             $this->commands([StockAlertsCommand::class]);

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Selling\Application;
 
 use App\Support\Http\Problem;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Modules\Campaigns\Application\CampaignClock;
 use Modules\Commerce\Application\Catalog\ProductCatalog;
 use Modules\Contacts\Application\ContactConsents;
 use Modules\Contacts\Application\ContactDirectory;
@@ -24,7 +26,9 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * Sending (`notifyDue`, on the queue per workspace): inside the 24-hour window a message with "Add to cart"; outside it
  * the seller's approved template when one is set (`back_in_stock_template`), else the alert keeps waiting for the
  * customer to write again (until it lapses). Never to a blocked customer or one who opted out (utility consent revoked).
- * At most `selling.stock_alerts_per_run` alerts per run and per workspace, oldest first; the rest go on the next run.
+ * Nothing goes out in quiet hours (`campaigns.quiet_hours`, the workspace's time zone): alerts wait for the first run
+ * after them. At most `selling.stock_alerts_per_run` alerts per run and per workspace, least recently tried first (one
+ * that still can't go moves to the back); the rest go on the next run.
  */
 final class StockAlerts
 {
@@ -33,6 +37,7 @@ final class StockAlerts
         private readonly ChatMessenger $messenger,
         private readonly ContactConsents $consents,
         private readonly ContactDirectory $contacts,
+        private readonly CampaignClock $clock,
     ) {}
 
     /** @param 'customer_tap'|'agent' $source */
@@ -81,6 +86,10 @@ final class StockAlerts
         $expired = StockAlert::query()->where('status', 'waiting')->where('expires_at', '<=', now())->update(['status' => 'expired', 'outcome' => 'expired', 'updated_at' => now()]);
         $settings = SellingSettings::current();
         $out = ['notified' => 0, 'waiting' => 0, 'cancelled' => 0, 'expired' => $expired];
+        // a message nobody is waiting for at this moment: never in quiet hours
+        if ($this->clock->quietHours()->isQuiet(CarbonImmutable::now())) {
+            return $out;
+        }
 
         // the waiting alerts whose product is active, oldest touched first (an alert that had to wait goes to the back)
         $alerts = StockAlert::query()->where('status', 'waiting')
@@ -99,7 +108,10 @@ final class StockAlerts
             $product = $products[$alert->product_id] ?? null;
             $stock = $product === null ? 0 : ProductCatalog::stockOf($product, $alert->variant_id);
             if ($product === null || ($stock !== null && $stock <= 0)) {
-                continue; // a variant still out of stock: not yet
+                // a variant still out of stock: not yet, and to the back of the line (others in stock go first)
+                $alert->touch();
+
+                continue;
             }
             if (isset($blocked[$alert->contact_id]) || ! $this->consents->mayReceive($alert->contact_id, ConsentPurpose::Utility)) {
                 $alert->fill(['status' => 'cancelled', 'outcome' => 'opted-out'])->save();

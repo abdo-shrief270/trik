@@ -15949,7 +15949,7 @@ export interface components {
             address?: {
                 [key: string]: string | null;
             } | null;
-            problems: ("cart-empty" | "unavailable" | "out-of-stock" | "mixed-currency" | "needs-address" | "shipping-not-covered" | "discount-not-found" | "discount-inactive" | "discount-not-started" | "discount-expired" | "discount-minimum-not-met" | "discount-used-up" | "discount-customer-limit")[];
+            problems: ("cart-empty" | "unavailable" | "out-of-stock" | "mixed-currency" | "currency-mismatch" | "needs-address" | "shipping-not-covered" | "discount-not-found" | "discount-inactive" | "discount-not-started" | "discount-expired" | "discount-minimum-not-met" | "discount-used-up" | "discount-customer-limit")[];
             ready: boolean;
             /** Format: date-time */
             updated_at?: string;

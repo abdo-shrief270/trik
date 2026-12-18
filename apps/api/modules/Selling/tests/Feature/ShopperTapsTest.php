@@ -26,7 +26,8 @@ use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 /* Product messages (#213), the customer's taps (add to cart, notify me, confirm order), stock-aware replies (#219) and
    back-in-stock alerts (#199). */
 beforeEach(function (): void {
-    config(['trik.features.chat_commerce' => 'all', 'trik.features.interactive_messages' => 'all']);
+    // quiet hours have their own test: these run at any hour
+    config(['trik.features.chat_commerce' => 'all', 'trik.features.interactive_messages' => 'all', 'campaigns.quiet_hours' => 'off']);
     app()->instance(Realtime::class, new RecordingRealtime);
     $this->fake = app(FakeWhatsApp::class);
     $s = inboxWithConversation('Taps Store');
@@ -97,8 +98,9 @@ it('fills the cart from the customer\'s taps and places the order when they conf
     $summary = tapSent($this->fake, $n)[0];
     $cart = inWs($this->ws, fn () => Cart::query()->where('conversation_id', $this->conversation)->where('status', 'open')->firstOrFail());
     expect($cart->origin)->toBe('customer')->and($cart->items)->toHaveCount(2)
-        ->and($summary)->toBeInstanceOf(ButtonsMessage::class)->and(array_key_first($summary->buttons))->toBe(ShopperReply::checkout($cart->id))
+        ->and($summary)->toBeInstanceOf(ButtonsMessage::class)->and(array_key_first($summary->buttons))->toStartWith(ShopperReply::PREFIX.'checkout:'.$cart->id.':')
         ->and($summary->body)->toContain('280');
+    $confirm = (string) array_key_first($summary->buttons);
 
     // out of stock: the stock answer, with "Notify me"
     $n = count($this->fake->sent);
@@ -107,21 +109,21 @@ it('fills the cart from the customer\'s taps and places the order when they conf
 
     // confirm without an address: nothing is ordered, the customer is asked for it
     $n = count($this->fake->sent);
-    tapButton($this->number, ShopperReply::checkout($cart->id));
+    tapButton($this->number, $confirm);
     expect(inWs($this->ws, fn () => Order::query()->count()))->toBe(0)
         ->and(tapSent($this->fake, $n)[0])->toBeInstanceOf(TextMessage::class);
 
     inboxAs($this->headers)->patchJson("/v1/inbox/conversations/{$this->conversation}/cart", ['address' => ['governorate' => 'C', 'area' => 'مدينة نصر', 'street' => 'شارع عباس العقاد', 'raw' => '5 عباس العقاد مدينة نصر']])->assertOk();
     // someone else's tap on this cart's button does nothing
-    tapButton($this->number, ShopperReply::checkout($cart->id), '201099988877');
+    tapButton($this->number, $confirm, '201099988877');
     expect(inWs($this->ws, fn () => Order::query()->count()))->toBe(0);
 
-    tapButton($this->number, ShopperReply::checkout($cart->id));
+    tapButton($this->number, $confirm);
     $order = inWs($this->ws, fn () => Order::query()->firstOrFail());
     expect($order->source->value)->toBe('chat')->and($order->total)->toBe(28000)->and($order->conversation_id)->toBe($this->conversation)
         ->and(inWs($this->ws, fn () => Cart::query()->find($cart->id)?->status))->toBe('checked_out');
     // a second tap on the old button places nothing more
-    tapButton($this->number, ShopperReply::checkout($cart->id));
+    tapButton($this->number, $confirm);
     expect(inWs($this->ws, fn () => Order::query()->count()))->toBe(1);
 
     // with the flag off, taps are ignored

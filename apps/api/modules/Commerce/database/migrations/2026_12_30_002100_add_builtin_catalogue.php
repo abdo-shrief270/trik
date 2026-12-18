@@ -29,7 +29,8 @@ return new class extends Migration
                 add column if not exists created_by uuid
             SQL);
         DB::statement('alter table commerce_products alter column store_id drop not null');
-        // a store product always has its store, a built-in one never; NOT VALID first so the check takes no long lock
+        // a store product always has its store, a built-in one never; NOT VALID here (no scan under this transaction's
+        // exclusive lock), validated by the next migration
         DB::statement(<<<'SQL'
             do $$ begin
                 if not exists (select 1 from pg_constraint where conname = 'commerce_products_source_check') then
@@ -38,11 +39,9 @@ return new class extends Migration
                 end if;
             end $$
             SQL);
-        DB::statement('alter table commerce_products validate constraint commerce_products_source_check');
         DB::statement("do \$\$ begin if not exists (select 1 from pg_constraint where conname = 'commerce_products_weight_check') then alter table commerce_products add constraint commerce_products_weight_check check (weight_grams is null or weight_grams between 0 and 1000000) not valid; end if; end \$\$");
-        // a built-in SKU names one product of the workspace (orders, re-orders and stock checks match items by it)
-        DB::statement("create unique index if not exists commerce_products_builtin_sku_idx on commerce_products (workspace_id, lower(sku)) where source = 'builtin' and sku is not null and status <> 'deleted'");
-        DB::statement("create index if not exists commerce_products_sku_idx on commerce_products (workspace_id, lower(sku)) where sku is not null and status = 'active'");
+        // the check is validated and the SKU indexes built outside this transaction, without blocking the table:
+        // 2026_12_30_002150_index_builtin_catalogue
 
         DB::statement(<<<'SQL'
             create table if not exists commerce_collections (
@@ -76,8 +75,6 @@ return new class extends Migration
         DB::statement('drop table if exists commerce_collection_products');
         DB::statement('drop table if exists commerce_collections');
         DB::statement("delete from commerce_products where source = 'builtin'");
-        DB::statement('drop index if exists commerce_products_builtin_sku_idx');
-        DB::statement('drop index if exists commerce_products_sku_idx');
         DB::statement('alter table commerce_products drop constraint if exists commerce_products_source_check');
         DB::statement('alter table commerce_products drop constraint if exists commerce_products_weight_check');
         DB::statement('alter table commerce_products alter column store_id set not null');

@@ -47,7 +47,7 @@ final class CartMessages
     {
         $language = SellingSettings::current()->language;
 
-        return new ButtonsMessage(self::summaryText($summary, $language, $intro), [ShopperReply::checkout($cart->id) => (string) trans('selling::selling.confirm_order', [], $language)]);
+        return new ButtonsMessage(self::summaryText($summary, $language, $intro), [ShopperReply::checkout($cart->id, Carts::fingerprint($summary)) => (string) trans('selling::selling.confirm_order', [], $language)]);
     }
 
     /**

@@ -27,6 +27,7 @@ return [
     'shipping_days' => 'Arrives in :min-:max days',
     'total' => 'Total: :amount',
     'confirm_order' => 'Confirm order',
+    'cart_changed' => 'Your cart changed: here it is now. Tap "Confirm order" again if it looks right.',
     'reorder_intro' => 'Would you like to order the same again?',
     'needs_address' => 'To finish your order, please send your full address (governorate, area, street); someone from the team will complete it with you.',
     'cart_problem' => 'Something in your cart needs a check: someone from the team will message you shortly.',

@@ -44149,6 +44149,7 @@ components:
             - unavailable
             - out-of-stock
             - mixed-currency
+            - currency-mismatch
             - needs-address
             - shipping-not-covered
             - discount-not-found

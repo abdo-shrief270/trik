@@ -34,11 +34,14 @@ final class Checkout
     /**
      * @return array{order_id: string, number: string, summary: array<string, mixed>}
      *
-     * @throws Problem 404 `cart-not-found`, 409 `cart-not-ready` (with `problems`), `out-of-stock`, `discount-unavailable`
+     * `$version` (a customer's "Confirm order" tap): the Carts::fingerprint() of the summary they were shown; the cart
+     * must still price the same (an agent changed a line, a price or the coupon since: 409 `cart-changed`).
+     *
+     * @throws Problem 404 `cart-not-found`, 409 `cart-not-ready` (with `problems`), `cart-changed`, `out-of-stock`, `discount-unavailable`
      */
-    public function checkout(string $cartId, ?string $actorId, ?bool $sendReceipt = null): array
+    public function checkout(string $cartId, ?string $actorId, ?bool $sendReceipt = null, ?string $version = null): array
     {
-        $result = DB::transaction(function () use ($cartId, $actorId): array {
+        $result = DB::transaction(function () use ($cartId, $actorId, $version): array {
             /** @var Cart|null $cart */
             $cart = Cart::query()->whereKey($cartId)->lockForUpdate()->first();
             if ($cart === null) {
@@ -48,6 +51,9 @@ final class Checkout
                 throw Problem::make(409, 'cart-checked-out', 'This cart was already checked out or closed.', ['order_id' => $cart->order_id]);
             }
             $summary = $this->carts->price($cart);
+            if ($version !== null && ! hash_equals(Carts::fingerprint($summary), $version)) {
+                throw Problem::make(409, 'cart-changed', 'The cart changed since the customer saw it.');
+            }
             if (! $summary['ready']) {
                 throw Problem::make(409, 'cart-not-ready', 'The cart can\'t be checked out yet: '.implode(', ', $summary['problems']).'.', ['problems' => $summary['problems']]);
             }
@@ -73,6 +79,8 @@ final class Checkout
                 'discount' => $summary['discount']['amount'],
                 'payment_method' => $cart->payment_method,
                 'note' => $cart->note,
+                // the workspace's currency the cart was priced in (#296), not the inbox form's default
+                'currency' => $summary['currency'],
             ];
             if ($cart->address !== null) {
                 $data['address'] = $cart->address;

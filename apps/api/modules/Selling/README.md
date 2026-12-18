@@ -24,10 +24,14 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   priced (`Carts::price`), so the customer always sees today's price. Pricing: subtotal of what can be sold, the coupon
   given or the best automatic discount, the delivery fee from the rates (the cart's address, else the customer's last good
   address, as a chat order uses), and `problems` (`cart-empty`, `unavailable`, `out-of-stock`, `needs-address`,
-  `shipping-not-covered`, `mixed-currency`, a discount's reason). Adding more than is in stock is 409 `out-of-stock` with
-  in-stock alternatives.
+  `shipping-not-covered`, `mixed-currency`, `currency-mismatch`, a discount's reason). Adding more than is in stock is 409
+  `out-of-stock` with in-stock alternatives.
+- **Currency.** A cart is priced in the workspace's currency (#296: Gulf workspaces sell in SAR, AED…); delivery fees and
+  discounts are in it, and so is the order. Built-in products take it by default; a product in another currency (a store
+  selling in USD) makes the cart `currency-mismatch` and it can't be checked out. Money is always integer minor units.
 - **Checkout** (`Checkout::checkout`, one transaction): the cart locked (`cart-checked-out` on a second try; the route
-  takes an `Idempotency-Key`), priced again (409 `cart-not-ready`), built-in stock taken with the products locked in id
+  takes an `Idempotency-Key`), priced again (409 `cart-not-ready`; for a customer's tap, 409 `cart-changed` when it no
+  longer prices as the summary they confirmed), built-in stock taken with the products locked in id
   order (all or nothing, 409 `out-of-stock`), the order recorded through `Orders\Application\ChatOrders` (the chat path:
   order number, contact, board rules, risk score, confirmation engine; each line keeps `<product>[/<variant>]` as its
   `external_id`), the discount locked, checked again and its use counted (409 `discount-unavailable`), the cart closed,
@@ -38,11 +42,14 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   (`https://<shop>.myshopify.com/cart/<variant>:<qty>,…`); one WooCommerce product → `?add-to-cart=<id>&quantity=<n>`.
   Built from the platforms' public link formats, untested against live stores (`Commerce\Application\Catalog\CheckoutLinks`).
 - **Customer taps** (`Listeners::messageReceived` → `HandleShopperReply` on the queue, inside the workspace). Reply ids
-  `trik:s1:add:<product>[:<variant>]`, `trik:s1:notify:<product>[:<variant>]`, `trik:s1:checkout:<cart>`
-  (`Domain\ShopperReply`). Add: one more in the conversation's cart, then the cart with "Confirm order" (a product with
+  `trik:s1:add:<product>[:<variant>]`, `trik:s1:notify:<product>[:<variant>]`, `trik:s1:checkout:<cart>:<version>`
+  (`Domain\ShopperReply`; the version is `Carts::fingerprint()` of the summary the button came with: lines, prices,
+  discount, delivery fee, total, currency and payment method). Add: one more in the conversation's cart, then the cart with "Confirm order" (a product with
   several variants first gets the list of variants in stock; out of stock gets the stock answer). Notify: a waiting alert
   with the customer's consent, confirmed in chat. Checkout: only the cart's own contact, only an open cart; without an
-  address (or another problem) the cart stays open and the customer is told someone will follow up.
+  address (or another problem) the cart stays open and the customer is told someone will follow up. A button from an
+  older summary (an agent changed a line, a price or the coupon since) places nothing: the customer gets the cart as it
+  is now with a new "Confirm order".
 - **Product messages** (#213) build on WhatsApp's `MessageComposer`: with `chat_commerce` on, `product` refuses a product
   out of stock (422 `out-of-stock` with alternatives) and sends built-in products (or products without an https page, or
   `product.action: add_to_cart`) as a card with "Add to cart"; `products` takes `collection_id`, leaves out what is out of
@@ -51,11 +58,13 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   to three in-stock alternatives (same collection, then a title starting with the same word).
 - **Back-in-stock alerts** (#199): `selling:stock-alerts` (every five minutes, on one server) reads each shard as the owner
   (ids only) for workspaces with a waiting alert whose product is in stock or past its date, and queues one
-  `NotifyBackInStock` per workspace (unique per workspace). The job lapses old alerts, then sends at most
-  `SELLING_STOCK_ALERTS_PER_RUN` (200) alerts, oldest touched first: inside the 24-hour window the product with "Add to
+  `NotifyBackInStock` per workspace (unique per workspace). The job lapses old alerts; in quiet hours
+  (`CAMPAIGNS_QUIET_HOURS`, default 22:00–09:00 in the workspace's time zone) it sends nothing; otherwise at most
+  `SELLING_STOCK_ALERTS_PER_RUN` (200) alerts, least recently tried first: inside the 24-hour window the product with "Add to
   cart"; outside it the seller's approved template (`back_in_stock_template`, one body parameter: the product), else the
   alert waits for the customer to write (`outcome: window-closed`) until it lapses. Never to a blocked customer or one who
-  revoked utility messages (cancelled, `opted-out`). A variant still out of stock keeps waiting.
+  revoked utility messages (cancelled, `opted-out`). A variant still out of stock keeps waiting and goes to the back of the
+  line.
 - **Receipts** (#217): `Receipts::text` — the lines, discount, delivery, total, cash to collect and address, in the
   settings' language with Western digits. Sent after a chat checkout when `receipts_enabled` (a session message: outside
   the window nothing is sent and the timeline says `receipt_skipped`), or by an agent (`POST /orders/{order}/receipt`).
@@ -110,6 +119,7 @@ Every write refuses fields it doesn't take (422, e.g. a forged `workspace_id`, `
 | `StockAlerts` | Subscribe, cancel, `notifyDue()` |
 | `Receipts`, `Reorder`, `CartMessages` | Receipts, re-order and the stock check, the cart told to the customer and checkout links |
 | `SellingPersonalData` | Carts and alerts in privacy requests (export; redaction clears addresses and notes and cancels waiting alerts) |
+| `SellingMergeStep` | A customer merge (#273): carts (to the target's conversation; its open cart wins, the source's is closed), alerts (a duplicate waiting one is cancelled) and coupon uses follow the customer; the undo puts them back |
 
 ## Events
 
@@ -123,4 +133,6 @@ Every write refuses fields it doesn't take (422, e.g. a forged `workspace_id`, `
 - A PDF receipt (#217 asks for one): the message is sent; a PDF needs a renderer with Arabic shaping.
 - WhatsApp Flows for a fully self-service checkout form (address entry): today a person completes an address the customer
   types in chat.
+- Shipping rates name Egyptian governorates and districts only (the order address has no Gulf region yet): a Gulf
+  workspace uses one rate for everywhere.
 - Stock is taken for built-in products only; a store keeps its own stock (Trik reads what the store syncs).

@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Modules\Commerce\Application\Catalog;
 
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Modules\Commerce\Infrastructure\Models\Product;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Domain\MediaKind;
 use Modules\Media\Domain\MediaStatus;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The built-in catalogue (#119): products, variants, SKUs, prices, stock, weight and an image (an https link or a file
@@ -27,7 +31,11 @@ final class BuiltInCatalog
 {
     public const MAX_VARIANTS = 50;
 
-    public function __construct(private readonly MediaLibrary $media) {}
+    public function __construct(
+        private readonly MediaLibrary $media,
+        private readonly WorkspaceLocale $locale,
+        private readonly TenantContext $tenant,
+    ) {}
 
     /** @return array<string, list<mixed>> */
     public static function rules(bool $create): array
@@ -40,7 +48,8 @@ final class BuiltInCatalog
             'status' => ['sometimes', 'in:active,draft,archived'],
             'sku' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^[\pL\pN._\/-]+$/u'],
             'price' => [$req, 'integer', 'min:0', 'max:100000000'],
-            'currency' => ['sometimes', 'string', 'regex:/^[A-Z]{3}$/'],
+            // the workspace's currency by default (#296: Gulf workspaces sell in SAR, AED…); a cart sells in that one only
+            'currency' => ['sometimes', 'string', Rule::in(WorkspaceLocale::CURRENCIES)],
             'stock' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],
             'weight_grams' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],
             'image_url' => ['sometimes', 'nullable', 'string', 'max:2000', 'url:https'],
@@ -59,32 +68,46 @@ final class BuiltInCatalog
     /** @param array<string, mixed> $data validated with rules(true) */
     public function create(array $data, ?string $actorId): Product
     {
-        return DB::transaction(function () use ($data, $actorId): Product {
+        return self::skuTaken(fn (): Product => DB::transaction(function () use ($data, $actorId): Product {
             $id = (string) Str::uuid7();
             $product = new Product;
             $product->id = $id;
             $product->fill([
-                'source' => 'builtin', 'store_id' => null, 'external_id' => $id, 'status' => 'active', 'currency' => 'EGP',
+                'source' => 'builtin', 'store_id' => null, 'external_id' => $id, 'status' => 'active', 'currency' => $this->locale->get($this->tenant->require())['currency'],
                 'variants' => [], 'created_by' => $actorId, 'source_updated_at' => now(),
             ]);
             $this->apply($product, $data);
             $product->save();
 
             return $product;
-        });
+        }));
     }
 
     /** @param array<string, mixed> $data validated with rules(false) */
     public function update(string $id, array $data): Product
     {
-        return DB::transaction(function () use ($id, $data): Product {
+        return self::skuTaken(fn (): Product => DB::transaction(function () use ($id, $data): Product {
             $product = $this->lockBuiltIn($id);
             $this->apply($product, $data);
             $product->source_updated_at = now();
             $product->save();
 
             return $product;
-        });
+        }));
+    }
+
+    /**
+     * Two saves with the same SKU at once: the unique index refuses the second (422, as the check before it would).
+     *
+     * @param  callable(): Product  $save
+     */
+    private static function skuTaken(callable $save): Product
+    {
+        try {
+            return $save();
+        } catch (UniqueConstraintViolationException) {
+            throw Problem::invalid(['sku' => ['Another product already has this SKU.']]);
+        }
     }
 
     /** Removed from sale and from every collection; kept for the orders and carts that name it. */

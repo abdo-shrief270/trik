@@ -11,8 +11,11 @@ it('reads only well-formed selling taps', function (): void {
     expect(ShopperReply::parse(ShopperReply::add($p))?->action)->toBe('add')
         ->and(ShopperReply::parse(ShopperReply::add($p, '4411'))?->variantId)->toBe('4411')
         ->and(ShopperReply::parse(ShopperReply::notify($p))?->action)->toBe('notify')
-        ->and(ShopperReply::parse(ShopperReply::checkout($p))?->id)->toBe($p)
-        ->and(ShopperReply::parse(ShopperReply::checkout($p).':x'))->toBeNull()
+        ->and(ShopperReply::parse(ShopperReply::checkout($p, '0123456789abcdef'))?->id)->toBe($p)
+        ->and(ShopperReply::parse(ShopperReply::checkout($p, '0123456789abcdef'))?->version)->toBe('0123456789abcdef')
+        // a checkout names the cart's version: without it (or with something else) the tap is not ours
+        ->and(ShopperReply::parse('trik:s1:checkout:'.$p))->toBeNull()
+        ->and(ShopperReply::parse('trik:s1:checkout:'.$p.':x'))->toBeNull()
         ->and(ShopperReply::parse('trik:s1:add:not-a-uuid'))->toBeNull()
         ->and(ShopperReply::parse('trik:s1:delete:'.$p))->toBeNull()
         ->and(ShopperReply::parse('trik:c1:confirm:'.$p))->toBeNull()

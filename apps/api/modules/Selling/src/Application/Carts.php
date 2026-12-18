@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Selling\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -16,6 +17,7 @@ use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\ChatOrders;
 use Modules\Selling\Infrastructure\Models\Cart;
 use Modules\Selling\Infrastructure\Models\SellingSettings;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The in-chat cart (#214): one open cart per conversation, filled by an agent from the catalogue or by the customer's
@@ -37,6 +39,8 @@ final class Carts
         private readonly ShippingRates $shipping,
         private readonly ConversationReader $conversations,
         private readonly ChatOrders $chatOrders,
+        private readonly WorkspaceLocale $locale,
+        private readonly TenantContext $tenant,
     ) {}
 
     /** The conversation's customer (404 when the conversation isn't in this workspace). */
@@ -210,6 +214,8 @@ final class Carts
     public function price(Cart $cart): array
     {
         $settings = SellingSettings::current();
+        // the workspace's currency (#296): delivery fees and discounts are in it, and so is the order
+        $currency = $this->locale->get($this->tenant->require())['currency'];
         $products = [];
         foreach ($this->catalog->find(array_values(array_unique(array_map(fn (array $l): string => $l['product_id'], $cart->items)))) as $p) {
             $products[$p['id']] = $p;
@@ -236,7 +242,7 @@ final class Carts
             if ($available && $price !== null) {
                 $subtotal += $price * $qty;
                 $weight += ($p['weight_grams'] ?? $settings->default_weight_grams) * $qty;
-                $currencies[$p['currency'] ?? 'EGP'] = true;
+                $currencies[$p['currency'] ?? $currency] = true;
             }
             $lines[] = [
                 'id' => $line['id'], 'product_id' => $line['product_id'], 'variant_id' => $variantId,
@@ -251,6 +257,9 @@ final class Carts
         }
         if (count($currencies) > 1) {
             $problems[] = 'mixed-currency';
+        } elseif ($currencies !== [] && array_key_first($currencies) !== $currency) {
+            // a store selling in another currency than the workspace's: fees, discounts and the order would mix them
+            $problems[] = 'currency-mismatch';
         }
 
         [$address, $addressSource] = $this->address($cart);
@@ -283,7 +292,7 @@ final class Carts
 
         return [
             'id' => $cart->id, 'conversation_id' => $cart->conversation_id, 'status' => $cart->status, 'origin' => $cart->origin, 'order_id' => $cart->order_id,
-            'currency' => array_key_first($currencies) ?? 'EGP', 'lines' => $lines, 'subtotal' => $subtotal,
+            'currency' => $currency, 'lines' => $lines, 'subtotal' => $subtotal,
             'discount' => ['code' => $discount['discount']->code ?? $cart->discount_code, 'name' => $discount['discount']?->name, 'amount' => $discountAmount,
                 'free_shipping' => $freeShipping, 'error' => $discount['error'], 'discount_id' => $discount['error'] === null ? $discount['discount']?->id : null],
             'shipping' => $shipping,
@@ -291,6 +300,28 @@ final class Carts
             'payment_method' => $cart->payment_method, 'note' => $cart->note, 'address' => $cart->address,
             'problems' => $problems, 'ready' => $problems === [], 'updated_at' => $cart->updated_at->toIso8601String(),
         ];
+    }
+
+    /**
+     * The version of a priced cart the customer is shown (#214): what they would pay, for what. A "Confirm
+     * order" button carries it, and the checkout refuses (409 `cart-changed`) when the cart no longer prices the same.
+     *
+     * @param  array<string, mixed>  $summary  price()
+     */
+    public static function fingerprint(array $summary): string
+    {
+        /** @var list<array<string, mixed>> $lines */
+        $lines = $summary['lines'] ?? [];
+        /** @var array<string, mixed> $discount */
+        $discount = $summary['discount'] ?? [];
+        /** @var array<string, mixed> $shipping */
+        $shipping = $summary['shipping'] ?? [];
+
+        return substr(hash('sha256', (string) json_encode([
+            array_map(fn (array $l): array => [$l['product_id'] ?? null, $l['variant_id'] ?? null, $l['quantity'] ?? null, $l['unit_price'] ?? null], $lines),
+            $summary['subtotal'] ?? null, $discount['code'] ?? null, $discount['amount'] ?? null, $discount['free_shipping'] ?? null,
+            $shipping['fee'] ?? null, $summary['total'] ?? null, $summary['currency'] ?? null, $summary['payment_method'] ?? null,
+        ])), 0, 16);
     }
 
     /**
