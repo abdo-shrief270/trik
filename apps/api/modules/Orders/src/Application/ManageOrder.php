@@ -211,6 +211,27 @@ final class ManageOrder
         return true;
     }
 
+    /**
+     * Paid through a payment link on the seller's own gateway (#215, #189; the Payments module): a prepaid discount comes
+     * off the total, what was paid off the cash to collect, and an order with nothing left to collect becomes prepaid.
+     * The store keeps its own amounts until write-back.
+     */
+    public function paidOnline(string $orderId, int $paid, int $discount, string $linkId): Order
+    {
+        $order = Order::query()->lockForUpdate()->findOrFail($orderId);
+        $discount = max(0, min($discount, $order->total));
+        $total = $order->total - $discount;
+        $deposit = $order->deposit_status === 'paid' ? (int) $order->deposit_paid : 0;
+        $cod = $order->payment_method === 'cod' ? max(0, $total - $deposit - $paid) : $order->cod_amount;
+
+        return $this->save($order, [
+            'discount' => $order->discount + $discount,
+            'total' => $total,
+            'cod_amount' => $cod,
+            'payment_method' => $cod === 0 ? 'prepaid' : $order->payment_method,
+        ], 'paid_online', null, ['amount' => $paid, 'discount' => $discount, 'cod_amount' => $cod, 'link_id' => $linkId, 'store_synced' => false]);
+    }
+
     /** The deposit is waived (#191): the order can be confirmed without it; it stays where it is until a person does. */
     public function depositWaived(string $orderId, ?string $actorId, string $reason): void
     {
@@ -301,7 +322,7 @@ final class ManageOrder
             'address' => $address->toArray(),
             'address_needs_fix' => false,
             'address_fixed_at' => now(),
-            ...AddressScore::of($read),
+            ...$this->score->withBranch(AddressScore::of($read), $address),
         ], 'address_fixed', null, ['channel' => 'whatsapp', 'confidence' => $read->confidence->score], 'address_captured');
     }
 

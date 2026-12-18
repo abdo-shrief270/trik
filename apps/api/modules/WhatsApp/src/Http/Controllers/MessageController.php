@@ -19,6 +19,7 @@ use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 final class MessageController
 {
@@ -80,6 +81,6 @@ final class MessageController
 
     private function country(): string
     {
-        return (string) config('whatsapp.default_country_code', '20');
+        return WorkspaceLocale::localCallingCode();
     }
 }

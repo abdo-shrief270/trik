@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\Payments\Application\Jobs\ExpireDeposit;
 use Modules\Payments\Application\Jobs\RemindDeposit;
+use Modules\Payments\Application\PaymentLinks;
 
 /**
  * Every minute: deposits nobody paid in time (expire → the call queue) and those halfway there without a reminder
@@ -20,7 +21,7 @@ final class TickCommand extends Command
 {
     protected $signature = 'payments:tick {--limit=5000}';
 
-    protected $description = 'Expire and remind open deposits';
+    protected $description = 'Expire and remind open deposits; expire payment links';
 
     public function handle(TenantContext $tenant, Shards $shards): int
     {
@@ -46,9 +47,19 @@ final class TickCommand extends Command
                     RemindDeposit::dispatch((string) $row->id);
                 });
             }
-            $queued += count($expired) + count($remind);
+            // payment links (#215) past their time: closed in their workspace (a deposit's link follows its deposit)
+            $links = DB::connection($connection)->select(
+                "select l.id, l.workspace_id from payments_links l join workspaces w on w.id = l.workspace_id and w.suspended_at is null where l.status = 'open' and l.purpose <> 'deposit' and l.expires_at <= now() order by l.expires_at limit ?",
+                [$limit],
+            );
+            foreach ($links as $row) {
+                $tenant->run((string) $row->workspace_id, function () use ($row): void {
+                    app(PaymentLinks::class)->expire((string) $row->id);
+                });
+            }
+            $queued += count($expired) + count($remind) + count($links);
         }
-        $this->info("Queued {$queued} deposit job(s).");
+        $this->info("Handled {$queued} deposit job(s) and expired link(s).");
 
         return self::SUCCESS;
     }

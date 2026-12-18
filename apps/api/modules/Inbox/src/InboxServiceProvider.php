@@ -6,9 +6,11 @@ namespace Modules\Inbox;
 
 use App\Support\Inbox\WorkspaceBadges;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\BadgeCounts;
+use Modules\Inbox\Application\InboxPersonalData;
 use Modules\Inbox\Application\RecordConversationActivity;
 use Modules\Inbox\Infrastructure\Console\RecountBadgesCommand;
 use Modules\Inbox\Infrastructure\Console\WakeSnoozedCommand;
@@ -37,6 +39,8 @@ final class InboxServiceProvider extends ModuleServiceProvider
 
     protected function bootModule(): void
     {
+        app(PersonalDataRegistry::class)->register(InboxPersonalData::class); // privacy requests (#293)
+
         if ($this->app->runningInConsole()) {
             $this->commands([RecountBadgesCommand::class, WakeSnoozedCommand::class]);
         }

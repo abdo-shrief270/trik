@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Couriers\Application\Jobs;
+
+use App\Support\Encryption\UnreadableSecret;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\Middleware\FailOnException;
+use Modules\Couriers\Application\Rescues;
+
+/** The corrected address a customer wrote after a failed attempt (#196). */
+final class HandleRescueAddress implements ShouldQueue
+{
+    use Dispatchable;
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
+    public function __construct(public readonly string $rescueId, public readonly string $messageId) {}
+
+    /** @return list<object> a credential no key reads fails the job once, never a retry loop */
+    public function middleware(): array
+    {
+        return [new FailOnException([UnreadableSecret::class])];
+    }
+
+    public function handle(Rescues $rescues): void
+    {
+        $rescues->addressReply($this->rescueId, $this->messageId);
+    }
+}

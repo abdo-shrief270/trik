@@ -8,6 +8,7 @@ use Modules\Workspaces\Http\Controllers\JoinController;
 use Modules\Workspaces\Http\Controllers\MemberController;
 use Modules\Workspaces\Http\Controllers\OrganizationController;
 use Modules\Workspaces\Http\Controllers\OrganizationMemberController;
+use Modules\Workspaces\Http\Controllers\OrganizationTransferController;
 use Modules\Workspaces\Http\Controllers\OrganizationWorkspaceMemberController;
 use Modules\Workspaces\Http\Controllers\PermissionController;
 use Modules\Workspaces\Http\Controllers\RoleController;
@@ -62,11 +63,20 @@ Route::middleware(['auth:sanctum', 'organization'])->prefix('organization')->nam
     Route::get('/', [OrganizationController::class, 'show'])->middleware('can:organization.settings.view')->name('show');
     Route::patch('/', [OrganizationController::class, 'update'])->middleware('can:organization.settings.update')->name('update');
     Route::get('audit', [OrganizationController::class, 'audit'])->middleware('can:organization.audit.view')->name('audit');
+    Route::get('audit/actions', [OrganizationController::class, 'auditActions'])->middleware('can:organization.audit.view')->name('audit.actions');
     Route::get('workspaces', [OrganizationController::class, 'workspaces'])->middleware('can:organization.workspaces.view')->name('workspaces');
 
     Route::get('members', [OrganizationMemberController::class, 'index'])->middleware('can:organization.members.view')->name('members.index');
     Route::patch('members/{user}', [OrganizationMemberController::class, 'update'])->middleware('can:organization.members.manage')->whereUuid('user')->name('members.update');
     Route::delete('members/{user}', [OrganizationMemberController::class, 'destroy'])->whereUuid('user')->name('members.destroy');
+
+    // moving a workspace to another organization (#373): both organizations' owners
+    Route::middleware('can:organization.workspaces.transfer')->group(function (): void {
+        Route::post('workspaces/{workspace}/transfer', [OrganizationTransferController::class, 'store'])->whereUuid('workspace')->middleware('idempotency:required')->name('transfers.store');
+        Route::get('transfers', [OrganizationTransferController::class, 'index'])->name('transfers.index');
+        Route::post('transfers/{transfer}/accept', [OrganizationTransferController::class, 'accept'])->whereUuid('transfer')->name('transfers.accept');
+        Route::delete('transfers/{transfer}', [OrganizationTransferController::class, 'destroy'])->whereUuid('transfer')->name('transfers.destroy');
+    });
 
     Route::prefix('workspaces/{workspace}/members')->whereUuid('workspace')->middleware('can:organization.workspace_members.manage')->name('workspace_members.')->group(function (): void {
         Route::get('/', [OrganizationWorkspaceMemberController::class, 'index'])->name('index');

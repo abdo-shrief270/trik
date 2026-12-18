@@ -8,6 +8,7 @@ use App\Support\Privacy\DataSubject;
 use App\Support\Privacy\PersonalDataSource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderChangeRequest;
 use Modules\Orders\Infrastructure\Models\OrderItem;
@@ -18,10 +19,13 @@ use Modules\Orders\Infrastructure\Models\OrderItem;
  *
  * Redaction anonymises the customer on the order (name, phone, address, note, and free-text reasons
  * in the timeline) and keeps what isn't personal: items, amounts, statuses and dates, which the seller
- * still needs for their books (Shopify keeps redacted orders the same way).
+ * still needs for their books (Shopify keeps redacted orders the same way). A direct erasure (#293) also moves the
+ * orders to the workspace's erased-customer placeholder, so the person's contact can be deleted.
  */
 final class OrdersPersonalData implements PersonalDataSource
 {
+    public function __construct(private readonly ContactDirectory $contacts) {}
+
     public function name(): string
     {
         return 'orders';
@@ -86,11 +90,13 @@ final class OrdersPersonalData implements PersonalDataSource
     public function redact(DataSubject $subject): int
     {
         $count = 0;
-        $this->matching($subject)->select('id')->chunkById(500, function ($orders) use (&$count): void {
+        $placeholder = $subject->erase ? $this->contacts->erasedPlaceholder() : null;
+        $this->matching($subject)->select('id')->chunkById(500, function ($orders) use (&$count, $placeholder): void {
             $ids = $orders->pluck('id')->all();
 
-            DB::transaction(function () use ($ids): void {
+            DB::transaction(function () use ($ids, $placeholder): void {
                 Order::query()->whereIn('id', $ids)->update([
+                    ...($placeholder !== null ? ['contact_id' => $placeholder] : []),
                     'customer_name' => null,
                     'customer_phone' => '',
                     'address' => '{}',
@@ -124,12 +130,19 @@ final class OrdersPersonalData implements PersonalDataSource
             $q->where('source', $subject->orderSource);
         }
 
-        return $q->where(function (Builder $w) use ($subject): void {
+        // an erasure also takes every order of the person's contact (its phone on an order may differ), or the
+        // contact couldn't be deleted (orders reference it)
+        $contactIds = $subject->erase ? $this->contacts->idsForPhones(array_values(array_diff($subject->phones, [ContactDirectory::ERASED_PHONE]))) : [];
+
+        return $q->where(function (Builder $w) use ($subject, $contactIds): void {
             if ($subject->orderIds !== []) {
                 $w->whereIn('external_id', $subject->orderIds);
             }
             if ($subject->phones !== []) {
                 $w->orWhereIn('customer_phone', $subject->phones);
+            }
+            if ($contactIds !== []) {
+                $w->orWhereIn('contact_id', $contactIds);
             }
         });
     }

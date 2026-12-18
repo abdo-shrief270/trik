@@ -29,10 +29,11 @@ use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Orders\Infrastructure\Models\OrderEvent;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 final class OrderController
 {
-    /** Filters: status, contact_id, needs_address_fix (true/false or 1/0). Newest first. */
+    /** Filters: status, contact_id, needs_address_fix (true/false or 1/0), branch_id (#291). Newest first. */
     public function index(Request $request, OrderPresenter $presenter): JsonResponse
     {
         $request->validate([
@@ -40,6 +41,7 @@ final class OrderController
             'contact_id' => ['sometimes', 'uuid'],
             'needs_address_fix' => QueryFlag::rules(),
             'phone' => ['sometimes', 'string', 'max:40'],
+            'branch_id' => ['sometimes', 'uuid'],
         ]);
         $phone = self::phonePrefix($request);
 
@@ -51,6 +53,7 @@ final class OrderController
             ->when($phone !== null, fn ($q) => $q->whereRaw('customer_phone ~>=~ ? and customer_phone ~<~ ?', [$phone, $phone.':']))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->when($request->filled('contact_id'), fn ($q) => $q->where('contact_id', $request->string('contact_id')->toString()))
+            ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->string('branch_id')->toString()))
             ->when($request->boolean('needs_address_fix'), fn ($q) => $q->where('address_needs_fix', true))
             ->orderByDesc('placed_at')
             ->orderByDesc('id')
@@ -201,7 +204,7 @@ final class OrderController
         }
         PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
 
-        return PhoneNumber::searchPrefix($request->string('phone')->toString(), (string) config('whatsapp.default_country_code', '20'))
+        return PhoneNumber::searchPrefix($request->string('phone')->toString(), WorkspaceLocale::localCallingCode())
             ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
     }
 }

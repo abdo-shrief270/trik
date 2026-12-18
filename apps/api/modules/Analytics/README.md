@@ -70,6 +70,15 @@ confirmation agents see **only their own row** (`scope: own`). Satisfaction is n
 **Campaign attribution:** an order counts for a campaign when the same phone placed it within `days` after the message
 was delivered (last touch is not modelled: two campaigns to one phone both count it).
 
+## Organization report across brands (#372)
+
+`GET /v1/organization/reports/brands` and `.csv` (`X-Organization-Id`, `organization.reports.view`: owners and admins).
+`OrganizationReport` takes the organization's workspaces the viewer belongs to **and** may see reports in
+(`analytics.reports.view` there; the others are counted as `hidden`), and reads them in one read-only organization
+context (`TenantContext::runReadOnly`): one funnel query grouped by workspace (`OrderReports::funnel(…, 'workspace')`)
+and one message-cost total per brand. Per brand: orders by stage, contacted / confirmed / delivered / refused rates and
+message costs; then the total. Days in `timezone` (default Africa/Cairo). The funnel also groups by `branch` (#291).
+
 ## Daily digest (#226)
 
 At 09:00 workspace time (`ANALYTICS_DIGEST_HOUR`), yesterday's numbers by email. Owners and admins get it unless they

@@ -57,6 +57,7 @@ final class OrderPresenter
             'status' => $o->status->value,
             'stage' => BoardStage::of($o->status, $o->needs_call_at !== null)->value,
             'owner_id' => $o->owner_id,
+            'branch_id' => $o->branch_id,
             'risk_score' => $o->risk_score,
             'needs_call' => $o->needs_call_at === null ? null : ['since' => $o->needs_call_at->toIso8601String(), 'reason' => $o->needs_call_reason],
             'hold' => $o->held_at === null ? null : ['since' => $o->held_at->toIso8601String(), 'reason' => (string) $o->hold_reason],
