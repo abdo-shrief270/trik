@@ -46,6 +46,13 @@ feature_risk: none
 # Redpanda exists (then outbox_transport: redpanda and redpanda_proxy_url).
 feature_outbox: none
 outbox_transport: log
+# Media and interactive messages (#94, #65, #66): files, reactions, quoted replies / lists, link buttons, product cards.
+# Turn `media` on only once ClamAV answers (clamav_host and clamav_port, or clamav_socket) and, for a bucket,
+# media_disk: media_s3 with media_s3_region, media_s3_bucket, media_s3_endpoint (keys in the vault).
+feature_media: none
+feature_interactive_messages: none
+media_disk: media
+media_scanner: clamav
 
 # Logs and sessions (#31, #23): JSON log lines for a log shipper; sessions encrypted in Redis (signs web users out once).
 app_log_format: json

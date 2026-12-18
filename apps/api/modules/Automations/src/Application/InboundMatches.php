@@ -16,26 +16,38 @@ use Modules\Contacts\Domain\StopWords;
  *  - keyword rules: the first that matches by priority answers, and only it (one answer per message);
  *  - "message received" automations: all of them, unless a keyword rule answers (the specific answer wins), and those
  *    for new conversations only when the conversation is new or reopened;
- *  - "campaign reply" automations: all of them (the job checks the campaign message).
+ *  - "campaign reply" automations: all of them (the job checks the campaign message);
+ *  - "button reply" automations (#66): a reply button or list row whose id they name (or any), ahead of keywords.
  * A stop word starts nothing: Contacts records the opt-out and nobody answers it.
  */
 final class InboundMatches implements KeywordAnswers
 {
     /**
+     * @param  string|null  $replyId  the button or list row the message chose (#66)
      * @return list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null}>
      */
-    public static function for(string $workspaceId, ?string $text, ?string $opened): array
+    public static function for(string $workspaceId, ?string $text, ?string $opened, ?string $replyId = null): array
     {
         if (StopWords::matches($text)) {
             return [];
         }
-        $index = AutomationIndex::forTriggers($workspaceId, [TriggerType::Keyword, TriggerType::MessageReceived, TriggerType::CampaignReply]);
+        $index = AutomationIndex::forTriggers($workspaceId, [TriggerType::Keyword, TriggerType::MessageReceived, TriggerType::CampaignReply, TriggerType::ButtonReply]);
         if ($index === []) {
             return [];
         }
         $folded = $text === null ? '' : TextNormalizer::fold($text);
         $out = [];
         $answered = false;
+        // a button or row choice is the most specific answer: its automations answer it, and no keyword rule does
+        if ($replyId !== null) {
+            foreach ($index as $a) {
+                $ids = is_array($a['params']['reply_ids'] ?? null) ? $a['params']['reply_ids'] : [];
+                if ($a['trigger'] === TriggerType::ButtonReply->value && ($ids === [] || in_array($replyId, $ids, true))) {
+                    $out[] = ['automation_id' => $a['id'], 'version_id' => $a['version_id'], 'trigger' => $a['trigger'], 'keyword' => null];
+                    $answered = true;
+                }
+            }
+        }
         foreach ($index as $a) {
             if ($a['trigger'] !== TriggerType::Keyword->value || $answered) {
                 continue;

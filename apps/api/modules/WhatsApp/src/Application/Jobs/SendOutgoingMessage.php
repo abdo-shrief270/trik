@@ -12,10 +12,14 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Support\Facades\Cache;
+use Modules\Media\Application\MediaLibrary;
+use Modules\Media\Application\MediaObject;
+use Modules\Media\Domain\MediaStatus;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendRate;
+use Modules\WhatsApp\Domain\Messages\MediaMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -90,10 +94,23 @@ class SendOutgoingMessage implements ShouldQueue
 
             return;
         }
+        $message = $this->message;
+        $file = null;
+        if ($message instanceof MediaMessage && $message->fileId !== null) {
+            $file = $this->scanned($message->fileId, $row, $events);
+            if ($file === null) {
+                return; // waiting for the scan (a fresh job queued), or failed for good
+            }
+        }
         $row->increment('attempts');
 
         try {
-            $result = $providers->for($number->toConnected())->send($this->to, $this->message, $this->replyTo);
+            if ($message instanceof MediaMessage && $file !== null) {
+                // a voice recording the scan couldn't convert (WebM) goes as a document: WhatsApp has no WebM audio
+                $kind = $message->kind === 'document' ? 'document' : $file->sendableKind()->value;
+                $message = $message->withMediaId($this->providerMediaId($file, $number, $providers), $kind, $file->filename);
+            }
+            $result = $providers->for($number->toConnected())->send($this->to, $message, $this->replyTo);
         } catch (ProviderRequestFailed $e) {
             $row->forceFill(['error' => $e->toArray()])->save();
 
@@ -121,6 +138,56 @@ class SendOutgoingMessage implements ShouldQueue
         ])->save();
 
         $events->publish(new MessageStatusChanged($row->workspace_id, $row->number_id, $row->id, $result->messageId, MessageStatus::Sent));
+    }
+
+    /**
+     * A file stored in Trik (#65) is sent only once its scan says clean. Pending: this job comes back in 10 seconds (a
+     * fresh job, no attempt spent), for up to 15 minutes. Infected, failed or deleted: the message fails for good.
+     */
+    private function scanned(string $fileId, Message $row, EventPublisher $events): ?MediaObject
+    {
+        $file = app(MediaLibrary::class)->find($fileId);
+        $error = match (true) {
+            $file === null, $file->status === MediaStatus::Deleted => ['media-deleted', 'The file is no longer stored.'],
+            $file->status === MediaStatus::Infected => ['media-quarantined', 'A virus was found in the file: it was not sent.'],
+            $file->status === MediaStatus::Failed => ['media-scan-failed', 'The file could not be checked for viruses: it was not sent.'],
+            $file->status === MediaStatus::Pending && ($file->createdAt === null || now()->subMinutes(15)->greaterThan($file->createdAt)) => ['media-scan-failed', 'The virus check took too long: the file was not sent.'],
+            default => null,
+        };
+        if ($error !== null) {
+            $row->forceFill(['error' => ['message' => $error[1], 'retryable' => false, 'http_status' => null, 'code' => $error[0]]])->save();
+            $this->markFailed($row, $events);
+
+            return null;
+        }
+        if ($file->status === MediaStatus::Pending) {
+            self::dispatch($this->messageId, $this->to, $this->message, $this->replyTo)->delay(10);
+
+            return null;
+        }
+
+        return $file;
+    }
+
+    /** Uploaded to the provider once per number: the media id is reused for 25 days (Meta keeps it 30). */
+    private function providerMediaId(MediaObject $file, WhatsAppNumber $number, ProviderRegistry $providers): string
+    {
+        $library = app(MediaLibrary::class);
+        $mediaId = $library->providerId($file->id, $number->id);
+        if ($mediaId !== null) {
+            return $mediaId;
+        }
+        $stream = $library->readStream($file->id);
+        try {
+            $mediaId = $providers->for($number->toConnected())->uploadMedia($file->mime, $file->filename, $stream);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+        $library->rememberProviderId($file->id, $number->id, $mediaId);
+
+        return $mediaId;
     }
 
     /** Called by the queue after the last attempt. */

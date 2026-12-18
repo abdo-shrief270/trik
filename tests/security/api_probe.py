@@ -69,12 +69,16 @@ def patient(m, path, token=None, ws=None, body=None, headers=None):
 
 def signup(tag, verify=True):
     email = f"{tag}-{uuid.uuid4().hex[:8]}@probe.test"
-    r = call("POST", "/v1/auth/register", body={
-        "name": tag, "email": email, "password": "Probe-pass-123", "password_confirmation": "Probe-pass-123",
-        "workspace_name": f"{tag} store", "device_name": "probe",
-        # mass-assignment attempts
-        "email_verified_at": "2020-01-01", "id": str(uuid.uuid4()), "is_admin": True, "role": "owner",
-    })
+    for _ in range(4):  # sign-ups are limited per address: wait the limit out
+        r = call("POST", "/v1/auth/register", body={
+            "name": tag, "email": email, "password": "Probe-pass-123", "password_confirmation": "Probe-pass-123",
+            "workspace_name": f"{tag} store", "device_name": "probe",
+            # mass-assignment attempts
+            "email_verified_at": "2020-01-01", "id": str(uuid.uuid4()), "is_admin": True, "role": "owner",
+        })
+        if r.status_code != 429:
+            break
+        time.sleep(int(r.json().get("retry_after", 10)) + 1)
     assert r.status_code == 201, r.text
     j = r.json()
     if verify:  # as if the emailed link was opened
@@ -1958,6 +1962,80 @@ check("a marketer (doesn't answer customers) has no coaching notes page", r.stat
 r = call("GET", "/v1/team/supervision/live", B["token"], A["ws"])
 check("a non-member cannot see a workspace's live view", r.status_code == 403, r.status_code)
 
+# ---------------- media (#94, #65, #66): private files, workspace-scoped, signed links, typed by their bytes
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f0005000201a5f6e3a20000000049454e44ae426082")
+MEDIA_OUT = signup("media-outsider")
+MEDIA_RO = member(A["ws"], "read_only")
+
+
+def media_upload(user, ws, name, content, ctype, data=None, key=True):
+    h = {"Authorization": f"Bearer {user['token']}", "X-Workspace-Id": ws, "Accept": "application/json"}
+    if key:
+        h["Idempotency-Key"] = str(uuid.uuid4())
+    for _ in range(3):
+        r = requests.post(BASE + "/v1/media", headers=h, data=data or {}, files={"file": (name, content, ctype)}, timeout=60)
+        if r.status_code != 429:
+            return r
+        time.sleep(int(r.headers.get("Retry-After", 10)) + 1)
+    return r
+
+
+r = media_upload(A, A["ws"], "menu.png", PNG, "image/png", {"workspace_id": MEDIA_OUT["ws"], "uploaded_by": MEDIA_OUT["id"], "status": "clean", "purpose": "deposit_proof"})
+MEDIA = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+row = data_sql(f"select workspace_id || '/' || uploaded_by || '/' || purpose from media_files where id = '{MEDIA}'")
+check("an upload ignores forged workspace, uploader and purpose", r.status_code == 201 and row == f"{A['ws']}/{A['id']}/message", f"{r.status_code} {row} {r.text[:120]}")
+r = media_upload(A, A["ws"], "photo.png", b"<html><script>alert(document.cookie)</script></html>", "image/png")
+check("an HTML page named and typed as a PNG is refused", r.status_code == 415, f"{r.status_code} {r.text[:120]}")
+r = media_upload(A, A["ws"], "logo.svg", b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>", "image/svg+xml", {"kind": "document"})
+check("an SVG is refused even as a document", r.status_code == 415, f"{r.status_code} {r.text[:120]}")
+r = media_upload(A, A["ws"], "a.png", PNG, "image/png", key=False)
+check("an upload needs an idempotency key", r.status_code in (400, 422, 428), f"{r.status_code} {r.text[:120]}")
+r = media_upload(MEDIA_RO, A["ws"], "a.png", PNG, "image/png")
+check("a read-only member cannot upload", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = media_upload(B, A["ws"], "a.png", PNG, "image/png")
+check("a non-member cannot upload into a workspace", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+for path in (f"/v1/media/{MEDIA}", f"/v1/media/{MEDIA}/url"):
+    r = patient("GET", path, MEDIA_OUT["token"], MEDIA_OUT["ws"])
+    check(f"IDOR GET {path.replace(MEDIA, '{A-file}')} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+    r = patient("GET", path, B["token"], A["ws"])
+    check(f"a non-member cannot GET {path.replace(MEDIA, '{file}')}", r.status_code == 403, r.status_code)
+    r = patient("GET", path, AGENT["token"], A["ws"])
+    check(f"a teammate cannot GET another person's unsent upload ({path.replace(MEDIA, '{file}')})", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
+r = patient("GET", "/v1/media/not-a-uuid", A["token"], A["ws"])
+check("a malformed file id is a 404", r.status_code == 404, r.status_code)
+for _ in range(10):  # the scan runs on the queue
+    r = patient("GET", f"/v1/media/{MEDIA}/url", A["token"], A["ws"])
+    if r.status_code != 409:
+        break
+    time.sleep(1)
+if r.status_code == 200:
+    url = r.json()["data"]["url"]
+    path = "/" + url.split("/", 3)[3]
+    got = requests.get(BASE + path, timeout=60)
+    check("a signed link serves the bytes with nosniff and a sandboxing CSP", got.status_code == 200 and got.content == PNG
+          and got.headers.get("X-Content-Type-Options") == "nosniff" and "sandbox" in got.headers.get("Content-Security-Policy", ""), f"{got.status_code} {dict(got.headers)}")
+    bad = requests.get(BASE + path[:-1] + ("0" if path[-1] != "0" else "1"), timeout=60)
+    check("a tampered link signature is refused", bad.status_code == 403, bad.status_code)
+    other = requests.get(BASE + path.replace(A["ws"], MEDIA_OUT["ws"]), timeout=60)
+    check("a signed link moved to another workspace is refused", other.status_code == 403, other.status_code)
+    nosig = requests.get(BASE + path.split("?")[0], timeout=60)
+    check("a file link without a signature is refused", nosig.status_code == 403, nosig.status_code)
+else:
+    check("a clean upload gets a signed link (the scan may be queued)", r.status_code == 409 and r.json().get("code") == "media-not-ready", f"{r.status_code} {r.text[:120]}")
+r = media_upload(MEDIA_OUT, MEDIA_OUT["ws"], "theirs.png", PNG, "image/png")
+THEIRS = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+r = call("POST", f"/v1/inbox/conversations/{CON}/messages", A["token"], A["ws"], {"type": "media", "media": {"file_id": THEIRS}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("another workspace's file can't be sent", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{CON}/messages", A["token"], A["ws"], {"type": "reaction", "reaction": {"message_id": str(uuid.uuid4()), "emoji": "👍"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a reaction needs one of this customer's messages", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{CON}/messages", A["token"], A["ws"], {"type": "cta_url", "body": "x", "cta": {"text": "Go", "url": "javascript:alert(1)"}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a link button takes https links only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{CON}/messages", A["token"], A["ws"], {"type": "product", "product": {"product_id": str(uuid.uuid4())}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a product card needs a product of this workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = call("POST", f"/v1/inbox/conversations/{CON}/messages", MEDIA_RO["token"], A["ws"], {"type": "media", "media": {"file_id": MEDIA}}, {"Idempotency-Key": str(uuid.uuid4())})
+check("a read-only member cannot send a file", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("PATCH", f"/v1/whatsapp/numbers/{NA}", A["token"], A["ws"], {"catalog_id": "1; drop table whatsapp_numbers"})
+check("a catalogue id is digits only", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 # ---------------- developer platform: keys, webhooks, the public API, one-time codes, order tracking (WP24)
 DEV_OUT = signup("developer-outsider")
 r = pcall("POST", "/v1/developer/keys", AGENT["token"], A["ws"], {"name": "agent", "scopes": ["orders:read"]})

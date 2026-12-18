@@ -14,7 +14,9 @@ use InvalidArgumentException;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\Inbox\Infrastructure\Models\Note;
+use Modules\WhatsApp\Application\MessageComposer;
 use Modules\WhatsApp\Application\MessageHistory;
+use Modules\WhatsApp\Application\MessagePresenter;
 use Modules\WhatsApp\Application\NumberTemplates;
 use Modules\WhatsApp\Application\OutgoingMessages;
 use Modules\WhatsApp\Application\SendMessage;
@@ -70,6 +72,7 @@ final class ConversationMessageController
         NumberTemplates $templates,
         TemplateSendLimit $limit,
         MessageHistory $history,
+        MessageComposer $composer,
     ): JsonResponse {
         $data = $request->validate([
             ...OutgoingMessages::rules(),
@@ -96,11 +99,12 @@ final class ConversationMessageController
         $phone = count($phones) > 1 ? ($history->lastInboundPhone($phones) ?? $phones[0]) : $phones[0];
 
         try {
-            $message = OutgoingMessages::fromArray(array_diff_key($data, ['last_seen_message_id' => 0, 'force' => 0]));
             $to = PhoneNumber::fromString($phone);
         } catch (InvalidArgumentException $e) {
             throw Problem::invalid(['message' => [$e->getMessage()]]);
         }
+        // files, reactions, quoted replies and product cards need the conversation (#65, #66)
+        [$message, $replyTo] = $composer->compose(array_diff_key($data, ['last_seen_message_id' => 0, 'force' => 0]), $model->number_id, $to->digits, $userId);
 
         if ($message instanceof TemplateMessage) {
             $limit->hit($request);
@@ -108,7 +112,7 @@ final class ConversationMessageController
         }
 
         $numberId = $model->number_id;
-        $sendIt = fn () => $send->fromNumber($numberId, $to, $message, $data['reply_to'] ?? null, $userId);
+        $sendIt = fn () => $send->fromNumber($numberId, $to, $message, $replyTo, $userId);
         // the guard and the send under the conversation's row lock: two agents sending at once are serialized, so the
         // second one's guard sees the first one's reply (a check outside the lock would let both through)
         $row = self::guarded($data)
@@ -120,7 +124,7 @@ final class ConversationMessageController
             })
             : $sendIt();
 
-        return response()->json(['data' => $row->refresh()->toApi()], 202);
+        return response()->json(['data' => app(MessagePresenter::class)->one($row->refresh())], 202);
     }
 
     /** @param array<string, mixed> $data */

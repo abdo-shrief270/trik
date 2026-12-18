@@ -182,6 +182,15 @@ real number.
 |---|---|
 | real time on `inbox:{workspace}`: `conversation.updated` (id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id), `conversation.response_overdue` (id, assignee_id, team_id, due_at), `note.created` / `note.updated` / `note.deleted` (id, conversation_id, author_id), `presence.updated` (conversation_id, viewers: user_id, state, expires_at), `tags.updated`; on `user:{id}`: `badges.updated`, `mention.created` (workspace_id, id, note_id, conversation_id, author_id), `conversation.snooze_ended` (workspace_id, conversation_id); all after commit. Application events `CustomersWrote` (after commit), `ConversationAssigned` (in transaction), `ConversationTagged` (after commit: tag ids added and their `origin`) | `WhatsApp\MessagesLogged` (in transaction) |
 
+## Files, reactions and interactive replies (#65, #66)
+
+`POST /conversations/{id}/messages` takes every type of the WhatsApp module (`media` with a `file_id` from
+`POST /v1/media`, `reaction`, `list`, `cta_url`, `product`, `products`, and `reply_to_message_id` to quote one of the
+customer's messages), with the same flags (`media`, `interactive_messages`) and limits. The message list shows each
+message's `attachment` and `quoted` message (two queries per page, whatever its size), and the customer's locations,
+contact cards, reactions and button or list choices (see the WhatsApp README). Files are read through Media's
+short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
+
 ## HTTP API (`/v1/inbox`, signed in, `X-Workspace-Id`)
 
 | Method | Path | Permission |

@@ -72,6 +72,8 @@ return [
         // the transactional outbox and what consumers handled (#29): written in the change's transaction, so on its shard
         'events_outbox', 'events_consumed',
         'automations_automations', 'automations_versions', 'automations_runs', 'automations_run_steps',
+        // media files and their usage per workspace (#94)
+        'media_files', 'media_usage',
     ],
 
     // Catalog rows each shard keeps a copy of (written by ShardMirror), so shard tables can reference them.

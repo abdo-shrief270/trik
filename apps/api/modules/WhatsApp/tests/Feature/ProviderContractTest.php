@@ -161,7 +161,7 @@ it('creates and deletes templates', function (string $provider): void {
 it('downloads media', function (string $provider): void {
     $file = ProviderFixture::for($provider)->adapter()->downloadMedia('media-1');
 
-    expect($file->mimeType)->toBe('image/jpeg')->and($file->contents)->not->toBe('');
+    expect($file->mimeType)->toBe('image/jpeg')->and($file->bytes())->not->toBe('');
 })->with('providers');
 
 it('marks messages as read', function (string $provider): void {
