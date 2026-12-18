@@ -11,6 +11,14 @@ Nothing here is live until the next release is published.
 The deploy checklist is in `docs/releases/v1.8.0.md`.
 
 ### Added
+- **Selling in chat** (WP23, API part; flag `chat_commerce`, `none` in production): a built-in catalogue with variants,
+  SKUs, prices, stock, weight, images and collections (#119); product cards with "Add to cart" and product lists or
+  collections without a Meta catalogue, stock-aware (#213, #219); an in-chat cart per conversation with a guided checkout
+  ("Confirm order" places the order through the chat order path) or a pre-filled Shopify/WooCommerce checkout link (#214);
+  coupons and automatic discounts with limits and dates (#216); a receipt message after the order (#217); one-tap
+  re-order (#218); back-in-stock alerts with the customer's consent, sent every five minutes, capped per run (#199); the
+  stock check of an order's items; delivery rates by governorate, district and weight (#122). New `Selling` module,
+  permissions `commerce.catalog.view|manage` and `selling.carts.manage`, `selling.settings.view|manage`.
 - **Transactional outbox** (#29, ADR 0006): `order.confirmed.v1` and `deposit.paid.v1` (gateway payments) are written to
   `events_outbox` in the change's transaction, on the workspace's shard, behind the `outbox` flag (`none` by default).
   `trik:outbox:relay` (every minute) publishes them in order per workspace through a transport: `log` by default

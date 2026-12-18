@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Privacy\DataSubject;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,7 @@ use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
+use Modules\Selling\Application\SellingPersonalData;
 use Modules\Selling\Infrastructure\Models\Cart;
 use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
@@ -275,4 +277,48 @@ describe('on a second shard', function (): void {
             ->and(inWs($s['workspace'], fn () => Cart::query()->where('order_id', $order)->value('status')))->toBe('checked_out')
             ->and(inWs($s['workspace'], fn () => app(ProductCatalog::class)->find([$p])[0]['stock']))->toBe(2);
     });
+});
+
+it('builds a pre-filled checkout link to the connected Shopify store', function (): void {
+    [$a, $b] = inWs($this->ws, function (): array {
+        $store = (string) Str::uuid7();
+        DB::table('commerce_stores')->insert(['id' => $store, 'workspace_id' => $this->ws, 'platform' => 'shopify', 'shop_domain' => 'link-store.myshopify.com', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $ids = [];
+        foreach ([['801', '9001'], ['802', '9002']] as [$product, $variant]) {
+            $id = (string) Str::uuid7();
+            DB::table('commerce_products')->insert(['id' => $id, 'workspace_id' => $this->ws, 'store_id' => $store, 'external_id' => $product, 'title' => "P{$product}", 'price' => 10000, 'currency' => 'EGP',
+                'variants' => json_encode([['external_id' => $variant, 'title' => 'Default', 'sku' => null, 'price' => 10000, 'stock' => null]]), 'source_updated_at' => now()]);
+            $ids[] = $id;
+        }
+
+        return $ids;
+    });
+    $base = "/v1/inbox/conversations/{$this->conversation}/cart";
+    sellPost($this->headers, "{$base}/items", ['product_id' => $a, 'quantity' => 2])->assertOk();
+    sellPost($this->headers, "{$base}/items", ['product_id' => $b])->assertOk();
+    sellPost($this->headers, "{$base}/checkout-link")->assertOk()->assertJsonPath('data.url', 'https://link-store.myshopify.com/cart/9001:2,9002:1');
+    sellPost($this->headers, "{$base}/checkout-link", ['send' => true])->assertOk()->assertJsonCount(1, 'data.message_ids');
+
+    // a built-in product can't go through a store's checkout
+    $own = sellProduct($this->headers, ['title' => 'Own', 'price' => 100]);
+    sellPost($this->headers, "{$base}/items", ['product_id' => $own])->assertOk();
+    sellPost($this->headers, "{$base}/checkout-link")->assertStatus(422)->assertJsonPath('code', 'checkout-link-unsupported');
+    inboxAs($this->headers)->putJson('/v1/selling/settings', ['checkout_links_enabled' => false])->assertOk();
+    sellPost($this->headers, "{$base}/checkout-link")->assertStatus(409)->assertJsonPath('code', 'checkout-links-disabled');
+});
+
+it('exports and redacts a customer\'s carts and alerts in privacy requests', function (): void {
+    $p = sellProduct($this->headers, ['title' => 'Gone', 'price' => 100, 'stock' => 0]);
+    $q = sellProduct($this->headers, ['title' => 'Here', 'price' => 100]);
+    sellPost($this->headers, "/v1/inbox/conversations/{$this->conversation}/cart/items", ['product_id' => $q])->assertOk();
+    inboxAs($this->headers)->patchJson("/v1/inbox/conversations/{$this->conversation}/cart", ['address' => sellAddress(), 'note' => 'ring twice'])->assertOk();
+    sellPost($this->headers, "/v1/inbox/conversations/{$this->conversation}/stock-alerts", ['product_id' => $p, 'customer_asked' => true])->assertCreated();
+
+    $source = app(SellingPersonalData::class);
+    $subject = new DataSubject(phones: ['201012345678']);
+    $export = inWs($this->ws, fn () => $source->export($subject));
+    expect($export['carts'][0]['note'])->toBe('ring twice')->and($export['stock_alerts'])->toHaveCount(1);
+    expect(inWs($this->ws, fn () => $source->redact($subject)))->toBe(2);
+    expect(inWs($this->ws, fn () => Cart::query()->sole()->address))->toBeNull()
+        ->and(inWs($this->ws, fn () => DB::table('selling_stock_alerts')->value('status')))->toBe('cancelled');
 });
