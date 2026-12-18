@@ -24,11 +24,14 @@ final class ProfitReport
         sum(profit)::bigint as profit, max(refreshed_at) as refreshed_at';
 
     /**
-     * @param  'day'|'product'|'campaign'|'courier'|'governorate'|'source'|'agent'  $by
+     * @param  string  $by  one of GROUPS
      * @return array{totals: array<string, mixed>, groups: list<array<string, mixed>>, refreshed_at: string|null}
      */
     public function report(string $workspaceId, string $fromDay, string $toDay, string $by): array
     {
+        if (! in_array($by, self::GROUPS, true)) {
+            throw new \InvalidArgumentException('Unknown grouping.');
+        }
         $totals = DB::selectOne(
             'select '.self::SUMS." from profit_daily where workspace_id = ?::uuid and dimension = 'all' and day between ?::date and ?::date",
             [$workspaceId, $fromDay, $toDay],
