@@ -98,8 +98,12 @@ final class InboxRules
             return $before;
         }
         $s->workspace_id = $this->tenant->require();
+        $room = $s->isDirty(['assignment_strategy', 'default_capacity', 'hours_enabled', 'hours', 'closures']);
         $s->save();
         TeamSettings::routingChanged($s->workspace_id);
+        if ($room) {
+            Assigner::sweepSoon($s->workspace_id); // a rule that assigns now, more room, or open now: the waiting conversations (#544)
+        }
         $after = $this->show($s);
         $this->audit->workspace($this->tenant->require(), 'team.settings_changed', $actorId, data: ['changed' => array_keys(array_filter(
             $after,

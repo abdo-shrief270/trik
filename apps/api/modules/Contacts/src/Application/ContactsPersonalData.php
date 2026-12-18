@@ -15,7 +15,9 @@ use Modules\Contacts\Infrastructure\Models\Contact;
  * stays, because it is the identity of the seller's own WhatsApp conversation with the person, which
  * a store's request doesn't cover. A direct erasure request (`erase`, #293) deletes the contact entirely, with its
  * timeline, consents, conversations, automation runs and touches (foreign keys cascade); its orders were moved to the
- * workspace's erased-customer placeholder first (Orders), so it runs after the other sources.
+ * workspace's erased-customer placeholder first (Orders), so it runs after the other sources. Each opt-out the customer had
+ * is kept first as a "do not message" tombstone (OptOutTombstones: a keyed hash of the number, no readable data), so the
+ * number comes back opted out if it is ever imported or created again.
  *
  * Merged customers (#273) are one person: a request for any of their phones covers every phone merged with it (the
  * subject grows to all of them), and their merge records lose what they kept (the fields the merge filled, the folded
@@ -24,6 +26,8 @@ use Modules\Contacts\Infrastructure\Models\Contact;
  */
 final class ContactsPersonalData implements PersonalDataSource
 {
+    public function __construct(private readonly OptOutTombstones $tombstones) {}
+
     public function name(): string
     {
         return 'contacts';
@@ -62,8 +66,18 @@ final class ContactsPersonalData implements PersonalDataSource
     {
         if ($subject->erase) {
             $phones = array_values(array_diff($subject->phones, [ContactDirectory::ERASED_PHONE]));
+            if ($phones === []) {
+                return 0;
+            }
+            // their opt-outs outlive them as "do not message" tombstones (a keyed hash, no readable data; owner decision
+            // 2026-12-18), in the same transaction as the deletion. The contacts are locked first: a STOP arriving now
+            // (ContactConsents' bulk writes lock the contact's row) is either committed before the tombstones read the
+            // ledger, or waits for the erasure and then creates the contact again, opted out; without the lock, one
+            // committed between the read and the deletion would be deleted with the ledger and never tombstoned.
+            Contact::withMerged()->whereIn('phone', $phones)->lockForUpdate()->pluck('id');
+            $this->tombstones->bury($phones);
 
-            return $phones === [] ? 0 : (int) Contact::withMerged()->whereIn('phone', $phones)->delete();
+            return (int) Contact::withMerged()->whereIn('phone', $phones)->delete();
         }
 
         $count = 0;

@@ -143,8 +143,11 @@ final class SupervisionController
     public function targets(Request $request, Targets $targets, WorkspaceLocale $locale): JsonResponse
     {
         $month = Targets::month($request->query('month') === null ? null : (string) $request->query('month'), $locale->timezone(app(TenantContext::class)->require()));
+        // everyone's targets and commission: owners, admins and supervisors (`team.commission.view_all`); anyone else
+        // with `team.targets.view` (read-only, a custom role) sees only their own row (owner decision 2026-12-18)
+        $all = $request->user()?->can(Targets::VIEW_ALL) === true;
 
-        return response()->json(['data' => $targets->report($month)]);
+        return response()->json(['data' => $all ? $targets->report($month) : $targets->report($month, self::userId($request)), 'meta' => ['scope' => $all ? 'all' : 'own']]);
     }
 
     public function myTargets(Request $request, Targets $targets, WorkspaceLocale $locale): JsonResponse

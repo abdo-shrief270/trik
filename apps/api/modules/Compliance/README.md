@@ -48,7 +48,11 @@ own request: `data_request` (their data) or `customer_erase` (to be forgotten). 
 messages, conversations (with notes and assignment history), automation runs, campaign sends and store webhook logs
 naming the number are deleted; orders are **anonymised and kept** for the books (amounts, items, dates) and moved to the
 workspace's erased-customer placeholder contact (`ContactDirectory::erasedPlaceholder()`: phone `0`, blocked, no name),
-because orders must reference a contact. Invoices and message costs never name customers. Raw WhatsApp webhook events
+because orders must reference a contact. Invoices and message costs never name customers. **Opt-outs outlive the
+erasure** (owner decision 2026-12-18): before the contact goes, each opt-out it had becomes a "do not message" tombstone
+(Contacts' `OptOutTombstones`, `contacts_optout_tombstones`: a keyed hash of the number, the purpose, the source, the
+day; no readable data), so the number comes back opted out if it is imported or created again, and campaigns,
+automations and back-in-stock alerts skip it. A customer who never opted out leaves nothing. Raw WhatsApp webhook events
 (partitioned, dropped after 2 months by `whatsapp:maintain`) are not searched.
 
 A module joins by implementing `PersonalDataSource` and registering it in its provider:
@@ -77,7 +81,7 @@ Per workspace (`compliance_retention`), every period `null` (kept) by default:
 | `logs_days` | 7 to 3,650 | campaign sends (not queued ones), finished automation runs, processed store webhook deliveries, finished outbound webhook deliveries, the assignment timeline, the AI actions log |
 
 **Never purged** (the books and the law): orders, invoices, payments, deposits, subscriptions, message costs, contacts,
-consents, audit logs, privacy requests. Erasing a customer is a privacy request, not retention.
+consents, "do not message" tombstones (only the workspace's deletion removes them), audit logs, privacy requests. Erasing a customer is a privacy request, not retention.
 
 `compliance:retention` (daily 05:10, one server) lists, per shard on the owner connection (ids only), the workspaces with
 a period and queues one `PurgeRetainedData` each, inside the workspace (unique per workspace). The job checks the flag

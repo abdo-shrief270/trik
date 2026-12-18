@@ -152,6 +152,8 @@ enum WorkspaceRole: string
                 'team.quality.review',
                 'team.quality.manage',
                 'team.targets.view',
+                // everyone's targets and commission (owner decision 2026-12-18); other roles see only their own
+                'team.commission.view_all',
                 // couriers (WP20): which couriers deliver best where, and the returns queue's decisions
                 'couriers.accounts.view',
                 'couriers.scorecard.view',

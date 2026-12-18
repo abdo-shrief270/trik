@@ -20,7 +20,7 @@ message, no response targets. Auto-away after 10 minutes is on (it only matters 
 | `team_response_breaches` | each wait that passed its response target, for reports |
 | `team_coaching_notes` | private coaching notes from a supervisor to an agent, optionally about a conversation (WP27, #277) |
 | `team_quality_checklists`, `team_quality_reviews` | quality checklists (weighted items) and reviews of an agent's conversations with their score 0–100 (#278) |
-| `team_targets` | an agent's monthly targets (confirmed orders, delivered orders, delivered value) and commission terms (#279) |
+| `team_targets` | an agent's monthly targets (confirmed orders, delivered orders, delivered value) and commission terms (#279); everyone's are for `team.commission.view_all` only |
 | `team_activity_days` | per agent and day: first and last heartbeat and minutes the app was open (#280); pruned after 180 days |
 
 Conversations carry `team_id`, `assignment_source` (`person` or `auto`), the response clock (`awaiting_since`,
@@ -75,6 +75,14 @@ round-robin as it goes; it stops when nobody has room. Only the queues someone c
 whose rule is `off` or whose members are all busy never fills the batch and holds up the rest). A conversation a person took meanwhile is re-read and skipped.
 Conversations with an assignee (a person's or automatic) are never touched. Reason on the timeline: `backlog`.
 
+**At once, on a change (owner decision 2026-12-18).** Besides the tick, a change that may give someone room queues one
+sweep for the workspace right away (`Assigner::sweepSoon` → `Jobs\SweepBacklog`, after commit, inside the workspace,
+unique per workspace for 30 seconds, the same bounded batch of 100): an agent comes online (by hand, set by an owner, or
+back from auto-away with a heartbeat), an owner changes an agent's capacity or shift, or the rules change (strategy,
+default capacity, hours). Only where a rule may act (`TeamSettings::anyRuleActs`, cached); the sweep itself applies the
+teams, capacity, shifts and status. What frees up otherwise (a conversation closed, a shift starting) waits for the tick
+(at most a minute).
+
 ## Welcome and away messages (#132)
 
 Off by default; each needs a text in Arabic or English (or both, 1,000 characters). Outside working hours the away
@@ -84,8 +92,9 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 - In the language the customer wrote in (Arabic script → `ar`, Latin letters → `en`, else Arabic), or the other one when
   only one is set.
 - Never to a contact who opted out (`ContactConsents::mayReceive(utility)`: a stop word or a revoked consent).
-- At most once per contact and kind per `messages.cooldown_hours` (default 12), under a per-contact lock; never twice
-  for one customer message (unique key on it), so retries and redeliveries send nothing more.
+- At most **one automatic message per contact** per `messages.cooldown_hours` (default 12), whatever the kind: the
+  welcome and away messages share the cooldown (owner decision 2026-12-18), under a per-contact lock; never twice for
+  one customer message (unique key on it), so retries and redeliveries send nothing more.
 - Sent as **automatic** (`SendMessage(..., automatic: true)`): it doesn't mark the conversation read nor stop the response
   clock; `last_message.automatic` shows it. A disconnected number skips it.
 
@@ -135,7 +144,10 @@ Behind `feature:supervision` on top of the inbox's flag (`none` in production). 
   events), delivered orders and their value credited to whoever confirmed them last (Orders'
   `OrderReports::deliveriesByConfirmer`; automatic confirmations credit nobody). Targets are optional per measure;
   progress = result ÷ target. Commission (piastres) = delivered orders × `commission_per_delivered` + delivered value ×
-  `commission_rate_bp` ÷ 10,000. Only owners and admins set targets (`team.targets.manage`).
+  `commission_rate_bp` ÷ 10,000. Only owners and admins set targets (`team.targets.manage`). **Who sees whose** (owner
+  decision 2026-12-18, #582): everyone's rows need `team.commission.view_all` (owners, admins, supervisors); anyone else
+  with `team.targets.view` (read-only, a custom role without it) gets only their own row from `GET /team/targets`
+  (`meta.scope`: `all` or `own`; the query can't widen it); every agent reads their own at `/team/me/targets`.
 - **Activity (#280), privacy first.** From the app's existing heartbeat only (`POST /team/agents/me/heartbeat`, about
   once a minute while the app is open): per day, the first and last heartbeat and active minutes (a gap over 3 minutes
   counts as one minute: the app was closed or the agent was away). No keystrokes, clicks, screenshots, message content
@@ -147,7 +159,8 @@ Behind `feature:supervision` on top of the inbox's flag (`none` in production). 
 |---|---|
 | `team.supervision.view` (live view, activity), `team.supervision.manage` (take over, reassign, coaching) | supervisors, owners, admins; read-only: view |
 | `team.quality.view`, `team.quality.review`, `team.quality.manage` | supervisors, owners, admins; read-only: view |
-| `team.targets.view` | supervisors, read-only, owners, admins |
+| `team.targets.view` | supervisors, read-only, owners, admins (only their own row without `team.commission.view_all`) |
+| `team.commission.view_all` (everyone's targets and commission) | supervisors, owners, admins |
 | `team.targets.manage` | owners and admins |
 
 Each agent reads their own notes, reviews, target and activity under `/team/me/*` (`inbox.conversations.reply`).
@@ -188,7 +201,7 @@ that stays; undo puts them back.
 | POST, PATCH, DELETE | `/team/teams[/{team}]` (audited) | `workspace.teams.manage` |
 | GET | `/team/agents` | `workspace.members.view` |
 | GET | `/team/agents/me` | membership |
-| PUT | `/team/agents/me/status` | `inbox.conversations.reply` |
+| PUT | `/team/agents/me/status` (online: sweeps the waiting conversations) | `inbox.conversations.reply` |
 | POST | `/team/agents/me/heartbeat` (20 a minute) | `inbox.conversations.reply` |
 | PATCH | `/team/agents/{user}` (audited `team.agent_changed`) | `workspace.teams.manage` |
 | GET | `/team/response-times` | `analytics.reports.view` |
@@ -202,7 +215,7 @@ that stays; undo puts them back.
 | GET | `/team/quality/checklists`, `/team/quality/reviews`, `/team/quality/scores` | `team.quality.view` |
 | POST, PUT | `/team/quality/checklists[/{id}]` (audited) | `team.quality.manage` |
 | POST | `/team/quality/reviews` (`Idempotency-Key`, audited) | `team.quality.review` |
-| GET | `/team/targets?month=YYYY-MM` | `team.targets.view` |
+| GET | `/team/targets?month=YYYY-MM` (everyone's with `team.commission.view_all`, else one's own) | `team.targets.view` |
 | PUT | `/team/targets/{user}/{month}` (audited) | `team.targets.manage` |
 | GET | `/team/me/coaching-notes`, `/team/me/quality-reviews`, `/team/me/targets`, `/team/me/activity` | `inbox.conversations.reply` |
 

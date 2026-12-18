@@ -11,6 +11,12 @@ This runbook says how to keep it, how to change it, and what to do if it may hav
   - `users.two_factor_secret` and `users.two_factor_recovery_codes`: two-step sign-in;
   - `compliance_requests.subject` and `.export`: privacy requests;
   - `platform_lab_environments.secrets`: System Lab sandboxes.
+- **Keyed hashes** (not encrypted, so `trik:keys:reencrypt` can't rewrite them): the "do not message" tombstones of
+  erased customers (`contacts_optout_tombstones.phone_hash`, an HMAC from a secret derived from the key; owner decision
+  2026-12-18). A lookup tries the current key and every key in `APP_PREVIOUS_KEYS`, and a match under an old key is
+  copied under the new one. A tombstone not met again before its key leaves `APP_PREVIOUS_KEYS` no longer matches: the
+  number would be messageable again if re-imported. So keep retired keys in `app_previous_keys` (they are kept for the
+  backups anyway) unless the key leaked; after a leak, accept that loss or ask the seller to re-record those opt-outs.
 - **Cookies**: the session and XSRF cookies are encrypted with it.
 - **Signed links**: email verification links (valid 60 minutes).
 - **Backups**: a database backup holds these columns encrypted with the key of its day.

@@ -1930,6 +1930,22 @@ r = call("PUT", f"/v1/team/targets/{AGENT['id']}/2030-01", A["token"], A["ws"], 
 check("a commission rate over 100% is refused", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = call("PUT", f"/v1/team/targets/{SUPV_OUT['id']}/2030-01", A["token"], A["ws"], {"confirmed_orders": 5})
 check("a target can't be set for someone outside the workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# commission visibility (owner decision 2026-12-18): everyone's rows only with team.commission.view_all (owners, admins,
+# supervisors); read-only (team.targets.view without it) sees only their own row, whatever the query asks for
+r = call("PUT", f"/v1/team/targets/{AGENT['id']}/2030-01", A["token"], A["ws"], {"confirmed_orders": 5, "commission_per_delivered": 1000})
+check("an owner sets an agent's target and commission", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+TGT_RO = member(A["ws"], "read_only")
+r = call("GET", f"/v1/team/targets?month=2030-01&user_id={AGENT['id']}&scope=all", TGT_RO["token"], A["ws"])
+rows = r.json().get("data", []) if r.status_code == 200 else None
+check("read-only sees only their own targets and commission, not the agents'",
+      rows is not None and all(x["user_id"] == TGT_RO["id"] for x in rows) and r.json().get("meta", {}).get("scope") == "own", f"{r.status_code} {r.text[:160]}")
+r = call("GET", "/v1/team/targets?month=2030-01", SUP["token"], A["ws"])
+check("a supervisor sees every agent's targets and commission",
+      r.status_code == 200 and any(x["user_id"] == AGENT["id"] for x in r.json()["data"]) and r.json()["meta"]["scope"] == "all", f"{r.status_code} {r.text[:160]}")
+r = call("GET", "/v1/team/me/targets?month=2030-01", AGENT["token"], A["ws"])
+check("an agent reads only their own target", r.status_code == 200 and r.json()["data"]["user_id"] == AGENT["id"], f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/team/targets?month=2030-01", SUPV_OUT["token"], SUPV_OUT["ws"])
+check("another workspace sees none of these targets", r.status_code in (200, 403, 404) and AGENT["id"] not in r.text, f"{r.status_code} {r.text[:120]}")
 for method, path, body, agent_ok, sup_ok, marketer_ok in [
     ("GET", "/v1/team/supervision/live", None, False, True, False),
     ("POST", f"/v1/team/supervision/conversations/{CONV}/take-over", None, False, None, False),

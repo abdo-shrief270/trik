@@ -220,6 +220,22 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
   customer and counts as the link's entry. Meta is behind `MetaMessagingClient`: a fake (tests, local, the System Lab)
   and a Graph API adapter tested with HTTP fakes only (untested against the live API).
 ### Changed
+- **Owner decisions of 2026-12-18.**
+  - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now
+    leaves, per workspace, a keyed one-way hash of the number (HMAC-SHA256 under a secret derived from the app key), the
+    purpose, the source and the day: no readable personal data (`contacts_optout_tombstones`, shard table with RLS,
+    append-only for the app). A contact created again for that number (CSV import, consent import, a new chat, orders,
+    the public API) gets the opt-out back, so campaigns, automations and back-in-stock alerts skip it; the public API
+    refuses a utility send to a tombstoned number without a contact. Never purged by retention; removed only with the
+    workspace. A customer who never opted out leaves nothing.
+  - **Commission visibility** (Team, from #582): everyone's targets and commission (`GET /v1/team/targets`) need the new
+    `team.commission.view_all` (owners, admins, supervisors); anyone else with `team.targets.view` (read-only, a custom
+    role) gets only their own row (`meta.scope`: `all` or `own`); agents read theirs at `/team/me/targets`.
+  - **Automatic messages** (Team, from #544): at most one automatic message per customer per cooldown (12 hours by
+    default), whatever the kind: the welcome and away messages share it. Conversations waiting unassigned are assigned
+    as soon as an agent comes online (by hand, by an owner, or back from auto-away), gets more capacity or a new shift,
+    or the rules change (a queued, bounded sweep per workspace: `SweepBacklog`), besides `team:tick` every minute; only
+    where a rule assigns, by teams, capacity and shifts.
 - **Sessions encrypted** (#23): `SESSION_ENCRYPT=true` is the Ansible default (signs web users out once, at the Ansible
   run that applies it). Production logs default to JSON (`LOG_FORMAT=json`).
 - **CI supply chain** (#363): every GitHub Action is pinned to a commit SHA with its tag as a comment; the Security

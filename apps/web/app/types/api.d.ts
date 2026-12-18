@@ -1195,7 +1195,7 @@ export interface paths {
         put?: never;
         /**
          * Record a customer's own request: their data, or to be forgotten (#293)
-         * @description Requires `compliance.requests.create` (owners and admins). Behind the `data_requests` feature (404 where off). The requester is verified first (see `verification`). Processed in the background: a `data_request` leaves an encrypted export for 30 days (GET …/export); a `customer_erase` deletes the customer's contacts, messages, conversations and notes, automation runs and logs, and anonymises their orders (kept for the books, on an erased-customer placeholder). The same open request again returns it (200). Has a deadline (`due_at`). Audited (`compliance.request_received`, then `compliance.data_exported` / `compliance.data_redacted`). 30 a minute.
+         * @description Requires `compliance.requests.create` (owners and admins). Behind the `data_requests` feature (404 where off). The requester is verified first (see `verification`). Processed in the background: a `data_request` leaves an encrypted export for 30 days (GET …/export); a `customer_erase` deletes the customer's contacts, messages, conversations and notes, automation runs and logs, and anonymises their orders (kept for the books, on an erased-customer placeholder). A customer who had opted out leaves a "do not message" tombstone (a keyed hash of the number, the purpose and the date: no readable personal data, kept until the workspace is deleted), so the number is never messaged again by campaigns, automations or back-in-stock alerts and comes back opted out if it is imported or created again. The same open request again returns it (200). Has a deadline (`due_at`). Audited (`compliance.request_received`, then `compliance.data_exported` / `compliance.data_redacted`). 30 a minute.
          */
         post: operations["createPrivacyRequest"];
         delete?: never;
@@ -4422,7 +4422,7 @@ export interface paths {
         head?: never;
         /**
          * Change the inbox rules (send only what changes)
-         * @description Requires the `workspace.teams.manage` permission in the workspace. Owners and admins. Hours and closures are validated (ranges in order, no overlaps; turning hours on needs at least one range); a welcome or away message needs a text in Arabic or English to be turned on. Welcome goes to a new or reopened conversation, the away message outside working hours (it wins over welcome); both free-form (the customer just wrote), in the language the customer wrote in, never to a contact who opted out, at most once per contact and kind per `cooldown_hours`, and they don't mark the conversation read. Audited (`team.settings_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `workspace.teams.manage` permission in the workspace. Owners and admins. Hours and closures are validated (ranges in order, no overlaps; turning hours on needs at least one range); a welcome or away message needs a text in Arabic or English to be turned on. Welcome goes to a new or reopened conversation, the away message outside working hours (it wins over welcome); both free-form (the customer just wrote), in the language the customer wrote in, never to a contact who opted out, at most one automatic message (welcome or away, one shared cooldown) per contact per `cooldown_hours` (default 12), and they don't mark the conversation read. Audited (`team.settings_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateInboxRules"];
         trace?: never;
@@ -4525,7 +4525,7 @@ export interface paths {
         get?: never;
         /**
          * Set one's own status: online, away or offline
-         * @description Requires the `inbox.conversations.reply` permission in the workspace. Everyone starts offline: only online agents get conversations automatically. Going offline can send one's conversations back through assignment (`assignment.reassign_offline`). 30 changes a minute. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.reply` permission in the workspace. Everyone starts offline: only online agents get conversations automatically. Coming online queues a sweep of the conversations already waiting unassigned (when a rule assigns: by teams, capacity and shifts; `team:tick` sweeps every minute too). Going offline can send one's conversations back through assignment (`assignment.reassign_offline`). 30 changes a minute. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         put: operations["setMyAgentStatus"];
         post?: never;
@@ -4570,7 +4570,7 @@ export interface paths {
         head?: never;
         /**
          * An agent's capacity, shift or status (owners and admins)
-         * @description Requires the `workspace.teams.manage` permission in the workspace. 404 for someone not on this workspace's team. Audited (`team.agent_changed`). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `workspace.teams.manage` permission in the workspace. 404 for someone not on this workspace's team. Audited (`team.agent_changed`). Setting someone online, or a capacity or shift change, queues a sweep of the conversations already waiting unassigned (when a rule assigns). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateAgent"];
         trace?: never;
@@ -9481,7 +9481,7 @@ export interface paths {
         };
         /**
          * Targets, results and commission
-         * @description Requires `team.targets.view`. Per agent for a month (default this month, workspace time zone): orders they confirmed, orders delivered that they confirmed, their targets, progress and commission (piastres). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
+         * @description Requires `team.targets.view`. Everyone's rows need `team.commission.view_all` too (owners, admins and supervisors); anyone else (read-only, a custom role without it) gets only their own row, and `meta.scope` says which (`all` or `own`); agents read theirs at `GET /team/me/targets`. Per agent for a month (default this month, workspace time zone): orders they confirmed, orders delivered that they confirmed, their targets, progress and commission (piastres). Returns 404 where supervision is not rolled out (feature flag `supervision`, none in production by default).
          */
         get: operations["listAgentTargets"];
         put?: never;
@@ -14413,7 +14413,7 @@ export interface components {
                         en?: string | null;
                     };
                 };
-                /** @description At most one message of each kind per customer in this period. */
+                /** @description At most one automatic message (welcome or away, whatever the kind) per customer in this period (default 12). */
                 cooldown_hours?: number;
             };
             response_targets: {
@@ -14461,7 +14461,7 @@ export interface components {
                         en?: string | null;
                     };
                 };
-                /** @description At most one message of each kind per customer in this period. */
+                /** @description At most one automatic message (welcome or away, whatever the kind) per customer in this period (default 12). */
                 cooldown_hours?: number;
             };
             response_targets?: {
@@ -41154,6 +41154,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AgentTarget"][];
+                        meta?: {
+                            /**
+                             * @description `all`: every agent (`team.commission.view_all`); `own`: only the caller's row.
+                             * @enum {string}
+                             */
+                            scope: "all" | "own";
+                        };
                     };
                 };
             };
