@@ -45,24 +45,16 @@ final class HttpSpend
         return $response;
     }
 
-    /** A decimal amount in major units ("12.34", 12.3) as minor units of the currency. */
+    /** A decimal amount in major units ("12.34", 12.3) as minor units of the currency, without float drift. */
     public static function major(mixed $value, string $currency): int
     {
-        if (! is_numeric($value)) {
-            return 0;
-        }
-
-        return max(0, (int) round((float) $value * 10 ** Currency::digits($currency), 0, PHP_ROUND_HALF_UP));
+        return max(0, Currency::scaleDecimal($value, Currency::digits($currency)) ?? 0);
     }
 
     /** An amount in micros of the currency (Google, Snapchat) as minor units. */
     public static function micros(mixed $value, string $currency): int
     {
-        if (! is_numeric($value)) {
-            return 0;
-        }
-
-        return max(0, (int) round((float) $value / 10 ** (6 - Currency::digits($currency)), 0, PHP_ROUND_HALF_UP));
+        return max(0, Currency::scaleDecimal($value, Currency::digits($currency) - 6) ?? 0);
     }
 
     public static function text(mixed $value): ?string

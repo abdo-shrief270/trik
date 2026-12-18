@@ -21,7 +21,7 @@ profit = revenue − product cost − shipping − return shipping − COD fee �
 | Where the order ended | Revenue | Product cost | Shipping | Return | COD fee | Payment fee | Messages, ads |
 |---|---|---|---|---|---|---|---|
 | delivered | total | items × cost | yes | – | yes (COD) | yes (prepaid) | yes |
-| refused at the door (`returned`) | 0 | 0 (goods come back) | yes | `return_cost`, or the outbound amount again (both ways) | – | – | yes |
+| refused at the door (`returned`) | 0 | 0 (goods come back) | yes | `return_cost`, or the outbound amount again (both ways); none once the courier's settled fee is known (it is the whole charge) | – | – | yes |
 | cancelled | 0 | 0 | – | – | – | – | yes |
 | still open (new → shipped) | total (expected) | yes | yes | – | yes | yes | yes, **estimated** |
 
@@ -31,6 +31,9 @@ profit = revenue − product cost − shipping − return shipping − COD fee �
 - **Shipping:** the courier's own fee for the parcel when known (it includes its collection fee, so no COD fee is
   added); otherwise the setting `shipping_cost` plus the COD fee (`cod_fee_bps` of the cash collected + `cod_fee_fixed`).
 - **Payment fee:** prepaid orders, `payment_fee_bps` of the total.
+- **Conversion:** an amount in another currency is converted with the seller's stored rate in effect on its day, in
+  integer arithmetic (`Domain\Currency::convert`: amount × rate × 10^digits(to) ÷ (10^digits(from) × 10^6)), rounded
+  half away from zero to the target's minor unit, once per amount (each spend row, each line's cost), then added.
 - **Message cost and ad spend** are the order's shares of its day (below).
 - A cost not entered counts as 0 and is listed in `missing` (`product_cost`, `shipping_cost`, `cod_fee`, `payment_fee`,
   `fx_rate`): the profit is then **estimated**, like every open order.
@@ -64,7 +67,8 @@ A day with spend or messages but no order keeps them as `unallocated_cost` on th
 
 The unit of work is **one workspace day**: `Jobs\RecomputeProfitDay` reads the day's orders (`Orders\OrderCostInputs`),
 their attributions (`Channels\OrderSources`), costs, courier fees, spend and message costs, computes every order, then
-rebuilds that day's rollup rows, in one transaction under an advisory lock per workspace day. The job is unique while
+rebuilds that day's rollup rows, in one transaction under an advisory lock per workspace day, taken before the inputs
+are read (an older run can't commit over a newer one). The job is unique while
 queued (`ShouldBeUniqueUntilProcessing`) and waits `PROFIT_RECOMPUTE_DELAY` (60 s), so a burst of changes to one day is
 computed once. A day is bounded by its own orders, so each run's time and memory are too.
 
@@ -72,7 +76,7 @@ computed once. A day is bounded by its own orders, so each run's time and memory
 |---|---|
 | An order created or changed (`OrderChanged`) | its placed day |
 | Ad spend saved (CSV or a sync) | the days in the file or the sync |
-| A product cost or exchange rate saved or deleted | days from its date that have orders or spend, at most `PROFIT_RECOMPUTE_DAYS` (400) back |
+| A product cost or exchange rate saved or deleted | days from its date that have orders, computed profit or spend, at most `PROFIT_RECOMPUTE_DAYS` (400) back; found by a queued job (`Jobs\RecomputeProfitSince`), so days never computed (orders from before `profit` was on, an import) are filled in |
 | The settings | the same, from 400 days back |
 | `profit:tick` (every 6 hours) | yesterday and today of each workspace with profit (the day's messages, late attributions) |
 

@@ -7,7 +7,8 @@ namespace Modules\Profit\Domain;
 /**
  * Currencies and conversion with a stored rate. A rate is in micros: 1 unit of the source currency =
  * rate_micros / 1,000,000 units of the target. Amounts are minor units of each currency (ISO 4217 digits), so
- * 10.000 KWD and 10.00 USD convert correctly. Rounded half away from zero to the target's minor unit.
+ * 10.000 KWD and 10.00 USD convert correctly. Integer arithmetic only (bcmath for the intermediate product), rounded
+ * half away from zero to the target's minor unit, once per amount (a sum is converted row by row, then added).
  */
 final class Currency
 {
@@ -27,16 +28,63 @@ final class Currency
         return preg_match('/^[A-Z]{3}$/', $currency) === 1;
     }
 
-    /** Minor units of $from to minor units of $to at the rate (micros). */
+    /**
+     * Minor units of $from to minor units of $to at the rate (micros), exactly: amount × rate × 10^digits(to) ÷
+     * (10^digits(from) × 1,000,000) in integer arithmetic (no float drift), rounded half away from zero.
+     */
     public static function convert(int $amount, string $from, string $to, int $rateMicros): int
     {
         if (strtoupper($from) === strtoupper($to)) {
             return $amount;
         }
-        $major = $amount / (10 ** self::digits($from));
-        $value = $major * ($rateMicros / 1_000_000) * (10 ** self::digits($to));
 
-        return (int) round($value, 0, PHP_ROUND_HALF_UP);
+        return self::mulDiv($amount, $rateMicros * 10 ** self::digits($to), 10 ** self::digits($from) * 1_000_000);
+    }
+
+    /**
+     * round($a × $b ÷ $den), half away from zero, exact for any int inputs (bcmath; the product may exceed 64 bits).
+     * A result beyond the int range is clamped to it.
+     */
+    public static function mulDiv(int $a, int $b, int $den): int
+    {
+        if ($den <= 0) {
+            throw new \InvalidArgumentException('The divisor must be positive.');
+        }
+        $product = bcmul((string) $a, (string) $b, 0);
+        $quotient = bcdiv($product, (string) $den, 0); // truncated toward zero
+        $twiceRest = bcmul(bcsub($product, bcmul($quotient, (string) $den, 0), 0), '2', 0);
+        if (bccomp(ltrim($twiceRest, '-'), (string) $den, 0) >= 0) {
+            $quotient = bcadd($quotient, str_starts_with($product, '-') ? '-1' : '1', 0);
+        }
+        if (bccomp($quotient, (string) PHP_INT_MAX, 0) > 0) {
+            return PHP_INT_MAX;
+        }
+        if (bccomp($quotient, (string) PHP_INT_MIN, 0) < 0) {
+            return PHP_INT_MIN;
+        }
+
+        return (int) $quotient;
+    }
+
+    /**
+     * A decimal number as an API sends it ("12.345", 12.3, "1e2") scaled by 10^$scale and rounded half away from zero,
+     * without going through a float when it is a plain decimal string. Null when it isn't a number.
+     */
+    public static function scaleDecimal(mixed $value, int $scale): ?int
+    {
+        if (is_int($value)) {
+            return $scale >= 0 ? self::mulDiv($value, 10 ** $scale, 1) : self::mulDiv($value, 1, 10 ** -$scale);
+        }
+        $text = is_float($value) ? sprintf('%.6F', $value) : (is_string($value) ? trim($value) : null);
+        if ($text === null || preg_match('/^(-?)(\d{1,13})(?:\.(\d{1,6}))?$/', $text, $m) !== 1) {
+            return is_numeric($value) ? (int) round((float) $value * 10 ** $scale, 0, PHP_ROUND_HALF_UP) : null;
+        }
+        $fraction = $m[3] ?? '';
+        $digits = strlen($fraction);
+        $int = (int) ($m[1].$m[2].$fraction); // the number × 10^digits
+        $shift = $scale - $digits;
+
+        return $shift >= 0 ? self::mulDiv($int, 10 ** $shift, 1) : self::mulDiv($int, 1, 10 ** -$shift);
     }
 
     /**

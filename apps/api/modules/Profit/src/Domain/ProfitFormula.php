@@ -13,7 +13,8 @@ namespace Modules\Profit\Domain;
  *  - delivered: revenue is the order's total (what the customer paid, shipping charged included, discounts off); every
  *    cost counts;
  *  - refused at the door (`returned`): no revenue and no product cost (the goods come back), but shipping both ways
- *    (outbound, then the return leg: `return_cost`, or the outbound amount again when not set);
+ *    (outbound, then the return leg: `return_cost`, or the outbound amount again when not set). Once the courier has
+ *    settled the parcel, its fee is the whole charge (return leg included) and no return leg is added;
  *  - cancelled: no revenue, product or shipping; the messages and ads it took still count;
  *  - still open (new → shipped): the expected profit as if delivered, marked estimated.
  * Shipping is the courier's own fee for the parcel when known (it includes its collection fee, so no COD fee is added),
@@ -65,7 +66,8 @@ final class ProfitFormula
                 }
             }
         }
-        $return = $outcome === 'refused' ? ($s->returnCost ?? $shipping) : 0;
+        // a settled courier fee is what the courier charged for the parcel, the return leg included: never added twice
+        $return = $outcome === 'refused' && $o->courierFee === null ? ($s->returnCost ?? $shipping) : 0;
 
         $paymentFee = 0;
         if ($sells && $o->paymentMethod === 'prepaid') {

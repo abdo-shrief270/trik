@@ -47,6 +47,26 @@ describe('currency', function (): void {
             ->and(Currency::convert(777, 'EGP', 'EGP', 1))->toBe(777);
     });
 
+    it('converts exactly, rounding half away from zero, with no float drift', function (): void {
+        // 0.29 USD at 0.5 = 0.145 → 0.15 (a float product gives 14.499… and loses the piastre)
+        expect(Currency::convert(29, 'USD', 'EGP', 500_000))->toBe(15)
+            ->and(Currency::convert(201, 'USD', 'EGP', 500_000))->toBe(101)
+            ->and(Currency::convert(-29, 'USD', 'EGP', 500_000))->toBe(-15)
+            // the intermediate product needs more than 64 bits; the result is clamped to the int range
+            ->and(Currency::convert(100_000_000_000, 'USD', 'EGP', 999_999_999_999_999))->toBe(PHP_INT_MAX)
+            ->and(Currency::mulDiv(1, 1, 2))->toBe(1)
+            ->and(Currency::mulDiv(1, 1, 3))->toBe(0);
+    });
+
+    it('scales the platforms\' decimal amounts without float drift', function (): void {
+        expect(Currency::scaleDecimal('12.345', 2))->toBe(1235)
+            ->and(Currency::scaleDecimal('1.005', 2))->toBe(101)
+            ->and(Currency::scaleDecimal(1.005, 2))->toBe(101)
+            ->and(Currency::scaleDecimal('1234567', -4))->toBe(123)
+            ->and(Currency::scaleDecimal(7, 2))->toBe(700)
+            ->and(Currency::scaleDecimal('nope', 2))->toBeNull();
+    });
+
     it('reads amounts as sellers type them and refuses the rest', function (): void {
         expect(Currency::parse('1,250.50', 'EGP'))->toBe(125050)
             ->and(Currency::parse('١٢٥٠٫٥', 'EGP'))->toBe(125050)
@@ -82,6 +102,11 @@ describe('the profit formula', function (): void {
         // without a return cost, the outbound amount again
         $both = ProfitFormula::compute(new OrderFacts('returned', 'cod', 100000, 100000, 0, true), new CostSettings(shippingCost: 5000, codFeeBps: 0));
         expect($both->returnCost)->toBe(5000);
+    });
+
+    it('adds no return leg on top of a settled courier fee for a refused order', function () use ($settings): void {
+        $b = ProfitFormula::compute(new OrderFacts('returned', 'cod', 100000, 100000, 40000, true, 7000), $settings);
+        expect($b->shippingCost)->toBe(7000)->and($b->returnCost)->toBe(0)->and($b->codFee)->toBe(0)->and($b->profit())->toBe(-7000);
     });
 
     it('keeps only messages and ads on a cancelled order', function () use ($settings): void {

@@ -122,6 +122,22 @@ describe('true profit per order', function (): void {
         expect(profitOf($this->h, $id))->toMatchArray(['outcome' => 'delivered', 'product_cost' => 20000, 'shipping_cost' => 4500, 'cod_fee' => 500, 'profit' => 25000, 'estimated' => false]);
     });
 
+    it('fills in days never computed when a cost dated back is saved (orders from before profit was turned on)', function (): void {
+        config(['trik.features.profit' => 'none']);
+        $id = profitOrder($this->ws, '01011111111', [['D1', 1, 50000]], daysAgo: 12);
+        $count = fn (): int => inWs($this->ws, fn (): int => DB::table('profit_orders')->count());
+        expect($count())->toBe(0);
+
+        config(['trik.features.profit' => 'all']);
+        profitPost($this->h, '/v1/profit/product-costs', ['sku' => 'D1', 'cost' => 20000, 'effective_from' => profitDay(30)])->assertCreated();
+
+        // computed by the queued range recompute, not by a read of the order
+        expect($count())->toBe(1)
+            ->and(inWs($this->ws, fn (): int => (int) DB::table('profit_orders')->where('order_id', $id)->value('product_cost')))->toBe(20000);
+        $report = inboxAs($this->h)->getJson('/v1/analytics/profit?from='.profitDay(20).'&to='.profitDay(0))->assertOk();
+        expect($report->json('data.totals.orders'))->toBe(1);
+    });
+
     it('imports product costs from a spreadsheet and lists them a page at a time', function (): void {
         $csv = "sku,cost,effective_from,currency\nD1,120.50,".profitDay(20).",\nD2,5,".profitDay(20).",USD\nD3,oops,,\n";
         profitUpload($this->h, '/v1/profit/product-costs/import', $csv)->assertOk()
@@ -187,6 +203,7 @@ describe('profit reports', function (): void {
         expect($days->json('data.totals.profit'))->toBe($sum)
             ->and($days->json('data.totals.orders'))->toBe(3)
             ->and($days->json('data.totals.refused'))->toBe(1)
+            ->and($days->json('data.totals.units'))->toBe(5)
             ->and(collect($days->json('data.groups'))->pluck('key')->all())->toBe([profitDay(2), profitDay(1)]);
 
         $products = collect(inboxAs($this->h)->getJson($q.'&by=product')->assertOk()->json('data.groups'))->keyBy('key');

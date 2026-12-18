@@ -24,7 +24,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * Computes one workspace day (#220, #223): every order placed that day (workspace time zone) gets its profit
  * (ProfitFormula) with its share of the day's ad spend and message costs (DayAllocation), written to profit_orders; then
  * the day's rollup rows (profit_daily, per dimension) are rebuilt from those results. One transaction, serialised per
- * workspace day by an advisory lock, so two runs of the same day never interleave. A day holds a bounded number of
+ * workspace day by an advisory lock taken before the inputs are read, so two runs of the same day never interleave. A day holds a bounded number of
  * orders (a day's), so the job's memory and time are bounded too.
  */
 final class ProfitDays
@@ -42,8 +42,23 @@ final class ProfitDays
         private readonly FxRates $rates,
     ) {}
 
-    /** @return array{orders: int, unallocated: int} */
+    /**
+     * Reads and writes under one advisory lock per workspace day: a run that started earlier (with older inputs) can't
+     * commit its results over a later run's.
+     *
+     * @return array{orders: int, unallocated: int}
+     */
     public function compute(string $workspaceId, string $day): array
+    {
+        return DB::transaction(function () use ($workspaceId, $day): array {
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['profit:day:'.$workspaceId.':'.$day]);
+
+            return $this->computeLocked($workspaceId, $day);
+        });
+    }
+
+    /** @return array{orders: int, unallocated: int} */
+    private function computeLocked(string $workspaceId, string $day): array
     {
         $started = microtime(true);
         ['timezone' => $tz, 'currency' => $currency] = $this->locale->get($workspaceId);
@@ -96,7 +111,8 @@ final class ProfitDays
             if ($usd === null) {
                 $dayMissingFx = true;
             } else {
-                $messageCost = (int) round($messageMicros / 1_000_000 * $usd / 1_000_000 * 10 ** Currency::digits($currency), 0, PHP_ROUND_HALF_UP);
+                // USD micros × (workspace units per USD, micros) → workspace minor units, exactly
+                $messageCost = Currency::mulDiv($messageMicros, $usd * 10 ** Currency::digits($currency), 1_000_000_000_000);
             }
         }
 
@@ -175,12 +191,13 @@ final class ProfitDays
             };
             $results[] = [$o, $b, $attribution];
 
-            $rollup->add('all', 'all', null, $b, 1);
-            $rollup->add('source', $o['source'], null, $b, 1);
-            $rollup->add('governorate', $o['governorate'] ?? '-', null, $b, 1);
-            $rollup->add('courier', $o['courier'] ?? '-', null, $b, 1);
-            $rollup->add('agent', $o['owner_id'] ?? '-', null, $b, 1);
-            $rollup->add('campaign', $attribution ?? 'none', $attribution === null ? null : ($labels[$attribution] ?? null), $b, 1);
+            $units = array_sum(array_map(fn (array $i): int => $i['quantity'], $o['items']));
+            $rollup->add('all', 'all', null, $b, 1, $units);
+            $rollup->add('source', $o['source'], null, $b, 1, $units);
+            $rollup->add('governorate', $o['governorate'] ?? '-', null, $b, 1, $units);
+            $rollup->add('courier', $o['courier'] ?? '-', null, $b, 1, $units);
+            $rollup->add('agent', $o['owner_id'] ?? '-', null, $b, 1, $units);
+            $rollup->add('campaign', $attribution ?? 'none', $attribution === null ? null : ($labels[$attribution] ?? null), $b, 1, $units);
             $this->addProducts($rollup, $o['items'], $lineCosts, $b);
         }
         $rollup->unallocated($allocation['unallocated']);
@@ -233,8 +250,6 @@ final class ProfitDays
         $now = now();
         $currency = $this->locale->get($workspaceId)['currency'];
         DB::transaction(function () use ($workspaceId, $day, $results, $rollup, $now, $currency): void {
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['profit:day:'.$workspaceId.':'.$day]);
-
             $ids = array_map(fn (array $r): string => (string) $r[0]['id'], $results);
             DB::delete('delete from profit_orders where workspace_id = ?::uuid and day = ?::date and not (order_id = any(?::uuid[]))', [$workspaceId, $day, '{'.implode(',', $ids).'}']);
             foreach (array_chunk($results, 1000) as $chunk) {

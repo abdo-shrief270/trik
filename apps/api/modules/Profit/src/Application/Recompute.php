@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Orders\Application\OrderCostInputs;
 use Modules\Profit\Application\Jobs\RecomputeProfitDay;
+use Modules\Profit\Application\Jobs\RecomputeProfitSince;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
@@ -17,7 +18,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * ad spend and its message costs, then its rollup rows. A day's job is unique while queued and waits
  * `profit.recompute_delay` seconds, so a burst of changes (an import, a busy hour of orders) computes each day once.
  * Range changes (a product cost, a rate, the settings) are bounded to `profit.recompute_days` and to the days that have
- * orders or spend.
+ * orders, computed profit or spend; those days are found in the queue (RecomputeProfitSince), not in the request.
  */
 final class Recompute
 {
@@ -59,19 +60,45 @@ final class Recompute
         }
     }
 
-    /** Every day from $from to today that has computed orders or ad spend (at most `profit.recompute_days`). */
+    /**
+     * Every day from $from to today that has orders, computed profit or ad spend (at most `profit.recompute_days` back),
+     * found and queued by a job (RecomputeProfitSince): days never computed before (orders placed before `profit` was
+     * turned on, a 90-day import) are filled in too.
+     */
     public function since(string $workspaceId, string $from): void
     {
         if (! Features::enabled('profit', $workspaceId)) {
             return;
         }
-        $floor = CarbonImmutable::now($this->locale->timezone($workspaceId))->subDays(max(1, (int) config('profit.recompute_days', 400)))->toDateString();
-        $from = max($from, $floor);
-        $days = $this->tenant->run($workspaceId, fn (): array => array_map(fn (\stdClass $r): string => substr((string) $r->day, 0, 10), DB::select(
+        $from = max($from, $this->floor($workspaceId));
+        $this->tenant->run($workspaceId, function () use ($workspaceId, $from): void {
+            RecomputeProfitSince::dispatch($workspaceId, $from);
+        });
+    }
+
+    /**
+     * The days from $from on (workspace time) with orders, computed profit or ad spend, within the floor.
+     *
+     * @return list<string>
+     */
+    public function daysSince(string $workspaceId, string $from): array
+    {
+        $tz = $this->locale->timezone($workspaceId);
+        $from = max($from, $this->floor($workspaceId));
+        $days = array_map(fn (\stdClass $r): string => substr((string) $r->day, 0, 10), DB::select(
             'select day from profit_orders where day >= ?::date group by day union select day from profit_ad_spend where day >= ?::date group by day',
             [$from, $from],
-        )));
-        $this->days($workspaceId, array_values($days));
+        ));
+        $days = [...$days, ...app(OrderCostInputs::class)->placedDaysSince($from, $tz)];
+        $days = array_values(array_unique($days));
+        sort($days);
+
+        return $days;
+    }
+
+    private function floor(string $workspaceId): string
+    {
+        return CarbonImmutable::now($this->locale->timezone($workspaceId))->subDays(max(1, (int) config('profit.recompute_days', 400)))->toDateString();
     }
 
     /** The settings changed: the recent days. */

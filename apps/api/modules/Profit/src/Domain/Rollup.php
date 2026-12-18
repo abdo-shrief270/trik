@@ -18,9 +18,9 @@ final class Rollup
 
     private int $unallocated = 0;
 
-    public function add(string $dimension, string $key, ?string $label, ProfitBreakdown $b, int $orders): void
+    public function add(string $dimension, string $key, ?string $label, ProfitBreakdown $b, int $orders, int $units = 0): void
     {
-        $this->addParts($dimension, $key, $label, $b->parts(), $b, $orders, 0);
+        $this->addParts($dimension, $key, $label, $b->parts(), $b, $orders, $units);
     }
 
     /** @param array<string, int> $parts */
