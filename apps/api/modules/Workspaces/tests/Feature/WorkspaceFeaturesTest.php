@@ -35,7 +35,9 @@ it('lists every feature for any member, by the server defaults', function (): vo
             // automations (WP21): on outside production by default (none in production)
             'automations' => true, 'media' => true, 'interactive_messages' => true,
             // the developer platform (WP24): the same
-            'developer_api' => true]);
+            'developer_api' => true,
+            // the AI assistant and agent (WP22): the same
+            'ai_assist' => true, 'ai_agent' => true]);
 });
 
 it('agrees with the routes it hides, and follows an HQ override at once', function (): void {
