@@ -108,7 +108,9 @@ Western) and matched with `like` on GIN trigram indexes that also hold the works
 keeps non-leakproof operators like `like` out of index conditions, so each side runs in a narrow `SECURITY DEFINER`
 function (`contacts_search_names`, `whatsapp_search_message_phones`) that takes the workspace from the session's
 `app.workspace_id` (which must also be readable), never from a parameter, and returns ids or phones only.
-`SearchTest` checks the plans and the isolation.
+`SearchTest` checks the plans and the isolation. Messenger, Instagram and website chat conversations (WP26) are found by
+their person's name or username, and through the customer the person is linked to (`Channels\Application\Identities::
+search`, at most 200 people, under row-level security on a small table).
 
 With `q`, each result carries `match` (#548): `{in: contact}` (the name or phone), or `{in: message, message_id, at,
 snippet}` for the newest matching message (`whatsapp_search_message_matches`, the same definer pattern: one query for

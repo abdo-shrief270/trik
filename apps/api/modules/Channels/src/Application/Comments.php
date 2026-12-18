@@ -59,22 +59,29 @@ final class Comments
         }
     }
 
-    /** A person's public reply under the comment. */
+    /**
+     * One public reply under the comment. The row is claimed first (public_reply_at, set only while it is null), so two
+     * people (or a rule and a person) answering at the same moment never both post (409 `comment-replied`); a refusal by
+     * Meta, or the hourly limit, gives the claim back.
+     */
     public function reply(string $commentId, string $text, ?string $userId): Comment
     {
         [$comment, $account, $token] = $this->forAnswer($commentId);
-        if ($comment->public_reply_at !== null) {
+        $claimed = Comment::query()->whereKey($comment->id)->whereNull('public_reply_at')
+            ->update(['public_reply_at' => now(), 'public_reply_by' => $userId, 'public_reply_text' => $text, 'updated_at' => now()]);
+        if ($claimed === 0) {
             throw Problem::conflict('comment-replied', 'This comment has a reply already.');
         }
-        $this->limit('public', $account, 'public_replies_per_hour');
         try {
+            $this->limit('public', $account, 'public_replies_per_hour');
             $id = $this->clients->for($account->workspace_id)->publicReply($this->kind($account), $token, $comment->comment_id, $text);
-        } catch (MetaRequestFailed $e) {
-            throw self::problem($e);
+        } catch (MetaRequestFailed|Problem $e) {
+            Comment::query()->whereKey($comment->id)->update(['public_reply_at' => null, 'public_reply_by' => null, 'public_reply_text' => null, 'updated_at' => now()]);
+            throw $e instanceof Problem ? $e : self::problem($e);
         }
-        $comment->update(['public_reply_at' => now(), 'public_reply_by' => $userId, 'public_reply_text' => $text, 'public_reply_id' => $id, 'status' => 'done']);
+        Comment::query()->whereKey($comment->id)->update(['public_reply_id' => $id, 'status' => 'done', 'updated_at' => now()]);
 
-        return $comment;
+        return $comment->refresh();
     }
 
     /**
