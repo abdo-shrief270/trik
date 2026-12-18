@@ -45,7 +45,8 @@ final class ContactDirectory
         }
 
         // erased customers' "do not message" tombstones (owner decision 2026-12-18), looked up in the same statement (the
-        // webhook drain's statement count stays the same): keyed hashes of these numbers, computed here
+        // webhook drain's statement count stays the same): their sealed forms under every tombstone key, computed here
+        // (none in production without TOMBSTONE_KEY and the legacy fallback off: `in (null)` matches nothing)
         $hashes = $this->tombstones->hashesOf(array_map('strval', array_keys($phones)));
 
         // `xmax = 0`: the row was inserted, not updated (the new contacts, announced as contact.created for webhooks)
@@ -56,7 +57,7 @@ final class ContactDirectory
             .' returning id, phone, name, (xmax = 0) as inserted)'
             .' select id::text as id, phone::text as phone, name::text as name, inserted, null::text as hash from w'
             .' union all select null, null, null, null, phone_hash::text from contacts_optout_tombstones'
-            .' where workspace_id = ?::uuid and phone_hash in ('.implode(', ', array_fill(0, count($hashes), '?')).')',
+            .' where workspace_id = ?::uuid and phone_hash in ('.($hashes === [] ? 'null' : implode(', ', array_fill(0, count($hashes), '?'))).')',
             [...$bindings, $workspace, ...array_keys($hashes)],
         );
         $created = [];

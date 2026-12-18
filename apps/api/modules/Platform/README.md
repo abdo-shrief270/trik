@@ -265,6 +265,7 @@ does the rest, the same for every key (compare-and-set, hold, notices).
 | `scheduler.overdue` | `platform_schedule_runs` (a few dozen rows), `trik.alerts.scheduler.critical_tasks` | |
 | `backups.stale` | `backups.json` through `OperationsStatus::backups()`; no key where the status folder isn't mounted | a 256 KB file |
 | `redis.memory.queue` / `.cache` | `INFO memory` of each role's server; one key when both roles share a server | |
+| `secrets.tombstone_key` | Contacts' `TombstoneKeys::status()` (configuration only: `TOMBSTONE_KEY` missing or under 32 bytes, a short `TOMBSTONE_PREVIOUS_KEYS` entry); production only; alert at once, no hold; **not in HQ's `alerts[]`** until the admin app knows the family (email and alert URL only) | no read |
 
 **Unknown.** A source whose `read()` throws (or `SourceUnreadable`: `maxmemory` 0, no `backups.json`) is unknown for
 the run: `PlatformAlerts::unknown()` stores `{"unknown": true, "error": <class>, "reason": …}` and moves nothing, so an

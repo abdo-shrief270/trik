@@ -132,9 +132,9 @@ number of them
 **"Do not message" tombstones (owner decision 2026-12-18).** Erasing a customer (#293, Compliance) deletes their contact
 and ledger. Before that, `ContactsPersonalData` calls `OptOutTombstones::bury()`: each opt-out the contact had (the
 newest entry per channel and purpose is a revocation; a merged contact's are its customer's) becomes a row of
-`contacts_optout_tombstones` (shard table, RLS, append-only for the app role): an HMAC-SHA256 of the workspace and the
-number under a secret derived from the app key, the channel, purpose, source and day. Nothing readable, and two
-workspaces' hashes of one number differ. Every path that creates a contact gives the opt-out back
+`contacts_optout_tombstones` (shard table, RLS, append-only for the app role): the workspace and the number sealed
+with the tombstone key (below), the channel, purpose, source and day. Nothing readable, and two workspaces' tokens of
+one number differ. Every path that creates a contact gives the opt-out back
 (`ContactConsents::reapplyTombstones`: a revocation with the original source and no actor): `ContactDirectory::resolve`
 (chats, orders, the public API) and the contacts CSV import for the contacts they create, and the consent bulk writes
 (`grantPhones`, `revokePhones`) for numbers with no contact yet. One indexed lookup, only for new contacts. So campaign
@@ -142,8 +142,29 @@ audiences, automations, back-in-stock alerts, welcome and away messages and the 
 skip the number again; the public API also refuses a utility send to a tombstoned number that has no contact
 (`OptOutTombstones::blocks`). An existing contact keeps its ledger (a team member may grant again, one contact at a
 time, with the attestation). Tombstones are never purged by retention; only the workspace's deletion removes them. A
-customer who never opted out leaves none. After an APP_KEY rotation the previous keys still match, and a match is copied
-under the new key (`docs/runbooks/app-key-rotation.md`).
+customer who never opted out leaves none.
+
+**The tombstone key.** Tombstones have their own secret, `TOMBSTONE_KEY` (`config/contacts.php` → `tombstones`), never
+APP_KEY, never stored or logged (`TombstoneKeys`). A tombstone is `Domain\TombstoneToken`: the first 24 bytes of
+SHA-256 of the workspace and the number plus 8 check bytes of the workspace, AES-256 sealed (deterministic, so a lookup
+is one indexed `in`) under a key derived from the secret. Without the key it is unreadable; with it, as with a keyed
+hash, a number can only be found by trying numbers. Unlike a keyed hash, it can be opened and sealed again with another
+key without the number:
+- **Rotation:** the old secret goes in `TOMBSTONE_PREVIOUS_KEYS` (newest first). A lookup (`find`, `hashesOf`,
+  `blocks`) tries the current key and every previous one; a match by a previous key is copied under the current key.
+  `php artisan trik:tombstones:rekey [--dry-run] [--batch=1000]` re-seals every tombstone of a previous key on each
+  shard's owner connection (insert the new row, delete the old, one transaction per batch; idempotent; counts only).
+- **Production requires the key:** `bury()` throws `TombstoneKeyMissing` before reading anything (the erasure fails,
+  deletes nothing and is retried) and `platform:watch` alerts (`secrets.tombstone_key`). Lookups keep working with
+  what the other keys sealed. Outside production an empty key means one derived from APP_KEY. A key under 32 bytes is
+  refused everywhere.
+- **Legacy fallback (one time):** tombstones written before the dedicated key (#588) are an HMAC-SHA256 under a secret
+  derived from APP_KEY and `APP_PREVIOUS_KEYS`. They keep matching (and are copied under the current key when met) while
+  `TOMBSTONE_LEGACY_APP_KEY` is on (default outside production; off in production, which never had them); the re-key
+  command can't move them (no number) and counts them under "No configured key". Never silent: each lookup that matches
+  through it logs a warning (`tombstone_legacy_matches`), and in production `platform:watch` alerts
+  (`secrets.tombstone_key`) while it is on. Turn it off when that count is 0 (`docs/runbooks/app-key-rotation.md`,
+  "Tombstone key").
 
 ## CRM depth (WP27, feature flag `crm`, `none` in production)
 
@@ -234,7 +255,7 @@ any phone of a merged customer covers all of them, and clears what the merge rec
 | `ContactConsents::grantPhones(phones, purpose, source, actorId, attested)` | bulk grant (imports), contacts created, revoked numbers skipped: one statement per 1,000 phones, `ConsentImportResult` |
 | `ContactConsents::revokePhones(phones, purpose, source)` | bulk revoke (stop words), contacts created: one statement per 1,000 phones |
 | `ContactConsents::reapplyTombstones(phones)` | gives erased customers' opt-outs back to contacts just created for their numbers |
-| `OptOutTombstones::bury(phones)` / `find(phones)` / `blocks(digits, purpose)` | "do not message" tombstones: kept at erasure, looked up by keyed hash |
+| `OptOutTombstones::bury(phones)` / `find(phones)` / `blocks(digits, purpose)` | "do not message" tombstones: kept at erasure (refused in production without `TOMBSTONE_KEY`), looked up by their sealed token under every tombstone key |
 | `ContactConsents::audience(purpose, chunk = 1000)` | generator of chunks `list<array{contact_id, phone}>` allowed by `ConsentRules`: one query per chunk, flat memory (tested with 100,000 contacts); iterate it inside the workspace |
 | `ContactConsents::audienceCount(purpose)` | its size, one query |
 | `Segments::check(definition)` / `count(definition)` / `page(definition, after, limit)` | validate, count and page a segment definition (set form) |

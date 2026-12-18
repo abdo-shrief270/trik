@@ -241,12 +241,23 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
 ### Changed
 - **Owner decisions of 2026-12-18.**
   - **Erasure keeps a "do not message" tombstone** (Compliance, Contacts): erasing a customer who had opted out now
-    leaves, per workspace, a keyed one-way hash of the number (HMAC-SHA256 under a secret derived from the app key), the
-    purpose, the source and the day: no readable personal data (`contacts_optout_tombstones`, shard table with RLS,
+    leaves, per workspace, the number sealed with the tombstone key (see the next item), the purpose, the source and the
+    day: no readable personal data (`contacts_optout_tombstones`, shard table with RLS,
     append-only for the app). A contact created again for that number (CSV import, consent import, a new chat, orders,
     the public API) gets the opt-out back, so campaigns, automations and back-in-stock alerts skip it; the public API
     refuses a utility send to a tombstoned number without a contact. Never purged by retention; removed only with the
     workspace. A customer who never opted out leaves nothing.
+  - **The tombstones have their own key** (Contacts, Platform): `TOMBSTONE_KEY` instead of a secret derived from APP_KEY,
+    so an APP_KEY rotation no longer touches them. A tombstone is a digest of the workspace and the number sealed with
+    AES-256 under that key (`TombstoneToken`), so it moves to a new key without the number: `TOMBSTONE_PREVIOUS_KEYS`
+    keep matching during a rotation (a match is copied under the current key) and `php artisan trik:tombstones:rekey`
+    (`--dry-run`, `--batch`; each shard's owner connection, counts only) re-seals all of them. In production the writer
+    refuses without the key (`TombstoneKeyMissing`: the erasure fails, deletes nothing and is retried) and
+    `platform:watch` alerts (`secrets.tombstone_key`, email and alert URL; not on HQ's Health list yet); elsewhere an
+    empty key means one derived from APP_KEY. Tombstones written under the APP_KEY-derived secret keep matching through
+    a one-time fallback (`TOMBSTONE_LEGACY_APP_KEY`: off in production, on elsewhere; each legacy match is logged and
+    production alerts while it is on). Ansible `tombstone_key`, `tombstone_previous_keys`,
+    `tombstone_legacy_app_key`; runbook `docs/runbooks/app-key-rotation.md`, "Tombstone key".
   - **Commission visibility** (Team, from #582): everyone's targets and commission (`GET /v1/team/targets`) need the new
     `team.commission.view_all` (owners, admins, supervisors); anyone else with `team.targets.view` (read-only, a custom
     role) gets only their own row (`meta.scope`: `all` or `own`); agents read theirs at `/team/me/targets`.

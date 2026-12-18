@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * "Do not message" tombstones (owner decision 2026-12-18): erasing a customer (#293) deletes their contact and its
  * consent ledger, proof of an opt-out included. Before that, each opt-out they had (the newest consent entry per channel
- * and purpose is a revocation) leaves a row here: a keyed one-way hash of the number (HMAC-SHA256 under a secret derived
- * from the app key, with the workspace in the message; `OptOutTombstones`), the channel, the purpose, where the opt-out
- * came from and the day. No readable personal data. A contact created again for that number (an import, a new chat, the
+ * and purpose is a revocation) leaves a row here: the workspace and the number sealed with the tombstone key
+ * (`TombstoneToken`; before TOMBSTONE_KEY, an HMAC under a secret derived from the app key), the channel, the purpose,
+ * where the opt-out came from and the day. No readable personal data. A contact created again for that number (an import, a new chat, the
  * API) gets the opt-out back, so campaigns, automations and back-in-stock alerts (which all read the ledger) skip it.
  *
  * Never purged by retention; removed only with the workspace (on delete cascade). Append-only for the app role, like the

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Modules\Platform\Application\Alerts\AlertSource;
 use Modules\Platform\Application\Alerts\AlertSources;
 use Modules\Platform\Application\Alerts\SourceUnreadable;
+use Modules\Platform\Application\Alerts\TombstoneKeySource;
 use Modules\Platform\Domain\AlertLevel;
 use stdClass;
 use Throwable;
@@ -144,7 +145,8 @@ final class PlatformAlerts
         /** @var array<string, AlertSource> $sources */
         $sources = [];
         foreach (app(AlertSources::class)->all() as $source) {
-            if ($source->family() === FailedJobsWatch::FAMILY) {
+            // failed jobs have their own banner; the tombstone key isn't in the admin app's families yet (email only)
+            if ($source->family() === FailedJobsWatch::FAMILY || $source->family() === TombstoneKeySource::KEY) {
                 continue;
             }
             foreach ($source->keys() as $key) {
