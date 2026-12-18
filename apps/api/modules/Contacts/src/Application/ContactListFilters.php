@@ -16,6 +16,7 @@ use Modules\Contacts\Domain\ValueTier;
 use Modules\Orders\Application\CustomerValueFilters;
 use Modules\Risk\Application\CustomerRisk;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The contacts list's filters (#91, #555), shared with the export (which stores them and applies them in the queue):
@@ -66,7 +67,7 @@ final class ContactListFilters
         $filters = [];
         if (isset($data['phone']) && is_string($data['phone']) && trim($data['phone']) !== '') {
             PersonalDataMask::guardPhoneSearch(); // #85: a prefix search would unmask the number digit by digit
-            $filters['phone'] = PhoneNumber::searchPrefix($data['phone'], (string) config('whatsapp.default_country_code', '20'))
+            $filters['phone'] = PhoneNumber::searchPrefix($data['phone'], WorkspaceLocale::localCallingCode())
                 ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
         }
         if (isset($data['q']) && is_string($data['q']) && trim($data['q']) !== '') {

@@ -25,8 +25,10 @@ final class EncryptedColumns
         'commerce_stores' => ['access_token' => 'encrypted', 'webhook_secret' => 'encrypted'],
         'commerce_webhook_endpoints' => ['secret' => 'encrypted'],
         'developer_webhook_subscriptions' => ['secret' => 'encrypted'],
-        'compliance_requests' => ['subject' => 'encrypted:array', 'export' => 'encrypted:array'],
+        'compliance_requests' => ['subject' => 'encrypted:array', 'export' => 'encrypted:array', 'verification' => 'encrypted:array'],
         'billing_payment_methods' => ['token' => 'encrypted'],
+        'couriers_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
+        'payments_accounts' => ['credentials' => 'encrypted:array', 'webhook_secret' => 'encrypted'],
         'channels_accounts' => ['credentials' => 'encrypted:array'],
         'channels_connect_sessions' => ['user_token' => 'encrypted'],
     ];

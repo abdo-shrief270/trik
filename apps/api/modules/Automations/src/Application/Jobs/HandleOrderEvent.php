@@ -29,7 +29,8 @@ final class HandleOrderEvent implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60];
 
-    public function __construct(public readonly string $orderId, public readonly ?string $trigger, public readonly bool $exits) {}
+    /** @param string $keySuffix  set for events that may repeat on one order (each failed delivery attempt) */
+    public function __construct(public readonly string $orderId, public readonly ?string $trigger, public readonly bool $exits, public readonly string $keySuffix = '') {}
 
     public function handle(OrderReader $orders, Enrollment $enrollment, TenantContext $tenant): void
     {
@@ -51,7 +52,7 @@ final class HandleOrderEvent implements ShouldQueue
             return;
         }
         foreach (AutomationIndex::forTriggers($tenant->require(), [$trigger]) as $a) {
-            $enrollment->enter($a['id'], $order->contactId, $trigger, 'order:'.$order->id.':'.$trigger->value, ['order_id' => $order->id]);
+            $enrollment->enter($a['id'], $order->contactId, $trigger, 'order:'.$order->id.':'.$trigger->value.$this->keySuffix, ['order_id' => $order->id]);
         }
     }
 }

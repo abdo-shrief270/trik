@@ -30,6 +30,7 @@ return [
         // workspaces, organizations, membership and permissions
         'workspaces', 'workspaces_organizations', 'workspaces_organization_members', 'workspaces_organization_audit_events',
         'workspaces_members', 'workspaces_roles', 'workspaces_invitations', 'workspaces_audit_events', 'workspace_features',
+        'workspaces_transfers',
         // Trik HQ and support
         'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs', 'platform_alerts',
         'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
@@ -55,10 +56,11 @@ return [
         'commerce_webhook_deliveries', 'commerce_sheet_rows',
         'developer_api_keys', 'developer_api_usage', 'developer_webhook_subscriptions', 'developer_webhook_deliveries', 'developer_otp_codes',
         'confirmation_settings', 'confirmation_runs', 'confirmation_address_requests', 'confirmation_calls', 'confirmation_attempts', 'confirmation_upsells',
-        'payments_deposits',
+        'payments_deposits', 'payments_accounts', 'payments_links', 'payments_events', 'payments_settings',
         'risk_settings', 'risk_assessments',
         'couriers_settings', 'couriers_shipments', 'couriers_shipment_events', 'couriers_order_messages',
-        'analytics_pilots', 'compliance_requests',
+        'couriers_accounts', 'couriers_handoffs', 'couriers_settlements', 'couriers_rescues', 'couriers_suggestions', 'couriers_returns',
+        'analytics_pilots', 'compliance_requests', 'compliance_retention', 'team_branches',
         'campaigns_campaigns', 'campaigns_pending_recipients',
         'channels_chat_links', 'channels_tracked_links', 'channels_clicks', 'channels_touches', 'channels_attributions', 'channels_website_buttons',
         // more channels (WP26): Instagram, Messenger, the website chat, comments and their rules

@@ -250,6 +250,13 @@ two `.view`; owners and admins everything.
 | `CHANNELS_PRIVATE_REPLIES_PER_HOUR`, `CHANNELS_PUBLIC_REPLIES_PER_HOUR`, `CHANNELS_AUTO_REPLY_AUTHOR_HOURS` | 200, 60, 24 | Comment replies |
 | `WEBCHAT_*` | see the file | Widgets, visitor tokens, limits, hand-off codes |
 
+## Privacy requests (#293)
+
+`ChannelsPersonalData` (registered with the other sources): people linked to the subject's customer, or suggested for
+them by a hand-off, are exported with their messages; a customer's own erasure (`erase`) deletes the linked people with
+their messages, conversations and hand-offs, and forgets the suggestions. A store's request leaves them. Comments are not
+reached (Meta gives no phone to match).
+
 ## Not yet (WP26)
 
 - The web screens (accounts, comments queue, rules, widgets), the embeddable widget script, and the inbox UI for the

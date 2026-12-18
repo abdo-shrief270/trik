@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Support\Privacy\DataSubject;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardDirectory;
 use Illuminate\Support\Facades\DB;
+use Modules\Channels\Application\ChannelsPersonalData;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
@@ -279,5 +281,28 @@ describe('Messenger and Instagram in the inbox', function (): void {
         inboxAs($b['headers'])->withHeader('Idempotency-Key', 'i-1')->postJson("/v1/inbox/conversations/{$conversation['id']}/messages", ['type' => 'text', 'text' => 'x'])->assertNotFound();
         // A can't link its person to B's customer
         inboxAs($a['headers'])->putJson("/v1/channels/identities/{$identity}/contact", ['contact_id' => $bContact])->assertStatus(422);
+    });
+});
+
+describe('privacy requests (#293)', function (): void {
+    it('exports a linked person\'s messages and erases them with the customer', function (): void {
+        $inbox = inboxWithConversation();
+        wp26Account($inbox['workspace']);
+        wp26Deliver(wp26Message('1001', '7001', 'my address is 12 Tahrir St', 'm_1'))->assertOk();
+        $identity = inboxAs($inbox['headers'])->getJson('/v1/inbox/conversations?channel=messenger')->json('data.0.identity.id');
+        $contact = inWs($inbox['workspace'], fn (): string => (string) app(ContactDirectory::class)->idForPhone('201012345678'));
+        inboxAs($inbox['headers'])->putJson("/v1/channels/identities/{$identity}/contact", ['contact_id' => $contact])->assertOk();
+
+        $source = app(ChannelsPersonalData::class);
+        $export = inWs($inbox['workspace'], fn (): array => $source->export(new DataSubject(['201012345678'])));
+        expect($export)->toHaveCount(1)
+            ->and($export[0]['linked'])->toBeTrue()
+            ->and($export[0]['messages'][0]['text'])->toBe('my address is 12 Tahrir St');
+
+        // a store's request leaves them; the customer's own erasure deletes the person, messages and conversation
+        expect(inWs($inbox['workspace'], fn (): int => $source->redact(new DataSubject(['201012345678']))))->toBe(0);
+        expect(inWs($inbox['workspace'], fn (): int => $source->redact(new DataSubject(['201012345678'], erase: true))))->toBe(1);
+        expect(inWs($inbox['workspace'], fn (): array => [DB::table('channels_identities')->count(), DB::table('channels_messages')->count(), DB::table('inbox_conversations')->where('channel', 'messenger')->count()]))
+            ->toBe([0, 0, 0]);
     });
 });

@@ -9,6 +9,7 @@ use App\Support\Sharding\ShardMirror;
 use App\Support\Sharding\Shards;
 use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Deletes a workspace and everything in it (#427). Only `platform:run-deletions` calls this, after two staff and 24
@@ -24,7 +25,17 @@ final class DeleteWorkspace
     /** @return bool false when it was already gone */
     public function handle(string $workspaceId): bool
     {
+        $row = DB::connection($this->shards->catalogOwner())->table('workspaces')->where('id', $workspaceId)->first(['organization_id', 'name']);
         $deleted = DB::connection($this->shards->catalogOwner())->table('workspaces')->where('id', $workspaceId)->delete() === 1;
+        if ($deleted && $row !== null) {
+            // the organization's log keeps the record (#373); the row's workspace link goes null with the workspace
+            DB::connection($this->shards->catalogOwner())->table('workspaces_organization_audit_events')->insert([
+                'id' => (string) Str::uuid7(), 'organization_id' => (string) $row->organization_id, 'actor_id' => null,
+                'action' => 'workspace.deleted', 'subject_workspace_id' => null,
+                'data' => json_encode(['workspace_id' => $workspaceId, 'name' => $row->name], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'created_at' => now(),
+            ]);
+        }
         $this->mirror->remove($workspaceId); // and its shard's copy, which cascades to its data there (ADR 0015)
         WorkspaceStatus::invalidate($workspaceId);
         Features::invalidate($workspaceId);

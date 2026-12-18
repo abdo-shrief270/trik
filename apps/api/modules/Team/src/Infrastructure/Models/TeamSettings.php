@@ -142,6 +142,8 @@ final class TeamSettings extends Model
                    or first_response_minutes is not null or next_response_minutes is not null
             ) or exists (
                 select 1 from team_teams where assignment_strategy in ('round_robin', 'least_busy')
+            ) or exists (
+                select 1 from team_branches where team_id is not null
             ) as acts
             SQL, [], false)?->acts;
     }

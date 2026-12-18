@@ -19,6 +19,12 @@ their language: the verification and password reset emails and the account notic
 (`lang/{ar,en}/mail.php`); the mail layout's own strings are in `apps/api/lang/ar.json`. The help desk's reply email
 (Support) uses the requester's language too. Still English only: HQ staff emails and the workspace deletion notices.
 
+## Calendar and last workspace (#296, #290)
+
+`users.calendar` (`gregorian`, `hijri`, or null for the workspace's) and `users.last_workspace_id` (the switcher's
+fallback), changed with `PATCH /v1/auth/me` (any of `locale`, `calendar`, `last_workspace_id`; the workspace must be
+one the person belongs to) and returned by `/v1/auth/me`.
+
 ## Bot protection on sign-up and password reset (#364)
 
 `POST /v1/auth/register` and `POST /v1/auth/forgot-password` run the `bot-check:<action>` middleware

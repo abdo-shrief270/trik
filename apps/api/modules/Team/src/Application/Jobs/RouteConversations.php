@@ -10,13 +10,15 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\Inbox\Application\Events\CustomerWrote;
 use Modules\Team\Application\Assigner;
 use Modules\Team\Application\AutoReplies;
+use Modules\Team\Application\Branches;
 use Modules\Team\Application\ResponseTargets;
 use Modules\Team\Infrastructure\Models\TeamSettings;
 use Throwable;
 
 /**
  * Routes the conversations customers just wrote in (one job per webhook batch, inside its workspace): the response
- * target's due time, the automatic assignment of new and reopened conversations, then the welcome or away message.
+ * target's due time, the branch's team (#291) and the automatic assignment of new and reopened conversations, then the
+ * welcome or away message.
  * Each step is idempotent (a due time is set once per wait, an assigned conversation is left alone, an automatic
  * message is keyed on the customer's message), so a retry repeats nothing; one conversation's failure doesn't hold up
  * the others.
@@ -34,7 +36,7 @@ final class RouteConversations implements ShouldQueue
     /** @param list<CustomerWrote> $conversations */
     public function __construct(public readonly array $conversations) {}
 
-    public function handle(ResponseTargets $targets, Assigner $assigner, AutoReplies $replies): void
+    public function handle(ResponseTargets $targets, Assigner $assigner, AutoReplies $replies, Branches $branches): void
     {
         $settings = TeamSettings::current();
         $failed = null;
@@ -43,6 +45,8 @@ final class RouteConversations implements ShouldQueue
             try {
                 $targets->schedule($wrote->conversationId, $settings);
                 if ($wrote->opened !== null) {
+                    // its branch's team first (#291), so the team's rule assigns it
+                    $branches->routeConversation($wrote->conversationId, $wrote->contactId);
                     $assigner->assign($wrote->conversationId, $wrote->opened, $settings);
                 }
                 $replies->handle($wrote, $settings);

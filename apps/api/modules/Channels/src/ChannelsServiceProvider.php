@@ -6,12 +6,14 @@ namespace Modules\Channels;
 
 use App\Support\Messaging\PersonalLinks;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Modules\Channels\Application\ChannelsPersonalData;
 use Modules\Channels\Application\EntryPoints;
 use Modules\Channels\Application\Jobs\AttributeOrder;
 use Modules\Channels\Application\PersonalCampaignLinks;
@@ -59,6 +61,7 @@ final class ChannelsServiceProvider extends ModuleServiceProvider
         }
 
         Event::listen(MessageReceived::class, [EntryPoints::class, 'messageReceived']);
+        app(PersonalDataRegistry::class)->register(ChannelsPersonalData::class); // privacy requests (#293)
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('channels:prune-meta-events')->dailyAt('04:10')->onOneServer()->withoutOverlapping();

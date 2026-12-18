@@ -19,12 +19,12 @@ beforeEach(function (): void {
 it('starts in Cairo time and Egyptian pounds', function (): void {
     $agent = teammate($this->ws, WorkspaceRole::Agent);
 
-    inboxAs($agent['headers'])->getJson('/v1/workspace/settings')->assertOk()->assertExactJson(['data' => ['timezone' => 'Africa/Cairo', 'currency' => 'EGP']]);
+    inboxAs($agent['headers'])->getJson('/v1/workspace/settings')->assertOk()->assertExactJson(['data' => ['timezone' => 'Africa/Cairo', 'currency' => 'EGP', 'country' => 'EG', 'calendar' => 'gregorian', 'calling_code' => '20', 'currency_minor_digits' => 2]]);
 });
 
 it('lets owners and admins change the time zone and currency, audited', function (): void {
     inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR'])->assertOk()
-        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR']]);
+        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'EG', 'calendar' => 'gregorian', 'calling_code' => '20', 'currency_minor_digits' => 2]]);
     inboxAs($this->owner['headers'])->patchJson('/v1/workspace/settings', ['currency' => 'SAR'])->assertOk(); // no change, no audit
 
     $audit = inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'workspace.settings_changed')->get());
@@ -58,8 +58,11 @@ it('copies the settings to the workspace\'s shard', function (): void {
 
         inboxAs($headers)->patchJson('/v1/workspace/settings', ['timezone' => 'Asia/Dubai', 'currency' => 'AED'])->assertOk();
 
-        expect((array) DB::connection('shard_2')->table('workspaces')->where('id', $ws)->first(['timezone', 'currency']))->toBe(['timezone' => 'Asia/Dubai', 'currency' => 'AED']);
-        inWs($ws, fn () => expect(app(WorkspaceLocale::class)->get($ws))->toBe(['timezone' => 'Asia/Dubai', 'currency' => 'AED']));
+        inboxAs($headers)->patchJson('/v1/workspace/settings', ['country' => 'AE', 'calendar' => 'hijri'])->assertOk()->assertJsonPath('data.calling_code', '971');
+
+        expect((array) DB::connection('shard_2')->table('workspaces')->where('id', $ws)->first(['timezone', 'currency', 'country', 'calendar']))
+            ->toBe(['timezone' => 'Asia/Dubai', 'currency' => 'AED', 'country' => 'AE', 'calendar' => 'hijri']);
+        inWs($ws, fn () => expect(app(WorkspaceLocale::class)->get($ws))->toBe(['timezone' => 'Asia/Dubai', 'currency' => 'AED', 'country' => 'AE', 'calendar' => 'hijri']));
     } finally {
         app(TenantContext::class)->forget();
         if (! secondShardIsConfigured()) {
@@ -67,4 +70,23 @@ it('copies the settings to the workspace\'s shard', function (): void {
         }
         leaveSecondShard();
     }
+});
+
+it('sets a Gulf country and the Hijri calendar behind the gulf flag (#296)', function (): void {
+    $h = $this->owner['headers'];
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'SA', 'currency' => 'SAR', 'timezone' => 'Asia/Riyadh', 'calendar' => 'hijri'])->assertOk()
+        ->assertExactJson(['data' => ['timezone' => 'Asia/Riyadh', 'currency' => 'SAR', 'country' => 'SA', 'calendar' => 'hijri', 'calling_code' => '966', 'currency_minor_digits' => 2]]);
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['currency' => 'KWD'])->assertOk()->assertJsonPath('data.currency_minor_digits', 3);
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'KW'])->assertUnprocessable();
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['calendar' => 'julian'])->assertUnprocessable();
+
+    // a Saudi workspace reads local numbers as Saudi ones
+    inboxAs([...$h, 'Idempotency-Key' => 'o-1'])->postJson('/v1/orders', [
+        'customer_phone' => '0501234567', 'customer_name' => 'Sara', 'items' => [['title' => 'x', 'quantity' => 1, 'unit_price' => 1000]],
+    ])->assertCreated()->assertJsonPath('data.customer.phone', '966501234567');
+
+    // the flag off: only the defaults
+    config(['trik.features.gulf' => 'none']);
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'AE'])->assertForbidden()->assertJsonPath('code', 'feature-disabled');
+    inboxAs($h)->patchJson('/v1/workspace/settings', ['country' => 'EG', 'calendar' => 'gregorian'])->assertOk();
 });
