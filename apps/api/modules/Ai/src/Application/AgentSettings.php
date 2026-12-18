@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Ai\Application;
 
+use App\Support\Cache\Generational;
 use App\Support\Http\Problem;
 use App\Support\Inbox\TeamDirectory;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,14 @@ use Modules\Workspaces\Application\AuditLog;
 /** The agent's configuration (#263, #261, #259) and the AI budget, audited in the workspace log. */
 final class AgentSettings
 {
+    /** Generational cache of "is the agent on" per workspace: the inbound path reads it once per webhook batch. */
+    public const string ENABLED_CACHE = 'ai.agent_enabled';
+
+    public static function agentEnabled(string $workspaceId): bool
+    {
+        return Generational::remember(self::ENABLED_CACHE, $workspaceId, 3600, static fn (): bool => (bool) AiSettings::query()->value('agent_enabled'));
+    }
+
     public function __construct(private readonly AuditLog $audit, private readonly TeamDirectory $teams) {}
 
     /** @return array<string, list<mixed>> */
@@ -56,6 +65,7 @@ final class AgentSettings
             $settings = AiSettings::query()->lockForUpdate()->first() ?? new AiSettings;
             $before = self::present($settings);
             $settings->fill([...$data, 'updated_by' => $actorId, 'updated_at' => now()])->save();
+            Generational::invalidate(self::ENABLED_CACHE, $workspaceId);
             $after = self::present($settings);
             $changed = array_keys(array_filter($after, fn (mixed $v, string $k): bool => $v != ($before[$k] ?? null), ARRAY_FILTER_USE_BOTH));
             if ($changed !== []) {

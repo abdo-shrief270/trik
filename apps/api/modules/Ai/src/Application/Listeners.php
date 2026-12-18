@@ -8,7 +8,6 @@ use App\Support\Features\Features;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
 use Modules\Ai\Application\Jobs\RespondToCustomer;
-use Modules\Ai\Infrastructure\Models\AiSettings;
 use Modules\Inbox\Application\Channels;
 use Modules\Inbox\Application\Events\CustomersWrote;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
@@ -21,11 +20,11 @@ final class Listeners
 
     /**
      * After a batch of customer messages is committed (inside the workspace): one agent turn per conversation, only when
-     * the `ai_agent` feature and the agent are on (a cached feature read and one primary-key read otherwise).
+     * the `ai_agent` feature and the agent are on (both Generational-cached per workspace: a statement only on a miss).
      */
     public function customersWrote(CustomersWrote $event): void
     {
-        if (! Features::enabled('ai_agent', $event->workspaceId) || ! (bool) AiSettings::query()->value('agent_enabled')) {
+        if (! Features::enabled('ai_agent', $event->workspaceId) || ! AgentSettings::agentEnabled($event->workspaceId)) {
             return;
         }
         foreach ($event->conversations as $wrote) {

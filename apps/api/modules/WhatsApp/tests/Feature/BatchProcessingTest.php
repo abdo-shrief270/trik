@@ -86,8 +86,9 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
     // phones (stop on reply, #194); the webhook check #48 rides on the mark-processed statement; Automations' index of
     // keyword and message rules, WP21: Generational-cached per workspace, so a statement only on a miss, as here; the
     // developer webhooks' index of subscriptions, #285: the same, one statement on a miss, then nothing per message;
-    // Couriers' check for a delivery rescue waiting for an address, WP20 #196: the same…)
-    expect($queries)->toBeLessThan(22);
+    // Couriers' check for a delivery rescue waiting for an address, WP20 #196: the same; the AI agent's on/off, WP22: the
+    // same…)
+    expect($queries)->toBeLessThan(23);
     $this->ctx->run($this->owner['workspace'], function (): void {
         expect(Message::query()->count())->toBe(120)
             ->and(WebhookEvent::query()->whereNull('processed_at')->count())->toBe(0);

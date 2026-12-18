@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
 use App\Support\Privacy\DataSubject;
+use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -84,7 +85,7 @@ it('lets owners and admins manage the agent, supervisors view and review, agents
         'agent_enabled' => true, 'tone' => 'formal', 'allowed_actions' => ['order_status', 'confirm_order'], 'escalation_topics' => [' refund '],
         'monthly_budget_micros' => 5_000_000, 'dialect' => 'gulf',
     ])->assertOk()->assertJsonPath('data.tone', 'formal')->assertJsonPath('data.escalation_topics', ['refund']);
-    expect(inWs($this->ws, fn () => DB::table('workspaces_audit_events')->where('action', 'ai.settings_updated')->value('actor_id')))->toBe($admin['user']->id);
+    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'ai.settings_updated')->value('actor_id')))->toBe($admin['user']->id);
 
     inboxAs($admin['headers'])->putJson('/v1/ai/settings', ['allowed_actions' => ['delete_everything']])->assertUnprocessable();
     inboxAs($admin['headers'])->putJson('/v1/ai/settings', ['handoff_team_id' => (string) Str::uuid()])->assertUnprocessable();
@@ -118,7 +119,7 @@ it('reviews answers: corrections join the knowledge and show in the results', fu
     inboxAs($supervisor['headers'])->getJson('/v1/ai/answers?cursor=bad')->assertStatus(400);
     inboxAs($supervisor['headers'])->getJson('/v1/ai/results?from=2026-01-01&to=2027-06-01')->assertUnprocessable();
     inboxAs($supervisor['headers'])->getJson('/v1/ai/results')->assertOk()->assertJsonPath('data.reviews.corrected', 1)->assertJsonPath('data.reviews.rated_down', 1);
-    expect(inWs($this->ws, fn () => DB::table('workspaces_audit_events')->where('action', 'ai.answer_reviewed')->count()))->toBe(1);
+    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'ai.answer_reviewed')->count()))->toBe(1);
 
     // a reviewer can't remove knowledge (only owners and admins)
     inboxAs($supervisor['headers'])->deleteJson("/v1/ai/knowledge/{$learned['id']}")->assertForbidden();
