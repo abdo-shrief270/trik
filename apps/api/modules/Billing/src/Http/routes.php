@@ -17,6 +17,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:billi
     Route::post('subscription/cancel', [BillingController::class, 'cancel'])->middleware('can:billing.subscription.manage')->name('subscription.cancel');
     Route::post('subscription/resume', [BillingController::class, 'resume'])->middleware('can:billing.subscription.manage')->name('subscription.resume');
     Route::get('usage', [BillingController::class, 'usage'])->middleware('can:billing.subscription.view')->name('usage');
+    Route::get('offer', [BillingController::class, 'offer'])->middleware('can:billing.subscription.view')->name('offer');
+    Route::put('overage', [BillingController::class, 'overage'])->middleware('can:billing.subscription.manage')->name('overage.update');
 
     Route::get('invoices', [BillingController::class, 'invoices'])->middleware('can:billing.subscription.view')->name('invoices.index');
     Route::prefix('invoices/{invoice}')->whereUuid('invoice')->name('invoices.')->group(function (): void {

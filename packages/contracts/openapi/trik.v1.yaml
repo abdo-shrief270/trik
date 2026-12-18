@@ -9871,7 +9871,7 @@ paths:
       tags:
       - Billing
       security: []
-      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and whether VAT is charged. Money in piastres. The catalogue is edited in Trik HQ. #147, #148, #292.'
+      description: 'Public (no sign-in), 60 a minute per IP. Every plan offered to new subscribers (hidden ones are left out) and sold in `currency` (default EGP), priced in it, with its monthly and annual price, bundle, overage price, people, numbers and daily broadcast limit, plus the trial''s terms and whether VAT is charged. Money in integer minor units of the currency. The catalogue and its prices per currency are edited in Trik HQ; a currency nothing is sold in yet answers an empty list. #147, #148, #292.'
       responses:
         '200':
           description: Plans, in display order
@@ -9892,6 +9892,22 @@ paths:
                     properties:
                       currency:
                         type: string
+                        enum:
+                        - EGP
+                        - SAR
+                        - AED
+                        - USD
+                        description: The currency asked for.
+                      currencies:
+                        type: array
+                        items:
+                          type: string
+                          enum:
+                          - EGP
+                          - SAR
+                          - AED
+                          - USD
+                        description: The currencies plans can be priced in.
                       trial:
                         type: object
                         properties:
@@ -9917,10 +9933,26 @@ paths:
                         - rate_basis_points
                     required:
                     - currency
+                    - currencies
                     - trial
                     - vat
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+      parameters:
+      - name: currency
+        in: query
+        required: false
+        description: EGP (default), SAR, AED or USD; anything else is 422.
+        schema:
+          type: string
+          enum:
+          - EGP
+          - SAR
+          - AED
+          - USD
+          default: EGP
   /billing/subscription:
     get:
       operationId: billingSubscription
@@ -9958,7 +9990,7 @@ paths:
       - $ref: '#/components/parameters/WorkspaceId'
       - $ref: '#/components/parameters/IdempotencyKeyRequired'
       x-permission: billing.subscription.manage
-      description: 'Requires `billing.subscription.manage` (owners only; never in custom roles). #151. During the trial the choice is recorded and the first invoice comes at the trial''s end (`start_now: true` pays now instead and ends the trial). After the trial ended or a cancellation: a `start` invoice and a `checkout`; the term starts when it is paid. An upgrade (a dearer plan, same interval) applies at once and charges the difference for the rest of the term: (new − old) × time left ÷ term, rounded down to the piastre, to the saved method (`charging: true`) or at a `checkout`; the new bundle counts for the whole month. A downgrade or a monthly/yearly switch waits for the end of the term (`pending_change`), without refund; choosing the current plan drops it. Choosing also resumes a subscription set to cancel. A `coupon` code (#292) takes a percent or an amount off the plan price. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      description: 'Requires `billing.subscription.manage` (owners only; never in custom roles). #151. During the trial the choice is recorded and the first invoice comes at the trial''s end (`start_now: true` pays now instead and ends the trial). After the trial ended or a cancellation: a `start` invoice and a `checkout`; the term starts when it is paid. An upgrade (a dearer plan, same interval) applies at once and charges the difference for the rest of the term: (new − old) × time left ÷ term, rounded down to the piastre, to the saved method (`charging: true`) or at a `checkout`; the new bundle counts for the whole month. A downgrade or a monthly/yearly switch waits for the end of the term (`pending_change`), without refund; choosing the current plan drops it. Choosing also resumes a subscription set to cancel. A `coupon` code (#292) takes a percent or an amount off the plan price. Returns 404 where billing is not rolled out yet (feature flag `billing`). The plan must be offered in the workspace''s billing currency (`GET /billing/offer`, #147); an upgrade during a paid term is priced in the subscription''s currency.'
       requestBody:
         required: true
         content:
@@ -10032,7 +10064,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '422':
-          description: 'Invalid input (`validation-failed`), or `coupon-invalid` with `reason`: `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`.'
+          description: 'Invalid input (`validation-failed`), or `coupon-invalid` with `reason`: `unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`, `wrong_currency` (a fixed code in another currency than the subscription is billed in).'
           content:
             application/problem+json:
               schema:
@@ -10139,6 +10171,115 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /billing/offer:
+    get:
+      operationId: billingOffer
+      summary: The plans this workspace can choose
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.view
+      description: 'Requires `billing.subscription.view`. The plans offered to this workspace (#147): those sold in its billing currency, priced in it. That is the workspace''s currency (Settings → Localisation) when plans are priced in it (EGP, SAR, AED, USD), else USD; while a paid term runs, the subscription''s own currency (a change of plan is priced like the term). Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingPlan'
+                  meta:
+                    type: object
+                    required:
+                    - currency
+                    - workspace_billing_currency
+                    properties:
+                      currency:
+                        type: string
+                        enum:
+                        - EGP
+                        - SAR
+                        - AED
+                        - USD
+                        description: The currency these plans are priced in.
+                      workspace_billing_currency:
+                        type: string
+                        enum:
+                        - EGP
+                        - SAR
+                        - AED
+                        - USD
+                        description: What the next new term will be billed in.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /billing/overage:
+    put:
+      operationId: updateBillingOverage
+      summary: Cap or block orders past the bundle
+      tags:
+      - Billing
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      x-permission: billing.subscription.manage
+      description: 'Requires `billing.subscription.manage` (owners). What happens past the plan''s bundle (#147): `allow` (the default: each extra order billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation and wait for a person), `block` (no extra orders: new confirmations stop at the bundle). Applies at once, to the current period too; the trial never stops confirmations. Audited `billing.overage_changed`. Returns 404 where billing is not rolled out yet (feature flag `billing`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - mode
+              properties:
+                mode:
+                  type: string
+                  enum:
+                  - allow
+                  - cap
+                  - block
+                cap:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 10000000
+                  description: 'Required with `cap`: extra orders a period.'
+      responses:
+        '200':
+          description: The subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: '`validation-failed`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /billing/invoices:
     get:
       operationId: billingInvoices
@@ -10886,7 +11027,15 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 10000000
-                  description: Piastres.
+                  description: Minor units of `currency`.
+                currency:
+                  type: string
+                  enum:
+                  - EGP
+                  - SAR
+                  - AED
+                  - USD
+                  description: 'Default: the subscription''s currency (#147). Credit pays only invoices in its currency.'
                 reason:
                   type: string
                   minLength: 3
@@ -11028,7 +11177,7 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 100000000
-                  description: Piastres a month.
+                  description: 'Piastres a month: the EGP price (same as `prices.EGP.monthly_price`).'
                 included_orders:
                   type: integer
                   minimum: 0
@@ -11038,7 +11187,7 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 100000
-                  description: Piastres per order past the bundle.
+                  description: 'Piastres per order past the bundle: the EGP price (same as `prices.EGP.overage_price`).'
                 seats:
                   type: integer
                   minimum: 1
@@ -11067,6 +11216,79 @@ paths:
                   minimum: 0
                   maximum: 10000
                   description: Display order.
+                prices:
+                  type: object
+                  description: 'Prices per currency (#147), only the currencies sent change: `{monthly_price, overage_price}` in that currency''s minor units, or null to stop selling the plan in it (workspaces billed in it no longer see it; subscribers keep their copy). EGP can''t be null, and must agree with `monthly_price` / `overage_price` when both are sent. Audited with the prices before and after.'
+                  additionalProperties: false
+                  properties:
+                    EGP:
+                      type:
+                      - object
+                      - 'null'
+                      additionalProperties: false
+                      required:
+                      - monthly_price
+                      - overage_price
+                      properties:
+                        monthly_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000000
+                        overage_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000
+                    SAR:
+                      type:
+                      - object
+                      - 'null'
+                      additionalProperties: false
+                      required:
+                      - monthly_price
+                      - overage_price
+                      properties:
+                        monthly_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000000
+                        overage_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000
+                    AED:
+                      type:
+                      - object
+                      - 'null'
+                      additionalProperties: false
+                      required:
+                      - monthly_price
+                      - overage_price
+                      properties:
+                        monthly_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000000
+                        overage_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000
+                    USD:
+                      type:
+                      - object
+                      - 'null'
+                      additionalProperties: false
+                      required:
+                      - monthly_price
+                      - overage_price
+                      properties:
+                        monthly_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000000
+                        overage_price:
+                          type: integer
+                          minimum: 0
+                          maximum: 100000
                 reason:
                   type: string
                   minLength: 3
@@ -11187,6 +11409,18 @@ paths:
                 value:
                   type: integer
                   minimum: 1
+                  description: Percent (1–100), or minor units of `currency` for a fixed code.
+                currency:
+                  type:
+                  - string
+                  - 'null'
+                  enum:
+                  - EGP
+                  - SAR
+                  - AED
+                  - USD
+                  - null
+                  description: 'A fixed code''s currency (#147; EGP when left out): it is only redeemed by subscriptions billed in it. Not allowed on a percent code.'
                 duration:
                   type: string
                   enum:
@@ -38912,14 +39146,20 @@ components:
               type: string
         currency:
           type: string
+          enum:
+          - EGP
+          - SAR
+          - AED
+          - USD
+          description: 'The currency of the prices (#147): EGP, SAR, AED or USD. Amounts are integer minor units of it (1 EGP = 100 piastres, 1 SAR = 100 halalas, 1 AED = 100 fils, 1 USD = 100 cents).'
           examples:
           - EGP
         monthly_price:
           type: integer
-          description: Piastres a month (1 EGP = 100).
+          description: Minor units of `currency` a month (piastres for EGP).
         annual_price:
           type: integer
-          description: 'Piastres for a year paid up front: twelve months less `annual_discount_percent`, rounded down.'
+          description: 'Minor units of `currency` for a year paid up front: twelve months less `annual_discount_percent`, rounded down.'
         annual_discount_percent:
           type: integer
         included_orders:
@@ -38927,7 +39167,7 @@ components:
           description: Processed orders included each month (ADR 0007).
         overage_price:
           type: integer
-          description: Piastres for each processed order past the bundle.
+          description: Minor units of `currency` for each processed order past the bundle.
         seats:
           type: integer
           description: People in the workspace.
@@ -39143,6 +39383,32 @@ components:
         plan_chosen:
           type: boolean
           description: 'During the trial: a plan was chosen (its first invoice comes at the trial''s end).'
+        currency:
+          type: string
+          enum:
+          - EGP
+          - SAR
+          - AED
+          - USD
+          description: 'What the subscription is billed in (#147): the workspace''s currency when plans are priced in it, else USD, taken when a term begins (a running term keeps its currency until it renews). Invoices, credit and fixed codes are in it.'
+        overage:
+          type: object
+          description: 'Orders past the bundle (#147): `allow` (each billed at the overage price), `cap` (at most `cap` extra orders billed a period; past them new orders are not sent for confirmation), `block` (new confirmations stop at the bundle). The trial never stops confirmations.'
+          required:
+          - mode
+          - cap
+          properties:
+            mode:
+              type: string
+              enum:
+              - allow
+              - cap
+              - block
+            cap:
+              type:
+              - integer
+              - 'null'
+              description: With `cap` only.
         access:
           type: object
           properties:
@@ -39259,15 +39525,21 @@ components:
                 - integer
                 - 'null'
                 description: 'null: every invoice'
+              currency:
+                type:
+                - string
+                - 'null'
+                description: A fixed code's currency (it only comes off invoices in it); null for a percent code.
             required:
             - code
             - kind
             - value
             - invoices_left
+            - currency
           - type: 'null'
         credit_balance:
           type: integer
-          description: Piastres of credit left for the next invoices.
+          description: Piastres of credit left for the next invoices. In the subscription's currency.
         open_invoice:
           oneOf:
           - type: object
@@ -39321,6 +39593,8 @@ components:
       - plan
       - interval
       - plan_chosen
+      - currency
+      - overage
       - access
       - trial
       - period
@@ -39364,15 +39638,36 @@ components:
           description: Orders by the period's end at the pace so far.
         overage_orders:
           type: integer
+          description: Up to the overage setting's cap (0 with block).
         overage_price:
           type: integer
           description: Piastres per order past the bundle.
         overage_amount:
           type: integer
-          description: Piastres so far.
+          description: Piastres so far. Up to the overage setting's cap (0 with block).
         forecast_overage_amount:
           type: integer
-          description: Piastres at the forecast.
+          description: Piastres at the forecast. Up to the overage setting's cap (0 with block).
+        overage:
+          type: object
+          required:
+          - mode
+          - cap
+          - confirmations_stopped
+          properties:
+            mode:
+              type: string
+              enum:
+              - allow
+              - cap
+              - block
+            cap:
+              type:
+              - integer
+              - 'null'
+            confirmations_stopped:
+              type: boolean
+              description: 'New orders are not sent for confirmation now (block, or the cap is reached): they wait for a person, with `confirmation_skipped` (`plan_limit`) on their timeline.'
         currency:
           type: string
         timezone:
@@ -39405,6 +39700,7 @@ components:
       - currency
       - timezone
       - by_day
+      - overage
     BillingCheckout:
       type: object
       properties:
@@ -39611,6 +39907,11 @@ components:
         value:
           type: integer
           description: Percent (1–100) or piastres.
+        currency:
+          type:
+          - string
+          - 'null'
+          description: A fixed code's currency; null for a percent code.
         duration:
           type: string
           enum:
@@ -39664,6 +39965,7 @@ components:
       - used_count
       - active
       - created_at
+      - currency
     AdminBilling:
       type: object
       properties:
@@ -39763,6 +40065,23 @@ components:
           properties:
             balance:
               type: integer
+              description: In `currency` (the subscription's).
+            currency:
+              type:
+              - string
+              - 'null'
+              enum:
+              - EGP
+              - SAR
+              - AED
+              - USD
+              - null
+              description: The subscription's currency (null before billing started).
+            balances:
+              type: object
+              description: Every currency with credit left (minor units).
+              additionalProperties:
+                type: integer
             entries:
               type: array
               items:
@@ -39773,6 +40092,13 @@ components:
                     format: uuid
                   amount:
                     type: integer
+                  currency:
+                    type: string
+                    enum:
+                    - EGP
+                    - SAR
+                    - AED
+                    - USD
                   reason:
                     type: string
                   invoice_id:
@@ -39791,12 +40117,15 @@ components:
                 required:
                 - id
                 - amount
+                - currency
                 - reason
                 - invoice_id
                 - created_by
                 - created_at
           required:
           - balance
+          - currency
+          - balances
           - entries
       required:
       - subscription
@@ -41280,6 +41609,7 @@ components:
         - version
         - updated_at
         - updated_by
+        - prices
         properties:
           active:
             type: boolean
@@ -41309,6 +41639,28 @@ components:
                 - string
                 - 'null'
             description: The staff member who changed it last (null for the launch values).
+          prices:
+            type: object
+            description: Its prices per currency it is sold in (#147). EGP is always there (the plan row's `monthly_price` / `overage_price`); SAR, AED and USD when set. The plan's own `currency` and amounts are the EGP ones.
+            propertyNames:
+              enum:
+              - EGP
+              - SAR
+              - AED
+              - USD
+            additionalProperties:
+              type: object
+              required:
+              - monthly_price
+              - annual_price
+              - overage_price
+              properties:
+                monthly_price:
+                  type: integer
+                annual_price:
+                  type: integer
+                overage_price:
+                  type: integer
     CampaignParts:
       type: object
       description: Progress of a campaign sent in parts (one part a day within the daily broadcast limit). The page polls the campaign for it.

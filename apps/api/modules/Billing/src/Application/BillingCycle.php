@@ -29,6 +29,9 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  *    the month ran under); at a term's end the next term's price is billed (in advance, at the plan's terms as they are
  *    then: HQ price changes apply from renewals) with them and a pending downgrade applies, or a cancellation
  *    ends the subscription (`cancelled`). Months the cycle missed are caught up, one invoice each.
+ *    Currency (#147): a term is priced in the workspace's billing currency as it is when the term begins; when a
+ *    renewal changes the currency, the month that ended is billed on its own overage invoice in the old one. Orders
+ *    past the bundle are billed up to the subscription's overage setting (allow, cap at N, block: none).
  * 3. **Dunning:** past_due retries the saved method after `billing.dunning.retry_days`; after `grace_days` the workspace
  *    is limited; after `cancel_after_days` the subscription is cancelled.
  * Charges run in ChargeInvoice jobs (never inside the lock); emails are queued after commit.
@@ -137,8 +140,8 @@ final class BillingCycle
         $this->invoices->voidOpen(InvoiceKind::Start);
         $interval = $sub->pending_interval ?? $sub->interval;
         $termEnd = $ends->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
-        // a new subscription's first term: the plan's terms as they are now
-        $plan = $this->plans->snapshot($sub, $sub->pending_plan ?? $sub->plan);
+        // a new subscription's first term: the plan's terms as they are now, in the workspace's billing currency
+        $plan = $this->plans->snapshot($sub, $sub->pending_plan ?? $sub->plan, $this->plans->billingCurrency($sub->workspace_id));
         $sub->forceFill([
             'status' => SubscriptionStatus::Active, 'interval' => $interval, 'pending_plan' => null, 'pending_interval' => null,
             'anchor_at' => $ends, 'cycle' => 0, 'period_start' => $ends, 'period_end' => $ends->addMonthNoOverflow(), 'term_ends_at' => $termEnd,
@@ -155,7 +158,7 @@ final class BillingCycle
         $this->meter->reconcile($from, $to);
         // the month just ended is billed at the terms it ran under (the copy taken when the term began)
         $plan = $this->plans->forSubscription($sub);
-        $overage = $this->invoices->overageLine($plan, $this->meter->count($from, $to), $plan->includedOrders, $from, $to);
+        $overage = $this->invoices->overageLine($plan, $this->meter->count($from, $to), $plan->includedOrders, $from, $to, Subscriptions::overageCap($sub));
         $next = $sub->cycle + 1;
 
         if ($to->greaterThanOrEqualTo(CarbonImmutable::parse($sub->term_ends_at))) {
@@ -170,14 +173,19 @@ final class BillingCycle
             $interval = $sub->pending_interval ?? $sub->interval;
             $planKey = $sub->pending_plan ?? $sub->plan;
             $termEnd = CarbonImmutable::parse($sub->anchor_at)->addMonthsNoOverflow($next + ($interval === Interval::Year ? 12 : 1));
-            // a renewal: the next term takes the plan's terms as they are now (a price changed in HQ applies from here)
-            $renewed = $this->plans->snapshot($sub, $planKey);
+            // a renewal: the next term takes the plan's terms as they are now (a price changed in HQ applies from here),
+            // in the workspace's billing currency as it is now
+            $before = Plans::subscriptionCurrency($sub);
+            $renewed = $this->plans->snapshot($sub, $planKey, $this->plans->billingCurrency($sub->workspace_id));
             $sub->forceFill(['interval' => $interval, 'pending_plan' => null, 'pending_interval' => null, 'term_ends_at' => $termEnd]);
             $lines = [$this->invoices->planLine($renewed, $interval, $to, $termEnd)];
-            if ($overage !== null) {
+            if ($overage !== null && $renewed->currency !== $before) {
+                // the month that ended ran in the old currency: its own invoice, never two currencies on one
+                $collect($this->invoices->issue($sub, $sub->plan, $sub->interval, InvoiceKind::Overage, [$overage], $from, $to, 'overage:'.$to->format('Uu'), $before));
+            } elseif ($overage !== null) {
                 $lines[] = $overage;
             }
-            $invoice = $this->invoices->issue($sub, $planKey, $interval, InvoiceKind::Subscription, $lines, $from, $termEnd, 'term:'.$to->format('Uu'));
+            $invoice = $this->invoices->issue($sub, $renewed->key, $interval, InvoiceKind::Subscription, $lines, $from, $termEnd, 'term:'.$to->format('Uu'));
         } else {
             $invoice = $overage !== null ? $this->invoices->issue($sub, $sub->plan, $sub->interval, InvoiceKind::Overage, [$overage], $from, $to, 'overage:'.$to->format('Uu')) : null;
         }

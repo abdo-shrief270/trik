@@ -164,7 +164,7 @@ final class Payments
                     // paid twice (two checkouts, a checkout and a charge, credit meanwhile) or after it was voided: the
                     // money becomes credit and pays what is open; staff can refund it from the credit history
                     report(new \RuntimeException("Payment {$payment->id} was paid for invoice {$invoice->number}, which is {$invoice->status->value}: kept as credit."));
-                    $this->credits->grant($payment->amount, "Payment for invoice {$invoice->number}, which was already {$invoice->status->value}", null, $invoice->id);
+                    $this->credits->grant($payment->amount, $payment->currency, "Payment for invoice {$invoice->number}, which was already {$invoice->status->value}", null, $invoice->id);
                     foreach ($this->invoices->applyCreditToOpen() as $settled) {
                         $this->subscriptions->invoicePaid($settled);
                     }

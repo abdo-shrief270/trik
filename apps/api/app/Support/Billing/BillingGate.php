@@ -30,4 +30,11 @@ interface BillingGate
      * @return array{plan: string, limit: int}|null
      */
     public function planNumbers(string $workspaceId): ?array;
+
+    /**
+     * Whether a new order's confirmation must not start because the workspace has used its plan's bundle and its
+     * overage setting is "block", or "cap at N" and N extra orders are used (#147). Only for a paid term (active or
+     * past due) where billing is on: the trial and the allow setting never block. $orderId is not counted itself.
+     */
+    public function confirmationBlocked(string $workspaceId, string $orderId): bool;
 }

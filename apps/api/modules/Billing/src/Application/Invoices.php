@@ -21,7 +21,9 @@ use Modules\Billing\Infrastructure\Models\Subscription;
  * subscription afterwards: a code's remaining invoices count down on it):
  *  - lines: the plan's price for a term (`plan`, at the terms the subscription took for it), orders past the bundle (`overage`), an upgrade's difference
  *    (`proration`); the coupon takes its amount off the plan line only (`discount`), and counts down its invoices;
- *  - VAT (`billing.vat`, off by default) on the total after the discount, rounded half up to the piastre;
+ *  - in the subscription's currency (#147): its terms' prices, the credit in that currency, a fixed code only when its
+ *    amount is in that currency (otherwise it waits, without counting down, for an invoice in its currency);
+ *  - VAT (`billing.vat`, off by default) on the total after the discount, rounded half up to the minor unit;
  *  - the workspace's credit pays what it can; an invoice with nothing left to pay is paid at once;
  *  - numbered `TRK-<year>-<6 digits>` from the catalog's sequence (unique across shards; a rolled-back invoice leaves a gap);
  *  - the organization's billing contact (#371) is copied on, as it was when issued;
@@ -33,21 +35,26 @@ final class Invoices
         private readonly TenantContext $tenant,
         private readonly Credits $credits,
         private readonly BillingContacts $contacts,
-        private readonly Plans $plans,
     ) {}
 
     /**
      * @param  list<array{type: string, description: string, quantity: int, unit_amount: int, amount: int}>  $lines
+     * @param  string|null  $currency  the lines' currency when it isn't the subscription's (a month that ended before a renewal changed it)
      */
-    public function issue(Subscription $sub, string $plan, Interval $interval, InvoiceKind $kind, array $lines, CarbonImmutable $periodStart, CarbonImmutable $periodEnd, string $key): Invoice
+    public function issue(Subscription $sub, string $plan, Interval $interval, InvoiceKind $kind, array $lines, CarbonImmutable $periodStart, CarbonImmutable $periodEnd, string $key, ?string $currency = null): Invoice
     {
         $existing = Invoice::query()->where('idempotency_key', $key)->first();
         if ($existing !== null) {
             return $existing;
         }
 
+        $currency ??= Plans::subscriptionCurrency($sub);
         $discount = 0;
-        $coupon = $sub->coupon_kind !== null ? new Discount($sub->coupon_kind === 'fixed' ? 'fixed' : 'percent', (int) $sub->coupon_value, $sub->coupon_cycles_left) : null;
+        $coupon = $sub->coupon_kind !== null ? new Discount($sub->coupon_kind === 'fixed' ? 'fixed' : 'percent', (int) $sub->coupon_value, $sub->coupon_cycles_left,
+            $sub->coupon_kind === 'fixed' ? ($sub->coupon_currency ?? 'EGP') : null) : null;
+        if ($coupon !== null && ! $coupon->usableIn($currency)) {
+            $coupon = null; // a fixed amount in another currency: not converted, kept for an invoice in its own
+        }
         $planAmount = array_sum(array_map(fn (array $l): int => $l['type'] === 'plan' ? $l['amount'] : 0, $lines));
         if ($coupon !== null && $planAmount > 0 && $coupon->applies()) {
             $discount = $coupon->off($planAmount);
@@ -72,7 +79,7 @@ final class Invoices
             'number' => $this->nextNumber($now),
             'kind' => $kind,
             'status' => InvoiceStatus::Open,
-            'currency' => $this->plans->currency(),
+            'currency' => $currency,
             'plan' => $plan,
             'interval' => $interval,
             'period_start' => $periodStart,
@@ -91,7 +98,7 @@ final class Invoices
             'due_at' => $now->addDays(max(0, (int) config('billing.invoice_due_days', 7))),
         ]);
 
-        $credit = $this->credits->apply($total, $invoice->id, $invoice->number);
+        $credit = $this->credits->apply($total, $currency, $invoice->id, $invoice->number);
         if ($credit > 0 || $total === 0) {
             $invoice->forceFill(['credit_applied' => $credit, 'amount_due' => $total - $credit])->save();
             if ($invoice->amount_due === 0) {
@@ -116,20 +123,30 @@ final class Invoices
     }
 
     /**
-     * Orders past the bundle, at the overage price of the terms the period ran under.
+     * Orders past the bundle, at the overage price of the terms the period ran under, up to $cap extra orders (the
+     * subscription's overage setting: null allow, N cap, 0 block).
      *
      * @return array{type: string, description: string, quantity: int, unit_amount: int, amount: int}|null
      */
-    public function overageLine(Plan $plan, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to): ?array
+    public function overageLine(Plan $plan, int $used, int $included, CarbonImmutable $from, CarbonImmutable $to, ?int $cap = null): ?array
     {
-        $over = max(0, $used - $included);
+        $over = self::billableOverage($used, $included, $cap);
         if ($over === 0) {
             return null;
         }
         $price = $plan->overagePrice;
 
-        return ['type' => 'overage', 'description' => "Orders past the {$included}-order bundle (".$from->toDateString().' to '.$to->toDateString().')',
+        return ['type' => 'overage', 'description' => "Orders past the {$included}-order bundle (".$from->toDateString().' to '.$to->toDateString().')'
+            .($cap !== null && $over === $cap ? ", capped at {$cap}" : ''),
             'quantity' => $over, 'unit_amount' => $price, 'amount' => $over * $price];
+    }
+
+    /** Orders past the bundle that are billed: all of them, or at most $cap (0 when extra orders are blocked). */
+    public static function billableOverage(int $used, int $included, ?int $cap): int
+    {
+        $over = max(0, $used - $included);
+
+        return $cap === null ? $over : min($over, max(0, $cap));
     }
 
     public function markPaid(Invoice $invoice): void
@@ -147,14 +164,15 @@ final class Invoices
             ->each(function (Invoice $i): void {
                 $i->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
                 if ($i->credit_applied > 0) {
-                    $this->credits->grant($i->credit_applied, "Returned from void invoice {$i->number}", null, $i->id);
+                    $this->credits->grant($i->credit_applied, $i->currency, "Returned from void invoice {$i->number}", null, $i->id);
                 }
             });
     }
 
     /**
-     * Uses the credit balance on open invoices, oldest first; returns the ones now paid in full (the caller tells
-     * Subscriptions::invoicePaid). Under the subscription's lock, like every use of credit.
+     * Uses the credit balance on open invoices, oldest first, each from the credit in its own currency; returns the ones
+     * now paid in full (the caller tells Subscriptions::invoicePaid). Under the subscription's lock, like every use of
+     * credit.
      *
      * @return list<Invoice>
      */
@@ -162,9 +180,9 @@ final class Invoices
     {
         $paid = [];
         foreach (Invoice::query()->where('status', InvoiceStatus::Open)->orderBy('issued_at')->orderBy('id')->lockForUpdate()->get() as $invoice) {
-            $used = $this->credits->apply($invoice->amount_due, $invoice->id, $invoice->number);
+            $used = $this->credits->apply($invoice->amount_due, $invoice->currency, $invoice->id, $invoice->number);
             if ($used === 0) {
-                break;
+                continue; // no credit left in this invoice's currency (another currency's may pay a later one)
             }
             $invoice->forceFill(['credit_applied' => $invoice->credit_applied + $used, 'amount_due' => $invoice->amount_due - $used])->save();
             if ($invoice->amount_due === 0) {

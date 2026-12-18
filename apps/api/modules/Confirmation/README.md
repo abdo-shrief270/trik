@@ -9,6 +9,9 @@ Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-ca
 1. **New order.** Every new **COD** order in a workspace with confirmation on starts a run in
    `confirmation_runs` (one per order). The template goes out on the queue within seconds, and the
    order moves to `confirming`.
+   Not started (a `confirmation_skipped` timeline entry, the order waits for a person): a blocked customer
+   (`contact_blocked`), or the plan's bundle used up where the owner capped or blocked extra orders (`plan_limit`,
+   Billing's `BillingGate::confirmationBlocked`, #147; never during the trial).
 2. **The template** (approved in the seller's WABA) gets:
    - `{{1}}` the customer name, `{{2}}` the order number, `{{3}}` the amount due on delivery (`950 ج.م`);
    - three **quick-reply buttons in this order: Confirm, Change, Cancel**. Trik sets each button's payload

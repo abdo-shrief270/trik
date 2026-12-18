@@ -12,7 +12,8 @@ and Trik HQ's billing pages are not behind the flag.
 
 The catalogue is the catalog table `billing_plans` (one row per plan: names in Arabic and English, monthly price,
 included orders, overage price, seats, numbers, daily broadcast limit, annual discount, on sale or hidden, order,
-version). Money is integer piastres (1 EGP = 100), never floats. The migration seeds the launch prices once
+version). Money is integer minor units of its currency (1 EGP = 100 piastres), never floats. Prices per currency:
+see "Currencies" below. The migration seeds the launch prices once
 (`on conflict do nothing`); after that only Trik HQ changes them. `Application\Plans` is the single reader (cached with
 `Generational`, invalidated in the edit's transaction).
 
@@ -39,6 +40,52 @@ the lower of the default (`BROADCAST_DAILY_CAP`) and its last terms' limit (`Acc
 `GET /v1/admin/billing/plans` and `PATCH /v1/admin/billing/plans/{plan}` (`PlanEditor`; a fresh step-up, a `reason`,
 only the fields sent, integers strict, unknown fields 422). Each change bumps `version` and writes
 `billing.plan_changed` to the HQ audit log with the fields before and after.
+
+## Currencies (#147, owner decisions 2026-12-18)
+
+Plans are priced in **EGP, SAR, AED and USD** (`Plans::CURRENCIES`), integer minor units of each (halalas, fils,
+cents). EGP is the plan row's own `monthly_price` / `overage_price` (as before: one source, which the previous release
+edits too); SAR, AED and USD are rows of `billing_plan_prices` (catalog, every database, like `billing_plans`), set by
+owner staff in HQ with `prices` on `PATCH /v1/admin/billing/plans/{plan}` (`{monthly_price, overage_price}` or `null`
+to stop selling in a currency; EGP can't be removed). No Gulf or USD prices are seeded: until HQ sets them, nothing is
+offered in those currencies. Seats and numbers have no add-on price today, so there is nothing to price per currency.
+
+- **The billing currency** of a workspace is its workspace currency (Settings → Localisation, `WorkspaceLocale`) when
+  it is one of the four, else `billing.fallback_currency` (USD: Kuwait, Qatar, Bahrain, Oman, Jordan, euro).
+- **Offered:** a plan without a price in that currency is not offered to it (`GET /v1/billing/offer`, the 422 on
+  choosing it). The public catalogue takes `?currency=` (default EGP).
+- **The subscription's currency** (`billing_subscriptions.currency`, existing rows EGP) is taken with its terms
+  (`Plans::snapshot`): the trial, the first term, each renewal, a new term after an end. A paid term that runs keeps
+  its currency: an upgrade is priced in it. A renewal after the workspace changed currency moves to the new one; the
+  month that ended is then billed on its own `overage` invoice in the old currency (never two currencies on one
+  invoice). A plan no longer sold in either currency renews at the copy the subscription has. A trial plan not priced
+  in the workspace's currency keeps its EGP terms during the trial (nothing is invoiced then).
+- **Invoices, proration, dunning, payments** are in the subscription's currency (the invoice's `currency`, the
+  payment's, the gateway's amount check). Old copies of terms without a currency read as EGP.
+- **Credit** has a currency (`billing_credits.currency`, existing EGP): it pays only invoices in it. HQ grants credit in
+  the subscription's currency unless it says another (`currency`); HQ shows every balance.
+- **Codes:** a fixed code has a currency (`billing_coupons.currency`, EGP when HQ leaves it out, as before) and is
+  only redeemed by a subscription billed in it (422 `coupon-invalid`, `reason` `wrong_currency`); a fixed code already
+  on a subscription waits, without counting down, for an invoice in its currency. Percent codes work in any currency.
+- **VAT** is unchanged: EGP 14% when `BILLING_VAT_ENABLED`, on every invoice whatever its currency. Gulf VAT (KSA 15%,
+  UAE 5%, registration, the invoice's tax details) is a later owner decision.
+
+## Extra orders: allow, cap or block (#147)
+
+The owner chooses what happens past the plan's bundle (`PUT /v1/billing/overage`, `billing.subscription.manage`,
+audited `billing.overage_changed`; `billing_subscriptions.overage_mode` / `overage_cap`):
+
+| Mode | Billed | New confirmations |
+|---|---|---|
+| `allow` (default) | every extra order at the overage price | always |
+| `cap` + N | at most N extra orders a period | stop once the bundle + N orders are used |
+| `block` | none | stop at the bundle |
+
+A stopped order is not sent for confirmation: `ConfirmationEngine::start` asks `BillingGate::confirmationBlocked()`
+and writes `confirmation_skipped` (`plan_limit`) on its timeline; it waits for a person on the board. Only for a paid
+term (active, past due) where `billing` is on: the trial never stops confirmations. Orders are still counted by the
+meter; the period's invoice bills what the setting allows when it closes (the setting at that moment). The check is
+one cached state read (`billing-access-v4`) and one count of the period's usage rows per new order.
 
 ## Lifecycle
 
@@ -83,7 +130,8 @@ an annual plan), `proration`. Numbers `TRK-<year>-<000001>` from the catalog seq
 (unique, gaps possible). Due in 7 days. VAT is off by default (`BILLING_VAT_ENABLED`, 14% when on, rounded half up
 per invoice). Credit (granted in HQ) pays invoices first. The printable HTML view is escaped and served with a strict
 CSP; it prints the organization's billing contact (email, company name, tax id) and the issuer
-(`BILLING_ISSUER_NAME`, `BILLING_ISSUER_ADDRESS`, `BILLING_ISSUER_TAX_ID`). Plans stay per workspace; the
+(`BILLING_ISSUER_NAME`, `BILLING_ISSUER_ADDRESS`, `BILLING_ISSUER_TAX_ID`). Every invoice has one currency (the
+subscription's); Gulf VAT is a later owner decision (see Currencies). Plans stay per workspace; the
 organization page lists every workspace's plan, usage and invoices for owners and the `billing` organization role.
 
 ## Codes (#292)
@@ -92,7 +140,7 @@ organization page lists every workspace's plan, usage and invoices for owners an
 expiry, maximum uses and plans. They come off the plan line only. One use per workspace; redeemed in a catalog
 transaction (row lock) before the workspace's subscription changes; if that change then fails, the use is given back
 (`Coupons::release`). Refusals: 422 `coupon-invalid` with `reason`
-`unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`.
+`unknown`, `expired`, `used_up`, `not_for_plan`, `already_used`, `wrong_currency` (a fixed code in another currency, #147).
 
 ## Payments (#149)
 
@@ -149,9 +197,9 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 
 | Contract | Purpose |
 |---|---|
-| `App\Support\Billing\BillingGate` | `restriction($workspaceId)`: null or the reason new campaigns are refused |
+| `App\Support\Billing\BillingGate` | `restriction($workspaceId)`: null or the reason new campaigns are refused; `confirmationBlocked($workspaceId, $orderId)`: the overage setting stops a new confirmation |
 | `Application\UsageMeter` | `record()`, `reconcile()`, `count()`, `byDay()` |
-| `Application\Plans` | the catalogue (the only reader of `billing_plans`), `forSubscription()` / `snapshot()` for a subscription's own terms |
+| `Application\Plans` | the catalogue (the only reader of `billing_plans` and `billing_plan_prices`), `offered($currency)`, `billingCurrency($workspaceId)`, `forSubscription()` / `snapshot()` for a subscription's own terms |
 | `Application\PlanEditor` | Trik HQ's plan list and edit (audited) |
 | `Application\Contracts\PaymentGateway` | a payment provider |
 
@@ -163,6 +211,7 @@ dunning, export expiry. Each step is idempotent (invoice idempotency keys per pe
 
 ## Decisions for Abdo
 
-Prices (now in Trik HQ, Plans and prices); the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
+Prices (now in Trik HQ, Plans and prices, per currency: SAR, AED and USD prices are his to set); USD as the billing
+currency of workspaces in other currencies; Gulf VAT; the trial (14 days, 100 orders); the annual discount (15%); dunning (1/3/5 days, 7 days' grace, cancel at 30);
 the limited state (only new campaigns blocked); proration (upgrades now, downgrades at term end, no refunds); VAT
 (off; registration and the issuer's details are his); the meter's 7-day history rule; which gateway first.

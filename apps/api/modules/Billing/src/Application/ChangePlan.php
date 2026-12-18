@@ -38,6 +38,9 @@ use Throwable;
  *   again drops a pending change.
  * - **past_due:** no changes until the open invoice is paid (409 `billing-past-due`).
  * - Choosing a plan also resumes a subscription set to cancel. A code (#292) is redeemed first (422 `coupon-invalid`).
+ * - **Currency (#147):** a paid term that is running changes plan in the subscription's currency (an upgrade compares
+ *   prices in one currency); otherwise (the trial, after it ended or a cancellation) the plan is priced in the
+ *   workspace's billing currency. A plan not sold in that currency is refused like an unknown one (422).
  */
 final class ChangePlan
 {
@@ -59,12 +62,13 @@ final class ChangePlan
     public function choose(string $planKey, Interval $interval, ?string $coupon, bool $startNow, string $actorId, ?string $email): array
     {
         $workspaceId = $this->tenant->require();
-        $plan = $this->plans->offer($planKey) ?? throw Problem::invalid(['plan' => ['Unknown plan.']]);
         $current = $this->subscriptions->ensure();
+        $currency = self::paidTermRunning($current) ? Plans::subscriptionCurrency($current) : $this->plans->billingCurrency($workspaceId);
+        $plan = $this->plans->offer($planKey, $currency) ?? throw Problem::invalid(['plan' => ['Unknown plan, or not offered in '.$currency.'.']]);
         if ($current->status === SubscriptionStatus::PastDue) {
             throw Problem::conflict('billing-past-due', 'Pay the open invoice before changing the plan.');
         }
-        $discount = $coupon !== null && $coupon !== '' ? $this->coupons->redeem($coupon, $plan->key, $workspaceId) : null;
+        $discount = $coupon !== null && $coupon !== '' ? $this->coupons->redeem($coupon, $plan->key, $workspaceId, $currency) : null;
 
         try {
             [$invoice, $charge] = $this->apply($plan, $interval, $discount, $coupon, $startNow, $actorId);
@@ -97,6 +101,10 @@ final class ChangePlan
             if ($sub->status === SubscriptionStatus::PastDue) {
                 throw Problem::conflict('billing-past-due', 'Pay the open invoice before changing the plan.');
             }
+            if (self::paidTermRunning($sub) && Plans::subscriptionCurrency($sub) !== $plan->currency) {
+                // the term started in another currency between the read and the lock: choose again
+                throw Problem::conflict('billing-currency-changed', 'The subscription\'s currency changed. Reload and choose again.');
+            }
             if ($discount !== null && $coupon !== null) {
                 $this->takeDiscount($sub, Coupons::normalise($coupon), $discount);
             }
@@ -106,19 +114,20 @@ final class ChangePlan
             $charge = false;
 
             if ($sub->status === SubscriptionStatus::Trialing && ! $startNow) {
-                $this->plans->snapshot($sub, $plan->key);
+                $this->plans->snapshot($sub, $plan->key, $plan->currency);
                 $sub->forceFill(['interval' => $interval, 'plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'cancelled_at' => null]);
                 $this->subscriptions->save($sub);
             } elseif (! $sub->status->isRunning() || $sub->status === SubscriptionStatus::Trialing) {
                 // a new term, paid before it starts
                 $this->invoices->voidOpen(InvoiceKind::Start);
-                $sub->forceFill(['plan_chosen_at' => $now, 'cancel_at_period_end' => false]);
+                // nothing is running: the new term is billed in the currency the plan was chosen in
+                $sub->forceFill(['plan_chosen_at' => $now, 'cancel_at_period_end' => false, 'currency' => $plan->currency]);
                 $this->subscriptions->save($sub);
                 $end = $now->addMonthsNoOverflow($interval === Interval::Year ? 12 : 1);
                 $invoice = $this->invoices->issue($sub, $plan->key, $interval, InvoiceKind::Start, [$this->invoices->planLine($plan, $interval, $now, $end)], $now, $end, 'start:'.Str::uuid7());
                 $this->subscriptions->save($sub);
                 if ($invoice->status === InvoiceStatus::Paid) {
-                    $this->subscriptions->startTerm($sub, $plan->key, $interval, $now);
+                    $this->subscriptions->startTerm($sub, $plan->key, $interval, $now, $plan->currency);
                 }
             } else {
                 // the terms the running term was bought at, against the new plan's price now
@@ -130,7 +139,7 @@ final class ChangePlan
                     $termEnd = CarbonImmutable::parse($sub->term_ends_at);
                     $termStart = $termEnd->subMonthsNoOverflow($sub->interval === Interval::Year ? 12 : 1);
                     $amount = Money::prorate($plan->price($interval) - $old->price($interval), (int) $now->diffInSeconds($termEnd, true), (int) $termStart->diffInSeconds($termEnd, true));
-                    $this->plans->snapshot($sub, $plan->key);
+                    $this->plans->snapshot($sub, $plan->key, $plan->currency);
                     $sub->forceFill(['pending_plan' => null, 'pending_interval' => null]);
                     if ($amount > 0) {
                         $invoice = $this->invoices->issue($sub, $plan->key, $interval, InvoiceKind::Proration, [[
@@ -184,9 +193,38 @@ final class ChangePlan
         });
     }
 
+    /**
+     * What happens past the plan's bundle (#147), audited as `billing.overage_changed`: `allow` (every extra order is
+     * billed at the overage price), `cap` (at most $cap extra orders are billed in a period; past them new orders are not
+     * sent for confirmation), `block` (no extra orders: new confirmations stop at the bundle). From now on, for the
+     * current period too; the period's invoice bills what the setting allows when it closes.
+     */
+    public function setOverage(string $mode, ?int $cap, string $actorId): void
+    {
+        DB::transaction(function () use ($mode, $cap, $actorId): void {
+            $sub = $this->subscriptions->lock();
+            $before = ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap];
+            $sub->forceFill(['overage_mode' => $mode, 'overage_cap' => $mode === 'cap' ? $cap : null]);
+            if (! $sub->isDirty()) {
+                return;
+            }
+            $this->subscriptions->save($sub);
+            $after = ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap];
+            $this->audit->workspace($sub->workspace_id, 'billing.overage_changed', $actorId, data: ['from' => $before, 'to' => $after]);
+            $this->audit->workspaceOrganization($sub->workspace_id, 'billing.overage_changed', $actorId, ['from' => $before, 'to' => $after]);
+        });
+    }
+
     /** Puts a redeemed code's terms on the subscription (a new code replaces the old one). */
     public function takeDiscount(Subscription $sub, string $code, Discount $discount): void
     {
-        $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $discount->kind, 'coupon_value' => $discount->value, 'coupon_cycles_left' => $discount->cyclesLeft]);
+        $sub->forceFill(['coupon_code' => $code, 'coupon_kind' => $discount->kind, 'coupon_value' => $discount->value, 'coupon_cycles_left' => $discount->cyclesLeft,
+            'coupon_currency' => $discount->kind === 'fixed' ? $discount->currency : null]);
+    }
+
+    /** A paid term is running (active or past due, not the trial): its currency holds until it renews. */
+    public static function paidTermRunning(Subscription $sub): bool
+    {
+        return $sub->status->isRunning() && $sub->status !== SubscriptionStatus::Trialing;
     }
 }

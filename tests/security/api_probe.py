@@ -1054,6 +1054,22 @@ r = requests.put(BASE + "/v1/organization/billing/contact", json={"email": "x@pr
 check("a workspace admin cannot change the organization's billing contact", r.status_code == 403, r.status_code)
 r = requests.get(BASE + "/v1/organization/billing", headers={"Accept": "application/json", "Authorization": f"Bearer {A['token']}", "X-Organization-Id": org_a}, timeout=30)
 check("the organization owner sees every workspace's billing", r.status_code == 200 and any(w["workspace"]["id"] == A["ws"] for w in r.json()["data"]["workspaces"]), f"{r.status_code} {r.text[:120]}")
+# plans per currency and the overage setting (#147): the offer and the setting are the workspace's own, owners only
+r = call("GET", "/v1/billing/plans?currency=KWD")
+check("the public catalogue refuses a currency plans can't be priced in", r.status_code == 422, r.status_code)
+r = call("GET", "/v1/billing/offer", AGENT["token"], A["ws"])
+check("an agent cannot see the workspace's plan offer", r.status_code == 403, r.status_code)
+r = call("GET", "/v1/billing/offer", B["token"], A["ws"])
+check("a non-member cannot see another workspace's plan offer", r.status_code == 403, r.status_code)
+for who, token, ws in (("an admin", admin["token"], A["ws"]), ("another workspace's owner", B["token"], A["ws"]), ("an agent", AGENT["token"], A["ws"])):
+    r = call("PUT", "/v1/billing/overage", token, ws, {"mode": "block"})
+    check(f"{who} cannot block the workspace's extra orders", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
+r = call("PUT", "/v1/billing/overage", B["token"], B["ws"], {"mode": "cap", "cap": 5, "workspace_id": A["ws"], "overage_mode": "block"})
+mode_a = data_sql(f"select overage_mode from billing_subscriptions where workspace_id = '{A['ws']}'")
+check("the overage setting ignores a forged workspace", r.status_code == 200 and mode_a == "allow", f"{r.status_code} {mode_a} {r.text[:120]}")
+for bad in ({"mode": "cap"}, {"mode": "cap", "cap": -1}, {"mode": "cap", "cap": "5"}, {"mode": "unlimited"}):
+    r = call("PUT", "/v1/billing/overage", A["token"], A["ws"], bad)
+    check(f"the overage setting refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- pilot results
 r = call("GET", "/v1/analytics/pilot", AGENT["token"], A["ws"])
@@ -1483,6 +1499,17 @@ r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body=
 audit = sql("select count(*) from platform_audit_events where action = 'billing.plan_changed' and target_id = 'starter'")
 check("an owner changes a plan, audited", r.status_code == 200 and r.json()["data"]["sort_order"] == int(before) + 1 and audit == "1", f"{r.status_code} {audit} {r.text[:120]}")
 patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, "sort_order": int(before)})
+# prices per currency (#147): strict, EGP can't go, other staff can't
+for bad in ({"prices": {"EGP": None}}, {"prices": {"KWD": {"monthly_price": 100, "overage_price": 1}}}, {"prices": {"SAR": {"monthly_price": 100}}},
+            {"prices": {"SAR": {"monthly_price": "100", "overage_price": 1}}}, {"prices": {"SAR": {"monthly_price": 100, "overage_price": 1, "currency": "EGP"}}},
+            {"prices": "SAR"}, {"monthly_price": 100, "prices": {"EGP": {"monthly_price": 200, "overage_price": 150}}}):
+    r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_OWNER["admin"], body={**REASON, **bad})
+    check(f"a plan price change refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = patient("PATCH", "/v1/admin/billing/plans/starter", HQ_SUPPORT["admin"], body={**REASON, "prices": {"SAR": {"monthly_price": 1, "overage_price": 1}}})
+sar = sql("select count(*) from billing_plan_prices where plan_key = 'starter' and currency = 'SAR'")
+check("support staff cannot set plan prices", r.status_code == 403 and sar == "0", f"{r.status_code} {sar}")
+r = patient("POST", f"/v1/admin/workspaces/{C['ws']}/billing/credits", HQ_OWNER["admin"], body={**REASON, "amount": 100, "currency": "KWD"})
+check("a credit refuses a currency plans can't be billed in", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 
 # the five account actions, plus the limit routes: support may not, staff accounts are the owner's, never yourself
 ACTIONS = [("POST", f"/v1/admin/users/{C['id']}/revoke-sessions", REASON),

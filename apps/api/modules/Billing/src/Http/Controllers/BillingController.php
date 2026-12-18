@@ -38,10 +38,18 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** The seller's billing (#147–#153, #149, #292): everything inside the workspace (X-Workspace-Id). */
 final class BillingController
 {
-    public function plans(Plans $plans): JsonResponse
+    /**
+     * The public catalogue (#147): the plans sold in `?currency=` (EGP, SAR, AED or USD; default EGP), priced in it.
+     * An unknown currency is 422; a currency nothing is sold in yet is an empty list.
+     */
+    public function plans(Request $request, Plans $plans): JsonResponse
     {
-        return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered()), 'meta' => [
-            'currency' => $plans->currency(),
+        $data = $request->validate(['currency' => ['sometimes', 'string', Rule::in(Plans::CURRENCIES)]]);
+        $currency = (string) ($data['currency'] ?? 'EGP');
+
+        return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered($currency)), 'meta' => [
+            'currency' => $currency,
+            'currencies' => Plans::CURRENCIES,
             'trial' => ['days' => (int) config('billing.trial.days', 14), 'plan' => $plans->trialPlan(), 'included_orders' => (int) config('billing.trial.included_orders', 0)],
             'vat' => ['enabled' => (bool) config('billing.vat.enabled', false), 'rate_basis_points' => (int) config('billing.vat.rate_basis_points', 0)],
         ]]);
@@ -55,7 +63,8 @@ final class BillingController
     public function choose(Request $request, ChangePlan $change, Subscriptions $subscriptions, Credits $credits, Invoices $invoices, Plans $plans): JsonResponse
     {
         $data = $request->validate([
-            'plan' => ['required', 'string', Rule::in(array_map(fn ($p): string => $p->key, $plans->offered()))],
+            // offered in the workspace's billing currency: ChangePlan refuses the rest (422)
+            'plan' => ['required', 'string', 'max:32'],
             'interval' => ['sometimes', Rule::enum(Interval::class)],
             'coupon' => ['sometimes', 'nullable', 'string', 'max:40'],
             'start_now' => ['sometimes', 'boolean'],
@@ -86,6 +95,33 @@ final class BillingController
         return response()->json(['data' => $subscriptions->present($subscriptions->ensure(), $credits, $invoices)]);
     }
 
+    /** The plans this workspace can choose: those sold in its billing currency (#147), priced in it. */
+    public function offer(Plans $plans, Subscriptions $subscriptions, TenantContext $tenant): JsonResponse
+    {
+        $sub = $subscriptions->ensure();
+        $currency = ChangePlan::paidTermRunning($sub) ? Plans::subscriptionCurrency($sub) : $plans->billingCurrency($tenant->require());
+
+        return response()->json(['data' => array_map(fn ($p): array => $plans->present($p), $plans->offered($currency)), 'meta' => [
+            'currency' => $currency,
+            'workspace_billing_currency' => $plans->billingCurrency($tenant->require()),
+        ]]);
+    }
+
+    /**
+     * What happens past the bundle (#147): `allow` (billed per extra order), `cap` with `cap` (at most that many extra
+     * orders billed a period, then new confirmations stop), `block` (new confirmations stop at the bundle).
+     */
+    public function overage(Request $request, ChangePlan $change, Subscriptions $subscriptions, Credits $credits, Invoices $invoices): JsonResponse
+    {
+        $data = $request->validate([
+            'mode' => ['required', Rule::in(['allow', 'cap', 'block'])],
+            'cap' => ['required_if:mode,cap', 'nullable', 'integer:strict', 'min:0', 'max:10000000'],
+        ]);
+        $change->setOverage((string) $data['mode'], $data['mode'] === 'cap' ? (int) $data['cap'] : null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['data' => $subscriptions->present($subscriptions->ensure(), $credits, $invoices)]);
+    }
+
     public function usage(Subscriptions $subscriptions, UsageMeter $meter, Plans $plans, TenantContext $tenant, WorkspaceLocale $locale): JsonResponse
     {
         $sub = $subscriptions->ensure();
@@ -99,7 +135,9 @@ final class BillingController
         $total = max(1, (int) $from->diffInSeconds($to, true));
         $elapsed = max(3600, (int) $from->diffInSeconds(min($now, $to), true));
         $forecast = $now->greaterThanOrEqualTo($to) ? $used : intdiv($used * $total, min($total, $elapsed));
-        $over = $trial ? 0 : max(0, $used - $included);
+        $cap = Subscriptions::overageCap($sub);
+        $over = $trial ? 0 : Invoices::billableOverage($used, $included, $cap);
+        $forecastOver = $trial ? 0 : Invoices::billableOverage($forecast, $included, $cap);
 
         return response()->json(['data' => [
             'period' => ['start' => $from->toIso8601String(), 'end' => $to->toIso8601String()],
@@ -111,8 +149,11 @@ final class BillingController
             'overage_orders' => $over,
             'overage_price' => $trial ? 0 : $plan->overagePrice,
             'overage_amount' => $over * ($trial ? 0 : $plan->overagePrice),
-            'forecast_overage_amount' => $trial ? 0 : max(0, $forecast - $included) * $plan->overagePrice,
-            'currency' => $plans->currency(),
+            'forecast_overage_amount' => $forecastOver * ($trial ? 0 : $plan->overagePrice),
+            'overage' => ['mode' => $sub->overage_mode, 'cap' => $sub->overage_cap,
+                // new orders are not sent for confirmation (block, or cap reached); the trial never stops them
+                'confirmations_stopped' => ! $trial && $cap !== null && $used >= $included + $cap],
+            'currency' => $plan->currency,
             'timezone' => $locale->timezone($tenant->require()),
             'by_day' => $meter->byDay($from, $to, $locale->timezone($tenant->require()), $now),
         ]]);

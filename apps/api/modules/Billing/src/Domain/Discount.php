@@ -12,10 +12,17 @@ final readonly class Discount
 {
     /**
      * @param  'percent'|'fixed'  $kind
-     * @param  int  $value  percent 1–100, or piastres
+     * @param  int  $value  percent 1–100, or minor units of $currency
      * @param  int|null  $cyclesLeft  invoices it still applies to; null: forever
+     * @param  string|null  $currency  a fixed amount's currency (#147; null for a percent)
      */
-    public function __construct(public string $kind, public int $value, public ?int $cyclesLeft) {}
+    public function __construct(public string $kind, public int $value, public ?int $cyclesLeft, public ?string $currency = null) {}
+
+    /** A percent applies in any currency; a fixed amount only to an invoice in its own (never converted). */
+    public function usableIn(string $currency): bool
+    {
+        return $this->kind === 'percent' || ($this->currency ?? 'EGP') === $currency;
+    }
 
     public function applies(): bool
     {

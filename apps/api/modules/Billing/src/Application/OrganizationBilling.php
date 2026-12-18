@@ -63,7 +63,7 @@ final class OrganizationBilling
                     'period' => $s !== null ? ['start' => CarbonImmutable::parse((string) $s->period_start)->toIso8601String(), 'end' => CarbonImmutable::parse((string) $s->period_end)->toIso8601String()] : null,
                     'usage' => $s !== null ? ['used' => (int) $s->used, 'included' => $status === SubscriptionStatus::Trialing ? (int) $s->trial_included_orders : (int) $plan?->includedOrders] : null,
                     'amount_due' => (int) ($due[$id] ?? 0),
-                    'currency' => $this->plans->currency(),
+                    'currency' => $s !== null && is_string($s->currency ?? null) ? trim($s->currency) : 'EGP',
                 ];
             }
 

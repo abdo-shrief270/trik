@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Confirmation\Application;
 
 use App\Http\Middleware\EnsureFeatureEnabled;
+use App\Support\Billing\BillingGate;
 use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
@@ -73,6 +74,14 @@ final class ConfirmationEngine
         // a blocked customer (#72) is not asked over WhatsApp: the order waits for a person (noted on its timeline)
         if (app(BlockedNumbers::class)->isBlocked($order->customerPhone)) {
             OrderTimeline::add($orderId, 'confirmation_skipped', null, ['reason' => 'contact_blocked']);
+
+            return null;
+        }
+
+        // the plan's bundle is used and the seller chose to cap or block extra orders (#147): a person handles it
+        $workspaceId = app(TenantContext::class)->id();
+        if ($workspaceId !== null && app(BillingGate::class)->confirmationBlocked($workspaceId, $orderId)) {
+            OrderTimeline::add($orderId, 'confirmation_skipped', null, ['reason' => 'plan_limit']);
 
             return null;
         }
