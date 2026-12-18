@@ -22,6 +22,8 @@ final class OrganizationPermissions
         'organization.workspaces.create' => 'Create workspaces in the organization',
         'organization.workspace_members.manage' => 'Add, change and remove people in the organization\'s workspaces',
         'organization.audit.view' => 'Read the organization audit log',
+        'organization.reports.view' => 'Reports across the workspaces you belong to (only those where you may see reports)',
+        'organization.workspaces.transfer' => 'Move a workspace to another organization, or accept one (owners only)',
         'organization.billing.manage' => 'Invoices and payment methods',
         'organization.organization.delete' => 'Delete the organization (owners only)',
     ];

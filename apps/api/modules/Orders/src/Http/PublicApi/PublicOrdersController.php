@@ -25,6 +25,7 @@ use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * Orders through the public API (#284): list and read (`orders:read`); create, fix the address or note, and cancel
@@ -76,7 +77,7 @@ final class PublicOrdersController
                 ...AddressRules::for('address'),
             ], ['customer', 'items', 'shipping', 'discount', 'payment_method', 'note', 'address']);
             try {
-                $phone = PhoneNumber::fromString((string) $data['customer']['phone'], (string) config('whatsapp.default_country_code', '20'))->digits;
+                $phone = PhoneNumber::fromString((string) $data['customer']['phone'], WorkspaceLocale::localCallingCode())->digits;
             } catch (InvalidArgumentException) {
                 throw Problem::unprocessable('invalid-phone', 'That is not a valid phone number. Use the international form: +201012345678.');
             }

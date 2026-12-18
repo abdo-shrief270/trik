@@ -27,6 +27,10 @@ use Modules\Compliance\Domain\RequestKind;
  * @property string|null $error
  * @property Carbon $created_at
  * @property Carbon|null $completed_at
+ * @property string|null $requested_by the member who recorded a direct request (#293)
+ * @property array{method: string, reference?: string|null, checked?: array<string, mixed>}|null $verification encrypted at rest
+ * @property Carbon|null $due_at the answer's deadline (SLA)
+ * @property string|null $subject_hash keyed hash of the phone of an open direct request
  */
 final class PrivacyRequest extends Model
 {
@@ -38,9 +42,9 @@ final class PrivacyRequest extends Model
 
     protected $table = 'compliance_requests';
 
-    protected $fillable = ['kind', 'origin', 'origin_ref', 'delivery_id', 'subject', 'status', 'result', 'export', 'export_expires_at', 'attempts', 'error', 'completed_at'];
+    protected $fillable = ['kind', 'origin', 'origin_ref', 'delivery_id', 'subject', 'status', 'result', 'export', 'export_expires_at', 'attempts', 'error', 'completed_at', 'requested_by', 'verification', 'due_at', 'subject_hash'];
 
-    protected $hidden = ['subject', 'export'];
+    protected $hidden = ['subject', 'export', 'verification'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -52,6 +56,8 @@ final class PrivacyRequest extends Model
             'export' => 'encrypted:array',
             'export_expires_at' => 'datetime',
             'completed_at' => 'datetime',
+            'verification' => 'encrypted:array',
+            'due_at' => 'datetime',
         ];
     }
 }

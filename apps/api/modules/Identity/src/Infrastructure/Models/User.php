@@ -32,6 +32,8 @@ use Modules\Identity\Infrastructure\Notifications\QueuedVerifyEmail;
  * @property string|null $suspended_reason
  * @property 'ar'|'en' $locale the person's language (#89): the app and the emails sent to them
  * @property Carbon|null $locale_set_at when it was set (sign-up, a choice, or the browser once: BrowserLocale)
+ * @property 'gregorian'|'hijri'|null $calendar how the apps show dates to them (#296); null = the workspace's
+ * @property string|null $last_workspace_id the workspace they last opened (#290), the switcher's server fallback
  */
 final class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
@@ -48,6 +50,8 @@ final class User extends Authenticatable implements HasLocalePreference, MustVer
 
     /** Locales a person can choose (#89). */
     public const array LOCALES = ['ar', 'en'];
+
+    public const array CALENDARS = ['gregorian', 'hijri'];
 
     protected $fillable = ['name', 'email', 'password', 'locale'];
 

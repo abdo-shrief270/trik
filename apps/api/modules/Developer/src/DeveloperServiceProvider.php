@@ -7,10 +7,12 @@ namespace Modules\Developer;
 use App\Support\Events\IntegrationEvent;
 use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
+use Modules\Developer\Application\DeveloperPersonalData;
 use Modules\Developer\Application\Listeners;
 use Modules\Developer\Application\OneTimeCodes;
 use Modules\Developer\Http\Middleware\AuthenticateApiKey;
@@ -22,6 +24,7 @@ use Modules\Orders\Application\Events\OrderDeliveryChanged;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Domain\MessageStatus;
+use Modules\Workspaces\Application\Events\WorkspaceTransferred;
 
 /**
  * The developer platform (WP24: #286, #284, #285, #146, #287, #288, #208): API keys and scopes, the public API's
@@ -41,6 +44,7 @@ final class DeveloperServiceProvider extends ModuleServiceProvider
     {
         $this->app->make(Router::class)->aliasMiddleware('api-key', AuthenticateApiKey::class);
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'developer');
+        app(PersonalDataRegistry::class)->register(DeveloperPersonalData::class); // privacy requests (#293)
 
         if ($this->app->runningInConsole()) {
             $this->commands([SweepCommand::class]);
@@ -56,6 +60,8 @@ final class DeveloperServiceProvider extends ModuleServiceProvider
         Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);
         Event::listen(MessagesLogged::class, [Listeners::class, 'messagesLogged']);
         Event::listen(IntegrationEvent::class, [Listeners::class, 'integration']);
+        // moved to another organization without its people (#373): the previous owners' keys and webhooks stop
+        Event::listen(WorkspaceTransferred::class, [Listeners::class, 'workspaceTransferred']);
         // a one-time code's WhatsApp message failed: the SMS fallback (#287)
         Event::listen(MessageStatusChanged::class, function (MessageStatusChanged $e): void {
             if ($e->status === MessageStatus::Failed && Features::enabled('developer_api', $e->workspaceId)) {

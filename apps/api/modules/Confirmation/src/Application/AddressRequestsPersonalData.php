@@ -6,6 +6,7 @@ namespace Modules\Confirmation\Application;
 
 use App\Support\Privacy\DataSubject;
 use App\Support\Privacy\PersonalDataSource;
+use Illuminate\Support\Facades\DB;
 use Modules\Confirmation\Infrastructure\Models\AddressRequest;
 
 /** Address requests in privacy requests (#108): what the customer wrote and the location pin they sent. */
@@ -39,7 +40,13 @@ final class AddressRequestsPersonalData implements PersonalDataSource
             return 0;
         }
 
-        return AddressRequest::query()->whereIn('contact_phone', $subject->phones)
+        $count = AddressRequest::query()->whereIn('contact_phone', $subject->phones)
             ->update(['text' => null, 'location' => null, 'contact_phone' => '', 'updated_at' => now()]);
+        if ($subject->erase) {
+            // the ladder's stop-on-reply key (#194): the person's phone on their confirmation runs
+            $count += DB::table('confirmation_runs')->whereIn('customer_phone', $subject->phones)->update(['customer_phone' => null]);
+        }
+
+        return $count;
     }
 }
