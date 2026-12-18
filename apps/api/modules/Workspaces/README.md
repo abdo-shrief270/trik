@@ -127,12 +127,16 @@ needs the `gulf` flag (403 `feature-disabled`). Money is integer minor units in 
   accepts (`POST /v1/organization/transfers/{id}/accept`) or declines, or the source cancels (`DELETE
   /v1/organization/transfers/{id}`), within 7 days. One pending transfer per workspace. On acceptance, in one catalog
   transaction: the workspace's `organization_id` changes (mirrored to its shard); with `keep` its people stay and join the
-  target organization as members; with `remove` they leave; the accepting owner becomes the workspace's owner. Both
-  organization logs and the workspace log record it.
+  target organization as members; with `remove` they leave, its open invitations are withdrawn and, after the commit
+  (`WorkspaceTransferred`, Developer), its API keys are revoked and its webhooks switched off, so the previous owners
+  keep no way in; the accepting owner becomes the workspace's owner. Both organization logs and the workspace log
+  record it.
   - **Billing:** a workspace is billed on its own (ADR 0012), so its plan, subscription, usage, invoices and payment
     methods move with it unchanged; the target organization's billing contact and invoice view cover it from then on.
     Nothing is prorated or re-invoiced.
   - **Shards:** an organization's workspaces share a shard (its reports read them together), so a transfer to an
     organization whose workspaces are on another shard is refused (409 `transfer-cross-shard`; Trik support moves it).
-  - Refused: lab (sandbox) workspaces, the target organization's workspace limit (403 `workspace-limit`).
+  - Refused: lab (sandbox) workspaces, suspended ones (409 `workspace-suspended`) and ones with a deletion open in Trik
+    HQ (409 `workspace-deletion-pending`), checked when asking and again when accepting; the target organization's
+    workspace limit (403 `workspace-limit`).
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Sharding\Catalog;
 use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\Workspaces\Application\CreateWorkspace;
@@ -145,4 +146,60 @@ it('filters the organization log, and labels every action it can hold', function
     foreach (array_unique($written) as $action) {
         expect(OrganizationAuditActions::has($action))->toBeTrue("unlabelled organization audit action {$action}");
     }
+});
+
+it('leaves the previous owners no way in when it moves without its people', function (): void {
+    $ws = $this->ws->id;
+    inWs($ws, function () use ($ws): void {
+        Catalog::table('workspaces_invitations')->insert([
+            'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'email' => 'friend@example.test', 'role' => 'agent',
+            'token_hash' => str_repeat('a', 64), 'invited_by' => $this->seller->id, 'expires_at' => now()->addDays(7), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('developer_api_keys')->insert([
+            'id' => $key = (string) Str::uuid7(), 'workspace_id' => $ws, 'name' => 'ERP', 'prefix' => 'trk_live_x', 'key_hash' => str_repeat('b', 64), 'created_by' => $this->seller->id,
+        ]);
+        DB::table('developer_webhook_subscriptions')->insert([
+            'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'url' => 'https://hooks.example.test/a', 'secret' => encrypt('s'), 'events' => '["order.created"]', 'created_by' => $this->seller->id,
+        ]);
+    });
+
+    $t = transferAs($this->seller, $this->from, (string) Str::uuid())->postJson("/v1/organization/workspaces/{$ws}/transfer", ['to_organization_id' => $this->to, 'memberships' => 'remove'])->assertCreated()->json('data.id');
+    transferAs($this->buyer, $this->to)->postJson("/v1/organization/transfers/{$t}/accept")->assertOk();
+
+    inWs($ws, function (): void {
+        expect(Catalog::table('workspaces_invitations')->whereNull('revoked_at')->whereNull('accepted_at')->count())->toBe(0)
+            ->and(DB::table('developer_api_keys')->whereNull('revoked_at')->count())->toBe(0)
+            ->and(DB::table('developer_webhook_subscriptions')->where('active', true)->count())->toBe(0);
+    });
+});
+
+it('keeps keys and webhooks when the people stay', function (): void {
+    $ws = $this->ws->id;
+    inWs($ws, fn () => DB::table('developer_api_keys')->insert([
+        'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'name' => 'ERP', 'prefix' => 'trk_live_y', 'key_hash' => str_repeat('c', 64), 'created_by' => $this->seller->id,
+    ]));
+    $t = transferAs($this->seller, $this->from, (string) Str::uuid())->postJson("/v1/organization/workspaces/{$ws}/transfer", ['to_organization_id' => $this->to, 'memberships' => 'keep'])->assertCreated()->json('data.id');
+    transferAs($this->buyer, $this->to)->postJson("/v1/organization/transfers/{$t}/accept")->assertOk();
+
+    expect(inWs($ws, fn () => DB::table('developer_api_keys')->whereNull('revoked_at')->count()))->toBe(1);
+});
+
+it('refuses to move a suspended workspace or one being deleted', function (): void {
+    $ws = $this->ws->id;
+    $ask = fn (string $key) => transferAs($this->seller, $this->from, $key)->postJson("/v1/organization/workspaces/{$ws}/transfer", ['to_organization_id' => $this->to, 'memberships' => 'keep']);
+
+    // asked while it could move, then suspended: the acceptance is refused too
+    $t = $ask('s1')->assertCreated()->json('data.id');
+    Catalog::table('workspaces')->where('id', $ws)->update(['suspended_at' => now()]);
+    transferAs($this->buyer, $this->to)->postJson("/v1/organization/transfers/{$t}/accept")->assertConflict()->assertJsonPath('code', 'workspace-suspended');
+    transferAs($this->seller, $this->from)->deleteJson("/v1/organization/transfers/{$t}")->assertOk();
+    $ask('s2')->assertConflict()->assertJsonPath('code', 'workspace-suspended');
+    Catalog::table('workspaces')->where('id', $ws)->update(['suspended_at' => null]);
+
+    Catalog::table('platform_workspace_deletions')->insert([
+        'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'workspace_name' => 'Brand A', 'status' => 'scheduled', 'reason' => 'asked by the seller',
+        'requested_by' => (string) Str::uuid7(), 'requested_by_email' => 'staff@example.test', 'requested_at' => now(), 'run_after' => now()->addDay(),
+    ]);
+    $ask('s3')->assertConflict()->assertJsonPath('code', 'workspace-deletion-pending');
+    expect(Catalog::table('workspaces')->where('id', $ws)->value('organization_id'))->toBe($this->from);
 });

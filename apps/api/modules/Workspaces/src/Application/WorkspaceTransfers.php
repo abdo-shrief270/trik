@@ -9,10 +9,13 @@ use App\Support\Limits\AccountLimits;
 use App\Support\Limits\Limit;
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardMirror;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Modules\Workspaces\Application\Events\WorkspaceTransferred;
 use Modules\Workspaces\Domain\OrganizationRole;
 use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\Invitation;
 use Modules\Workspaces\Infrastructure\Models\OrganizationMember;
 use Modules\Workspaces\Infrastructure\Models\Workspace;
 use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
@@ -23,7 +26,9 @@ use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
  * within 7 days; either side can call it off while it waits. On acceptance, in one catalog transaction:
  *  - the workspace joins the target organization (and its row is copied to its shard);
  *  - memberships: `keep` leaves the workspace's people in it, and adds them to the target organization as members (no
- *    organization powers); `remove` takes everyone out. Either way the accepting owner becomes the workspace's owner;
+ *    organization powers); `remove` takes everyone out, withdraws the invitations still open and (Developer, on
+ *    WorkspaceTransferred, after the commit) revokes the workspace's API keys and switches off its webhooks, so the
+ *    previous owners keep no way in. Either way the accepting owner becomes the workspace's owner;
  *  - billing moves with it: the plan, subscription, usage, invoices and payment methods are the workspace's own
  *    (ADR 0012: billed per workspace), so they follow unchanged; from now on the target organization's billing contact
  *    and consolidated invoices view cover it, and the source organization no longer sees its invoices;
@@ -31,7 +36,8 @@ use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
  *
  * Shard-safe: an organization's workspaces share a shard (its reports read them together), so a workspace moves only to
  * an organization whose workspaces are on its shard (or that has none); otherwise 409 `transfer-cross-shard`. With one
- * database (production today) that always holds. Lab (sandbox) workspaces don't move.
+ * database (production today) that always holds. Lab (sandbox) workspaces don't move, nor do suspended ones or ones with
+ * a deletion open in Trik HQ (#427): asking and accepting both check.
  *
  * @phpstan-type Row array{id: string, workspace_id: string, from_organization_id: string, to_organization_id: string, memberships: string, status: string, requested_by: string|null, decided_by: string|null, expires_at: string, created_at: string, decided_at: string|null}
  */
@@ -43,6 +49,7 @@ final class WorkspaceTransfers
         private readonly AuditLog $audit,
         private readonly ShardMirror $mirror,
         private readonly AccountLimits $limits,
+        private readonly TenantContext $tenant,
     ) {}
 
     /** @return array<string, mixed> */
@@ -59,9 +66,7 @@ final class WorkspaceTransfers
             if (! Catalog::table('workspaces_organizations')->where('id', $toOrgId)->exists()) {
                 throw Problem::invalid(['to_organization_id' => ['No such organization: ask its owner for its id.']]);
             }
-            if ((bool) $workspace->getAttribute('sandbox')) {
-                throw Problem::conflict('sandbox-workspace', 'Lab workspaces cannot move to another organization.');
-            }
+            $this->movable($workspace);
             $this->sameShard($workspace, $toOrgId);
 
             // a request past its time no longer holds the workspace
@@ -106,12 +111,14 @@ final class WorkspaceTransfers
      */
     public function accept(string $orgId, string $transferId, string $actorId): array
     {
-        return Catalog::transaction(function () use ($orgId, $transferId, $actorId): array {
+        $moved = null;
+        $result = Catalog::transaction(function () use ($orgId, $transferId, $actorId, &$moved): array {
             $t = $this->pending($transferId, $orgId, 'to');
             $workspace = Workspace::query()->whereKey($t['workspace_id'])->where('organization_id', $t['from_organization_id'])->lockForUpdate()->first();
             if ($workspace === null) {
                 throw Problem::conflict('transfer-stale', 'The workspace is no longer in the organization that asked.');
             }
+            $this->movable($workspace);
             // the target organization's row: two acceptances at once can't both pass its workspace limit
             Catalog::table('workspaces_organizations')->where('id', $orgId)->lockForUpdate()->first();
             $limit = $this->limits->value(Limit::MaxWorkspacesPerOrganization, $orgId);
@@ -125,6 +132,8 @@ final class WorkspaceTransfers
             if ($t['memberships'] === 'remove') {
                 $removed = WorkspaceMember::query()->where('workspace_id', $workspace->id)->where('user_id', '!=', $actorId)->pluck('user_id')->all();
                 WorkspaceMember::query()->where('workspace_id', $workspace->id)->where('user_id', '!=', $actorId)->delete();
+                // nor can anyone the previous owners invited join later
+                $this->tenant->run($workspace->id, fn (): int => Invitation::query()->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]));
             } else {
                 $removed = [];
                 $kept = WorkspaceMember::query()->where('workspace_id', $workspace->id)->pluck('user_id')->all();
@@ -147,9 +156,15 @@ final class WorkspaceTransfers
             $this->audit->organization($t['from_organization_id'], 'workspace.transfer_accepted', $actorId, workspaceId: $workspace->id, data: $data);
             $this->audit->organization($orgId, 'workspace.transfer_accepted', $actorId, workspaceId: $workspace->id, data: $data);
             $this->audit->workspace($workspace->id, 'workspace.transferred', $actorId, data: $data);
+            $moved = new WorkspaceTransferred($workspace->id, $t['from_organization_id'], $orgId, $t['memberships'], $actorId);
 
             return $this->one($t['id'], $orgId);
         });
+        if ($moved !== null) {
+            event($moved); // after the commit: other modules (Developer) act on a move that happened
+        }
+
+        return $result;
     }
 
     /**
@@ -194,6 +209,20 @@ final class WorkspaceTransfers
         }
 
         return $t;
+    }
+
+    /** Lab workspaces, suspended ones and ones Trik HQ is deleting (#427) stay where they are. */
+    private function movable(Workspace $workspace): void
+    {
+        if ((bool) $workspace->getAttribute('sandbox')) {
+            throw Problem::conflict('sandbox-workspace', 'Lab workspaces cannot move to another organization.');
+        }
+        if ($workspace->getAttribute('suspended_at') !== null) {
+            throw Problem::conflict('workspace-suspended', 'A suspended workspace cannot move to another organization: contact Trik support.');
+        }
+        if (Catalog::table('platform_workspace_deletions')->where('workspace_id', $workspace->id)->whereIn('status', ['requested', 'scheduled'])->exists()) {
+            throw Problem::conflict('workspace-deletion-pending', 'This workspace is being deleted: it cannot move to another organization.');
+        }
     }
 
     private function sameShard(Workspace $workspace, string $toOrgId): void

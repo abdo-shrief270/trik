@@ -115,3 +115,21 @@ it('counts requests past their deadline', function (): void {
     // verification details stay encrypted at rest
     expect((string) inWs($this->ws, fn () => DB::table('compliance_requests')->value('verification')))->not->toContain('in_person');
 });
+
+it("stays in its workspace: another seller's chat neither verifies nor is erased", function (): void {
+    // the same person also buys from another seller, and wrote to them only
+    $other = inboxWithConversation('Other Store', '201077777777');
+    inboxWithConversation('Third Store', '201012345678');
+
+    // a chat with another seller doesn't verify a request here
+    directRequest($this->headers, ['kind' => 'customer_erase', 'phone' => '01077777777', 'verification' => ['method' => 'whatsapp_chat']])
+        ->assertUnprocessable()->assertJsonPath('code', 'requester-not-verified');
+
+    // erasing Mona here leaves her with the other seller who also has her
+    $third = Catalog::table('workspaces')->where('name', 'Third Store')->value('id');
+    directRequest($this->headers, ['kind' => 'customer_erase', 'phone' => '01012345678', 'verification' => ['method' => 'whatsapp_chat']])->assertCreated();
+    expect(inWs($this->ws, fn () => Contact::query()->where('phone', '201012345678')->exists()))->toBeFalse()
+        ->and(inWs($third, fn () => Contact::query()->where('phone', '201012345678')->exists()))->toBeTrue()
+        ->and(inWs($third, fn () => DB::table('whatsapp_messages')->where('contact_phone', '201012345678')->count()))->toBe(1)
+        ->and(inWs($other['workspace'], fn () => PrivacyRequest::query()->count()))->toBe(0);
+});

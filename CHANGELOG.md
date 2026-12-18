@@ -79,7 +79,8 @@ The deploy checklist is in `docs/releases/v1.8.0.md`.
     `GET /v1/organization/audit/actions` with labels, workspace deletions and billing changes now in the organization
     log; a workspace moves to another organization when both owners agree (`/v1/organization/transfers`, 7 days,
     `keep` or `remove` its people, billing moves with it, same shard only). Permission
-    `organization.workspaces.transfer` (owners).
+    `organization.workspaces.transfer` (owners). With `remove`, open invitations are withdrawn and the workspace's API
+    keys revoked and webhooks switched off; suspended workspaces and ones being deleted don't move (409).
   - Dark mode (#297) is a web-only change and is not part of this API work.
 
 - **Developer platform (API, WP24: #286, #285, #146, #287, #288, #208, #289)**, behind the `developer_api` flag

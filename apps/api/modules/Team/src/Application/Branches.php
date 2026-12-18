@@ -52,14 +52,15 @@ final class Branches implements BranchRouter
     public function save(?string $branchId, array $data, string $actorId): array
     {
         $this->check($data);
-        if ($branchId === null && Branch::query()->count() >= self::MAX_BRANCHES) {
-            throw Problem::unprocessable('too-many-branches', 'A workspace can have up to '.self::MAX_BRANCHES.' branches.');
-        }
 
         try {
             $branch = DB::transaction(function () use ($branchId, $data): Branch {
                 // one change at a time per workspace: two branches can't claim the same place at once
                 DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['team-branches:'.$this->tenant->require()]);
+                // counted under the lock: two creations at once can't both pass the limit
+                if ($branchId === null && Branch::query()->count() >= self::MAX_BRANCHES) {
+                    throw Problem::unprocessable('too-many-branches', 'A workspace can have up to '.self::MAX_BRANCHES.' branches.');
+                }
                 $branch = $branchId === null ? new Branch : Branch::query()->lockForUpdate()->findOrFail($branchId);
                 $regions = $data['regions'] ?? ($branchId === null ? [] : Branch::list($branch->regions));
                 $districts = $data['districts'] ?? ($branchId === null ? [] : Branch::list($branch->districts));

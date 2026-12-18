@@ -6358,7 +6358,7 @@ export interface paths {
         put?: never;
         /**
          * Ask to move a workspace to another organization (#373)
-         * @description Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations' owners: the source's owner asks (with the target organization's id, which its owner gives them), the target's owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out; the accepting owner becomes its owner. Both organization logs record it. 409 `transfer-open` (one waiting already), `sandbox-workspace` (lab workspaces stay), `transfer-cross-shard` (the target organization's workspaces are on another database: Trik support moves it).
+         * @description Requires `organization.workspaces.transfer` (organization owners). Moving a workspace takes both organizations' owners: the source's owner asks (with the target organization's id, which its owner gives them), the target's owner accepts or declines within 7 days. On acceptance the workspace, its data and its billing (plan, subscription, invoices, payment methods: billed per workspace) move together; `memberships: keep` keeps its people (added to the target organization as members), `remove` takes them out, withdraws its open invitations, revokes its API keys and switches off its webhooks; the accepting owner becomes its owner. Both organization logs record it. 409 `transfer-open` (one waiting already), `sandbox-workspace` (lab workspaces stay), `workspace-suspended`, `workspace-deletion-pending` (being deleted in Trik HQ), `transfer-cross-shard` (the target organization's workspaces are on another database: Trik support moves it).
          */
         post: operations["requestWorkspaceTransfer"];
         delete?: never;
@@ -6398,7 +6398,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a workspace into this organization
-         * @description The target organization's owner. 409 `transfer-closed`, `transfer-expired`, `transfer-stale`, `transfer-cross-shard`; 403 `workspace-limit` (the organization's workspace limit).
+         * @description The target organization's owner. 409 `transfer-closed`, `transfer-expired`, `transfer-stale`, `workspace-suspended`, `workspace-deletion-pending`, `transfer-cross-shard`; 403 `workspace-limit` (the organization's workspace limit).
          */
         post: operations["acceptWorkspaceTransfer"];
         delete?: never;
