@@ -48,10 +48,11 @@ it('lets exactly the bundle and the cap through when orders arrive together', fu
 
 it('decides under the subscription row lock, on the row (not the cached state)', function (): void {
     [$a] = raceOrders($this->ws, ['L1']);
-    DB::enableQueryLog();
+    $db = shardOf($this->ws); // the workspace's shard (the default connection on one database)
+    $db->enableQueryLog();
     app(BillingGate::class)->confirmationBlocked($this->ws, $a);
-    $sql = collect(DB::getQueryLog())->pluck('query')->implode("\n");
-    DB::disableQueryLog();
+    $sql = collect($db->getQueryLog())->pluck('query')->implode("\n");
+    $db->disableQueryLog();
     expect($sql)->toMatch('/from "billing_subscriptions".*for update/s');
 
     // the cached state says cap; the row says allow (changed by another worker this instant): the row wins
@@ -64,9 +65,10 @@ it('decides under the subscription row lock, on the row (not the cached state)',
 it('takes no lock when the setting lets every order through', function (): void {
     inboxAs($this->seller['headers'])->putJson('/v1/billing/overage', ['mode' => 'allow'])->assertOk();
     [$a] = raceOrders($this->ws, ['N1']);
-    DB::enableQueryLog();
+    $db = shardOf($this->ws);
+    $db->enableQueryLog();
     expect(app(BillingGate::class)->confirmationBlocked($this->ws, $a))->toBeFalse();
-    $sql = collect(DB::getQueryLog())->pluck('query')->implode("\n");
-    DB::disableQueryLog();
+    $sql = collect($db->getQueryLog())->pluck('query')->implode("\n");
+    $db->disableQueryLog();
     expect($sql)->not->toContain('for update');
 });
