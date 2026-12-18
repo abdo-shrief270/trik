@@ -192,7 +192,7 @@ national number (`Domain\PhoneKey`: `+20`, `0020`, `0` and bare forms of the wor
   combine; the source row is kept as a snapshot), then every module moves its own rows through
   `App\Support\Contacts\ContactMergeStep` (Orders: orders; Contacts: deals, tasks, pairs; Automations: runs, a duplicate
   live run ends as `merged`; Channels: clicks, touches, attributions; Team: auto-message cooldowns, the assignment
-  timeline and missed targets of the folded conversation).
+  timeline and missed targets of the folded conversation; Couriers: return and exchange requests).
 
 The source stays as a hidden row (`merged_into_id`; the `Contact` model's `unmerged` global scope hides it,
 `Contact::withMerged()` reads it). Its phone resolves to the target from then on (`ContactDirectory`, the block list,

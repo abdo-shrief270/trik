@@ -6,22 +6,35 @@ namespace Modules\Couriers\Infrastructure\Providers;
 
 use DateTimeImmutable;
 use Exception;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Modules\Couriers\Application\Contracts\BookedShipment;
+use Modules\Couriers\Application\Contracts\CourierAccount;
+use Modules\Couriers\Application\Contracts\CourierCapability;
 use Modules\Couriers\Application\Contracts\CourierProvider;
+use Modules\Couriers\Application\Contracts\CourierRequestFailed;
 use Modules\Couriers\Application\Contracts\InvalidWebhook;
+use Modules\Couriers\Application\Contracts\SettlementLine;
+use Modules\Couriers\Application\Contracts\SettlementReport;
 use Modules\Couriers\Application\Contracts\ShipmentRequest;
 use Modules\Couriers\Application\Contracts\TrackingUpdate;
 use Modules\Orders\Domain\DeliveryStatus;
 
 /**
- * A courier that exists only in Trik (#113): for tests, local development and the System Lab. It books instantly
- * (tracking numbers `FAKE…`) and reads webhooks shaped like a real courier's:
+ * A courier that exists only in Trik (#113, #202): for tests, local development and the System Lab. It does everything a
+ * real connector can (every capability but its own labels, so Trik's label is exercised), moves no parcel, and calls
+ * nothing outside Trik. Turned off in production (COURIERS_FAKE_ENABLED).
  *
- *     POST /webhooks/couriers/fake   X-Fake-Courier-Signature: sha256=<hex HMAC-SHA256 of the body, COURIERS_FAKE_SECRET>
- *     {"events": [{"id": "evt-1", "tracking_number": "FAKE…", "status": "OUT_FOR_DELIVERY", "at": "2026-12-17T10:00:00Z"}]}
+ * - Credentials: `api_key` (8–128 characters). `invalid-key` fails the account check; a key starting with `fail` makes
+ *   every call fail like a courier that is down.
+ * - Bookings: tracking numbers `FAKE…` (returns `FAKR…`), `https://courier.example/track/<n>`.
+ * - Webhooks, signed with the account's webhook secret (its own URL) or COURIERS_FAKE_SECRET (`/webhooks/couriers/fake`):
  *
- * Its own status names are normalised like a real courier's would be. Turned off in production (COURIERS_FAKE_ENABLED).
+ *       X-Fake-Courier-Signature: sha256=<hex HMAC-SHA256 of the raw body>
+ *       {"events": [{"id": "evt-1", "tracking_number": "FAKE…", "status": "OUT_FOR_DELIVERY", "at": "2026-12-17T10:00:00Z"}]}
+ *
+ * - Polling, reschedules, address changes and settlements read and write a small script in the cache (script(),
+ *   scriptSettlement(), calls()), so tests and the lab can play a courier's side.
  */
 final class FakeCourier implements CourierProvider
 {
@@ -36,8 +49,11 @@ final class FakeCourier implements CourierProvider
         'DELIVERY_FAILED' => DeliveryStatus::FailedAttempt,
         'CUSTOMER_UNREACHABLE' => DeliveryStatus::FailedAttempt,
         'DELIVERED' => DeliveryStatus::Delivered,
+        'REFUSED' => DeliveryStatus::Returned,
         'RETURNED_TO_SENDER' => DeliveryStatus::Returned,
     ];
+
+    private const TTL = 86400;
 
     public function key(): string
     {
@@ -49,16 +65,93 @@ final class FakeCourier implements CourierProvider
         return 'Fake courier';
     }
 
-    public function book(ShipmentRequest $request): BookedShipment
+    public function capabilities(): array
     {
+        return [CourierCapability::Polling, CourierCapability::Reschedule, CourierCapability::AddressUpdate,
+            CourierCapability::ReturnPickup, CourierCapability::Settlements];
+    }
+
+    public function credentialRules(): array
+    {
+        return ['api_key' => ['required', 'string', 'min:8', 'max:128']];
+    }
+
+    public function verifyAccount(CourierAccount $account): void
+    {
+        $this->guard($account);
+        if ($account->credential('api_key') === 'invalid-key') {
+            throw new CourierRequestFailed('The courier refused the API key.');
+        }
+    }
+
+    public function book(ShipmentRequest $request, ?CourierAccount $account = null): BookedShipment
+    {
+        $this->guard($account);
         $number = 'FAKE'.Str::upper(Str::random(12));
 
         return new BookedShipment($number, 'https://courier.example/track/'.$number);
     }
 
-    public function verifyWebhook(string $body, array $headers): void
+    public function label(?CourierAccount $account, string $trackingNumber): ?string
     {
-        $secret = (string) config('trik.couriers.fake.secret', '');
+        return null;
+    }
+
+    public function labels(?CourierAccount $account, array $trackingNumbers): ?string
+    {
+        return null;
+    }
+
+    public function track(?CourierAccount $account, string $trackingNumber): array
+    {
+        $this->guard($account);
+        $events = Cache::get(self::scriptKey($trackingNumber), []);
+
+        return $this->parseWebhook(['events' => is_array($events) ? array_values($events) : []]);
+    }
+
+    public function reschedule(?CourierAccount $account, string $trackingNumber, DateTimeImmutable $day): void
+    {
+        $this->guard($account);
+        self::record($trackingNumber, ['reschedule', $day->format('Y-m-d')]);
+    }
+
+    public function updateAddress(?CourierAccount $account, string $trackingNumber, array $address): void
+    {
+        $this->guard($account);
+        self::record($trackingNumber, ['address', (string) json_encode($address, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    public function bookReturn(ShipmentRequest $request, ?CourierAccount $account = null): BookedShipment
+    {
+        $this->guard($account);
+        $number = 'FAKR'.Str::upper(Str::random(12));
+
+        return new BookedShipment($number, 'https://courier.example/track/'.$number);
+    }
+
+    public function settlements(?CourierAccount $account, DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        $this->guard($account);
+        $reports = Cache::get(self::settlementKey($account === null ? 'none' : $account->id), []);
+        $out = [];
+        foreach (is_array($reports) ? $reports : [] as $r) {
+            $day = new DateTimeImmutable((string) $r['settled_on']);
+            if ($day < $from || $day > $to) {
+                continue;
+            }
+            $out[] = new SettlementReport((string) $r['reference'], $day, (string) ($r['currency'] ?? 'EGP'), array_map(
+                fn (array $l): SettlementLine => new SettlementLine((string) $l['tracking_number'], (int) $l['cod'], (int) $l['fees'], $day),
+                array_values((array) $r['lines']),
+            ));
+        }
+
+        return $out;
+    }
+
+    public function verifyWebhook(string $body, array $headers, ?string $secret = null): void
+    {
+        $secret ??= (string) config('trik.couriers.fake.secret', '');
         $given = $headers[self::SIGNATURE_HEADER] ?? null;
         $given = is_array($given) ? ($given[0] ?? null) : $given;
         if ($secret === '' || ! is_string($given) || ! hash_equals(self::sign($body, $secret), $given)) {
@@ -97,5 +190,64 @@ final class FakeCourier implements CourierProvider
     public static function sign(string $body, string $secret): string
     {
         return 'sha256='.hash_hmac('sha256', $body, $secret);
+    }
+
+    /**
+     * What the fake courier answers when Trik polls this shipment (tests and the lab).
+     *
+     * @param  list<array{id: string, tracking_number: string, status: string, at?: string}>  $events
+     */
+    public static function script(string $trackingNumber, array $events): void
+    {
+        Cache::put(self::scriptKey($trackingNumber), $events, self::TTL);
+    }
+
+    /**
+     * A settlement the fake courier reports for an account (tests and the lab).
+     *
+     * @param  list<array{tracking_number: string, cod: int, fees: int}>  $lines
+     */
+    public static function scriptSettlement(string $accountId, string $reference, string $settledOn, array $lines, string $currency = 'EGP'): void
+    {
+        $reports = Cache::get(self::settlementKey($accountId), []);
+        $reports = is_array($reports) ? $reports : [];
+        $reports[] = ['reference' => $reference, 'settled_on' => $settledOn, 'currency' => $currency, 'lines' => $lines];
+        Cache::put(self::settlementKey($accountId), $reports, self::TTL);
+    }
+
+    /**
+     * The reschedules and address changes the fake courier was asked for, oldest first.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public static function calls(string $trackingNumber): array
+    {
+        $calls = Cache::get('couriers:fake:calls:'.$trackingNumber, []);
+
+        return is_array($calls) ? array_values($calls) : [];
+    }
+
+    /** @param array{0: string, 1: string} $call */
+    private static function record(string $trackingNumber, array $call): void
+    {
+        Cache::put('couriers:fake:calls:'.$trackingNumber, [...self::calls($trackingNumber), $call], self::TTL);
+    }
+
+    private static function scriptKey(string $trackingNumber): string
+    {
+        return 'couriers:fake:track:'.$trackingNumber;
+    }
+
+    private static function settlementKey(string $accountId): string
+    {
+        return 'couriers:fake:settlements:'.$accountId;
+    }
+
+    /** A key starting with "fail": the courier is down. */
+    private function guard(?CourierAccount $account): void
+    {
+        if ($account !== null && str_starts_with($account->credential('api_key'), 'fail')) {
+            throw new CourierRequestFailed('The courier did not answer.', unreachable: true);
+        }
     }
 }

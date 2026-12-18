@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace Modules\Couriers\Application;
 
 use Modules\Couriers\Application\Contracts\CourierProvider;
+use Modules\Couriers\Infrastructure\Providers\BostaCourier;
 use Modules\Couriers\Infrastructure\Providers\FakeCourier;
+use Modules\Workspaces\Application\SandboxWorkspaces;
 
-/** The courier connectors this installation offers. Only the fake one so far (real ones: #202); off in production. */
+/**
+ * The courier connectors this installation offers: the fake one outside production (COURIERS_FAKE_ENABLED) and Bosta
+ * when COURIERS_BOSTA_ENABLED (untested against the live API). System Lab workspaces only ever get the fake one: a lab
+ * never books a real parcel.
+ */
 final class CourierProviders
 {
     /** @return array<string, CourierProvider> key => provider */
@@ -17,6 +23,9 @@ final class CourierProviders
         if ((bool) config('trik.couriers.fake.enabled', false)) {
             $providers['fake'] = app(FakeCourier::class);
         }
+        if ((bool) config('trik.couriers.bosta.enabled', false)) {
+            $providers['bosta'] = app(BostaCourier::class);
+        }
 
         return $providers;
     }
@@ -24,6 +33,16 @@ final class CourierProviders
     public function get(string $key): ?CourierProvider
     {
         return $this->enabled()[$key] ?? null;
+    }
+
+    /** The provider a workspace may use: in a System Lab workspace only the fake one. */
+    public function forWorkspace(string $workspaceId, string $key): ?CourierProvider
+    {
+        if ($key !== 'fake' && app(SandboxWorkspaces::class)->is($workspaceId)) {
+            return null;
+        }
+
+        return $this->get($key);
     }
 
     /** @return list<string> */
