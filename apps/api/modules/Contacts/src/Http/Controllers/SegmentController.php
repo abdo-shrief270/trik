@@ -27,6 +27,7 @@ final class SegmentController
     public function store(Request $request, Segments $segments): JsonResponse
     {
         $data = $request->validate(self::rules(true));
+        $this->throttle($request); // saving counts it: the same budget as a preview
         $segment = $segments->create($data, self::userId($request));
 
         return response()->json(['data' => CrmPresenter::segment($segment, $segments->refreshCount($segment))], 201);
@@ -45,6 +46,9 @@ final class SegmentController
     {
         $model = $segments->find($segment);
         $data = $request->validate(self::rules(false));
+        if (array_key_exists('definition', $data)) {
+            $this->throttle($request); // a new definition is counted again
+        }
         $model = $segments->update($model, $data, self::userId($request));
 
         return response()->json(['data' => CrmPresenter::segment($model, $model->last_count === null ? $segments->refreshCount($model) : null)]);

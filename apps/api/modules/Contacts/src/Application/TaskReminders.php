@@ -21,7 +21,7 @@ use stdClass;
  */
 final class TaskReminders
 {
-    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly Realtime $realtime, private readonly TeamMembers $members) {}
 
     /** @return array<string, list<string>> workspace id => due task ids */
     public function due(ConnectionInterface $owner, int $limit): array
@@ -59,6 +59,12 @@ final class TaskReminders
                 [$this->tenant->require(), '{'.implode(',', $ids).'}'],
             );
             $workspace = $this->tenant->require();
+            // an owner who left the team (or can no longer see customers) isn't told about the workspace's customers
+            $owners = [];
+            foreach (array_unique(array_map(fn (stdClass $r): string => (string) $r->owner_id, $rows)) as $owner) {
+                $owners[$owner] = $this->members->mayOwn($owner);
+            }
+            $rows = array_filter($rows, fn (stdClass $r): bool => $owners[(string) $r->owner_id]);
             $events = array_map(fn (stdClass $r): array => ['channel' => Channels::user((string) $r->owner_id), 'data' => [
                 'type' => 'task.reminder',
                 'workspace_id' => $workspace,

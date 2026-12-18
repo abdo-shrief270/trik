@@ -284,7 +284,7 @@ final class ContactConsents
         $segment = $this->segment($segmentId);
         $member = fn (string $column): string => $segment === null ? '' : " and {$column} in (select c.id from contacts_contacts c where c.workspace_id = ?::uuid and c.merged_into_id is null and {$segment[0]})";
         $segmentBindings = $segment === null ? [] : [$workspace, ...$segment[1]];
-        $row = $purpose === ConsentPurpose::Marketing
+        $row = $this->bounded($segment, fn (): mixed => $purpose === ConsentPurpose::Marketing
             ? DB::selectOne(
                 'select count(*) as n from (select distinct on (contact_id) contact_id, status from contacts_consents'
                 ." where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s where status = 'granted'"
@@ -302,7 +302,7 @@ final class ContactConsents
                 .' and st.contact_id <> all(array(select id from contacts_contacts where workspace_id = ?::uuid and (blocked_at is not null or merged_into_id is not null)))'
                 .$member('st.contact_id').') as n',
                 [$workspace, ...($segment[1] ?? []), $workspace, $channel->value, $workspace, ...$segmentBindings],
-            );
+            ));
 
         return (int) ($row->n ?? 0);
     }
@@ -327,7 +327,7 @@ final class ContactConsents
             array_push($caseBindings, $code, $code);
         }
 
-        $rows = $purpose === ConsentPurpose::Marketing
+        $rows = $this->bounded($segment, fn (): array => $purpose === ConsentPurpose::Marketing
             ? DB::select(
                 "select {$case} as code, count(*) as n from (select distinct on (contact_id) contact_id, status from contacts_consents"
                 .' where workspace_id = ?::uuid and channel = ? and purpose = ? order by contact_id, id desc) s'
@@ -341,7 +341,7 @@ final class ContactConsents
                 .' where workspace_id = ?::uuid and channel = ? order by contact_id, purpose, id desc'
                 .") l group by contact_id) st where st.u = 'revoked' or (st.u is null and st.m = 'revoked')) group by 1",
                 [...$caseBindings, $workspace, ...($segment[1] ?? []), $workspace, $channel->value],
-            );
+            ));
 
         $out = [];
         foreach ($rows as $row) {
@@ -349,6 +349,21 @@ final class ContactConsents
         }
 
         return $out;
+    }
+
+    /**
+     * A count over a segment runs under the segments' statement timeout (Segments::bounded(): 503 `segment-timeout`),
+     * like the segment's own count: a heavy definition can't hold a worker through a campaign's preview or send.
+     *
+     * @template T
+     *
+     * @param  array{0: string, 1: list<mixed>}|null  $segment
+     * @param  callable(): T  $query
+     * @return T
+     */
+    private function bounded(?array $segment, callable $query): mixed
+    {
+        return $segment === null ? $query() : app(Segments::class)->bounded($query);
     }
 
     /**
