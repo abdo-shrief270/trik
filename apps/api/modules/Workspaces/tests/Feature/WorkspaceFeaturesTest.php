@@ -36,6 +36,7 @@ it('lists every feature for any member, by the server defaults', function (): vo
             'automations' => true,
             // organisations, privacy and localisation (WP28): on outside production by default (none in production)
             'branches' => true, 'data_requests' => true, 'retention' => true, 'gulf' => true,
+            'media' => true, 'interactive_messages' => true,
             // the developer platform (WP24): the same
             'developer_api' => true]);
 });

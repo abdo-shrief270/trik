@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application\Contracts;
 
 use DateTimeInterface;
+use Modules\WhatsApp\Application\Exceptions\MediaTooLarge;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
@@ -65,7 +66,22 @@ interface WhatsAppProvider
 
     public function deleteTemplate(string $name): void;
 
-    public function downloadMedia(string $mediaId): MediaFile;
+    /**
+     * An inbound message's file. The provider's media id works for a limited time (Meta: 30 days; its download URL
+     * 5 minutes, so it is fetched fresh each time); an expired one is a non-retryable ProviderRequestFailed.
+     *
+     * @param  int|null  $maxBytes  refuse a larger file before downloading it (MediaTooLarge)
+     *
+     * @throws MediaTooLarge
+     */
+    public function downloadMedia(string $mediaId, ?int $maxBytes = null): MediaFile;
+
+    /**
+     * Uploads a file to the provider for sending (#65) and returns its media id (Meta keeps it 30 days).
+     *
+     * @param  resource|string  $body
+     */
+    public function uploadMedia(string $mimeType, string $filename, mixed $body): string;
 
     public function numberInfo(): NumberInfo;
 

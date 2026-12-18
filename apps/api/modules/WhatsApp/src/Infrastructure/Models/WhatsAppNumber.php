@@ -27,6 +27,7 @@ use Modules\WhatsApp\Domain\Provider;
  * @property string|null $label
  * @property string|null $color
  * @property string|null $default_team_id
+ * @property string|null $catalog_id the Meta commerce catalogue linked to the number's WABA (#66: product cards)
  * @property bool $is_test
  * @property Carbon|null $webhook_verified_at
  * @property string|null $quality_rating
@@ -88,6 +89,7 @@ final class WhatsAppNumber extends Model
             'label' => $this->label,
             'color' => $this->color,
             'default_team_id' => $this->default_team_id,
+            'catalog_id' => $this->catalog_id,
             // a test number (#268): the Lab provider, nothing reaches WhatsApp
             'test' => (bool) $this->is_test,
             'webhook_verified_at' => $this->webhook_verified_at?->toIso8601String(),

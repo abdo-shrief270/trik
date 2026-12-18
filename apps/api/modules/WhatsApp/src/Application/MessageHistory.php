@@ -26,9 +26,14 @@ final class MessageHistory
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate($perPage, cursor: $cursor);
+        // the page's files and quoted messages in two queries (#65)
+        $shaped = app(MessagePresenter::class)->present($page->items());
+        $i = 0;
 
         /** @var CursorPaginator<int, array<string, mixed>> */
-        return $page->through(fn (Message $m): array => $m->toApi());
+        return $page->through(function () use ($shaped, &$i): array {
+            return $shaped[$i++];
+        });
     }
 
     /**
@@ -95,7 +100,7 @@ final class MessageHistory
             ->orderByDesc('created_at')->orderByDesc('id')
             ->first();
 
-        return $newer?->toApi();
+        return $newer === null ? null : app(MessagePresenter::class)->one($newer);
     }
 
     /**

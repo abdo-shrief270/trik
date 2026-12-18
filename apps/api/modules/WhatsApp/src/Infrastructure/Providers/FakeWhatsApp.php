@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -13,7 +14,7 @@ use Modules\WhatsApp\Domain\Template;
 /** State behind FakeProvider: what was sent, which templates exist, queued failures. */
 final class FakeWhatsApp
 {
-    /** @var list<array{number: string, to: PhoneNumber, message: OutgoingMessage, id: string}> */
+    /** @var list<array{number: string, to: PhoneNumber, message: OutgoingMessage, id: string, reply_to?: string|null}> */
     public array $sent = [];
 
     /** @var list<string> */
@@ -41,6 +42,21 @@ final class FakeWhatsApp
 
     /** @var array<string, array{url: string, secret: string}> */
     public array $webhooks = [];
+
+    /** @var array<string, MediaFile> inbound files by media id (a missing id gets fake bytes) */
+    public array $media = [];
+
+    /** Every download fails with this (an expired media id, a provider outage) while set. */
+    public ?ProviderRequestFailed $mediaFailure = null;
+
+    /** @var list<string> media ids downloaded */
+    public array $downloads = [];
+
+    /** Runs during a download (tests: something else happening meanwhile, e.g. a second worker on the same file). */
+    public ?\Closure $whileDownloading = null;
+
+    /** @var list<array{number: string, id: string, mime: string, filename: string, bytes: string}> */
+    public array $uploads = [];
 
     /** @var list<ProviderRequestFailed> */
     private array $failures = [];

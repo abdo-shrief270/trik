@@ -6,11 +6,11 @@ namespace Modules\WhatsApp\Infrastructure\Providers;
 
 use DateTimeInterface;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use InvalidArgumentException;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
-use Modules\WhatsApp\Domain\MediaFile;
 use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\Provider;
 
@@ -100,27 +100,6 @@ final class MetaCloudProvider extends CloudApiProvider
         $this->request('delete', '/'.$this->waba().'/message_templates', ['name' => $name]);
     }
 
-    public function downloadMedia(string $mediaId): MediaFile
-    {
-        $this->guard(Capability::Media);
-        $meta = $this->request('get', '/'.rawurlencode($mediaId));
-        $url = $meta['url'] ?? null;
-
-        if (! is_string($url) || $url === '') {
-            throw new ProviderRequestFailed("No download URL for media {$mediaId}.", retryable: false);
-        }
-
-        $response = $this->http->withToken($this->number->credential('access_token'))->timeout(60)->get($url);
-
-        if ($response->failed()) {
-            throw $this->failure($response);
-        }
-
-        $mime = $meta['mime_type'] ?? $response->header('Content-Type');
-
-        return new MediaFile(is_string($mime) && $mime !== '' ? $mime : 'application/octet-stream', $response->body());
-    }
-
     public function numberInfo(): NumberInfo
     {
         $info = $this->request('get', '/'.$this->number->externalId, [
@@ -156,6 +135,29 @@ final class MetaCloudProvider extends CloudApiProvider
     protected function messagesPath(): string
     {
         return '/'.$this->number->externalId.'/messages';
+    }
+
+    protected function mediaPath(): string
+    {
+        return '/'.$this->number->externalId.'/media';
+    }
+
+    /**
+     * Meta's own media host only (lookaside.fbsbx.com and its CDNs), over https: the access token goes with the request,
+     * so a URL anywhere else (a tampered or unexpected lookup answer) is never fetched.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    protected function mediaDownload(string $url, array $options): Response
+    {
+        $parts = parse_url($url);
+        $host = is_array($parts) ? strtolower((string) ($parts['host'] ?? '')) : '';
+        if (! is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['port'])
+            || preg_match('/(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)\z/', $host) !== 1) {
+            throw new ProviderRequestFailed('The media URL Meta returned is not on Meta\'s media host.', retryable: false);
+        }
+
+        return $this->http->withToken($this->number->credential('access_token'))->withOptions($options)->timeout(60)->connectTimeout(5)->get($url);
     }
 
     private function waba(): string

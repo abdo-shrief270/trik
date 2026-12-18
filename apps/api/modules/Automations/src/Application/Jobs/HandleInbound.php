@@ -34,7 +34,7 @@ final class HandleInbound implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [10, 60];
 
-    /** @param list<array{contact_id: string, conversation_id: string, number_id: string|null, message_id: string, matches: list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null}>}> $items */
+    /** @param list<array{contact_id: string, conversation_id: string, number_id: string|null, message_id: string, reply_id?: string|null, matches: list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null}>}> $items */
     public function __construct(public readonly array $items) {}
 
     public function handle(Enrollment $enrollment, ContactDirectory $contacts, ActiveConfirmations $confirmations, CampaignRecipients $campaigns, TenantContext $tenant): void
@@ -68,6 +68,9 @@ final class HandleInbound implements ShouldQueue
                 }
                 if ($m['keyword'] !== null) {
                     $context['keyword'] = $m['keyword'];
+                }
+                if (is_string($item['reply_id'] ?? null)) {
+                    $context['reply_id'] = $item['reply_id']; // branches read it (`message.reply_id`, #66)
                 }
                 try {
                     $enrollment->enter($m['automation_id'], $item['contact_id'], TriggerType::from($m['trigger']), 'msg:'.$item['message_id'], $context);

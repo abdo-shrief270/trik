@@ -42,6 +42,7 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
 
         // template sends from people, per workspace (applied by the controllers: see TemplateSendLimit)
         RateLimiter::for(TemplateSendLimit::NAME, fn (Request $request): Limit => TemplateSendLimit::limit($request));
+        $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'whatsapp');
 
         if ($this->app->runningInConsole()) {
             $this->commands([MaintainCommand::class, SweepCommand::class, HealthCommand::class]);
