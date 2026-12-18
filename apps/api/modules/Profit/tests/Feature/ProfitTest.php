@@ -227,7 +227,9 @@ describe('ad spend and results per ad', function (): void {
         $number = inWs($this->ws, fn (): WhatsAppNumber => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-PROFIT', ['api_key' => 'k']));
         deliver($number, CloudApi::wrap('PNID-PROFIT', [
             'contacts' => [['profile' => ['name' => 'Mona'], 'wa_id' => '201011111111']],
-            'messages' => [['from' => '201011111111', 'id' => 'wamid.PAD1', 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text', 'text' => ['body' => 'متاح؟'],
+            // before the order (profitOrder places it at 12:00 Cairo today): after noon, "now" came after the order and
+            // the ad no longer explained it, so the test failed from 10:00 UTC on
+            'messages' => [['from' => '201011111111', 'id' => 'wamid.PAD1', 'timestamp' => (string) min(now()->getTimestamp(), CarbonImmutable::parse(profitDay(0).' 11:00', 'Africa/Cairo')->getTimestamp()), 'type' => 'text', 'text' => ['body' => 'متاح؟'],
                 'referral' => ['source_type' => 'ad', 'source_id' => '120200000', 'source_url' => 'https://fb.me/x', 'headline' => 'Winter dresses', 'ctwa_clid' => 'abc']]],
         ]));
         $fromAd = profitOrder($this->ws, '01011111111', [['D1', 1, 100000]]);
