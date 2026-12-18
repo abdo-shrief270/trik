@@ -64,7 +64,9 @@ final class StockReplies
     }
 
     /**
-     * A product with its price and an "Add to cart" button (the picture as the header when it has an https one).
+     * A product with its price and an "Add to cart" button. The picture as the header: the product's own image in Trik's
+     * files (`media_id`, a built-in product's picture: uploaded by the send job after its scan) when it has one, else
+     * its https image link.
      *
      * @param  Row  $product
      */
@@ -77,9 +79,10 @@ final class StockReplies
         if ($body === null && $product['description'] !== null && trim($product['description']) !== '') {
             $text .= "\n\n".trim($product['description']);
         }
-        $image = $product['image_url'] !== null && str_starts_with($product['image_url'], 'https://') ? $product['image_url'] : null;
+        $file = $product['media_id'];
+        $image = $file === null && $product['image_url'] !== null && str_starts_with($product['image_url'], 'https://') ? $product['image_url'] : null;
 
-        return new ButtonsMessage(mb_substr($text, 0, 1024), [ShopperReply::add($product['id'], $variantId) => (string) trans('selling::selling.add_to_cart', [], $language)], null, null, $image);
+        return new ButtonsMessage(mb_substr($text, 0, 1024), [ShopperReply::add($product['id'], $variantId) => (string) trans('selling::selling.add_to_cart', [], $language)], null, null, $image, $file);
     }
 
     /**

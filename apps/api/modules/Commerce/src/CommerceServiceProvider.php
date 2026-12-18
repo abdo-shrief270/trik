@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Commerce;
 
+use App\Support\Commerce\InStockProducts;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Event;
+use Modules\Commerce\Application\Catalog\ProductStock;
 use Modules\Commerce\Application\CommercePersonalData;
 use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Outbound\OutboundWebhookListener;
@@ -43,6 +45,9 @@ final class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(OrderChanged::class, [WriteBackListener::class, 'orderChanged']);
         Event::listen(OrderChanged::class, [OutboundWebhookListener::class, 'orderChanged']);
         Event::listen(OrderDeliveryChanged::class, [OutboundWebhookListener::class, 'deliveryChanged']);
+
+        // which products are in stock, for other modules (Selling's back-in-stock alerts) that never read the table
+        $this->app->bind(InStockProducts::class, ProductStock::class);
 
         // Google Sheets (#120): Google, or sheets kept by Trik (tests, local); resolved per use. Production always talks to
         // Google whatever GOOGLE_SHEETS_DRIVER says (the fake would let anyone "connect" a sheet that isn't theirs); the

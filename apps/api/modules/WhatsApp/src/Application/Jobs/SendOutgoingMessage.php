@@ -14,11 +14,13 @@ use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Support\Facades\Cache;
 use Modules\Media\Application\MediaLibrary;
 use Modules\Media\Application\MediaObject;
+use Modules\Media\Domain\MediaKind;
 use Modules\Media\Domain\MediaStatus;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendRate;
+use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
 use Modules\WhatsApp\Domain\Messages\MediaMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\MessageStatus;
@@ -102,9 +104,22 @@ class SendOutgoingMessage implements ShouldQueue
                 return; // waiting for the scan (a fresh job queued), or failed for good
             }
         }
+        $headerFile = null;
+        if ($message instanceof ButtonsMessage && $message->headerImageFileId !== null) {
+            $headerFile = $this->headerImage($message->headerImageFileId);
+            if ($headerFile === false) {
+                return; // waiting for the scan (a fresh job queued)
+            }
+            if ($headerFile === null) {
+                $message = $message->withoutHeaderImageFile(); // the picture can't be sent: the buttons still go
+            }
+        }
         $row->increment('attempts');
 
         try {
+            if ($message instanceof ButtonsMessage && $headerFile instanceof MediaObject) {
+                $message = $message->withHeaderImageId($this->providerMediaId($headerFile, $number, $providers));
+            }
             if ($message instanceof MediaMessage && $file !== null) {
                 // a voice recording the scan couldn't convert (WebM) goes as a document: WhatsApp has no WebM audio
                 $kind = $message->kind === 'document' ? 'document' : $file->sendableKind()->value;
@@ -167,6 +182,29 @@ class SendOutgoingMessage implements ShouldQueue
         }
 
         return $file;
+    }
+
+    /**
+     * A buttons message's stored header image (a product's picture): the clean image; false while its scan is pending
+     * (this job comes back in 10 seconds, as for a file, for up to 15 minutes); null when it can't be sent (gone,
+     * infected, unscanned, not an image), and then the message goes without it rather than failing.
+     */
+    private function headerImage(string $fileId): MediaObject|false|null
+    {
+        $file = app(MediaLibrary::class)->find($fileId);
+        if ($file === null || $file->kind !== MediaKind::Image) {
+            return null;
+        }
+        if ($file->status === MediaStatus::Clean) {
+            return $file;
+        }
+        if ($file->status === MediaStatus::Pending && $file->createdAt !== null && now()->subMinutes(15)->lessThanOrEqualTo($file->createdAt)) {
+            self::dispatch($this->messageId, $this->to, $this->message, $this->replyTo)->delay(10);
+
+            return false;
+        }
+
+        return null;
     }
 
     /** Uploaded to the provider once per number: the media id is reused for 25 days (Meta keeps it 30). */

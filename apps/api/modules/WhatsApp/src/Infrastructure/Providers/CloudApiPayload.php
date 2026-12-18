@@ -60,7 +60,8 @@ final class CloudApiPayload
             ])],
             $message instanceof ButtonsMessage => ['interactive' => array_filter([
                 'type' => 'button',
-                'header' => self::header($message->header, $message->headerImage),
+                // a stored file (headerImageFileId) has no header until the send job uploads it: the log shows none
+                'header' => $message->headerImageId !== null ? ['type' => 'image', 'image' => ['id' => $message->headerImageId]] : self::header($message->header, $message->headerImage),
                 'body' => ['text' => $message->body],
                 'footer' => $message->footer !== null ? ['text' => $message->footer] : null,
                 'action' => ['buttons' => array_map(
