@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Sharding\ShardDirectory;
+use App\Support\Sharding\Shards;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Contacts\Application\ContactConsents;
+use Modules\Contacts\Application\ContactDirectory;
+use Modules\Contacts\Application\TombstoneKeyMissing;
+use Modules\Contacts\Application\TombstoneKeys;
+use Modules\Contacts\Domain\ConsentStatus;
+use Modules\Contacts\Domain\TombstoneToken;
+
+/*
+ * Review follow-ups of the "do not message" tombstones (#588, #589): a new chat racing an erasure's commit, the re-key
+ * command's set-based batches, and the message for a key that isn't base64. The first two need rows another session can
+ * see: they are committed through the owner connections, fenced by a slug prefix, and removed before and after.
+ */
+
+/** Removes the committed fixtures of these tests (workspaces cascade to their contacts, consents and tombstones). */
+function tfuClear(string $prefix): void
+{
+    foreach (app(Shards::class)->ownerConnections() as $connection) {
+        $db = DB::connection($connection);
+        $db->table('workspaces')->whereIn('id', $db->table('workspaces')->where('slug', 'like', $prefix.'%')->pluck('id')->all())->delete();
+        $db->table('workspaces_organizations')->where('name', $prefix)->delete();
+    }
+}
+
+/** A committed workspace, on every database (the catalog and each shard keep a copy). */
+function tfuWorkspace(string $prefix): string
+{
+    $ws = (string) Str::uuid7();
+    $org = (string) Str::uuid7();
+    foreach (app(Shards::class)->ownerConnections() as $connection) {
+        DB::connection($connection)->table('workspaces_organizations')->insert(['id' => $org, 'name' => $prefix, 'created_at' => now(), 'updated_at' => now()]);
+        DB::connection($connection)->table('workspaces')->insert(['id' => $ws, 'organization_id' => $org, 'name' => 'Follow-ups', 'slug' => $prefix.$ws, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    return $ws;
+}
+
+it('gives the opt-out back to a contact a new chat creates while an erasure of that number commits (#588)', function (): void {
+    $prefix = 'tomb-race-';
+    tfuClear($prefix);
+    $ws = tfuWorkspace($prefix);
+    $phone = '201055556666';
+    $owner = app(Shards::class)->owner(app(ShardDirectory::class)->of($ws));
+    try {
+        DB::connection($owner)->table('contacts_contacts')->insert([
+            'id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'phone' => $phone, 'name' => 'Mona', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $hash = TombstoneToken::seal($ws, $phone, TombstoneKeys::current());
+
+        // Another session plays the erasure: the contact locked and deleted, its tombstone written, then a commit a
+        // few seconds later. The new chat's insert runs meanwhile: it waits for the erasure and creates the contact again.
+        $config = config("database.connections.{$owner}");
+        $host = is_array($config['host']) ? $config['host'][0] : $config['host'];
+        $erasure = <<<'PHP'
+            $pdo = new PDO(getenv('TFU_DSN'), getenv('TFU_USER'), getenv('TFU_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo->beginTransaction();
+            $pdo->prepare('select id from contacts_contacts where workspace_id = ? and phone = ? for update')->execute([getenv('TFU_WS'), getenv('TFU_PHONE')]);
+            $pdo->prepare('delete from contacts_contacts where workspace_id = ? and phone = ?')->execute([getenv('TFU_WS'), getenv('TFU_PHONE')]);
+            $pdo->prepare("insert into contacts_optout_tombstones (workspace_id, phone_hash, channel, purpose, source, opted_out_on) values (?, ?, 'whatsapp', 'marketing', 'stop_word', current_date)")
+                ->execute([getenv('TFU_WS'), getenv('TFU_HASH')]);
+            echo "locked\n";
+            sleep(3);
+            $pdo->commit();
+            echo "committed\n";
+            PHP;
+        $process = proc_open([PHP_BINARY, '-r', $erasure], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, [
+            'TFU_DSN' => "pgsql:host={$host};port={$config['port']};dbname={$config['database']}",
+            'TFU_USER' => (string) $config['username'], 'TFU_PASSWORD' => (string) $config['password'],
+            'TFU_WS' => $ws, 'TFU_PHONE' => $phone, 'TFU_HASH' => $hash,
+        ]);
+        expect($process)->not->toBeFalse();
+        $line = fgets($pipes[1]);
+        expect($line)->toBe("locked\n", (string) stream_get_contents($pipes[2]));
+
+        $id = inWs($ws, fn () => app(ContactDirectory::class)->resolve([$phone => 'Mona'])[$phone]);
+
+        expect(fgets($pipes[1]))->toBe("committed\n");
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        expect(proc_close($process))->toBe(0);
+
+        // created again (the erasure deleted the old row), and opted out as the tombstone says
+        expect(inWs($ws, fn () => DB::table('contacts_contacts')->where('phone', $phone)->value('id')))->toBe($id)
+            ->and(inWs($ws, fn () => app(ContactConsents::class)->current($id))['marketing']->status)->toBe(ConsentStatus::Revoked);
+    } finally {
+        tfuClear($prefix);
+    }
+});
+
+it('re-keys a batch of tombstones with one insert and one delete, not two statements per row (#589)', function (): void {
+    $prefix = 'tomb-setrekey-';
+    tfuClear($prefix);
+    $ws = tfuWorkspace($prefix);
+    try {
+        $old = 'base64:'.base64_encode(random_bytes(32));
+        $new = 'base64:'.base64_encode(random_bytes(32));
+        config(['contacts.tombstones.key' => $old]);
+        $kOld = TombstoneKeys::current();
+        config(['contacts.tombstones.key' => $new, 'contacts.tombstones.previous_keys' => [$old]]);
+        $kNew = TombstoneKeys::current();
+        $phones = ['201011110001', '201011110002', '201011110003', '201011110004', '201011110005'];
+        $owners = app(Shards::class)->shardOwners();
+        foreach ($owners as $connection) {
+            DB::connection($connection)->table('contacts_optout_tombstones')->insert(array_map(fn (string $p): array => [
+                'workspace_id' => $ws, 'phone_hash' => TombstoneToken::seal($ws, $p, $kOld), 'channel' => 'whatsapp', 'purpose' => 'marketing',
+                'source' => 'stop_word', 'opted_out_on' => '2026-12-10',
+            ], $phones));
+        }
+
+        $writes = 0;
+        DB::listen(function (QueryExecuted $q) use (&$writes): void {
+            if (preg_match('/^\s*(insert into|delete from)\s+"?contacts_optout_tombstones"?/i', $q->sql) === 1) {
+                $writes++;
+            }
+        });
+        expect(Artisan::call('trik:tombstones:rekey'))->toBe(0);
+
+        // one batch per shard database: an insert and a delete each (it was ten statements for five rows)
+        expect($writes)->toBe(2 * count($owners));
+        foreach ($owners as $connection) {
+            $hashes = DB::connection($connection)->table('contacts_optout_tombstones')->where('workspace_id', $ws)->orderBy('phone_hash')->pluck('phone_hash')->all();
+            $expected = array_map(fn (string $p): string => TombstoneToken::seal($ws, $p, $kNew), $phones);
+            sort($expected);
+            expect($hashes)->toBe($expected, "shard {$connection}");
+        }
+        // each moved row keeps its day and source
+        expect(DB::connection($owners[0])->table('contacts_optout_tombstones')->where('workspace_id', $ws)->distinct()->pluck('opted_out_on')->map(fn ($d): string => substr((string) $d, 0, 10))->all())
+            ->toBe(['2026-12-10']);
+    } finally {
+        tfuClear($prefix);
+    }
+});
+
+it('says a TOMBSTONE_KEY that is not base64 is not base64, not that it is too short (#589)', function (): void {
+    config(['contacts.tombstones.key' => 'base64:not*valid*base64!!']);
+    expect(fn () => TombstoneKeys::current())->toThrow(TombstoneKeyMissing::class, 'not valid base64')
+        ->and(TombstoneKeys::status())->key_usable->toBeFalse()->key_error->toBe('not-base64');
+
+    config(['contacts.tombstones.key' => 'base64:'.base64_encode('sixteen-bytes!!!')]);
+    expect(fn () => TombstoneKeys::current())->toThrow(TombstoneKeyMissing::class, 'shorter than 32 bytes')
+        ->and(TombstoneKeys::status())->key_error->toBe('too-short');
+
+    // a previous key that isn't base64 is skipped and counted, like a short one
+    config(['contacts.tombstones.key' => 'base64:'.base64_encode(random_bytes(32)), 'contacts.tombstones.previous_keys' => ['base64:%%%']]);
+    expect(TombstoneKeys::previous())->toBe([])
+        ->and(TombstoneKeys::status())->previous_invalid->toBe(1)->key_error->toBeNull();
+});
