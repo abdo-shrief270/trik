@@ -29,7 +29,8 @@ const time = (seconds?: number | null) => {
   const d = durationUnit(seconds)
   return d ? t(`reports.duration.${d.unit}`, { n: formatNumber(d.n, locale.value, { maximumFractionDigits: 1 }) }) : '–'
 }
-const money = (minor: number) => formatMoney({ amount: minor, currency: currency.value }, locale.value)
+// null: another agent's revenue, hidden without team.commission.view_all (owner decision 2026-12-18)
+const money = (minor: number | null) => (minor === null ? '—' : formatMoney({ amount: minor, currency: currency.value }, locale.value))
 const own = computed(() => data.value?.scope === 'own')
 const me = computed(() => (own.value ? data.value?.agents[0] ?? null : null))
 const agents = computed(() => [...(data.value?.agents ?? [])].sort((a, b) => b.conversations_handled - a.conversations_handled))
