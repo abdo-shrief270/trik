@@ -105,7 +105,8 @@ class SendOutgoingMessage implements ShouldQueue
             }
         }
         $headerFile = null;
-        if ($message instanceof ButtonsMessage && $message->headerImageFileId !== null) {
+        // isset: a message queued by the release before has no such property (unserialized, uninitialised)
+        if ($message instanceof ButtonsMessage && isset($message->headerImageFileId)) {
             $headerFile = $this->headerImage($message->headerImageFileId);
             if ($headerFile === false) {
                 return; // waiting for the scan (a fresh job queued)

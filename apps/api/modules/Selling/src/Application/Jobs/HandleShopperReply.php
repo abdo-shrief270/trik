@@ -34,7 +34,8 @@ final class HandleShopperReply implements ShouldQueue
         if ($reply === null || ! EnsureFeatureEnabled::enabled('chat_commerce', $tenant->require())) {
             return;
         }
-        $outcome = $replies->handle($reply, $this->fromPhone, $this->messageId);
+        // `?? null`: a job queued by the release before has no messageId (unserialized, uninitialised)
+        $outcome = $replies->handle($reply, $this->fromPhone, $this->messageId ?? null);
         Log::info('selling.shopper_reply', ['action' => $reply->action, 'outcome' => $outcome]);
     }
 }
