@@ -8,8 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Modules\Inbox\Application\ConversationReader;
 use Modules\Channels\Domain\AdSourceUrl;
+use Modules\Inbox\Application\ConversationReader;
 
 /** Where a conversation's customer came from (#139, #243): their newest chat link or ad entry. */
 final class ConversationSources

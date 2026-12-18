@@ -9,11 +9,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Channels\Application\Jobs\RecordEntry;
+use Modules\Channels\Domain\AdSourceUrl;
 use Modules\Channels\Domain\RefToken;
 use Modules\Channels\Infrastructure\Models\ChatLink;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\WhatsApp\Application\Events\MessageReceived;
-use Modules\Channels\Domain\AdSourceUrl;
 
 /**
  * Where conversations come from (#139, #243): a customer message carrying a chat link's ref ("ref: k7x2q9ab3m"), or
