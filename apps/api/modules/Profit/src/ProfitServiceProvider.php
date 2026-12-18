@@ -10,6 +10,7 @@ use App\Support\Profit\CourierFees;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Modules\Couriers\Application\Events\SettlementImported;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderCostInputs;
 use Modules\Profit\Application\NoCourierFees;
@@ -24,10 +25,8 @@ final class ProfitServiceProvider extends ModuleServiceProvider
 {
     protected function registerModule(): void
     {
-        // the couriers' settlements (#202, PR #577) bind their own CourierFees when they land; until then none is known
-        if (! $this->app->bound(CourierFees::class)) {
-            $this->app->bind(CourierFees::class, NoCourierFees::class);
-        }
+        // the Couriers module binds the settled fees (#202); this is only the fallback, whichever provider registers first
+        $this->app->bindIf(CourierFees::class, NoCourierFees::class);
     }
 
     /**
@@ -50,6 +49,13 @@ final class ProfitServiceProvider extends ModuleServiceProvider
         }
 
         // any change to an order (new, status, items, address) recomputes its day, debounced (Recompute)
+        // a courier settlement brings the real fees of its orders: their days again
+        Event::listen(SettlementImported::class, function (SettlementImported $event): void {
+            if ($event->orderIds !== [] && Features::enabled('profit', $event->workspaceId)) {
+                app(Recompute::class)->orders($event->workspaceId, $event->orderIds);
+            }
+        });
+
         Event::listen(OrderChanged::class, function (OrderChanged $event): void {
             if (! Features::enabled('profit', $event->workspaceId)) {
                 return;

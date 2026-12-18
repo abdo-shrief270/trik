@@ -59,6 +59,27 @@ final class OrderCostInputs
         return $out;
     }
 
+    /**
+     * The days (in the time zone) these orders were placed on, each once.
+     *
+     * @param  list<string>  $orderIds
+     * @return list<string>
+     */
+    public function placedDays(array $orderIds, string $timezone): array
+    {
+        $days = [];
+        foreach (array_chunk($orderIds, 5000) as $chunk) {
+            foreach (DB::select(
+                'select distinct (placed_at at time zone ?)::date::text as day from orders_orders where id = any(?::uuid[])',
+                [$timezone, '{'.implode(',', $chunk).'}'],
+            ) as $r) {
+                $days[(string) $r->day] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($days));
+    }
+
     /** The order's placed time, or null when it isn't in the active workspace. */
     public function placedAt(string $orderId): ?string
     {

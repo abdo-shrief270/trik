@@ -145,7 +145,13 @@ final class ProfitDays
                 }
                 $lineCosts[$i] = $c ?? 0;
             }
-            $fee = isset($fees[$id]) ? $convert($fees[$id], $o['currency']) : null;
+            $fee = null;
+            if (isset($fees[$id])) {
+                $fee = $convert($fees[$id]['fee'], $fees[$id]['currency'] ?? $o['currency']);
+                if ($fee === null) {
+                    $converted = false;
+                }
+            }
 
             $b = ProfitFormula::compute(new OrderFacts(
                 status: $o['status'],

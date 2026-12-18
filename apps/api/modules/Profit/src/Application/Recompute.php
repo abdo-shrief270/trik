@@ -8,6 +8,7 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Modules\Orders\Application\OrderCostInputs;
 use Modules\Profit\Application\Jobs\RecomputeProfitDay;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
@@ -36,6 +37,18 @@ final class Recompute
     public function order(string $workspaceId, string $placedAt): void
     {
         $this->day($workspaceId, $this->dayOf($workspaceId, $placedAt));
+    }
+
+    /**
+     * The days these orders were placed on (workspace time).
+     *
+     * @param  list<string>  $orderIds
+     */
+    public function orders(string $workspaceId, array $orderIds): void
+    {
+        $tz = $this->locale->timezone($workspaceId);
+        $days = $this->tenant->run($workspaceId, fn (): array => app(OrderCostInputs::class)->placedDays($orderIds, $tz));
+        $this->days($workspaceId, array_values(array_unique($days)));
     }
 
     /** @param list<string> $days */

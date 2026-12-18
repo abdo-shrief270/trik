@@ -26,6 +26,8 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
 use Modules\Workspaces\Domain\WorkspaceRole;
 
+require_once __DIR__.'/../../../Couriers/tests/CouriersHelpers.php';
+
 /** A Cairo day, $daysAgo days before today, as Y-m-d. */
 function profitDay(int $daysAgo): string
 {
@@ -148,6 +150,25 @@ describe('true profit per order', function (): void {
         inboxAs($this->h)->putJson('/v1/profit/fx-rates', ['currency' => 'USD', 'effective_from' => profitDay(1), 'rate' => '-3'])->assertUnprocessable();
         inboxAs($this->h)->getJson('/v1/profit/orders/'.Str::uuid())->assertNotFound();
         inboxAs($this->h)->getJson('/v1/profit/product-costs?cursor=nonsense')->assertStatus(400);
+    });
+});
+
+describe('courier fees', function (): void {
+    it('uses the courier\'s settled fee instead of the shipping setting once a settlement is imported', function (): void {
+        config(['trik.couriers.fake.enabled' => true, 'trik.couriers.fake.secret' => 'courier-secret', 'trik.features.couriers' => 'all']);
+        inboxAs($this->h)->putJson('/v1/profit/settings', ['shipping_cost' => 5000, 'cod_fee_bps' => 100])->assertOk();
+        $account = cpConnect($this->h)->assertCreated()->json('data.id');
+        $order = cpOrder($this->ws, 'PF-1');
+        $tracking = cpBook($this->h, $order->id)->assertSuccessful()->json('data.tracking_number');
+        $before = profitOf($this->h, $order->id);
+        expect($before['shipping_cost'])->toBe(5000)->and($before['cod_fee'])->toBeGreaterThan(0);
+
+        inboxAs($this->h)->post('/v1/couriers/settlements', [
+            'account_id' => $account, 'file' => UploadedFile::fake()->createWithContent('s.csv', "tracking_number,cod_collected,fees\n{$tracking},100,45.50\n"),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.matched', 1);
+
+        // the fee includes collection: no COD fee on top
+        expect(profitOf($this->h, $order->id))->toMatchArray(['shipping_cost' => 4550, 'cod_fee' => 0]);
     });
 });
 

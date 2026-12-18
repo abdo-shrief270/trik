@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Couriers\Application;
 
 use App\Support\Encryption\UnreadableSecret;
+use App\Support\Events\EventPublisher;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use DateTimeImmutable;
@@ -16,6 +17,7 @@ use Modules\Couriers\Application\Contracts\CourierRequestFailed;
 use Modules\Couriers\Application\Contracts\SettlementLine;
 use Modules\Couriers\Application\Contracts\SettlementReport;
 use Modules\Couriers\Application\Contracts\UnsupportedByCourier;
+use Modules\Couriers\Application\Events\SettlementImported;
 use Modules\Couriers\Infrastructure\Models\Settlement;
 use Modules\Workspaces\Application\AuditLog;
 
@@ -41,6 +43,7 @@ final class Settlements
         private readonly CourierAccounts $accounts,
         private readonly TenantContext $tenant,
         private readonly AuditLog $audit,
+        private readonly EventPublisher $events,
     ) {}
 
     /**
@@ -141,10 +144,11 @@ final class Settlements
                 'imported_by' => $actorId, 'created_at' => now(), 'updated_at' => now(),
             ]);
             if ($created === 0) {
-                return [Settlement::query()->where('provider', $provider)->where('reference', $reference)->firstOrFail(), false];
+                return [Settlement::query()->where('provider', $provider)->where('reference', $reference)->firstOrFail(), false, []];
             }
 
             $matched = 0;
+            $orderIds = [];
             $unmatched = [];
             $cod = 0;
             $fees = 0;
@@ -162,10 +166,13 @@ final class Settlements
                     'update couriers_shipments s set cod_collected = v.cod, fees = v.fees, settled_at = v.day, settlement_id = ?, updated_at = now()
                      from (values '.implode(', ', $values).') as v(tracking, cod, fees, day)
                      where s.workspace_id = ? and s.provider = ? and s.tracking_number = v.tracking
-                     returning s.tracking_number',
+                     returning s.tracking_number, s.order_id',
                     [$id, ...$bindings, $ws, $provider],
                 );
                 $found = array_map(fn (object $r): string => (string) (get_object_vars($r)['tracking_number'] ?? ''), $updated);
+                foreach ($updated as $r) {
+                    $orderIds[] = (string) (get_object_vars($r)['order_id'] ?? '');
+                }
                 $matched += count($found);
                 foreach ($chunk as $line) {
                     if (! in_array($line->trackingNumber, $found, true) && count($unmatched) < 100) {
@@ -176,15 +183,17 @@ final class Settlements
             $settlement = Settlement::query()->findOrFail($id);
             $settlement->fill(['lines' => count($report->lines), 'matched' => $matched, 'unmatched' => $unmatched, 'cod_collected' => $cod, 'fees' => $fees])->save();
 
-            return [$settlement, true];
+            return [$settlement, true, array_values(array_filter($orderIds))];
         });
         if ($result[1]) {
             $this->audit->workspace($ws, 'couriers.settlement_imported', $actorId, null, [
                 'settlement_id' => $result[0]->id, 'provider' => $provider, 'source' => $source, 'lines' => $result[0]->lines, 'matched' => $result[0]->matched,
             ]);
+            // the matched orders' profit (#220) now has the courier's real fees
+            $this->events->publish(new SettlementImported($ws, $result[0]->id, $result[2]));
         }
 
-        return $result;
+        return [$result[0], $result[1]];
     }
 
     /** "1,250.50" → 125050 (minor units), without floats; null when it isn't an amount. */
