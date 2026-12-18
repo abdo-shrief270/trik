@@ -8027,7 +8027,7 @@ export interface paths {
         put?: never;
         /**
          * Hand Meta's login code over and list the granted Pages
-         * @description Requires `channels.accounts.manage`. Exchanges the code for a user token (kept encrypted) and lists the Pages it granted, with their Instagram accounts (no tokens). 403 `connect-state-invalid`, 410 `connect-expired`, 409 `connect-closed`, 422 `connect-token-invalid`, 503 `meta-unavailable` (retry). Another workspace's session is 404.
+         * @description Requires `channels.accounts.manage`. Exchanges the code for a user token (kept encrypted) and lists the Pages it granted, with their Instagram accounts (no tokens). 403 `connect-state-invalid`, 410 `connect-expired`, 409 `connect-closed`, 422 `connect-token-invalid`, 503 `meta-unavailable` (retry). Another workspace's session, or one another member started, is 404.
          */
         post: operations["authorizeMetaConnect"];
         delete?: never;
@@ -8047,7 +8047,7 @@ export interface paths {
         put?: never;
         /**
          * Connect a Page as Messenger and/or its Instagram account
-         * @description Requires `channels.accounts.manage`. The Page must be one the login granted (422); `instagram` needs a linked professional account (422 `no-instagram-account`) and each channel its feature (422). An account connected in another Trik workspace is 409 `account-connected-elsewhere`. Subscribes Trik's app to the Page; a disconnected account comes back with its conversations. Audited (`channels.account_connected`).
+         * @description Requires `channels.accounts.manage`. The Page must be one the login granted (422); `instagram` needs a linked professional account (422 `no-instagram-account`) and each channel its feature (422). An account connected in another Trik workspace is 409 `account-connected-elsewhere`. Only the member who started the session may finish it (404 otherwise). Subscribes Trik's app to the Page; a disconnected account comes back with its conversations. Audited (`channels.account_connected`).
          */
         post: operations["connectMetaAccounts"];
         delete?: never;
@@ -9031,7 +9031,7 @@ export interface paths {
         put?: never;
         /**
          * Merge another conversation into this one
-         * @description Requires `contacts.contacts.merge`. One customer writing from two numbers: the other conversation's customer is merged into this one's (as `POST /contacts/{contact}/merge`), so both numbers' messages read as this conversation and replies go to the number the customer last wrote from. Undo through `/crm/merges/{merge}/undo`. Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
+         * @description Requires `contacts.contacts.merge`. One customer writing from two numbers: the other conversation's customer is merged into this one's (as `POST /contacts/{contact}/merge`), so both numbers' messages read as this conversation and replies go to the number the customer last wrote from. Undo through `/crm/merges/{merge}/undo`. WhatsApp conversations only: a Messenger, Instagram or website chat conversation is 422 (link its person to the customer instead). Returns 404 where CRM depth is not rolled out (feature flag `crm`, none in production by default).
          */
         post: operations["mergeConversations"];
         delete?: never;
